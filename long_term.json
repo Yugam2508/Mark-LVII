@@ -42,7 +42,12 @@
       "value": "forked an existing assistant and added Gmail, Calendar, and phone integration"
     }
   },
-  "relationships": {},
+  "relationships": {
+    "friend_name_varun_banthia": {
+      "updated": "2026-11-29",
+      "value": "Varun Banthia"
+    }
+  },
   "sessions": [
     {
       "date": "2026-11-29",
