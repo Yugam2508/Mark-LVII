@@ -1,5 +1,6 @@
 {
   "[\"assistant_name\"]": "JARVIS",
+  "[\"camera_index\"]": 0,
   "[\"hud_style\"]": "holo",
   "[\"local_only\"]": false,
   "[\"morning_brief_enabled\"]": false,
