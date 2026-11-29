@@ -43,7 +43,8 @@ def _looks_public_code_repo(url: str) -> bool:
     return tail in CODE_REPO_NAMES
 
 
-def connect(url: str, folder: str | None, passphrase: str | None, branch: str | None = None) -> int:
+def connect(url: str, folder: str | None, passphrase: str | None, branch: str | None = None,
+            allow_public: bool = False) -> int:
     if not gitsync.available():
         print("git is not installed. Install it from https://git-scm.com/download/win and run again.")
         return 1
@@ -54,10 +55,14 @@ def connect(url: str, folder: str | None, passphrase: str | None, branch: str | 
         print("Use a branch of its own for the data, e.g. --branch jarvis-data.")
         return 1
     public = gitsync.is_public_github(url)
-    if public:
+    if public and allow_public:
+        print("Note: the repository is PUBLIC. Your memory and settings will be readable by anyone;\n"
+              "API keys and tokens are encrypted with your passphrase, so make it a long one.")
+    elif public:
         print("GitHub says that repository is PUBLIC. Your memory and keys would be readable by\n"
               "anyone. Make it private (GitHub > the repository > Settings > General > Danger\n"
-              "Zone > Change visibility), then run this again.")
+              "Zone > Change visibility), then run this again. A fork can't be made private: use a\n"
+              "private repository of its own, or add --allow-public to accept the data being public.")
         return 1
     cfg = get_plugin_config(device_sync.NAMESPACE)
     if passphrase is None:
@@ -72,6 +77,10 @@ def connect(url: str, folder: str | None, passphrase: str | None, branch: str | 
                 return 1
         else:
             passphrase = str(cfg.get("passphrase") or "")
+    if public and passphrase and len(passphrase) < 12:
+        print("The repository is public, so the passphrase is all that guards your keys.\n"
+              "Use at least 12 characters (a few random words works well).")
+        return 1
     values = {"enabled": True, "method": "git", "remote": url.strip(), "branch": branch or "main",
               "folder": folder or cfg.get("folder") or device_sync._default_folder("git"),
               "passphrase": passphrase}
@@ -104,13 +113,15 @@ def main(argv=None) -> int:
     c.add_argument("--folder", help="where the local copy lives (default ~/JARVIS Data)")
     c.add_argument("--branch", help="branch for the data (default: main, or jarvis-data when the "
                                     "address is the code repository)")
+    c.add_argument("--allow-public", action="store_true",
+                   help="sync even though the repository is public (keys stay encrypted)")
     c.add_argument("--passphrase", help="sync passphrase (asked for when left out)")
     sub.add_parser("now", help="sync once, now")
     sub.add_parser("status", help="show the setup on this computer")
     sub.add_parser("off", help="stop syncing on this computer")
     a = ap.parse_args(argv)
     if a.cmd == "connect":
-        return connect(a.url, a.folder, a.passphrase, a.branch)
+        return connect(a.url, a.folder, a.passphrase, a.branch, a.allow_public)
     if a.cmd == "now":
         r = device_sync.sync_once(interactive=True)
         print(r)
