@@ -68,15 +68,26 @@ def _run(args: list[str], cwd: Path | None, interactive: bool = False,
     if sys.platform == "win32":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
+        # stderr is always captured, so a failure can say what git said; in interactive use
+        # stdin stays the console, and git's browser sign-in works as usual.
         p = subprocess.run(["git", *args], cwd=str(cwd) if cwd else None, env=env,
-                           capture_output=not interactive, text=True, timeout=TIMEOUT, **kwargs)
+                           stdout=None if interactive else subprocess.PIPE,
+                           stderr=subprocess.PIPE, text=True, timeout=TIMEOUT, **kwargs)
     except FileNotFoundError:
         raise GitError("git is not installed (https://git-scm.com/download/win)")
     except subprocess.TimeoutExpired:
         raise GitError(f"git {args[0]} took longer than {TIMEOUT}s")
     if check and p.returncode != 0:
-        msg = ((p.stderr or "") + (p.stdout or "")).strip().splitlines()
-        raise GitError(f"git {args[0]} failed: {msg[-1] if msg else p.returncode}")
+        text = ((p.stderr or "") + (p.stdout or "")).strip()
+        lines = [l.strip() for l in text.splitlines() if l.strip()]
+        detail = " / ".join(lines[-3:]) if lines else f"exit code {p.returncode}"
+        low = text.lower()
+        if "not found" in low or "does not exist" in low or "access rights" in low:
+            detail += (" -- check the repository exists at that address (create it empty and "
+                       "private at https://github.com/new) and that you are signed in as its owner")
+        elif "authentication" in low or "could not read username" in low or "403" in low:
+            detail += " -- git is not signed in to GitHub; run the command again and sign in"
+        raise GitError(f"git {args[0]} failed: {detail}")
     return p
 
 
