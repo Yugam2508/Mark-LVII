@@ -13,10 +13,11 @@ already set up. After that Jarvis keeps both in step by itself every minute whil
     python jarvis_sync.py status    show how this computer is set up
     python jarvis_sync.py off       stop syncing on this computer (nothing is deleted)
 
-The repository must be PRIVATE and must not be the public code repository. Create an empty
-one at https://github.com/new (no README), or with the GitHub CLI:
+The repository must be PRIVATE (connect checks with GitHub and refuses a public one). It can
+be a repository of its own, or the code repository itself once that is private, in which case
+the data goes to a separate `jarvis-data` branch that shares no history with the code:
 
-    gh repo create jarvis-data --private
+    python jarvis_sync.py connect https://github.com/<you>/Mark-LVII.git
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ from memory.config_manager import get_plugin_config, save_plugin_config  # noqa:
 from plugins import device_sync  # noqa: E402
 
 CODE_REPO_NAMES = ("mark-lvii",)
+DATA_BRANCH = "jarvis-data"
 
 
 def _looks_public_code_repo(url: str) -> bool:
@@ -41,13 +43,21 @@ def _looks_public_code_repo(url: str) -> bool:
     return tail in CODE_REPO_NAMES
 
 
-def connect(url: str, folder: str | None, passphrase: str | None) -> int:
+def connect(url: str, folder: str | None, passphrase: str | None, branch: str | None = None) -> int:
     if not gitsync.available():
         print("git is not installed. Install it from https://git-scm.com/download/win and run again.")
         return 1
-    if _looks_public_code_repo(url):
-        print("That is the public code repository. Your memory and keys must go to a separate,\n"
-              "PRIVATE repository, e.g. https://github.com/<you>/jarvis-data.git")
+    code_repo = _looks_public_code_repo(url)
+    if code_repo and not branch:
+        branch = DATA_BRANCH          # never mix data into the code's own branches
+    if branch in ("main", "master") and code_repo:
+        print("Use a branch of its own for the data, e.g. --branch jarvis-data.")
+        return 1
+    public = gitsync.is_public_github(url)
+    if public:
+        print("GitHub says that repository is PUBLIC. Your memory and keys would be readable by\n"
+              "anyone. Make it private (GitHub > the repository > Settings > General > Danger\n"
+              "Zone > Change visibility), then run this again.")
         return 1
     cfg = get_plugin_config(device_sync.NAMESPACE)
     if passphrase is None:
@@ -62,11 +72,11 @@ def connect(url: str, folder: str | None, passphrase: str | None) -> int:
                 return 1
         else:
             passphrase = str(cfg.get("passphrase") or "")
-    values = {"enabled": True, "method": "git", "remote": url.strip(),
+    values = {"enabled": True, "method": "git", "remote": url.strip(), "branch": branch or "main",
               "folder": folder or cfg.get("folder") or device_sync._default_folder("git"),
               "passphrase": passphrase}
     save_plugin_config(device_sync.NAMESPACE, values)
-    print(f"Data folder: {values['folder']}")
+    print(f"Data: {url} (branch {values['branch']}), local copy in {values['folder']}")
     print("Syncing (git may open a browser window to sign in to GitHub the first time)…")
     result = device_sync.sync_once(interactive=True)
     print(result)
@@ -80,7 +90,7 @@ def status() -> int:
         return 0
     print(f"Through:    {device_sync._method()}")
     if device_sync._method() == "git":
-        print(f"Repository: {device_sync._remote()}")
+        print(f"Repository: {device_sync._remote()} (branch {device_sync._branch()})")
     print(f"Folder:     {device_sync._folder()}")
     print(f"Keys:       {'shared, encrypted' if cfg.get('passphrase') else 'kept on this computer'}")
     return 0
@@ -92,13 +102,15 @@ def main(argv=None) -> int:
     c = sub.add_parser("connect", help="connect this computer to your private data repository")
     c.add_argument("url", help="e.g. https://github.com/<you>/jarvis-data.git")
     c.add_argument("--folder", help="where the local copy lives (default ~/JARVIS Data)")
+    c.add_argument("--branch", help="branch for the data (default: main, or jarvis-data when the "
+                                    "address is the code repository)")
     c.add_argument("--passphrase", help="sync passphrase (asked for when left out)")
     sub.add_parser("now", help="sync once, now")
     sub.add_parser("status", help="show the setup on this computer")
     sub.add_parser("off", help="stop syncing on this computer")
     a = ap.parse_args(argv)
     if a.cmd == "connect":
-        return connect(a.url, a.folder, a.passphrase)
+        return connect(a.url, a.folder, a.passphrase, a.branch)
     if a.cmd == "now":
         r = device_sync.sync_once(interactive=True)
         print(r)

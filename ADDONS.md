@@ -214,23 +214,27 @@ confirmation.
 
 ## 9. Using JARVIS on all your devices
 
-**Desktop and G14: one Jarvis, set up once (through git).** Memory, settings and keys live in
-a **private** GitHub repository of your own, separate from this public code repository. A new
-PC pulls everything before Jarvis even starts, so there is nothing to set up by hand.
+**Desktop and G14: one Jarvis, set up once (through git).** Memory, settings and keys live on
+a `jarvis-data` branch of **this repository, once it is private** (or in a private repository
+of their own). That branch shares no history with the code, and only it is ever fetched for the
+data. A new PC pulls everything before Jarvis even starts, so there is nothing to set up by hand.
 
-Once, on GitHub: create an empty **private** repository called `jarvis-data` at
-https://github.com/new (tick nothing: no README, no licence). Then, with Jarvis closed, in the
-Mark LVII folder:
+Once, on GitHub: make Mark-LVII **private** (the repository → **Settings** → **General** →
+**Danger Zone** → **Change visibility**). `connect` checks this and refuses a public repository.
+Then, with Jarvis closed, in the Mark LVII folder:
 
 1. **On the computer that is already set up** (the G14):
-   `python jarvis_sync.py connect https://github.com/Yugam2508/jarvis-data.git`
+   `python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git`
    Pick a sync passphrase when it asks. It encrypts your API keys and tokens on the way to
    GitHub; the passphrase itself never leaves the computer. Git opens a browser window to sign
    in to GitHub the first time.
 2. **On the other PC:** `git clone https://github.com/Yugam2508/Mark-LVII`, run
    `install-windows.ps1` (or `python setup.py`), then the same
-   `python jarvis_sync.py connect https://github.com/Yugam2508/jarvis-data.git` with the
+   `python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git` with the
    **same passphrase**. Start Jarvis: it already knows you and has your keys.
+
+(A separate private repository works the same way: `connect https://github.com/<you>/jarvis-data.git`,
+which uses its `main` branch. `--branch <name>` picks any other.)
 
 From then on each Jarvis syncs every minute while it runs, and both can be on at the same
 time. `python jarvis_sync.py now` syncs on demand; `status` shows the setup; `off` stops it.
