@@ -10,9 +10,11 @@ WHAT THIS DOES
     Every minute (and at start-up) it merges this computer with a shared copy, kept in one of:
 
       * git (recommended) — a clone of a PRIVATE GitHub repository of your own, for example
-        Yugam2508/jarvis-data. Set up with one command on each computer:
+        Yugam2508/jarvis-data, or a `jarvis-data` branch of a private code repository.
+        Set up with one command on each computer:
 
             python jarvis_sync.py connect https://github.com/<you>/jarvis-data.git
+            python jarvis_sync.py connect https://github.com/<you>/Mark-LVII.git --branch jarvis-data
 
         The first computer pushes what it has; every other computer pulls it before Jarvis
         even starts, so a new PC opens already knowing you, with your keys in place.
@@ -121,6 +123,10 @@ def _remote() -> str:
     return str(get_plugin_setting(NAMESPACE, "remote", "") or "").strip()
 
 
+def _branch() -> str:
+    return str(get_plugin_setting(NAMESPACE, "branch", "") or "").strip() or "main"
+
+
 def _folder() -> Path | None:
     """The shared folder (a git clone in git mode), or None when sync is off."""
     if not get_plugin_setting(NAMESPACE, "enabled", False):
@@ -136,7 +142,8 @@ def _passphrase() -> str:
 def _where() -> str:
     """Names the shared copy, so a snapshot agreed with a different one is not reused."""
     if _method() == "git":
-        return "git:" + _remote().rstrip("/").removesuffix(".git").lower()
+        where = "git:" + _remote().rstrip("/").removesuffix(".git").lower()
+        return where if _branch() == "main" else f"{where}#{_branch()}"
     return "folder:" + str(_folder() or "").lower()
 
 
@@ -490,7 +497,7 @@ def sync_once(interactive: bool = False) -> str:
         repo = None
         if _method() == "git":
             from core import gitsync
-            repo = gitsync.DataRepo(folder, _remote())
+            repo = gitsync.DataRepo(folder, _remote(), _branch())
             try:
                 repo.ensure(interactive=interactive)
             except gitsync.GitError as e:
@@ -506,6 +513,11 @@ def sync_once(interactive: bool = False) -> str:
                 if not repo.fetch(interactive=interactive):
                     result = ("Could not reach the data repository (offline, or git is not "
                               "signed in to GitHub); trying again in a minute.")
+                    if interactive:
+                        try:
+                            repo.check(interactive=True)
+                        except gitsync.GitError as e:
+                            result = f"error: {e}"
                     break
                 repo.reset_to_remote()
                 for name, text in keep.items():
@@ -600,6 +612,8 @@ PLUGIN_SETTINGS = {
          "default": "folder"},
         {"key": "remote", "label": "Private data repository (git), e.g. "
                                    "https://github.com/you/jarvis-data.git", "type": "text"},
+        {"key": "branch", "label": "Branch for the data (git), e.g. jarvis-data; blank = main",
+         "type": "text"},
         {"key": "folder", "label": "Local folder (a cloud-drive folder, or where the git copy lives)",
          "type": "text", "placeholder": _default_folder("folder")},
         {"key": "passphrase", "label": "Sync passphrase (same on every computer; shares your keys "

@@ -41,6 +41,8 @@ Jarvis's memory and settings, kept in step between your computers by
 | `files/` | places, protocols and other small memory files |
 | `handoff_*.json` | each computer's last few turns, so the other can carry on |
 
+This can be its own repository, or a `jarvis-data` branch of a private code repository.
+
 Not here, on purpose: microphone and speaker choices, window scale, folders and paths, the
 routines (they would run twice), the word-for-word conversation log and screen time.
 
@@ -59,7 +61,7 @@ def available() -> bool:
 
 
 def _run(args: list[str], cwd: Path | None, interactive: bool = False,
-         check: bool = True) -> subprocess.CompletedProcess:
+         check: bool = True, want_output: bool = False) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     if not interactive:
         env["GIT_TERMINAL_PROMPT"] = "0"     # never hang the background loop on a password prompt
@@ -71,7 +73,7 @@ def _run(args: list[str], cwd: Path | None, interactive: bool = False,
         # stderr is always captured, so a failure can say what git said; in interactive use
         # stdin stays the console, and git's browser sign-in works as usual.
         p = subprocess.run(["git", *args], cwd=str(cwd) if cwd else None, env=env,
-                           stdout=None if interactive else subprocess.PIPE,
+                           stdout=None if interactive and not want_output else subprocess.PIPE,
                            stderr=subprocess.PIPE, text=True, timeout=TIMEOUT, **kwargs)
     except FileNotFoundError:
         raise GitError("git is not installed (https://git-scm.com/download/win)")
@@ -92,40 +94,41 @@ def _run(args: list[str], cwd: Path | None, interactive: bool = False,
 
 
 class DataRepo:
-    """A clone of the private data repository at `folder`."""
+    """A local copy of ONE branch of the data repository at `folder`.
 
-    def __init__(self, folder: Path, remote: str = ""):
+    The branch can be `main` of a repository of its own, or a branch of any private
+    repository, the code repository included (`jarvis-data`, say). Only that branch is ever
+    fetched, and it starts with no parent, so data history never mixes with code history and
+    the folder never holds a copy of the code."""
+
+    def __init__(self, folder: Path, remote: str = "", branch: str = BRANCH):
         self.folder = Path(folder)
         self.remote = remote.strip()
+        self.branch = (branch or BRANCH).strip()
+        self._remote_has_branch = False
 
     # ── setting up ────────────────────────────────────────────────────────────
     def is_repo(self) -> bool:
         return (self.folder / ".git").exists()
 
     def ensure(self, interactive: bool = False) -> None:
-        """Clone the repository, or start one in the folder, so the folder is ready to use."""
-        if self.is_repo():
-            if self.remote and self.remote_url() != self.remote:
-                if self.remote_url():
-                    _run(["remote", "set-url", "origin", self.remote], self.folder)
-                else:
-                    _run(["remote", "add", "origin", self.remote], self.folder)
-            return
-        if not self.remote:
-            raise GitError("no data repository address set")
-        if self.folder.exists() and any(self.folder.iterdir()):
-            # A folder that already holds files (say an old OneDrive sync folder copied over):
-            # turn it into a clone in place rather than refuse.
-            _run(["init", "-b", BRANCH], self.folder)
-            _run(["remote", "add", "origin", self.remote], self.folder)
-        else:
-            self.folder.parent.mkdir(parents=True, exist_ok=True)
-            _run(["clone", self.remote, str(self.folder)], None, interactive=interactive)
+        """Make the folder a git copy that tracks only the data branch."""
+        if not self.is_repo():
+            if not self.remote:
+                raise GitError("no data repository address set")
+            self.folder.mkdir(parents=True, exist_ok=True)
+            _run(["init", "--quiet"], self.folder)
+            _run(["symbolic-ref", "HEAD", f"refs/heads/{self.branch}"], self.folder)
+        url = self.remote_url()
+        if self.remote and url != self.remote:
+            _run(["remote", "set-url" if url else "add", "origin", self.remote], self.folder)
+        _run(["config", "remote.origin.fetch",
+              f"+refs/heads/{self.branch}:refs/remotes/origin/{self.branch}"], self.folder)
         self._identity()
         self._seed_files()
 
     def _identity(self) -> None:
-        # Commits need a name. Use the one git already has, or a plain one local to this clone.
+        # Commits need a name. Use the one git already has, or a plain one local to this copy.
         for key, val in (("user.name", "Jarvis"), ("user.email", "jarvis@localhost")):
             if not _run(["config", key], self.folder, check=False).stdout.strip():
                 _run(["config", key, val], self.folder)
@@ -140,20 +143,31 @@ class DataRepo:
         return _run(["remote", "get-url", "origin"], self.folder, check=False).stdout.strip()
 
     # ── one round ─────────────────────────────────────────────────────────────
+    def check(self, interactive: bool = False) -> None:
+        """Raise GitError with git's own words when the repository cannot be reached."""
+        _run(["ls-remote", "--heads", "origin", self.branch], self.folder, interactive=interactive)
+
     def fetch(self, interactive: bool = False) -> bool:
         """True when GitHub answered. False means offline or not signed in: try again later."""
-        p = _run(["fetch", "--quiet", "origin"], self.folder, interactive=interactive, check=False)
-        return p.returncode == 0
+        p = _run(["ls-remote", "--heads", "origin", self.branch], self.folder,
+                 interactive=interactive, check=False, want_output=True)
+        if p.returncode != 0:
+            return False
+        self._remote_has_branch = bool((p.stdout or "").strip())
+        if not self._remote_has_branch:
+            return True                       # first computer: nothing there yet
+        return _run(["fetch", "--quiet", "origin"], self.folder, interactive=interactive,
+                    check=False).returncode == 0
 
     def has_remote_branch(self) -> bool:
-        return _run(["rev-parse", "--verify", "--quiet", f"origin/{BRANCH}"],
+        return _run(["rev-parse", "--verify", "--quiet", f"origin/{self.branch}"],
                     self.folder, check=False).returncode == 0
 
     def reset_to_remote(self) -> None:
         """Make the shared files exactly what GitHub has (no local commit is ever the only copy)."""
         if self.has_remote_branch():
-            _run(["checkout", "--quiet", "-B", BRANCH, f"origin/{BRANCH}"], self.folder)
-            _run(["reset", "--quiet", "--hard", f"origin/{BRANCH}"], self.folder)
+            _run(["checkout", "--quiet", "-f", "-B", self.branch, f"origin/{self.branch}"], self.folder)
+            _run(["reset", "--quiet", "--hard", f"origin/{self.branch}"], self.folder)
         self._seed_files()
 
     def commit(self, message: str) -> bool:
@@ -169,11 +183,29 @@ class DataRepo:
         if not self.has_remote_branch():
             return _run(["rev-parse", "--verify", "--quiet", "HEAD"], self.folder,
                         check=False).returncode == 0
-        p = _run(["rev-list", "--count", f"origin/{BRANCH}..HEAD"], self.folder, check=False)
+        p = _run(["rev-list", "--count", f"origin/{self.branch}..HEAD"], self.folder, check=False)
         return p.returncode == 0 and p.stdout.strip() not in ("", "0")
 
     def push(self, interactive: bool = False) -> bool:
         """False when GitHub refused (usually: the other computer pushed first)."""
-        p = _run(["push", "--quiet", "-u", "origin", f"HEAD:{BRANCH}"], self.folder,
-                 interactive=interactive, check=False)
+        p = _run(["push", "--quiet", "-u", "origin", f"HEAD:refs/heads/{self.branch}"],
+                 self.folder, interactive=interactive, check=False)
         return p.returncode == 0
+
+
+def is_public_github(url: str) -> bool | None:
+    """True when GitHub says anyone can see this repository, None when it can't tell."""
+    import re
+    m = re.match(r"(?:https://|git@)github\.com[/:]([^/]+)/([^/]+?)(?:\.git)?/?$", url.strip())
+    if not m:
+        return None
+    try:
+        import requests
+        r = requests.get(f"https://api.github.com/repos/{m.group(1)}/{m.group(2)}", timeout=10)
+    except Exception:
+        return None
+    if r.status_code == 200:
+        return not bool(r.json().get("private"))
+    if r.status_code == 404:
+        return False                          # private (or missing): not visible to the world
+    return None
