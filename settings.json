@@ -36,7 +36,7 @@
   "[\"plugin_config\", \"deepthink\", \"model\"]": "",
   "[\"plugin_config\", \"deepthink\", \"models\", \"…2IEA\"]": "gpt-5.5-pro-2026-04-23",
   "[\"plugin_config\", \"deepthink\", \"provider\"]": "auto",
-  "[\"plugin_config\", \"edition\", \"last_seen\"]": "LIX",
+  "[\"plugin_config\", \"edition\", \"last_seen\"]": "LXII",
   "[\"plugin_config\", \"file_finder\", \"index_roots\"]": "",
   "[\"plugin_config\", \"google\", \"send_requires_confirm\"]": true,
   "[\"plugin_config\", \"home_assistant\", \"token\"]": "",
