@@ -220,7 +220,9 @@ of their own). That branch shares no history with the code, and only it is ever 
 data. A new PC pulls everything before Jarvis even starts, so there is nothing to set up by hand.
 
 Once, on GitHub: make Mark-LVII **private** (the repository → **Settings** → **General** →
-**Danger Zone** → **Change visibility**). `connect` checks this and refuses a public repository.
+**Danger Zone** → **Change visibility**). `connect` checks this and refuses a public repository. A fork can't be made private; to
+sync through it anyway, add `--allow-public` (memory and settings are then readable by anyone,
+keys stay encrypted, and the passphrase must be at least 12 characters).
 Then, with Jarvis closed, in the Mark LVII folder:
 
 1. **On the computer that is already set up** (the G14):
