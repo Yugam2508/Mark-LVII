@@ -41,7 +41,7 @@ does nothing until you set it up, and any plugin can be switched off in the Plug
 | Knowledge folder | "What do my notes say about momentum?" | `plugins/knowledge_base.py` |
 | Interrupt by voice | Talk over JARVIS to stop it | `plugins/voice_interrupt.py` + `main.py` |
 | Smart home | "Turn off the bedroom light", "Movie mode" | `plugins/home_assistant.py` |
-| Device sync | Both PCs share one memory | `plugins/device_sync.py` |
+| Device sync | Every PC shares one memory, settings and keys, through git or OneDrive | `plugins/device_sync.py`, `jarvis_sync.py` |
 | Windows installer | One script for every PC (only needed once now) | `install-windows.ps1` |
 
 Settings for all of these are in **⚙ → PLUGIN SETTINGS**, one section each.
@@ -214,17 +214,41 @@ confirmation.
 
 ## 9. Using JARVIS on all your devices
 
-**Desktop and G14: one memory.** On **both** PCs: **⚙ → PLUGIN SETTINGS → DEVICE SYNC** →
-switch **ON** → leave the folder as suggested (`OneDrive\JARVIS Sync`) → **TEST & SYNC NOW**.
-Make sure OneDrive is signed in with the same Microsoft account on both. What one PC learns
-about you, the other knows within a minute or two. Both can be on at the same time.
+**Desktop and G14: one Jarvis, set up once (through git).** Memory, settings and keys live in
+a **private** GitHub repository of your own, separate from this public code repository. A new
+PC pulls everything before Jarvis even starts, so there is nothing to set up by hand.
 
-Not synced, on purpose:
+Once, on GitHub: create an empty **private** repository called `jarvis-data` at
+https://github.com/new (tick nothing: no README, no licence). Then, with Jarvis closed, in the
+Mark LVII folder:
 
-- **Keys and settings.** Each PC has its own microphone and speakers, so connect Google
-  and Spotify on each.
+1. **On the computer that is already set up** (the G14):
+   `python jarvis_sync.py connect https://github.com/Yugam2508/jarvis-data.git`
+   Pick a sync passphrase when it asks. It encrypts your API keys and tokens on the way to
+   GitHub; the passphrase itself never leaves the computer. Git opens a browser window to sign
+   in to GitHub the first time.
+2. **On the other PC:** `git clone https://github.com/Yugam2508/Mark-LVII`, run
+   `install-windows.ps1` (or `python setup.py`), then the same
+   `python jarvis_sync.py connect https://github.com/Yugam2508/jarvis-data.git` with the
+   **same passphrase**. Start Jarvis: it already knows you and has your keys.
+
+From then on each Jarvis syncs every minute while it runs, and both can be on at the same
+time. `python jarvis_sync.py now` syncs on demand; `status` shows the setup; `off` stops it.
+Code updates are separate: `git pull` in the Mark LVII folder as before.
+
+*Through OneDrive instead:* **⚙ → PLUGIN SETTINGS → DEVICE SYNC** → switch **ON** → *Through*
+`folder` → leave the folder as suggested (`OneDrive\JARVIS Sync`) → **TEST & SYNC NOW** on
+both PCs. Moving from OneDrive to git loses nothing: the first git round is a union of both.
+
+What travels: memory, places, protocols, names, voice, wake word, plugins on/off, plugin
+options, providers, and (with a passphrase) keys and tokens. Not synced, on purpose:
+
+- **This machine's hardware and folders.** Microphone, speakers, voice sensitivity, window
+  scale, and any setting that names a folder or path.
 - **Routines.** Set up the morning briefing and routines on **one** PC only (the desktop),
   or you'll hear them twice.
+- **Google sign-ins** (Gmail, Calendar) keep their token files on each PC; sign in once per PC.
+- The word-for-word conversation log and screen time stay per PC.
 
 **OnePlus 13: remote control.**
 
