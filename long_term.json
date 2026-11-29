@@ -1,18 +1,28 @@
 {
+  "core_self": {},
+  "core_user": {},
+  "identity": {
+    "language": {
+      "updated": "2026-11-29",
+      "value": "English"
+    }
+  },
+  "monitors": {},
+  "notes": {
+    "phone_app_project_status": {
+      "updated": "2026-11-29",
+      "value": "Opening Android Studio to start work."
+    }
+  },
+  "preferences": {},
   "projects": {},
   "relationships": {},
-  "notes": {},
-  "core_user": {},
-  "preferences": {},
-  "wishes": {},
   "sessions": [
     {
       "date": "2026-11-29",
-      "summary": "The user discussed implementing updates to allow for switching between different AI models. They also monitored and encouraged progress on training for an IRONMAN 70.3.",
-      "language": "English"
+      "language": "English",
+      "summary": "The user discussed implementing updates to allow for switching between different AI models. They also monitored and encouraged progress on training for an IRONMAN 70.3."
     }
   ],
-  "core_self": {},
-  "identity": {},
-  "monitors": {}
+  "wishes": {}
 }
