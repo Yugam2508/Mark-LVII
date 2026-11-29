@@ -15,7 +15,12 @@
     }
   },
   "preferences": {},
-  "projects": {},
+  "projects": {
+    "assistant_improvements": {
+      "updated": "2026-11-29",
+      "value": "forked an existing assistant and added Gmail, Calendar, and phone integration"
+    }
+  },
   "relationships": {},
   "sessions": [
     {
