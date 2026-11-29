@@ -1,6 +1,20 @@
 {
-  "core_self": {},
-  "core_user": {},
+  "core_self": {
+    "address_form": {
+      "updated": "2026-11-29",
+      "value": "Use Yugam, not sir"
+    },
+    "friend_interaction": {
+      "updated": "2026-11-29",
+      "value": "do not assume it is the user when voice changes"
+    }
+  },
+  "core_user": {
+    "name": {
+      "updated": "2026-11-29",
+      "value": "Yugam"
+    }
+  },
   "identity": {
     "language": {
       "updated": "2026-11-29",
