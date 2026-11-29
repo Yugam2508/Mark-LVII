@@ -21,7 +21,14 @@
       "value": "English"
     }
   },
-  "monitors": {},
+  "monitors": {
+    "cab_fare_comparison_apis": {
+      "added": "2026-11-29",
+      "last_check": "",
+      "last_hash": "",
+      "topic": "cab fare comparison APIs"
+    }
+  },
   "notes": {
     "phone_app_project_status": {
       "updated": "2026-11-29",
