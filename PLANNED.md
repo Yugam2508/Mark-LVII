@@ -63,6 +63,9 @@ Build step 1 first: nearly everything else gets simpler once there is one brain.
 
 ## Done
 
+- 2026-11-29 — Device sync through git: memory, settings and encrypted keys in a private
+  data repository; `python jarvis_sync.py connect <repo>` sets up a new PC in one step.
+
 - 2026-11-27 — v1.5: holographic HUD with satellites; presence (free / busy / away),
   cards that stay, welcome-back summary, silence when you talk to someone else; confirm
   by voice; Claude Code control (plan / go ahead / follow up / stop / open); voice

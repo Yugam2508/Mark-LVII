@@ -1,0 +1,114 @@
+"""
+jarvis_sync.py — connect this computer to your private Jarvis data repository.
+
+Run it once on every computer, from the Mark LVII folder, with Jarvis closed:
+
+    python jarvis_sync.py connect https://github.com/<you>/jarvis-data.git
+
+On the first computer it pushes this Jarvis's memory, settings and (with a passphrase)
+encrypted keys to the repository. On every other computer it pulls them in, so Jarvis opens
+already set up. After that Jarvis keeps both in step by itself every minute while it runs.
+
+    python jarvis_sync.py now       sync once, now
+    python jarvis_sync.py status    show how this computer is set up
+    python jarvis_sync.py off       stop syncing on this computer (nothing is deleted)
+
+The repository must be PRIVATE and must not be the public code repository. Create an empty
+one at https://github.com/new (no README), or with the GitHub CLI:
+
+    gh repo create jarvis-data --private
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import sys
+from pathlib import Path
+
+os.environ["JARVIS_SYNC_NO_THREAD"] = "1"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from core import gitsync  # noqa: E402
+from memory.config_manager import get_plugin_config, save_plugin_config  # noqa: E402
+from plugins import device_sync  # noqa: E402
+
+CODE_REPO_NAMES = ("mark-lvii",)
+
+
+def _looks_public_code_repo(url: str) -> bool:
+    tail = url.rstrip("/").removesuffix(".git").rsplit("/", 1)[-1].lower()
+    return tail in CODE_REPO_NAMES
+
+
+def connect(url: str, folder: str | None, passphrase: str | None) -> int:
+    if not gitsync.available():
+        print("git is not installed. Install it from https://git-scm.com/download/win and run again.")
+        return 1
+    if _looks_public_code_repo(url):
+        print("That is the public code repository. Your memory and keys must go to a separate,\n"
+              "PRIVATE repository, e.g. https://github.com/<you>/jarvis-data.git")
+        return 1
+    cfg = get_plugin_config(device_sync.NAMESPACE)
+    if passphrase is None:
+        have = " (Enter keeps the one already set)" if cfg.get("passphrase") else ""
+        print("A sync passphrase lets your API keys and tokens travel too, encrypted.\n"
+              "Use the SAME passphrase on every computer. Leave blank to keep keys local." + have)
+        passphrase = getpass.getpass("Sync passphrase: ")
+        if passphrase:
+            again = getpass.getpass("Again: ")
+            if again != passphrase:
+                print("The two did not match; nothing changed.")
+                return 1
+        else:
+            passphrase = str(cfg.get("passphrase") or "")
+    values = {"enabled": True, "method": "git", "remote": url.strip(),
+              "folder": folder or cfg.get("folder") or device_sync._default_folder("git"),
+              "passphrase": passphrase}
+    save_plugin_config(device_sync.NAMESPACE, values)
+    print(f"Data folder: {values['folder']}")
+    print("Syncing (git may open a browser window to sign in to GitHub the first time)…")
+    result = device_sync.sync_once(interactive=True)
+    print(result)
+    return 0 if result.startswith("in sync") else 1
+
+
+def status() -> int:
+    cfg = get_plugin_config(device_sync.NAMESPACE)
+    if not cfg.get("enabled"):
+        print("Device sync is off on this computer.")
+        return 0
+    print(f"Through:    {device_sync._method()}")
+    if device_sync._method() == "git":
+        print(f"Repository: {device_sync._remote()}")
+    print(f"Folder:     {device_sync._folder()}")
+    print(f"Keys:       {'shared, encrypted' if cfg.get('passphrase') else 'kept on this computer'}")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Keep Jarvis the same on every computer.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("connect", help="connect this computer to your private data repository")
+    c.add_argument("url", help="e.g. https://github.com/<you>/jarvis-data.git")
+    c.add_argument("--folder", help="where the local copy lives (default ~/JARVIS Data)")
+    c.add_argument("--passphrase", help="sync passphrase (asked for when left out)")
+    sub.add_parser("now", help="sync once, now")
+    sub.add_parser("status", help="show the setup on this computer")
+    sub.add_parser("off", help="stop syncing on this computer")
+    a = ap.parse_args(argv)
+    if a.cmd == "connect":
+        return connect(a.url, a.folder, a.passphrase)
+    if a.cmd == "now":
+        r = device_sync.sync_once(interactive=True)
+        print(r)
+        return 0 if r.startswith("in sync") else 1
+    if a.cmd == "off":
+        save_plugin_config(device_sync.NAMESPACE, {"enabled": False})
+        print("Device sync is off on this computer. Your data repository is untouched.")
+        return 0
+    return status()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

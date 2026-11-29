@@ -1,46 +1,60 @@
 """
-plugins/device_sync.py — one memory for every computer JARVIS runs on.
+plugins/device_sync.py — one Jarvis for every computer it runs on.
 
 THE PROBLEM
-    JARVIS keeps what it knows about you in memory/long_term.json, inside the
-    install folder. Run it on a desktop and a laptop and you get two assistants
-    that each know half of you.
+    Jarvis keeps what it knows about you in memory/long_term.json and its settings and keys
+    in config/api_keys.json, inside the install folder. Run it on a desktop and a laptop and
+    you get two assistants that each know half of you, and a second computer to set up by hand.
 
 WHAT THIS DOES
-    Every minute (and at start-up) it merges this computer's memory with a copy in
-    a folder your cloud drive already syncs — OneDrive by default on Windows:
+    Every minute (and at start-up) it merges this computer with a shared copy, kept in one of:
 
-        %OneDrive%\\JARVIS Sync\\long_term.json
+      * git (recommended) — a clone of a PRIVATE GitHub repository of your own, for example
+        Yugam2508/jarvis-data. Set up with one command on each computer:
 
-    Point both computers at the same folder in ⚙ → PLUGIN SETTINGS → DEVICE SYNC
-    and switch it on. Nothing else to set up; OneDrive (or Google Drive / Dropbox
-    desktop) moves the file between machines.
+            python jarvis_sync.py connect https://github.com/<you>/jarvis-data.git
+
+        The first computer pushes what it has; every other computer pulls it before Jarvis
+        even starts, so a new PC opens already knowing you, with your keys in place.
+        (core/gitsync.py does the git part.)
+
+      * folder — a folder your cloud drive syncs, OneDrive by default:
+        %OneDrive%\\JARVIS Sync. This is how it worked before git and still works.
+
+WHAT IS SHARED
+    * memory/long_term.json — merged entry by entry.
+    * Settings from config/api_keys.json — names, voice, wake word, plugins on/off, plugin
+      options, providers — merged setting by setting.
+    * Keys, tokens and passwords — only when a sync passphrase is set, and then only
+      encrypted (secrets.enc). The passphrase stays on each computer and never goes into
+      the shared copy. No passphrase: keys stay on the computer they were typed on.
+    * Small memory files: memory/places.json and memory/protocols.json.
+
+WHAT IS NOT SHARED, ON PURPOSE
+    * Microphone and speakers, voice sensitivity, window scale — they belong to the machine.
+    * Anything that names a folder, path or drive — another computer has other ones.
+    * Routines — a briefing that lives on both machines would be said twice.
+    * The word-for-word conversation log, screen time, task workspaces and caches.
 
 HOW THE MERGE STAYS CORRECT
-    A plain "newest file wins" copy loses whatever the other computer learnt in
-    the meantime, and a plain union brings back anything you told one of them to
-    forget. So this is a three-way merge per memory entry, against a snapshot of
-    what this computer last agreed with the shared copy:
+    A plain "newest wins" copy loses whatever the other computer learnt in the meantime, and a
+    plain union brings back anything you told one of them to forget. So every entry (memory
+    entry, setting, key, whole small file) is merged three ways, against a snapshot of what this
+    computer last agreed with the shared copy:
 
         unchanged here, changed there     -> take theirs (including a deletion)
         changed here, unchanged there     -> keep ours   (including a deletion)
-        changed on both                   -> keep ours; the other side picks it
-                                             up on its next run
+        changed on both                   -> keep ours; the other side picks it up next round
 
-    Both computers can be on at the same time. The shared file is written to a
-    temporary name and renamed, so a cloud client never uploads half a file.
-
-WHAT IS NOT SYNCED, ON PURPOSE
-    * config/api_keys.json — it holds per-machine choices (which microphone and
-      speakers, window scale) next to your keys. Set each computer up once.
-    * Routines — a briefing or reminder that lives on both machines would be said
-      twice. Keep routines on the computer you use most.
-    * The to-do list needs nothing: todo_list keeps it in Google Tasks, which every
-      device (including your phone) already sees.
+    The snapshot remembers WHICH shared copy it was agreed with. Pointing a computer at a new
+    one (moving from OneDrive to git, say) starts from no snapshot, so nothing is read as
+    "deleted there" and nothing is lost: the first round is a union.
 """
 from __future__ import annotations
 
+import base64
 import copy
+import hashlib
 import json
 import os
 import platform
@@ -49,32 +63,84 @@ import time
 from pathlib import Path
 
 from core import outcome
-from memory import memory_manager
-from memory.config_manager import CONFIG_DIR, get_plugin_setting
+from memory import config_manager, memory_manager
+from memory.config_manager import BASE_DIR, CONFIG_DIR, get_plugin_setting
 
 NAMESPACE = "device_sync"
 SNAPSHOT_FILE = CONFIG_DIR / "device_sync_base.json"   # what we last agreed on
 SHARED_NAME = "long_term.json"
+SETTINGS_NAME = "settings.json"
+SECRETS_NAME = "secrets.enc"
+FILES_DIR = "files"
 INTERVAL_SECONDS = 60
+MAX_ROUNDS = 3
+
+# Small memory files shared whole (merged as one entry each).
+SHARED_FILES = ("places.json", "protocols.json")
+
+# Settings that belong to the machine, not to you. Paths into api_keys.json; a prefix covers
+# everything under it.
+PER_MACHINE = (
+    ("input_device",), ("output_device",), ("ui_scale",),
+    ("start_sensitivity",), ("end_sensitivity",), ("turn_tuning",),
+    ("plugin_config", NAMESPACE),                 # how THIS computer syncs, passphrase included
+    ("plugin_config", "device_link", "device_name"),
+    ("plugin_config", "backup"),                  # backup folder and schedule are per machine
+)
+# A setting whose name says it is a place on disk stays put.
+_PATHISH = ("folder", "path", "dir", "drive", "exe", "install")
+# Same rule as plugins/backup.py: a name that looks like a secret is treated as one.
+import re as _re  # noqa: E402
+_SECRET = _re.compile(r"(token|secret|password|passwd|api_?key|key$|_key|credential|refresh|cookie|"
+                      r"session|client_id|private|auth)", _re.I)
 
 _lock = threading.Lock()
 _status = {"last_run": None, "last_result": "not run yet", "changes_in": 0, "changes_out": 0}
 
 
-def _default_folder() -> str:
+# ── where the shared copy lives ──────────────────────────────────────────────
+def _default_folder(method: str | None = None) -> str:
+    method = method or _method()
+    if method == "git":
+        return str(Path.home() / "JARVIS Data")
     root = os.environ.get("OneDrive") or os.environ.get("OneDriveConsumer")
     if root:
         return str(Path(root) / "JARVIS Sync")
     return str(Path.home() / "JARVIS Sync")
 
 
+def _method() -> str:
+    m = str(get_plugin_setting(NAMESPACE, "method", "") or "").strip().lower()
+    if m in ("git", "folder"):
+        return m
+    # A remote address alone means git, so `connect` and a hand edit both just work.
+    return "git" if str(get_plugin_setting(NAMESPACE, "remote", "") or "").strip() else "folder"
+
+
+def _remote() -> str:
+    return str(get_plugin_setting(NAMESPACE, "remote", "") or "").strip()
+
+
 def _folder() -> Path | None:
+    """The shared folder (a git clone in git mode), or None when sync is off."""
     if not get_plugin_setting(NAMESPACE, "enabled", False):
         return None
     raw = str(get_plugin_setting(NAMESPACE, "folder", "") or "").strip()
-    return Path(raw or _default_folder()).expanduser()
+    return Path(os.path.expandvars(raw or _default_folder())).expanduser()
 
 
+def _passphrase() -> str:
+    return str(get_plugin_setting(NAMESPACE, "passphrase", "") or "")
+
+
+def _where() -> str:
+    """Names the shared copy, so a snapshot agreed with a different one is not reused."""
+    if _method() == "git":
+        return "git:" + _remote().rstrip("/").removesuffix(".git").lower()
+    return "folder:" + str(_folder() or "").lower()
+
+
+# ── small helpers ─────────────────────────────────────────────────────────────
 def _read_json(path: Path) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -85,11 +151,43 @@ def _read_json(path: Path) -> dict | None:
         return None   # mid-download by the cloud client, or corrupt: skip this round
 
 
-def _write_atomic(path: Path, data: dict) -> None:
+def _write_atomic(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + f".{platform.node() or 'pc'}.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    text = data if isinstance(data, str) else json.dumps(data, indent=2, ensure_ascii=False,
+                                                          sort_keys=True)
+    tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
+
+
+def _k(path: tuple) -> str:
+    return json.dumps(list(path), ensure_ascii=False)
+
+
+def _unk(key: str) -> tuple:
+    return tuple(json.loads(key))
+
+
+# ── the merge ─────────────────────────────────────────────────────────────────
+_GONE = object()
+
+
+def merge_flat(base: dict, ours: dict, theirs: dict) -> tuple[dict, int, int]:
+    """Three-way merge of two flat {key: value} stores. Returns (merged, taken_in, sent_out)."""
+    merged, taken_in, sent_out = {}, 0, 0
+    for k in set(base) | set(ours) | set(theirs):
+        bv, ov, tv = base.get(k, _GONE), ours.get(k, _GONE), theirs.get(k, _GONE)
+        if ov == tv:
+            result = ov
+        elif ov == bv:          # only they changed it
+            result, taken_in = tv, taken_in + 1
+        elif tv == bv:          # only we changed it
+            result, sent_out = ov, sent_out + 1
+        else:                   # both changed it: ours, the other side follows
+            result, sent_out = ov, sent_out + 1
+        if result is not _GONE:
+            merged[k] = result
+    return merged, taken_in, sent_out
 
 
 def _flatten(mem: dict) -> dict[tuple[str, str], object]:
@@ -113,54 +211,319 @@ def _unflatten(flat: dict[tuple[str, str], object], categories: set[str]) -> dic
     return mem
 
 
-_GONE = object()
-
-
 def merge(base: dict, ours: dict, theirs: dict) -> tuple[dict, int, int]:
     """Three-way merge of two memory stores. Returns (merged, taken_in, sent_out)."""
-    b, o, t = _flatten(base), _flatten(ours), _flatten(theirs)
-    merged, taken_in, sent_out = {}, 0, 0
-    for k in set(b) | set(o) | set(t):
-        bv, ov, tv = b.get(k, _GONE), o.get(k, _GONE), t.get(k, _GONE)
-        if ov == tv:
-            result = ov
-        elif ov == bv:          # only they changed it
-            result, taken_in = tv, taken_in + 1
-        elif tv == bv:          # only we changed it
-            result, sent_out = ov, sent_out + 1
-        else:                   # both changed it: ours, the other side follows
-            result, sent_out = ov, sent_out + 1
-        if result is not _GONE:
-            merged[k] = result
-    cats = {c for (c, _) in merged} | set(ours) | set(theirs)
-    return _unflatten(merged, cats), taken_in, sent_out
+    flat, taken_in, sent_out = merge_flat(_flatten(base), _flatten(ours), _flatten(theirs))
+    cats = {c for (c, _) in flat} | set(ours) | set(theirs)
+    return _unflatten(flat, cats), taken_in, sent_out
 
 
-def sync_once() -> str:
+# ── settings: which parts of api_keys.json travel ────────────────────────────
+def flatten_settings(data: dict, prefix: tuple = ()) -> dict[tuple, object]:
+    """Every leaf of a nested settings dict, keyed by its path. An empty dict is a leaf."""
+    out = {}
+    for k, v in (data or {}).items():
+        p = prefix + (str(k),)
+        if isinstance(v, dict) and v:
+            out.update(flatten_settings(v, p))
+        else:
+            out[p] = v
+    return out
+
+
+def unflatten_settings(flat: dict[tuple, object]) -> dict:
+    root: dict = {}
+    # Shorter paths first, so a deeper value wins over a stale leaf at its parent.
+    for path, v in sorted(flat.items(), key=lambda kv: len(kv[0])):
+        node = root
+        for part in path[:-1]:
+            nxt = node.get(part)
+            if not isinstance(nxt, dict):
+                nxt = node[part] = {}
+            node = nxt
+        if isinstance(node.get(path[-1]), dict) and node[path[-1]] and not isinstance(v, dict):
+            continue
+        node[path[-1]] = v
+    return root
+
+
+def _is_per_machine(path: tuple) -> bool:
+    if any(path[:len(pm)] == pm for pm in PER_MACHINE):
+        return True
+    last = path[-1].lower()
+    return any(w in last for w in _PATHISH)
+
+
+def _is_secret(path: tuple, value) -> bool:
+    if isinstance(value, bool) or value in (None, "", [], {}):
+        return False
+    return "creds" in path or any(_SECRET.search(p) for p in path)
+
+
+def classify(data: dict) -> tuple[dict, dict]:
+    """(shared settings, secrets) from a whole api_keys.json, both flat and string-keyed."""
+    shared, secrets = {}, {}
+    for path, v in flatten_settings(data).items():
+        if _is_per_machine(path):
+            continue
+        (secrets if _is_secret(path, v) else shared)[_k(path)] = v
+    return shared, secrets
+
+
+# ── secrets: encrypted with the passphrase ───────────────────────────────────
+def _fernet(passphrase: str, salt: bytes):
+    from cryptography.fernet import Fernet
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=390_000)
+    return Fernet(base64.urlsafe_b64encode(kdf.derive(passphrase.encode("utf-8"))))
+
+
+class WrongPassphrase(Exception):
+    pass
+
+
+def encrypt_secrets(secrets: dict, passphrase: str, salt: bytes | None = None) -> str:
+    salt = salt or os.urandom(16)
+    token = _fernet(passphrase, salt).encrypt(json.dumps(secrets, sort_keys=True).encode("utf-8"))
+    return json.dumps({"v": 1, "kdf": "pbkdf2-sha256-390000",
+                       "salt": base64.b64encode(salt).decode(), "data": token.decode()}, indent=2)
+
+
+def decrypt_secrets(text: str, passphrase: str) -> tuple[dict, bytes]:
+    from cryptography.fernet import InvalidToken
+    blob = json.loads(text)
+    salt = base64.b64decode(blob["salt"])
+    try:
+        raw = _fernet(passphrase, salt).decrypt(blob["data"].encode())
+    except InvalidToken:
+        raise WrongPassphrase()
+    return json.loads(raw.decode("utf-8")), salt
+
+
+def _crypto_ok() -> bool:
+    try:
+        import cryptography  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+# ── this computer's side ──────────────────────────────────────────────────────
+def _mem_dir() -> Path:
+    return BASE_DIR / "memory"
+
+
+def _local_files() -> dict:
+    out = {}
+    for name in SHARED_FILES:
+        try:
+            out[name] = (_mem_dir() / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            pass
+    return out
+
+
+def _write_local_files(before: dict, merged: dict) -> None:
+    for name in set(before) | set(merged):
+        p = _mem_dir() / name
+        if name in merged and before.get(name) != merged[name]:
+            _write_atomic(p, merged[name])
+        elif name not in merged and name in before:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
+def _apply_settings(shared: dict, secrets: dict | None) -> None:
+    """Write merged settings (and secrets, when they are synced) into api_keys.json,
+    leaving everything that belongs to this machine as it is."""
+    with config_manager._lock:
+        data = config_manager._read_for_write()
+        flat = flatten_settings(data)
+        cur_shared, cur_secret = classify(data)
+        for key in cur_shared:
+            flat.pop(_unk(key), None)
+        if secrets is not None:
+            for key in cur_secret:
+                flat.pop(_unk(key), None)
+        for key, v in shared.items():
+            flat[_unk(key)] = v
+        for key, v in (secrets or {}).items():
+            flat[_unk(key)] = v
+        new = unflatten_settings(flat)
+        if new != data:
+            config_manager._write_config(new)
+
+
+# ── one round ─────────────────────────────────────────────────────────────────
+def _load_base() -> dict:
+    snap = _read_json(SNAPSHOT_FILE) or {}
+    if "v" not in snap:                        # the old snapshot: memory only, OneDrive folder
+        snap = {"v": 2, "where": "folder:" + str(_folder() or "").lower() if snap else "",
+                "memory": snap}
+    if snap.get("where") != _where():
+        return {}                              # agreed with another shared copy: start afresh
+    return snap
+
+
+class _Retry(Exception):
+    pass
+
+
+def _round(folder: Path, repo) -> tuple[int, int, str]:
+    """Merge once. Raises _Retry when GitHub refused the push."""
+    note = ""
+    base = _load_base()
+    passphrase = _passphrase()
+
+    # ours
+    ours_mem = memory_manager.load_memory()
+    ours_set, ours_sec = classify(config_manager.load_api_keys())
+    ours_files = _local_files()
+
+    # theirs
+    shared_mem = folder / SHARED_NAME
+    theirs_mem = _read_json(shared_mem)
+    if theirs_mem is None:
+        if shared_mem.exists():
+            raise RuntimeError("The shared memory file is being synced right now; trying again later.")
+        theirs_mem = {}
+    theirs_set = _read_json(folder / SETTINGS_NAME) or {}
+    theirs_files = {}
+    for name in SHARED_FILES:
+        try:
+            theirs_files[name] = (folder / FILES_DIR / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            pass
+
+    sync_secrets = bool(passphrase) and _crypto_ok()
+    theirs_sec, salt = {}, None
+    sec_path = folder / SECRETS_NAME
+    if sync_secrets and sec_path.exists():
+        try:
+            theirs_sec, salt = decrypt_secrets(sec_path.read_text(encoding="utf-8"), passphrase)
+        except WrongPassphrase:
+            sync_secrets = False
+            note = " Keys not synced: the passphrase here differs from the other computer's."
+        except (OSError, ValueError, KeyError):
+            sync_secrets = False
+            note = " Keys not synced: secrets.enc could not be read."
+    elif passphrase and not _crypto_ok():
+        note = " Keys not synced: install the cryptography package (pip install cryptography)."
+    elif not passphrase:
+        note = " Keys stay on each computer (no sync passphrase set)."
+
+    # merge
+    mem, i1, o1 = merge(base.get("memory", {}), ours_mem, theirs_mem)
+    st, i2, o2 = merge_flat(base.get("settings", {}), ours_set, theirs_set)
+    fl, i3, o3 = merge_flat(base.get("files", {}), ours_files, theirs_files)
+    sec, i4, o4 = (merge_flat(base.get("secrets", {}), ours_sec, theirs_sec)
+                   if sync_secrets else ({}, 0, 0))
+
+    # write the shared copy
+    if mem != theirs_mem:
+        _write_atomic(shared_mem, mem)
+    if st != theirs_set:
+        _write_atomic(folder / SETTINGS_NAME, st)
+    for name in set(fl) | set(theirs_files):
+        p = folder / FILES_DIR / name
+        if name in fl and fl[name] != theirs_files.get(name):
+            _write_atomic(p, fl[name])
+        elif name not in fl and p.exists():
+            p.unlink()
+    if sync_secrets and (sec != theirs_sec or not sec_path.exists()):
+        _write_atomic(sec_path, encrypt_secrets(sec, passphrase, salt))
+
+    if repo is not None:
+        host = platform.node() or "pc"
+        repo.commit(f"sync from {host}")
+        if repo.ahead() and not repo.push():
+            raise _Retry()
+
+    # only now, with the shared copy accepted, change this computer — merged three ways
+    # against what we read, so anything said in the last few seconds is kept too
+    now_mem = memory_manager.load_memory()
+    final_mem = mem if now_mem == ours_mem else merge(ours_mem, now_mem, mem)[0]
+    if final_mem != now_mem:
+        memory_manager.save_memory(copy.deepcopy(final_mem))
+    now_set, now_sec = classify(config_manager.load_api_keys())
+    final_set = st if now_set == ours_set else merge_flat(ours_set, now_set, st)[0]
+    final_sec = None
+    if sync_secrets:
+        final_sec = sec if now_sec == ours_sec else merge_flat(ours_sec, now_sec, sec)[0]
+    if final_set != now_set or (final_sec is not None and final_sec != now_sec):
+        _apply_settings(final_set, final_sec)
+    now_files = _local_files()
+    final_fl = fl if now_files == ours_files else merge_flat(ours_files, now_files, fl)[0]
+    _write_local_files(now_files, final_fl)
+
+    snap = {"v": 2, "where": _where(), "memory": mem, "settings": st, "files": fl}
+    if sync_secrets:
+        snap["secrets"] = sec
+    elif base.get("secrets"):
+        snap["secrets"] = base["secrets"]
+    _write_atomic(SNAPSHOT_FILE, snap)
+    return i1 + i2 + i3 + i4, o1 + o2 + o3 + o4, note
+
+
+def _own_device_files(folder: Path) -> dict[str, str]:
+    """This computer's handoff file, written between rounds; kept across the reset."""
+    out = {}
+    try:
+        from core import handoff
+        name = f"handoff_{handoff._safe(handoff.device_name())}.json"
+        p = folder / name
+        if p.exists():
+            out[name] = p.read_text(encoding="utf-8")
+    except Exception:
+        pass
+    return out
+
+
+def sync_once(interactive: bool = False) -> str:
     folder = _folder()
     if folder is None:
         return "Device sync is switched off."
-    shared = folder / SHARED_NAME
     with _lock:
-        ours = memory_manager.load_memory()
-        theirs = _read_json(shared)
-        if theirs is None:
-            if shared.exists():
-                return "The shared memory file is being synced right now; trying again later."
-            theirs = {}
-        base = _read_json(SNAPSHOT_FILE) or {}
-        merged, taken_in, sent_out = merge(base, ours, theirs)
+        repo = None
+        if _method() == "git":
+            from core import gitsync
+            repo = gitsync.DataRepo(folder, _remote())
+            try:
+                repo.ensure(interactive=interactive)
+            except gitsync.GitError as e:
+                _status.update(last_run=time.strftime("%H:%M:%S"), last_result=f"error: {e}")
+                return _status["last_result"]
+        else:
+            folder.mkdir(parents=True, exist_ok=True)
 
-        if merged != ours:
-            memory_manager.save_memory(copy.deepcopy(merged))
-        if merged != theirs:
-            _write_atomic(shared, merged)
-        _write_atomic(SNAPSHOT_FILE, merged)
-
-    _status.update(last_run=time.strftime("%H:%M:%S"), changes_in=taken_in,
-                   changes_out=sent_out,
-                   last_result=f"in sync ({taken_in} from other devices, {sent_out} sent)")
-    return _status["last_result"]
+        result = None
+        for _ in range(MAX_ROUNDS):
+            if repo is not None:
+                keep = _own_device_files(folder)
+                if not repo.fetch(interactive=interactive):
+                    result = ("Could not reach the data repository (offline, or git is not "
+                              "signed in to GitHub); trying again in a minute.")
+                    break
+                repo.reset_to_remote()
+                for name, text in keep.items():
+                    _write_atomic(folder / name, text)
+            try:
+                taken_in, sent_out, note = _round(folder, repo)
+            except _Retry:
+                continue
+            except RuntimeError as e:
+                result = str(e)
+                break
+            _status.update(changes_in=taken_in, changes_out=sent_out)
+            result = (f"in sync ({taken_in} from other devices, {sent_out} sent)." + note).strip()
+            break
+        else:
+            result = "The other computer kept pushing at the same moment; trying again in a minute."
+    _status.update(last_run=time.strftime("%H:%M:%S"), last_result=result)
+    return result
 
 
 def _loop() -> None:
@@ -179,6 +542,8 @@ _thread: threading.Thread | None = None
 
 def _start() -> None:
     global _thread
+    if os.environ.get("JARVIS_SYNC_NO_THREAD"):
+        return                                 # jarvis_sync.py and tests drive it themselves
     if _thread is None:
         _thread = threading.Thread(target=_loop, name="device_sync", daemon=True)
         _thread.start()
@@ -186,24 +551,33 @@ def _start() -> None:
 
 def _test(values: dict) -> tuple[bool, str]:
     """The TEST & SYNC NOW button."""
-    folder = Path(str(values.get("folder") or "").strip() or _default_folder()).expanduser()
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        probe = folder / ".jarvis_write_test"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
-    except OSError as e:
-        return False, f"Cannot write to {folder}: {e}"
+    method = str(values.get("method") or "").lower() or ("git" if values.get("remote") else "folder")
+    folder = Path(os.path.expandvars(str(values.get("folder") or "").strip()
+                                     or _default_folder(method))).expanduser()
+    if method == "git":
+        from core import gitsync
+        if not gitsync.available():
+            return False, "git is not installed. Get it from https://git-scm.com/download/win"
+        if not str(values.get("remote") or "").strip():
+            return False, "Put the address of your private data repository in the box first."
+    else:
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            probe = folder / ".jarvis_write_test"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+        except OSError as e:
+            return False, f"Cannot write to {folder}: {e}"
     if not values.get("enabled"):
-        return True, f"{folder} is writable. Switch ON and save to start syncing."
+        return True, "Looks fine. Switch ON and save to start syncing."
     return True, sync_once()
 
 
 PLUGIN = {
     "name": "device_sync",
     "description": (
-        "Reports or runs the memory sync between the user's computers. Use when they "
-        "ask whether their computers are in sync, or to sync now."
+        "Reports or runs the sync of memory, settings and keys between the user's computers. "
+        "Use when they ask whether their computers are in sync, or to sync now."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -213,17 +587,24 @@ PLUGIN = {
         "required": ["action"],
     },
     "tier": "extra",
-    "brief": "Memory sync between computers: status / sync_now.",
+    "brief": "Memory and settings sync between computers: status / sync_now.",
 }
 
 PLUGIN_SETTINGS = {
     "namespace": NAMESPACE,
-    "title": "DEVICE SYNC (MEMORY ACROSS COMPUTERS)",
+    "title": "DEVICE SYNC (ONE JARVIS ON EVERY COMPUTER)",
     "fields": [
-        {"key": "enabled", "label": "Sync memory with my other computers", "type": "toggle",
+        {"key": "enabled", "label": "Sync with my other computers", "type": "toggle",
          "default": False},
-        {"key": "folder", "label": "Shared folder (same on every computer)", "type": "text",
-         "placeholder": _default_folder()},
+        {"key": "method", "label": "Through", "type": "choice", "options": ["git", "folder"],
+         "default": "folder"},
+        {"key": "remote", "label": "Private data repository (git), e.g. "
+                                   "https://github.com/you/jarvis-data.git", "type": "text"},
+        {"key": "folder", "label": "Local folder (a cloud-drive folder, or where the git copy lives)",
+         "type": "text", "placeholder": _default_folder("folder")},
+        {"key": "passphrase", "label": "Sync passphrase (same on every computer; shares your keys "
+                                       "encrypted; blank keeps keys on each computer)",
+         "type": "password"},
     ],
     "action": {"label": "TEST & SYNC NOW", "run": _test},
 }
@@ -236,7 +617,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return outcome.failed("device_sync", "sync is switched off; turn it on in "
                                   "plugin settings on each computer")
         result = sync_once() if action == "sync_now" else _status["last_result"]
-        return outcome.done(f"device_sync_{action}", result=result,
+        return outcome.done(f"device_sync_{action}", result=result, through=_method(),
                             last_run=_status["last_run"], folder=str(_folder()))
     except Exception as e:
         return outcome.failed(f"device_sync_{action}", f"sync error: {e}")
