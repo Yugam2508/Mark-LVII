@@ -172,6 +172,12 @@ class PipelineEngine:
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
         self._vad_started = False
+        # Neural detector + adaptive end of turn (providers/stt_turn.py).
+        # Loaded lazily on the first frame; None means "energy only".
+        self._nvad = None
+        self._nvad_tried = False
+        self._partial: Optional[asyncio.Task] = None   # early recognition
+        self._partial_text: Optional[str] = None
         # Per-turn stage timings, printed to the console when the turn ends.
         self._timing: dict = {}
 
@@ -273,22 +279,14 @@ class PipelineEngine:
             return
         import numpy as np
 
-        rms = float(np.sqrt(np.mean(samples * samples)))
         ms = samples.size / _a.MIC_RATE * 1000.0
+        loud = self._is_speech(samples)
 
-        # The floor tracks downward quickly and upward slowly: a room that goes
-        # quiet should be recognised at once, while one loud moment must not
-        # raise the bar so far that the next sentence is inaudible to it.
-        if rms < self._vad_floor:
-            self._vad_floor = rms
-        else:
-            self._vad_floor += (rms - self._vad_floor) * 0.002
-
-        threshold = max(self._vad_floor * _VAD_FLOOR_MARGIN, _VAD_ABSOLUTE_MIN)
-
-        if rms >= threshold:
+        if loud:
             self._vad_speech_ms += ms
             self._vad_quiet_ms = 0.0
+            # Speech resumed: any early recognition was of an unfinished turn.
+            self._drop_partial()
             if self._vad_speech_ms >= _VAD_MIN_SPEECH_MS:
                 self._vad_started = True
             return
@@ -305,14 +303,102 @@ class PipelineEngine:
 
         self._vad_quiet_ms += ms
         max_bytes = int(_a.MIC_RATE * _VAD_MAX_TURN_S) * _a.SAMPLE_WIDTH
-        if self._vad_quiet_ms >= _VAD_SILENCE_MS or self._mic_bytes >= max_bytes:
+        if self._mic_bytes >= max_bytes:
             self._reset_vad()
             await self.flush_microphone()
+            return
+
+        if not self._adaptive():
+            if self._vad_quiet_ms >= _VAD_SILENCE_MS:
+                self._reset_vad()
+                await self.flush_microphone()
+            return
+
+        # ADAPTIVE: after a short pause recognise what we have IN THE
+        # BACKGROUND, then let the words decide how much longer to wait. If the
+        # turn really ended, that recognition is the final one, so it costs
+        # nothing extra; it is wasted only when the user keeps talking.
+        from . import stt_turn
+        if self._partial is None and self._vad_quiet_ms >= stt_turn.QUICK_MS * 0.6:
+            pcm = b"".join(self._mic)
+            self._partial = asyncio.ensure_future(self._early_text(pcm))
+            return
+        if self._partial is not None and self._partial.done():
+            if self._partial_text is None:
+                try:
+                    self._partial_text = self._partial.result()
+                except Exception:
+                    self._partial_text = ""
+            text = self._partial_text
+            # Nothing intelligible: do not keep waiting on silence.
+            need = stt_turn.silence_needed(text) if text else stt_turn.QUICK_MS
+            if self._vad_quiet_ms >= need:
+                self._reset_vad()
+                await self.flush_microphone(text=text)
+                return
+        if self._vad_quiet_ms >= stt_turn.HOLD_MS + 600:
+            # Hard cap: never wait indefinitely for a sentence that is not coming.
+            text = self._partial_text
+            self._reset_vad()
+            await self.flush_microphone(text=text)
+
+    def _adaptive(self) -> bool:
+        """Early recognition only for a local recogniser: against a hosted one
+        every speculative pass is a billed request."""
+        stt = self._stt
+        return (getattr(stt, "backend", "") == "local"
+                and getattr(stt, "end_of_turn", "fixed") == "adaptive")
+
+    async def _early_text(self, pcm: bytes) -> str:
+        try:
+            return (await self._stt.transcribe(pcm, 16000)).strip()
+        except Exception:
+            return ""
+
+    def _drop_partial(self) -> None:
+        if self._partial is not None:
+            self._partial.cancel()      # the worker thread finishes harmlessly
+        self._partial = None
+        self._partial_text = None
+
+    def _is_speech(self, samples) -> bool:
+        """Neural detector when available, otherwise the energy one."""
+        import numpy as np
+        from . import stt_turn
+
+        if not self._nvad_tried:
+            self._nvad_tried = True
+            mode = stt_turn.pick_detector(
+                getattr(self._stt, "vad_mode", "auto"),
+                stt_turn.NeuralVAD.available())
+            if mode == "neural":
+                v = stt_turn.NeuralVAD()
+                if v.load():
+                    self._nvad = v
+        if self._nvad is not None:
+            try:
+                return self._nvad.feed(samples)
+            except Exception as e:
+                print(f"[VAD] neural detector failed ({e}) - using energy")
+                self._nvad = None
+
+        rms = float(np.sqrt(np.mean(samples * samples)))
+        # The floor tracks downward quickly and upward slowly: a room that goes
+        # quiet should be recognised at once, while one loud moment must not
+        # raise the bar so far that the next sentence is inaudible to it.
+        if rms < self._vad_floor:
+            self._vad_floor = rms
+        else:
+            self._vad_floor += (rms - self._vad_floor) * 0.002
+        return rms >= max(self._vad_floor * _VAD_FLOOR_MARGIN, _VAD_ABSOLUTE_MIN)
 
     def _reset_vad(self) -> None:
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
         self._vad_started = False
+        self._drop_partial()
+        if self._nvad is not None:
+            self._nvad.reset()
 
     async def send_client_content(self, *, turns, turn_complete: bool = True) -> None:
         """A user turn: text, an image, or both. Starts a generation."""
@@ -802,7 +888,8 @@ class PipelineEngine:
         return content
 
     # ── speech recognition, at the end of a turn ─────────────────────────────
-    async def flush_microphone(self, sample_rate: int = 16000) -> str:
+    async def flush_microphone(self, sample_rate: int = 16000,
+                               text: Optional[str] = None) -> str:
         """Recognise what has been buffered and start a turn with it.
 
         Called by whatever decides a turn has ended — push-to-talk releasing,
@@ -810,16 +897,21 @@ class PipelineEngine:
         because those two decisions belong to different parts of the app, and
         the engine should not be the thing guessing when someone stopped
         talking.
+
+        `text` is a recognition already done by the adaptive end-of-turn pass;
+        when given the audio is not recognised a second time.
         """
         if self._stt is None or not self._mic:
             return ""
         pcm, self._mic, self._mic_bytes = b"".join(self._mic), [], 0
+        self._drop_partial()
         from . import audio as _a
 
         self._timing = {"heard_s": _a.duration_s(pcm, sample_rate)}
         t0 = time.monotonic()
         try:
-            text = (await self._stt.transcribe(pcm, sample_rate)).strip()
+            if text is None:
+                text = (await self._stt.transcribe(pcm, sample_rate)).strip()
         except Exception as e:
             self._report("speech recognition", self._stt, e)
             return ""
