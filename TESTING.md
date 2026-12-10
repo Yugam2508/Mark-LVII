@@ -358,6 +358,17 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] With Google connected, put a meeting with someone in the calendar 12 minutes from now → about 10 minutes
       before, a BRIEFING card or spoken brief. "Brief me on my next meeting" works any time.
 
+## 7o. Flashcards, habits, science calculator and race plan (Mark LXXIII)
+
+- [ ] "Make a Physics deck", "add a card: what is h-bar? / reduced Planck constant", "make 10 flashcards on
+      quantum spin" → "quiz me" asks each card, grade it; due cards come back later and in the morning briefing.
+- [ ] "Track a habit: stretch every day, remind me at 9 pm" → "I did my stretches" → "how are my habits?"
+      shows the streak. Leave one open past its time → a reminder (at most once a day).
+- [ ] "What's the de Broglie wavelength of an electron at 100 eV?" (about 0.123 nm); "convert 70 mph to m/s";
+      "what's the Boltzmann constant?"; "1 m + 1 s" → a unit error, not a number.
+- [ ] "Plan my IRONMAN 70.3 on <date>, 8 hours a week, rest day Monday" → "what's my training today?", "show this
+      week", "I was sick this week" adjusts the plan; the briefing names today's session.
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.
