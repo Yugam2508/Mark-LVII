@@ -26,12 +26,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 69                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXIX"
+MARK_NUMBER = 70                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXX"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXX", "date": "2026-12-10", "items": [
+        "Home routines: say \"goodnight\", \"I'm home\", \"I'm leaving\" or \"good morning\" and Jarvis does the house "
+        "in one go: the AC, phone do not disturb, ringer and alarm, locking the PC, music, lights and the Echo. "
+        "\"What does goodnight do?\" shows the steps; change them by voice (\"add alarm 7:30 to goodnight\")",
+        "Routines can run by themselves: at a time (\"run goodnight at 23:30 on weeknights\"), when your phone joins "
+        "or leaves home Wi-Fi (tick it in ⚙ → HOME ROUTINES), or from a webhook for Home Assistant, Tasker or a button",
+        "The Echo: it can speak for Jarvis and run your Alexa routines (through Voice Monkey), and \"Alexa, tell Jarvis "
+        "goodnight\" works with your own private Alexa skill. HOME.md has the setup",
+    ]},
     {"version": "LXIX", "date": "2026-12-10", "items": [
         "Phone HUD widget: a big Jarvis widget for the home screen with the link and voice state, the PC's Mark and "
         "battery, active missions, Jarvis's last answer and four buttons: Talk, Focus 60, My day and AC",

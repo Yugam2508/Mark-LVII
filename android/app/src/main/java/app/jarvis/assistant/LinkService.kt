@@ -44,6 +44,7 @@ class LinkService : Service() {
             registerReceiver(batteryLow, android.content.IntentFilter(Intent.ACTION_BATTERY_LOW))
             watching = true
         } catch (e: Exception) { }
+        HomeWatch.start(this)          // home Wi-Fi joined / left -> home routines on the PC
     }
 
     override fun onDestroy() {

@@ -1,0 +1,139 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "jarvis",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "RunRoutineIntent",
+          "slots": [
+            {
+              "name": "routine",
+              "type": "ROUTINE"
+            }
+          ],
+          "samples": [
+            "{routine}",
+            "run {routine}",
+            "start {routine}",
+            "do {routine}",
+            "run the {routine} routine",
+            "start the {routine} routine",
+            "{routine} routine",
+            "{routine} protocol",
+            "initiate {routine} protocol",
+            "initiate the {routine} protocol"
+          ]
+        },
+        {
+          "name": "CommandIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "please {query}",
+            "can you {query}",
+            "could you {query}",
+            "i want you to {query}",
+            "i need you to {query}"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "ROUTINE",
+          "values": [
+            {
+              "name": {
+                "value": "home",
+                "synonyms": [
+                  "i'm home",
+                  "i am home",
+                  "im home",
+                  "back home",
+                  "i'm back"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "goodnight",
+                "synonyms": [
+                  "good night",
+                  "night",
+                  "bedtime",
+                  "i'm going to sleep",
+                  "going to bed",
+                  "night protocol"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "leaving",
+                "synonyms": [
+                  "i'm leaving",
+                  "i'm heading out",
+                  "i'm going out",
+                  "leaving home",
+                  "going out"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "morning",
+                "synonyms": [
+                  "good morning",
+                  "i'm up",
+                  "i'm awake",
+                  "wake up"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "movie",
+                "synonyms": [
+                  "movie time",
+                  "movie night"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "study",
+                "synonyms": [
+                  "study time",
+                  "study session"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
