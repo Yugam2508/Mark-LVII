@@ -93,6 +93,7 @@ PER_MACHINE = (
     ("plugin_config", NAMESPACE),                 # how THIS computer syncs, passphrase included
     ("plugin_config", "device_link", "device_name"),
     ("plugin_config", "backup"),                  # backup folder and schedule are per machine
+    ("plugin_config", "voicectl", "gain"),        # speakers differ per machine; pace and quiet hours follow you
 )
 # A setting whose name says it is a place on disk stays put.
 _PATHISH = ("folder", "path", "dir", "drive", "exe", "install")
