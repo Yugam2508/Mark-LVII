@@ -21,6 +21,16 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sin
 
+/** The quick-protocol chips on CORE: label to the command sent to the PC as if typed. */
+val QUICK_PROTOCOLS = listOf(
+    "Focus 60" to "Start a 60 minute focus session",
+    "My day" to "Show me my day",
+    "Training" to "How's my training going this week?",
+    "Trips" to "What trips are coming up?",
+    "Night review" to "Night review",
+    "Distractions" to "What distracted me this week?",
+)
+
 /**
  * CORE: the home screen, and also the assistant overlay that opens on long-press power.
  *
@@ -103,6 +113,19 @@ class ConversationPanel(
 
         addView(stateLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = Hud.dpi(context, 8); bottomMargin = Hud.dpi(context, 8) })
+
+        // quick protocols: one tap sends a ready-made command to the PC
+        val chips = LinearLayout(context).apply { orientation = HORIZONTAL }
+        QUICK_PROTOCOLS.forEachIndexed { i, (label, command) ->
+            chips.addView(HudButton(context, label).apply {
+                textSize = 9f; letterSpacing = 0.2f
+                setPadding(Hud.dpi(context, 10), Hud.dpi(context, 8), Hud.dpi(context, 10), Hud.dpi(context, 8))
+                contentDescription = command
+                setOnClickListener { quick(label, command) }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = Hud.dpi(context, 8) })
+        }
+        val chipScroll = android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(chips) }
+        addView(chipScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = Hud.dpi(context, 8) })
 
         // the last exchange
         val transcript = HudPanel(context)
@@ -328,6 +351,14 @@ class ConversationPanel(
         if (t.isEmpty()) return
         input.setText("")
         if (Hub.send(t)) holo.state = HoloView.State.THINKING else Hud.decode(reply, "Not connected to your PC.")
+    }
+
+    private fun quick(label: String, command: String) {
+        if (Hub.send(command)) {
+            holo.state = HoloView.State.THINKING
+            Hud.decode(heard, "“$command”")
+            Telemetry.note("QUICK", label.lowercase())
+        } else Hud.decode(reply, "Not connected to your PC.")
     }
 
     private fun copyConversation() {

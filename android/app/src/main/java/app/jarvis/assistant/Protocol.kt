@@ -45,10 +45,12 @@ object Protocol {
     fun wsUrl(baseUrl: String, token: String): String =
         baseUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/ws?token=" + token
 
-    /** The audio socket: the phone's microphone goes up, Jarvis's voice comes down. */
-    fun audioUrl(baseUrl: String, token: String, duplex: Boolean, wake: Boolean = false): String =
+    /** The audio socket: the phone's microphone goes up, Jarvis's voice comes down. With [pcSpeakers] (desk-mic
+     *  mode) the phone is only the microphone (out=0) and Jarvis answers from the PC's
+     *  speakers; the phone can't cancel the PC's echo, so talking over Jarvis (duplex) is off then. */
+    fun audioUrl(baseUrl: String, token: String, duplex: Boolean, wake: Boolean = false, pcSpeakers: Boolean = false): String =
         baseUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") +
-            "/ws/phone-audio?token=$token&out=1&duplex=${if (duplex) 1 else 0}" + (if (wake) "&wake=1" else "")
+            "/ws/phone-audio?token=$token&out=${if (pcSpeakers) 0 else 1}&duplex=${if (duplex && !pcSpeakers) 1 else 0}" + (if (wake) "&wake=1" else "")
 
     /** Loudness of 16-bit little-endian mono PCM, 0..1 (for the display). */
     fun rms(pcm: ByteArray, length: Int = pcm.size): Float {
@@ -93,8 +95,16 @@ object Protocol {
         class PhoneAction(val id: String, val action: String, val args: JSONObject) : Event()
         /** The PC heard "Hey Jarvis" (awake) or went back to waiting; available=false: no wake word on the PC. */
         data class Wake(val awake: Boolean, val available: Boolean) : Event()
-        /** How the PC is doing: its Mark, load and battery (-1 = no battery). */
-        data class PcStatus(val mark: String, val cpu: Int, val mem: Int, val battery: Int, val charging: Boolean) : Event()
+        /** How the PC is doing: its Mark, load and battery (-1 = no battery), and up to four short "mission" lines
+         *  (focus session, next trip, streaks, messages waiting to send) for the HUD. */
+        data class PcStatus(val mark: String, val cpu: Int, val mem: Int, val battery: Int, val charging: Boolean,
+                            val missions: List<String> = emptyList()) : Event()
+    }
+
+    /** At most four non-blank lines of at most 80 characters. */
+    fun missions(a: org.json.JSONArray?): List<String> {
+        if (a == null) return emptyList()
+        return (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }.take(4).map { it.take(80) }
     }
 
     fun parseEvent(json: String): Event? = try {
@@ -113,7 +123,7 @@ object Protocol {
             }
             "phone_wake" -> Event.Wake(o.optBoolean("awake", false), o.optBoolean("available", true))
             "pc_status" -> Event.PcStatus(o.optString("mark"), o.optInt("cpu", 0), o.optInt("mem", 0),
-                o.optInt("battery", -1), o.optBoolean("charging", false))
+                o.optInt("battery", -1), o.optBoolean("charging", false), missions(o.optJSONArray("missions")))
             "phone_action" -> {
                 val id = o.optString("id")
                 if (id.isEmpty()) null else Event.PhoneAction(id, o.optString("action"), o.optJSONObject("args") ?: JSONObject())

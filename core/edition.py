@@ -54,6 +54,45 @@ CHANGELOG = [
         "An UPDATE READY badge appears in the header when there's an update; one click installs it and restarts. "
         "New option: install updates by itself overnight (⚙ → PLUGIN SETTINGS → UPDATES)",
     ]},
+    {"version": "LXIV", "date": "2026-12-10", "items": [
+        "Practice and training log: \"log 30 minutes of guitar\", \"I swam 2 km today\", \"how's my training going this "
+        "week?\" Streaks, weekly totals and a four-week trend; set a target (\"guitar 4 times a week\") and the morning "
+        "briefing says when a streak is about to break or a target is falling behind. Sessions also go into your life "
+        "profile's log",
+        "Trips: \"I'm going to Tokyo from 3 to 10 March\" gives a countdown, \"make me a packing list\" builds one for "
+        "the place and season, \"I've packed the charger\" ticks it off, \"what's left to pack?\". Tell Jarvis your "
+        "passport's expiry date and it warns when it's under six months on a trip's return",
+        "Night review: say \"night review\" for a two-minute check-in (what got done, tomorrow's one thing, anything to "
+        "remember). It's kept as a journal you can read, and tomorrow's focus opens the next morning briefing",
+        "Focus sessions: \"focus for 90 minutes on the physics set\" puts the phone on Do Not Disturb, nudges you when "
+        "YouTube, a game or social media takes over, and in strict mode minimises it the second time. \"What distracted "
+        "me this week?\" answers from a log the study timer now feeds too",
+        "Send later: \"WhatsApp Mum at 6pm: on my way\", \"message Aarav in 2 hours saying happy birthday\". You confirm "
+        "or edit it now, it goes at the time, and Jarvis says whether it went. If the PC was off at that time it is not "
+        "sent late; Jarvis tells you instead",
+        "Phone app: quick-protocol chips under the core (Focus 60, My day, Training, Trips, Night review, "
+        "Distractions) send that command to the PC in one tap, and SYSTEMS has an Active missions panel: the focus "
+        "session's time left, the next trip, your best streak and messages waiting to send",
+        "The AC through the phone's IR blaster: \"AC on\", \"set the AC to 24\", \"AC on at 6pm\", \"turn the AC off "
+        "in 2 hours\". The phone sends the code (it must be in the room). Codes for your AC's model are saved once by "
+        "pasting them (\"save this code as AC on: 0000 006D …\"); schedules missed while the PC slept are skipped, "
+        "never run late",
+        "Desk mic: a PC without a good microphone can use the phone instead. In the phone app, Protocols, switch on "
+        "\"Desk mic · PC speakers\": the phone listens (with \"Hey Jarvis\"), Jarvis answers from the PC's speakers, "
+        "and the PC's own mic stays off while the phone is connected",
+        "Important dates: \"Aarav's birthday is 14 March 2005\", \"what's coming up?\", \"gift ideas for Aarav under 50 "
+        "dollars\". Jarvis says the age they turn, remembers what each person likes, and the morning briefing reminds you "
+        "a week before, the day before and on the day",
+        "Comedy notebook: \"save a bit: …\", \"that bit killed tonight, give it a 5\", \"build me a 5-minute set\", "
+        "\"open mic at … on Saturday\", \"punch up the airport bit\". Set lists come from your best-rated bits and the "
+        "briefing tells you when an open mic is close and whether your set is ready",
+        "Music theory quiz for guitar and singing: \"quiz me on chords\", \"hard fretboard quiz\", \"what notes are in "
+        "E minor 7?\", \"relative minor of G\". Chords, intervals, scales, key signatures, the fretboard and progressions, "
+        "worked out offline and spelled right for every key",
+        "Weekly review: on Sunday evenings Jarvis brings up your week (training against last week and your targets, "
+        "focus and distractions, journal mood, study) and what's next week. Ask \"how did my week go?\" any time, or "
+        "\"save this week's review\"",
+    ]},
     {"version": "LXIII", "date": "2026-12-10", "items": [
         "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "
         "readouts of your PC, and four screens (Core, Comms, Systems, Protocols) in angled glass panels. Anything "
