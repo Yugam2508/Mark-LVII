@@ -85,6 +85,7 @@ from memory.memory_manager import (
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
 from core import outcome
+from core import voicectl as _vc
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
 from actions.system_monitor    import SystemMonitor, get_system_status
@@ -1132,13 +1133,25 @@ class JarvisLive:
         except Exception as e:
             print(f"[Monitor] ⚠️ Background check error: {e}")
 
-    async def _wait_quiet(self, max_wait_s: float = 90.0) -> bool:
+    async def _wait_quiet(self, max_wait_s: float = 90.0, hold_quiet: bool = True) -> bool:
         """Hold an UNPROMPTED announcement until the user is silent for ~2 s.
 
         Alerts, reminders and briefings are injected with send_client_content,
         which on Live makes the model speak at once — right over the end of the
         user's sentence if that is what is happening. This is the one place the
         rule "never interrupt me" is applied to them (core/manners.py)."""
+        # Quiet hours: non-urgent announcements wait for morning (core/voicectl).
+        # Held here rather than dropped, so the reminder still happens, just
+        # not at 3 a.m. Checked every 30 s so "quiet mode off" releases them.
+        try:
+            held = False
+            while hold_quiet and self.session and _vc.quiet_active():
+                if not held:
+                    held = True
+                    self.ui.write_log("SYS: quiet hours - holding an announcement until morning.")
+                await asyncio.sleep(30)
+        except Exception:
+            pass
         try:
             from core import manners as _m
             quiet_s = _m.settings()["announce_quiet_s"]
@@ -1170,7 +1183,7 @@ class JarvisLive:
 
         async def _say():
             try:
-                await self._wait_quiet(30.0)
+                await self._wait_quiet(30.0, hold_quiet=False)   # answers a request: not held
                 await self.session.send_client_content(
                     turns={"role": "user", "parts": [{"text": instruction}]},
                     turn_complete=True,
@@ -1553,6 +1566,7 @@ class JarvisLive:
         # The words we were about to mouth are never going to be spoken now.
         self._visemes.reset()
         self._play_cursor = 0.0     # next batch starts a fresh timeline
+        _vc.cache.end()             # a cut-off reply is still 'the last reply'
         if self._turn_done_event:
             self._turn_done_event.clear()
         # Draining the queue stops the speakers, but a local engine is still
@@ -1656,6 +1670,10 @@ class JarvisLive:
             _user_name = _manners.user_name(_user_name, _mem_name, _mset)
             _addr = _manners.address_line(_user_name)
             _manners_block = _manners.instructions_block(_mset) + "\n\n"
+            try:
+                _manners_block += _vc.prompt_block() + "\n\n"
+            except Exception:
+                pass
         except Exception:
             _manners_block = ""
             _addr = (f"ADDRESS: Always call the user '{_user_name}'." if _user_name
@@ -2664,6 +2682,18 @@ class JarvisLive:
         except Exception:
             self._out_dev_name = _spk_name
         threading.Thread(target=self._barge_in_settings, daemon=True).start()
+        # "Repeat that": core/voicectl.py replays the cached reply through this
+        # same queue (so volume, HUD and echo guard treat it like any speech).
+        _loop_p, _q_p, _self_p = asyncio.get_running_loop(), self.audio_in_queue, self
+
+        def _enqueue_replay(pcm: bytes) -> None:
+            def put():
+                for i in range(0, len(pcm), 4800):
+                    _q_p.put_nowait(pcm[i:i + 4800])
+                if _self_p._turn_done_event:
+                    _self_p._turn_done_event.set()
+            _loop_p.call_soon_threadsafe(put)
+        _vc.set_player(_enqueue_replay)
         try:
             lat = float(getattr(stream, "latency", 0.0) or 0.0)
             if 0.0 < lat < 1.0:
@@ -2692,6 +2722,7 @@ class JarvisLive:
                     ):
                         self.set_speaking(False)
                         self._turn_done_event.clear()
+                        _vc.cache.end()     # "repeat that" replays this reply
                     continue
 
                 self.set_speaking(True)
@@ -2705,6 +2736,16 @@ class JarvisLive:
                         batch.extend(self.audio_in_queue.get_nowait())
                     except asyncio.QueueEmpty:
                         break
+
+                # core/voicectl.py: remember the reply (before gain, so a replay
+                # follows the volume the user has NOW), then apply volume / quiet
+                # mode. Everything below — HUD, echo guard, speaker — sees what
+                # is actually played.
+                try:
+                    _vc.cache.add(bytes(batch))
+                    batch = bytearray(_vc.apply_gain(bytes(batch), _vc.current_gain()))
+                except Exception:
+                    pass
 
                 # Drive the HUD waveform and the avatar's mouth from JARVIS's
                 # own voice. The batch is up to 200 ms long, so we hand over a
@@ -2775,6 +2816,7 @@ class JarvisLive:
             print(f"[JARVIS] ❌ Play: {e}")
             raise
         finally:
+            _vc.set_player(None)
             self._spk_stream = None
             self.set_speaking(False)
             stream.stop()
