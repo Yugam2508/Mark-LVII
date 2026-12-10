@@ -41,6 +41,19 @@ try:
 except Exception as _e:
     print(f"[tls] not installed: {type(_e).__name__}")
 
+# ── A bad self-update takes itself back ──────────────────────────────────────
+# Counts starts after an update until the app has run long enough to trust it;
+# the third start that never got there puts the previous version back and
+# starts that instead (core/update_guard.py). Standard library only, and first,
+# so a broken import further down can't stop it.
+try:
+    from core import update_guard as _update_guard
+    if _update_guard.on_boot():
+        import os as _os
+        _os.execv(_sys.executable, [_sys.executable, *_sys.argv])
+except Exception as _e:
+    print(f"[update_guard] skipped: {type(_e).__name__}: {_e}")
+
 # ─────────────────────────────────────────────────────────────────────────────
 
 import asyncio
@@ -1391,6 +1404,16 @@ class JarvisLive:
             self._barge_extra = 4 if str(cfg.get("sensitivity", "")).lower() == "careful" else 0
         except Exception:
             self._barge_enabled = False
+
+    def _phone_mic_live(self) -> bool:
+        """True while a phone is connected as the microphone, including desk-mic mode (the phone listens,
+        this PC's speakers answer): the PC's own microphone stays off then, so a poor webcam mic or the
+        room doesn't compete with it."""
+        d = getattr(self, "_dashboard", None)
+        try:
+            return bool(d is not None and d.phone_mic_active())
+        except Exception:
+            return False
 
     def _phone_audio_routed(self) -> bool:
         """True while a phone is acting as the speaker (and microphone): this PC stays quiet."""
@@ -2839,7 +2862,7 @@ class JarvisLive:
         # No audio for 1 s. The phone sends sound only while someone talks (it saves data), so
         # quiet doesn't mean it's gone: while it is still the speaker, the PC mic stays off;
         # only when its audio link closes does the PC listen again.
-        self._phone_active = self._phone_audio_routed()
+        self._phone_active = self._phone_audio_routed() or self._phone_mic_live()
         pw = getattr(self, "_phone_wake", None)
         if pw is not None:
             with self._speaking_lock:
@@ -3552,6 +3575,11 @@ def pc_status() -> dict:
             out["charging"] = bool(b.power_plugged)
     except Exception:
         pass
+    try:
+        from core import missions
+        out["missions"] = missions.lines()
+    except Exception:
+        pass
     return out
 
 
@@ -3590,7 +3618,16 @@ def main():
             print("\n🔴 Shutting down...")
 
     threading.Thread(target=runner, daemon=True).start()
+    started = time.time()
     ui.root.mainloop()
+
+    # Closed normally after a real run: a fresh update counts as working
+    # (core/update_guard.py), so closing it early a few times never rolls back.
+    if time.time() - started > 20:
+        try:
+            _update_guard.mark_healthy()
+        except Exception:
+            pass
 
     # The window is closed: write the session summary, stop the engines, go.
     jarvis = holder.get("jarvis")
