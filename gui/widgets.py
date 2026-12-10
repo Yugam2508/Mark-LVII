@@ -571,19 +571,65 @@ class HoloPanel(QWidget):
     small buttons can sit at the right of the header (add_header_widget)."""
 
     HEADER = 30
+    # MK look (matches the phone app): the title "decodes" in when the panel
+    # appears or its title changes, a lit tab sits on the top edge, a ruler of
+    # ticks runs down the right edge, and faint scan lines cross the glass.
+    # set_alert(True) turns a panel amber, for something that needs you.
+    _GLYPHS = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789/#<>"
+    _DECODE_MS = 520
 
     def __init__(self, title: str = "", code: str = "", parent=None, pad: int = 10):
         super().__init__(parent)
         self._title, self._code = str(title or ""), str(code or "")
         self._header_widgets: list[QWidget] = []
+        self._alert = False
+        self._decode_t0 = 0.0
+        self._decode_timer = QTimer(self)
+        self._decode_timer.setInterval(33)
+        self._decode_timer.timeout.connect(self._decode_tick)
         self.body = QVBoxLayout(self)
         top = self.HEADER + 5 if title else pad
         self.body.setContentsMargins(pad + 2, top, pad + 2, pad + 2)
         self.body.setSpacing(6)
 
     def set_title(self, text: str) -> None:
-        self._title = str(text or "")
+        text = str(text or "")
+        if text != self._title:
+            self._title = text
+            self._start_decode()
         self.update()
+
+    def set_alert(self, on: bool) -> None:
+        if bool(on) != self._alert:
+            self._alert = bool(on)
+            self.update()
+
+    def _start_decode(self) -> None:
+        if not self._title or not self.isVisible():
+            return
+        self._decode_t0 = time.monotonic()
+        self._decode_timer.start()
+
+    def _decode_tick(self) -> None:
+        if (time.monotonic() - self._decode_t0) * 1000 >= self._DECODE_MS:
+            self._decode_timer.stop()
+        self.update()
+
+    def _shown_title(self) -> str:
+        """The title part-way through decoding: resolved letters left to right,
+        the rest cycling through glyphs. Spaces and separators stay put."""
+        if not self._decode_timer.isActive():
+            return self._title
+        t = (time.monotonic() - self._decode_t0) * 1000 / self._DECODE_MS
+        n = len(self._title)
+        done = int(n * min(1.0, max(0.0, t)))
+        rnd = random.Random(int(time.monotonic() * 30))
+        return self._title[:done] + "".join(
+            c if not c.isalnum() else rnd.choice(self._GLYPHS) for c in self._title[done:])
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._start_decode()
 
     def set_code(self, text: str) -> None:
         self._code = str(text or "")
@@ -622,22 +668,48 @@ class HoloPanel(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         W, H = self.width(), self.height()
         cut = 11
+        tone = C.ACC if self._alert else C.PRI
         g = QLinearGradient(0, 0, 0, H)
-        g.setColorAt(0.0, blend(C.PRI, 0.085))
-        g.setColorAt(0.18, blend(C.PRI, 0.045))
-        g.setColorAt(1.0, blend(C.PRI, 0.025))
+        g.setColorAt(0.0, blend(tone, 0.095 if self._alert else 0.085))
+        g.setColorAt(0.18, blend(tone, 0.05 if self._alert else 0.045))
+        g.setColorAt(1.0, blend(tone, 0.03 if self._alert else 0.025))
         p.setBrush(QBrush(g))
-        p.setPen(QPen(blend(C.PRI, 0.24), 1))
-        p.drawPolygon(chamfer(QRectF(0.5, 0.5, W - 1, H - 1), cut))
+        p.setPen(QPen(blend(tone, 0.28 if self._alert else 0.24), 1))
+        shape = chamfer(QRectF(0.5, 0.5, W - 1, H - 1), cut)
+        p.drawPolygon(shape)
+        # scan lines across the glass, very faint
+        p.save()
+        clip = QPainterPath()
+        clip.addPolygon(shape)
+        p.setClipPath(clip)
+        p.setPen(QPen(with_alpha(tone, 0.035), 1))
+        y = 2.5
+        while y < H:
+            p.drawLine(QLineF(1, y, W - 1, y))
+            y += 3
+        p.restore()
+        # the lit tab on the top edge, right of centre (as on the phone panels)
+        tab_w = min(46.0, W * 0.16)
+        p.setPen(QPen(blend(tone, 0.95), 2.4))
+        p.drawLine(QLineF(W - cut - 14 - tab_w, 1.2, W - cut - 14, 1.2))
+        # a ruler down the right edge: a tick every 12 px, a longer one every 4th
+        if H > 90:
+            p.setPen(QPen(blend(tone, 0.3), 1))
+            ty, i = self.HEADER + 14.0, 0
+            while ty < H - cut - 10:
+                L = 6 if i % 4 == 0 else 3
+                p.drawLine(QLineF(W - 1.5 - L, ty, W - 1.5, ty))
+                ty += 12
+                i += 1
         # lit edges: the two chamfers and a short run along from each
-        p.setPen(QPen(blend(C.PRI, 0.85), 1.6))
+        p.setPen(QPen(blend(tone, 0.85), 1.6))
         p.drawLine(QLineF(0.5, cut + 0.5, cut + 0.5, 0.5))
         p.drawLine(QLineF(cut + 0.5, 0.5, cut + 44, 0.5))
         p.drawLine(QLineF(W - 0.5, H - cut - 0.5, W - cut - 0.5, H - 0.5))
         p.drawLine(QLineF(W - cut - 0.5, H - 0.5, W - cut - 34, H - 0.5))
         if self._title:
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QBrush(qcol(C.ACC)))
+            p.setBrush(QBrush(qcol(C.ACC2 if self._alert else C.ACC)))
             p.drawRect(QRectF(12, 11, 3, 10))
             right = self._header_right()
             code_w = 0.0
@@ -647,15 +719,15 @@ class HoloPanel(QWidget):
                 p.setPen(QPen(blend(C.PRI, 0.5)))
                 p.drawText(QRectF(right - code_w, 6, code_w, 20),
                            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, self._code)
-            p.setFont(px_font(11, QFont.Weight.DemiBold, spacing=1.8))
-            p.setPen(QPen(qcol(C.PRI)))
+            p.setFont(px_font(11, QFont.Weight.DemiBold, spacing=2.4))
+            p.setPen(QPen(qcol(C.ACC if self._alert else C.PRI)))
             room = max(10.0, right - code_w - 26)
             p.drawText(QRectF(21, 6, room, 20), Qt.AlignmentFlag.AlignVCenter,
-                       p.fontMetrics().elidedText(self._title, Qt.TextElideMode.ElideRight, int(room)))
+                       p.fontMetrics().elidedText(self._shown_title(), Qt.TextElideMode.ElideRight, int(room)))
             lg = QLinearGradient(12, 0, W - 12, 0)
-            lg.setColorAt(0.0, with_alpha(C.PRI, 0.55))
-            lg.setColorAt(0.6, with_alpha(C.PRI, 0.12))
-            lg.setColorAt(1.0, with_alpha(C.PRI, 0.0))
+            lg.setColorAt(0.0, with_alpha(tone, 0.55))
+            lg.setColorAt(0.6, with_alpha(tone, 0.12))
+            lg.setColorAt(1.0, with_alpha(tone, 0.0))
             p.setPen(QPen(QBrush(lg), 1))
             p.drawLine(QLineF(12, self.HEADER, W - 12, self.HEADER))
         p.end()

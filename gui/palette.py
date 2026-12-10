@@ -447,3 +447,155 @@ class ChecklistOverlay(QWidget):
 
 def _esc(s: str) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# ── GET STARTED: the first-run tour ──────────────────────────────────────────
+
+_ONBOARD = Path(__file__).resolve().parent.parent / "config" / "onboarding.json"
+
+
+def onboarding_state() -> dict:
+    try:
+        d = json.loads(_ONBOARD.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_onboarding(d: dict) -> None:
+    try:
+        _ONBOARD.parent.mkdir(parents=True, exist_ok=True)
+        _ONBOARD.write_text(json.dumps(d), encoding="utf-8")
+    except OSError:
+        pass
+
+
+class WelcomeOverlay(QWidget):
+    """GET STARTED — a short list of the things worth doing first, each with the
+    button that does it. Ticks stay ticked (config/onboarding.json); the card
+    stops opening by itself once everything is ticked or it is hidden.
+    Ctrl+K → "Get started" brings it back."""
+
+    _W = 560
+    closed = pyqtSignal()
+
+    def __init__(self, steps: list[tuple[str, str, str, Callable[[], None]]], parent=None):
+        """steps: (key, title, detail, do)."""
+        super().__init__(parent)
+        from PyQt6.QtWidgets import QPushButton
+        self._steps = steps
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setObjectName("WelcomeOverlay")
+        self.setStyleSheet(f"#WelcomeOverlay {{ background: rgba(0, 6, 10, 250);"
+                           f" border: 1px solid {C.PRI}; border-radius: 6px; }}")
+        self.setFixedWidth(self._W)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 14, 20, 14)
+        lay.setSpacing(6)
+        t = QLabel("✦  GET STARTED")
+        t.setFont(hud_font(12, QFont.Weight.Bold))
+        t.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        lay.addWidget(t)
+        done = set(onboarding_state().get("done") or [])
+        self._sub = QLabel()
+        self._sub.setFont(hud_font(9))
+        self._sub.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+        lay.addWidget(self._sub)
+        self._marks: dict[str, QLabel] = {}
+        for key, title, detail, do in steps:
+            row = QHBoxLayout()
+            row.setSpacing(10)
+            mark = QLabel("✓" if key in done else "○")
+            mark.setFixedWidth(16)
+            mark.setFont(hud_font(11, QFont.Weight.Bold))
+            mark.setStyleSheet(f"color: {C.GREEN if key in done else C.TEXT_DIM}; background: transparent;")
+            self._marks[key] = mark
+            row.addWidget(mark)
+            col = QVBoxLayout()
+            col.setSpacing(0)
+            a = QLabel(title)
+            a.setFont(hud_font(10, QFont.Weight.Bold))
+            a.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
+            col.addWidget(a)
+            b = QLabel(detail)
+            b.setWordWrap(True)
+            b.setFont(hud_font(8))
+            b.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+            col.addWidget(b)
+            row.addLayout(col, 1)
+            btn = QPushButton("DO IT")
+            btn.setFixedSize(74, 26)
+            btn.setFont(hud_font(8, QFont.Weight.Bold))
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setStyleSheet(f"QPushButton {{ background: transparent; color: {C.PRI}; border: 1px solid {C.PRI_DIM};"
+                              f" border-radius: 3px; }} QPushButton:hover {{ color: {C.WHITE}; border-color: {C.PRI}; }}")
+            btn.clicked.connect(lambda _=False, k=key, fn=do: self._do(k, fn))
+            row.addWidget(btn)
+            lay.addLayout(row)
+        foot = QHBoxLayout()
+        hide = QPushButton("DON'T SHOW AGAIN")
+        later = QPushButton("LATER")
+        for b in (hide, later):
+            b.setFixedHeight(28)
+            b.setFont(hud_font(8, QFont.Weight.Bold))
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+        hide.setStyleSheet(f"QPushButton {{ background: transparent; color: {C.TEXT_DIM}; border: none; }}"
+                           f"QPushButton:hover {{ color: {C.TEXT}; }}")
+        later.setStyleSheet(f"QPushButton {{ background: transparent; color: {C.PRI}; border: 1px solid {C.PRI};"
+                            f" border-radius: 3px; padding: 0 14px; }} QPushButton:hover {{ color: {C.WHITE}; }}")
+        hide.clicked.connect(self._hide_for_good)
+        later.clicked.connect(self.close)
+        foot.addWidget(hide)
+        foot.addStretch(1)
+        foot.addWidget(later)
+        lay.addLayout(foot)
+        self._refresh_sub()
+
+    def _refresh_sub(self) -> None:
+        done = set(onboarding_state().get("done") or [])
+        n = sum(1 for k, *_ in self._steps if k in done)
+        self._sub.setText(f"{n} of {len(self._steps)} done. Each takes a few seconds; "
+                          "Ctrl+K → Get started brings this back.")
+
+    def _do(self, key: str, fn) -> None:
+        d = onboarding_state()
+        done = list(dict.fromkeys((d.get("done") or []) + [key]))
+        d["done"] = done
+        _save_onboarding(d)
+        m = self._marks.get(key)
+        if m is not None:
+            m.setText("✓")
+            m.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
+        self._refresh_sub()
+        self.hide()            # out of the way of the panel the step opens
+        try:
+            fn()
+        except Exception as e:
+            print(f"[GetStarted] {key}: {e!r}")
+
+    def _hide_for_good(self) -> None:
+        d = onboarding_state()
+        d["hidden"] = True
+        _save_onboarding(d)
+        self.close()
+
+    def should_auto_open(self) -> bool:
+        d = onboarding_state()
+        done = set(d.get("done") or [])
+        return not d.get("hidden") and not all(k in done for k, *_ in self._steps)
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key.Key_Escape:
+            self.close()
+            return
+        super().keyPressEvent(e)
+
+    def hideEvent(self, e):
+        p = self.parentWidget()
+        if p is not None:
+            p.update(self.geometry())
+        super().hideEvent(e)
+
+    def closeEvent(self, e):
+        self.closed.emit()
+        super().closeEvent(e)

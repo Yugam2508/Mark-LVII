@@ -101,7 +101,8 @@ class FlowCard(QFrame):
     expand = pyqtSignal(str, str)
     closed = pyqtSignal(object)
 
-    def __init__(self, title: str, text: str, parent=None, pinned: bool = False, accent: str = ""):
+    def __init__(self, title: str, text: str, parent=None, pinned: bool = False, accent: str = "",
+                 action=None):
         super().__init__(parent)
         self.title, self.text = title, text
         self.born = time.time()
@@ -140,6 +141,11 @@ class FlowCard(QFrame):
         body.setStyleSheet(f"color: {C.TEXT}; background: transparent; border: none;")
         lay.addWidget(body)
         row = QHBoxLayout()
+        if action:   # (label, callback): the one click that fixes what the card is about
+            fix = _btn(str(action[0]), "Fix this")
+            fix.setStyleSheet(fix.styleSheet() + f" QPushButton {{ color: {accent}; border-color: {accent}; }}")
+            fix.clicked.connect(lambda: (action[1](), self.closed.emit(self)))
+            row.addWidget(fix)
         row.addStretch(1)
         self._pin = _btn("PINNED" if pinned else "PIN", "Keep this card until you close it")
         self._pin.clicked.connect(self._toggle_pin)
@@ -209,7 +215,8 @@ class FlowLayer:
         self._tick.start(500)
 
     # ── cards ───────────────────────────────────────────────────────────
-    def add_card(self, title: str, text: str, pinned: bool = False, accent: str = "") -> None:
+    def add_card(self, title: str, text: str, pinned: bool = False, accent: str = "",
+                 action=None) -> None:
         """pinned: stays until closed (the 'busy / away' notices)."""
         for c in self.cards:                      # same panel again: replace it
             if not pinned and not c.pinned and c.title.split(" — ")[0] == str(title).split(" — ")[0]:
@@ -220,7 +227,7 @@ class FlowLayer:
             if pinned and c.pinned and c.title == str(title):
                 self._remove(c, animate=False)
                 break
-        card = FlowCard(title, text, self.hud, pinned=pinned, accent=accent)
+        card = FlowCard(title, text, self.hud, pinned=pinned, accent=accent, action=action)
         card.expand.connect(self.on_expand)
         card.closed.connect(lambda c: self._remove(c))
         card.adjustSize()
@@ -400,7 +407,7 @@ class CommandBar(QFrame):
         p.setStyleSheet(f"color: {C.PRI}; background: transparent; border: none;")
         row.addWidget(p)
         self.input = QLineEdit()
-        self.input.setPlaceholderText("Talk, or type here…   ( / or Ctrl+K: every command · F1: what I can do )")
+        self.input.setPlaceholderText("Talk, or type here…   ( / or Ctrl+K for every command · F1 for what I can do )")
         self.input.setFont(px_font(13))
         self.input.setStyleSheet(f"QLineEdit {{ background: transparent; color: {C.WHITE}; border: none; }}")
         self.input.returnPressed.connect(self._go)
