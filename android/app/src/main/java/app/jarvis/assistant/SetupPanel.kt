@@ -173,6 +173,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         }
         toggle("Wake phrase · “Hey Jarvis”", if (prefs.wakeWord) "Say it first · tap the core to skip" else "Everything heard goes to Jarvis", prefs.wakeWord) { prefs.wakeWord = it; restart(); refresh() }
         toggle("Talk over Jarvis", "Interrupt by speaking · off if it hears itself", prefs.duplex) { prefs.duplex = it; restart() }
+        toggle("Desk mic · PC speakers", if (prefs.pcSpeakers) "Phone listens, the PC answers out loud" else "Jarvis answers on this phone", prefs.pcSpeakers) { prefs.pcSpeakers = it; restart(); refresh() }
         toggle("Chime on wake", "A chime and a buzz when Jarvis wakes", prefs.chime) { prefs.chime = it }
         toggle("Save mobile data", "Send the mic only while you talk", prefs.saveData) { prefs.saveData = it; restart() }
 

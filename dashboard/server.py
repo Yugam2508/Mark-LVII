@@ -802,6 +802,7 @@ class DashboardServer:
         # Audio sockets from the Android app that asked to HEAR Jarvis too (out=1): the PC's voice is
         # sent to them instead of its own speakers, so the phone is a proper microphone + speaker.
         self._audio_out: dict[WebSocket, dict] = {}
+        self._audio_in: dict[WebSocket, dict] = {}    # desk-mic phones: microphone only, the PC speaks
         self._pending_calls: dict[str, "asyncio.Future"] = {}
         self._loop = None
         self._history: list[dict]         = []
@@ -869,7 +870,11 @@ class DashboardServer:
 
     def phone_wake_wanted(self) -> bool:
         """A phone asked for "Hey Jarvis" before anything it hears reaches the assistant."""
-        return any(v.get("wake") for v in self._audio_out.values())
+        return any(v.get("wake") for v in list(self._audio_out.values()) + list(self._audio_in.values()))
+
+    def phone_mic_active(self) -> bool:
+        """True while any phone is connected as a microphone (as speaker too, or desk-mic only)."""
+        return bool(self._audio_out or self._audio_in)
 
     def phone_duplex(self) -> bool:
         """True when the phone cleans its own microphone of echo, so it can be heard while Jarvis speaks."""
@@ -1378,8 +1383,11 @@ class DashboardServer:
             self._loop = asyncio.get_running_loop()
             if out:
                 self._audio_out[websocket] = {"duplex": bool(duplex), "wake": bool(wake)}
+            else:
+                self._audio_in[websocket] = {"wake": bool(wake)}
             asyncio.create_task(self.broadcast(
-                {"type": "sys", "text": "Phone microphone live."}
+                {"type": "sys", "text": "Phone microphone live." if out else
+                 "Phone microphone live (desk mic: Jarvis answers from this PC's speakers)."}
             ))
             try:
                 while True:
@@ -1411,6 +1419,7 @@ class DashboardServer:
                 pass
             finally:
                 self._audio_out.pop(websocket, None)
+                self._audio_in.pop(websocket, None)
                 asyncio.create_task(self.broadcast(
                     {"type": "sys", "text": "Phone microphone stopped."}
                 ))

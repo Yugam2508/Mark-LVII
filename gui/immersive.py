@@ -385,6 +385,7 @@ class CommandBar(QFrame):
     mute = pyqtSignal()
     stop = pyqtSignal()
     panels = pyqtSignal()
+    palette = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -399,10 +400,13 @@ class CommandBar(QFrame):
         p.setStyleSheet(f"color: {C.PRI}; background: transparent; border: none;")
         row.addWidget(p)
         self.input = QLineEdit()
-        self.input.setPlaceholderText("Talk, or type here…")
+        self.input.setPlaceholderText("Talk, or type here…   ( / or Ctrl+K: every command · F1: what I can do )")
         self.input.setFont(px_font(13))
         self.input.setStyleSheet(f"QLineEdit {{ background: transparent; color: {C.WHITE}; border: none; }}")
         self.input.returnPressed.connect(self._go)
+        # "/" in an empty box opens the command palette (gui/palette.py).
+        self.input.textEdited.connect(
+            lambda t: (self.input.clear(), self.palette.emit()) if t == "/" else None)
         row.addWidget(self.input, 1)
         self.mic = _btn("MIC ON", "Mute or unmute the microphone  [F4]")
         self.mic.clicked.connect(self.mute.emit)
