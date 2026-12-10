@@ -37,8 +37,6 @@ CHANGELOG = [
         "\"quiz me\". Cards come back on the right day and the morning briefing says how many are due",
         "Habits: \"track a habit: stretch every day at 9 pm\", \"I did my stretches\", \"how are my habits?\". "
         "Streaks, targets like 2 litres of water, and a reminder if a habit is still open near its time",
-        "Science calculator: \"what's the de Broglie wavelength of an electron at 100 eV?\", unit conversions and "
-        "CODATA constants, with units checked so 1 m + 1 s is caught",
         "Race plan: \"plan my IRONMAN 70.3 on 14 June, about 8 hours a week\" builds base, build, peak and taper "
         "weeks; \"what's my training today?\", \"I missed this week\" adjusts the plan, and the briefing says today's session",
     ]},
