@@ -74,7 +74,12 @@ PLUGIN = {
         "what's on its screen (screen_read), tap a button by its words (tap + button), scroll up/down (scroll + "
         "direction), type into the box in focus (type_text + text), go back / home / recents / notifications "
         "(nav + nav_to); the ringer: normal / vibrate / silent (ringer + mode); remember where something is "
-        "(remember_place + place, e.g. 'car' for 'remember where I parked') and find it again (find_place). For a multi-step job on the phone, "
+        "(remember_place + place, e.g. 'car' for 'remember where I parked') and find it again (find_place); the phone's "
+        "notification digest, folded by app (notification_digest; clear=true starts the next one from now); "
+        "automation triggers that run on the phone by themselves — list (triggers), add (trigger_add + trigger_when "
+        "such as '07:30', 'weekdays 7am', 'arrive home', 'leave work', and trigger_do: a command for Jarvis like "
+        "'Turn the AC on', or 'digest' / 'dnd on'), remove (trigger_remove + trigger_id). A place trigger pins the "
+        "spot where the phone is when it is added. For a multi-step job on the phone, "
         "read the screen, act, and read again. For a person pass the name or number. "
         "Calls and texts need the user's confirmation, which this tool asks for. Not for messages on "
         "WhatsApp or email — use those tools. For music by name use spotify_control with the phone as the device."
@@ -86,7 +91,12 @@ PLUGIN = {
                                                     "settings", "volume", "flashlight", "timer", "media", "navigate",
                                                     "send_to_phone", "location", "dnd", "alarm", "screenshot", "lock",
                                                     "screen_read", "tap", "scroll", "type_text", "nav", "ringer",
-                                                    "remember_place", "find_place"]},
+                                                    "remember_place", "find_place", "notification_digest",
+                                                    "triggers", "trigger_add", "trigger_remove"]},
+            "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home', 'leave work'"},
+            "trigger_do": {"type": "STRING", "description": "For trigger_add: what Jarvis should do then, in words"},
+            "trigger_id": {"type": "STRING", "description": "For trigger_remove: the id from triggers"},
+            "clear": {"type": "BOOLEAN", "description": "For notification_digest: start the next digest from now"},
             "place": {"type": "STRING", "description": "For remember_place / find_place: what to call it, e.g. 'car'"},
             "mode": {"type": "STRING", "enum": ["normal", "vibrate", "silent"], "description": "For ringer"},
             "button": {"type": "STRING", "description": "For tap: the words on the button or item to tap"},
@@ -198,7 +208,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                   "media": ("key",), "navigate": ("where",), "send_to_phone": ("text", "title"),
                   "location": (), "dnd": ("on",), "alarm": ("hour", "minute", "label"),
                   "screenshot": (), "lock": (), "screen_read": (), "scroll": ("direction",),
-                  "type_text": ("text",), "nav": ("nav_to",), "ringer": ("mode",)}
+                  "type_text": ("text",), "nav": ("nav_to",), "ringer": ("mode",),
+                  "notification_digest": ("clear",), "triggers": (),
+                  "trigger_add": ("trigger_when", "trigger_do"), "trigger_remove": ("trigger_id",)}
         if action == "tap":
             return _tap(str(parameters.get("button") or parameters.get("text") or "").strip())
         if action in ("remember_place", "find_place"):
@@ -207,6 +219,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             args = {k: parameters[k] for k in simple[action] if parameters.get(k) is not None}
             if action == "nav" and "nav_to" in args:
                 args = {"where": args["nav_to"]}
+            if action.startswith("trigger_"):
+                args = {"when": args.get("trigger_when", ""), "do": args.get("trigger_do", ""),
+                        "id": args.get("trigger_id", "")}
             if action == "send_to_phone" and not str(args.get("text") or "").strip():
                 try:
                     import pyperclip
@@ -222,6 +237,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             r = phone(action, args)
             if action == "screen_read" and r.get("ok"):
                 return outcome.done("phone_screen_read") + "\n" + outcome.untrusted("phone screen", r.get("text", ""))
+            if action == "notification_digest" and r.get("ok"):
+                return outcome.done("phone_notification_digest") + "\n" + outcome.untrusted("phone notifications", r.get("text", ""))
             return outcome.done(f"phone_{action}", result=r.get("text", "")) if r.get("ok") else \
                 outcome.failed(f"phone_{action}", r.get("text") or "no answer")
         if action == "find_phone":
