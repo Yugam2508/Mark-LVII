@@ -154,6 +154,11 @@ class PipelineEngine:
         self._done_calls: dict[str, str] = {}
         self._pending_sigs: dict[str, str] = {}
         self._rounds = 0
+        # Speech-text track: one voice at a time (so a "one moment" filler can
+        # never talk over the answer), and at most one filler per user turn.
+        self._speak_lock = asyncio.Lock()
+        self._filler_used = False
+        self._filler_last = ""
         # Something arrived while a generation was running and still needs an
         # answer once that one is finished.
         self._followup = False
@@ -337,6 +342,7 @@ class PipelineEngine:
         self._history.append({"role": "user", "content": content})
         self._done_calls.clear()
         self._rounds = 0
+        self._filler_used = False       # a new user turn may be filled again
         self._queue_generation()
 
     async def send_tool_response(self, *, function_responses) -> None:
@@ -445,42 +451,52 @@ class PipelineEngine:
         t0 = time.monotonic()
         first_word = None
         thinking = _ReasoningFilter()
-        pending = ""            # visible text not yet a whole sentence
+        # Releases text to the voice: sentence by sentence, the first piece
+        # early at a clause boundary (providers/speech_text.py explains why).
+        cfg = _speech_cfg()
+        chunker = _make_chunker(cfg)
+        spoke = False           # has any real speech been released yet?
+        filler = self._start_filler(cfg)
         try:
             async for ev in self._llm.chat(self._messages(), self._tools):
                 if ev.get("text"):
                     visible = thinking.feed(ev["text"])
                     if visible and first_word is None:
                         first_word = time.monotonic() - t0
-                    pending += visible
-                    # Emit and speak a SENTENCE at a time — never a fragment.
+                    if visible.strip() and not spoke:
+                        spoke = True
+                        if filler is not None:
+                            filler.cancel()     # the model got there first
+                    # Emit and speak a piece at a time - never a token.
                     #
                     # main.py joins transcript pieces with a space, because
                     # Gemini Live sends whole phrases. A chat API sends tokens,
                     # so emitting them as they arrive produced
                     # "Hel lo ! How c an I assis t y ou today?" in the activity
                     # log. Sentences join back together correctly, and they are
-                    # also the unit the voice synthesises, so speech now starts
-                    # at the first full stop instead of at the end of the reply.
-                    ready, pending = _take_sentences(pending)
-                    for sentence in ready:
+                    # also the unit the voice synthesises. The Chunker may
+                    # release the FIRST piece at a comma so a slow model starts
+                    # talking sooner; it never splits "Dr." or "3.5".
+                    for sentence in chunker.feed(visible):
                         said.append(sentence)
                         await self._emit(Msg.said(sentence))
                         await self._speak(sentence)
                 if ev.get("tool_calls"):
                     calls.extend(ev["tool_calls"])
 
-            pending += thinking.flush()
-            if pending.strip():
-                said.append(pending.strip())
-                if first_word is None:
-                    first_word = time.monotonic() - t0
-                await self._emit(Msg.said(pending.strip()))
-                await self._speak(pending.strip())
+            tail = thinking.flush()
+            if tail and first_word is None and tail.strip():
+                first_word = time.monotonic() - t0
+            if filler is not None and (tail.strip() or calls):
+                filler.cancel()
+            for sentence in chunker.feed(tail) + chunker.flush():
+                said.append(sentence)
+                await self._emit(Msg.said(sentence))
+                await self._speak(sentence)
             if thinking.hid:
                 self._timing["thought"] = thinking.hid
 
-            text = "".join(said)
+            text = " ".join(said)
 
             # A prompt-mode model answers with JSON instead of a tool-call field.
             if not calls and self.caps.get("tool_format") == "prompt":
@@ -589,11 +605,45 @@ class PipelineEngine:
             self._report("the language model", self._llm, e)
             await self._emit(Msg.said(_failure_line("the language model", e)))
             await self._emit(Msg.turn_end())
+        finally:
+            if filler is not None:
+                filler.cancel()     # no-op if it already ran or was cancelled
+
+    def _start_filler(self, cfg: dict):
+        """Arm the "one moment" line for a slow model, or return None.
+
+        Why: a local 7B model on a laptop can take 5-10 s to its first word, and
+        silence that long reads as "it did not hear me". If no speakable text
+        has arrived after `filler_after_s`, say one short line - once per user
+        turn, English only (the lines are English), and through `_speak_lock`
+        so it can never overlap the real answer: the answer simply waits for
+        the filler to finish, which is a second at most.
+        """
+        if (not cfg.get("filler") or self._tts is None or self._filler_used):
+            return None
+        lang = (getattr(self._stt, "detected_language", "") or "").lower()
+        if lang and not lang.startswith("en"):
+            return None
+
+        async def run():
+            await asyncio.sleep(cfg["filler_after_s"])
+            if self._filler_used:
+                return
+            self._filler_used = True
+            from . import speech_text
+            phrase = speech_text.pick_filler(cfg.get("filler_phrases") or None,
+                                             self._filler_last)
+            self._filler_last = phrase
+            self._log(f"SYS: model slow - saying '{phrase}'")
+            await self._speak(phrase)
+
+        return asyncio.create_task(run())
 
     async def _speak(self, text: str) -> None:
         if self._tts is None:
             return
         text = _speakable(text)
+        text = _normalise_for_voice(text, getattr(self._stt, "detected_language", ""))
         if not text.strip():
             return
         from . import audio as _a
@@ -609,12 +659,14 @@ class PipelineEngine:
         if language and _accepts_language(self._tts):
             kwargs["language"] = language
         try:
-            async for pcm in self._tts.speak(text, **kwargs):
-                if pcm:
-                    if first is None:
-                        first = time.monotonic() - t0
-                    total += len(pcm)
-                    await self._emit(Msg.audio(pcm))
+            # One voice at a time: a filler and the answer must not interleave.
+            async with self._speak_lock:
+                async for pcm in self._tts.speak(text, **kwargs):
+                    if pcm:
+                        if first is None:
+                            first = time.monotonic() - t0
+                        total += len(pcm)
+                        await self._emit(Msg.audio(pcm))
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -949,13 +1001,70 @@ def _speakable(text: str) -> str:
     return re.sub(r"[ 	]{2,}", " ", cleaned).strip()
 
 
+def _speech_cfg() -> dict:
+    """The user's speech_text settings; defaults if anything is wrong."""
+    try:
+        from . import speech_text
+        return speech_text.settings()
+    except Exception:
+        return {"normalise": True, "early_first_chunk": False, "filler": False,
+                "first_chunk_min_words": 5, "filler_after_s": 1.8,
+                "filler_phrases": [], "pronunciations": {}}
+
+
+def _make_chunker(cfg: dict):
+    """The sentence splitter for one generation. Falls back to the plain
+    regex splitter below if speech_text cannot be imported."""
+    try:
+        from . import speech_text
+        return speech_text.Chunker(early=cfg.get("early_first_chunk", True),
+                                   min_words=cfg.get("first_chunk_min_words", 5))
+    except Exception:
+        class _Plain:
+            buf = ""
+
+            def feed(self, t):
+                self.buf += t
+                out, self.buf = _take_sentences(self.buf)
+                return out
+
+            def flush(self):
+                out, self.buf = ([self.buf.strip()] if self.buf.strip() else []), ""
+                return out
+        return _Plain()
+
+
+def _normalise_for_voice(text: str, language: str = "") -> str:
+    """Markdown, numbers, units, URLs... as words (speech_text.normalise),
+    with the user's pronunciation lexicon. Never raises; on any problem the
+    text goes to the voice as it was."""
+    try:
+        from . import speech_text
+        cfg = speech_text.settings()
+        if not cfg.get("normalise", True):
+            return text
+        return speech_text.normalise(
+            text, language, speech_text.lexicon(cfg.get("pronunciations")))
+    except Exception:
+        return text
+
+
 def _take_sentences(buf: str) -> tuple:
     """(complete sentences, whatever is left over).
 
     Only complete ones are returned, so a sentence is never emitted twice and a
     half-formed one is never spoken. A buffer that has grown long without any
     punctuation at all — which happens, in several languages — is released at
-    the last space rather than held for ever."""
+    the last space rather than held for ever.
+
+    Delegates to speech_text, whose splitter knows "Dr.", "e.g." and "3.5" are
+    not sentence ends; the regex below is the fallback if it cannot be
+    imported."""
+    try:
+        from . import speech_text
+        return speech_text.take_sentences(buf)
+    except Exception:
+        pass
     out = []
     while True:
         m = _SENTENCE_END.search(buf)
