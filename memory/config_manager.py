@@ -179,6 +179,13 @@ def save_wake_word_enabled(enabled: bool) -> None:
     _write_config(data)
 
 
+def get_wake_word_settings() -> dict:
+    """Stored wake-word tuning (sensitivity, threshold, model, ...), as written
+    by the settings form under plugin_config["wake_word"]. Loosely typed on
+    purpose; core/wake_word.load_settings() normalises it. Empty if never set."""
+    return get_plugin_config("wake_word")
+
+
 def get_push_to_talk_enabled() -> bool:
     """Hold-a-key-to-speak. When on, the mic is closed unless the chord is held."""
     return load_api_keys().get("push_to_talk_enabled", False)

@@ -133,6 +133,14 @@ pynvml                       # system_monitor + the HUD's GPU meter (NVIDIA)
 #                                #   and fetched on demand; the assistant uses
 #                                #   the one matching whatever language it just
 #                                #   heard you speak.
+#   pip install kokoro-onnx      # speaking, more naturally: Kokoro-82M, with
+#                                #   British male voices (bm_george...) that
+#                                #   suit a JARVIS. ~140 MB model fetched once
+#                                #   on first use; CPU only, no PyTorch.
+#   pip install edge-tts miniaudio  # speaking, free and online: Microsoft's
+#                                #   neural voices (en-GB-RyanNeural), no key,
+#                                #   nothing to download. miniaudio decodes the
+#                                #   MP3 so ffmpeg is not needed.
 #
 # Left out of the install for the same reason as everything else in this
 # section: together they are several hundred megabytes, and a fresh clone that

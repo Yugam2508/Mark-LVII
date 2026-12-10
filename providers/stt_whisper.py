@@ -45,14 +45,15 @@ import time
 from importlib.util import find_spec
 from typing import Optional
 
-from . import audio
+from . import audio, stt_quality
 from .base import DEFAULT_CAPS, Field
 
 # Ordered small to large. Every one of them is multilingual except the `.en`
 # variants, which are deliberately not offered: this assistant is not an English
 # appliance, and an English-only model is a trap that only shows itself when
 # somebody speaks their own language into it.
-MODELS = ("tiny", "base", "small", "medium", "large-v3", "large-v3-turbo")
+MODELS = ("tiny", "base", "small", "medium", "distil-large-v3",
+          "large-v3", "large-v3-turbo")
 
 # Measured guidance rather than marketing: on an ordinary desktop CPU, `base`
 # transcribes a few seconds of speech in well under a second and is the right
@@ -86,6 +87,20 @@ class WhisperSTT:
         self.base_url = (cfg.get("base_url") or "").strip()
         self.api_key = (cfg.get("api_key") or "").strip()
         self.download_root = (cfg.get("download_root") or "").strip() or None
+        # "auto" picks by hardware (stt_quality.recommend_model), resolved at
+        # load time so a cheap `probe()` never imports ctranslate2.
+        self.model_choice = self.model_name
+        # Accuracy/latency trade, vocabulary and clean-up. All optional; the
+        # defaults are safe on a machine with none of them configured.
+        self.accuracy = (cfg.get("accuracy") or stt_quality.DEFAULT_ACCURACY).strip().lower()
+        self.vocabulary = (cfg.get("vocabulary") or "").strip()
+        self.preprocess = str(cfg.get("preprocess") or "").strip().lower() in (
+            "1", "true", "yes", "on")
+        # Read by the pipeline engine, which owns the microphone loop:
+        # "auto"/"neural"/"energy" and "adaptive"/"fixed".
+        self.vad_mode = (cfg.get("vad") or "auto").strip().lower()
+        self.end_of_turn = (cfg.get("end_of_turn") or "adaptive").strip().lower()
+        self._prompt: Optional[str] = None
         self._model = None
         self._load_lock = asyncio.Lock()
         # Set by each recognition: the language Whisper heard, as a code like
@@ -103,6 +118,9 @@ class WhisperSTT:
     def _load_blocking(self):
         from faster_whisper import WhisperModel
         t0 = time.monotonic()
+        if self.model_choice == "auto":
+            self.model_name, why = stt_quality.recommend_model()
+            print(f"[STT] model auto -> {self.model_name} ({why})")
         model = WhisperModel(
             self.model_name,
             device=self.device,
@@ -134,13 +152,26 @@ class WhisperSTT:
                     f"{_threads()} threads)")
             return self._model
 
+    def prompt(self) -> str:
+        """The vocabulary prompt, built once per session (names rarely change
+        mid-session and reading config on every utterance is wasted I/O)."""
+        if self._prompt is None:
+            try:
+                self._prompt = stt_quality.build_prompt(
+                    stt_quality.user_vocabulary(self.vocabulary))
+            except Exception:
+                self._prompt = ""
+        return self._prompt
+
     def _transcribe_blocking(self, samples) -> str:
+        if self.preprocess:
+            samples = stt_quality.preprocess(samples)
+        prompt = self.prompt()
         segments, info = self._model.transcribe(
             samples,
             language=self.language or None,     # None = detect it
-            beam_size=1,          # greedy: a voice command is short and beam
-                                  # search costs multiples of the time for an
-                                  # accuracy gain that does not show up here
+            initial_prompt=prompt or None,      # spell the user's names right
+            **stt_quality.decode_options(self.accuracy),
             vad_filter=True,      # drops the silence a push-to-talk release
                                   # leaves at both ends, which Whisper otherwise
                                   # fills with an invented sentence
@@ -148,7 +179,9 @@ class WhisperSTT:
                                                 # steering every one after it
         )
         # The work happens HERE — `segments` is a generator.
-        text = " ".join(s.text.strip() for s in segments).strip()
+        # clean_transcript drops Whisper's silence inventions ("Thank you for
+        # watching") and returns "" rather than an empty turn.
+        text = stt_quality.clean_transcript(list(segments), prompt)
         self._accept_language(
             str(getattr(info, "language", "") or ""),
             float(getattr(info, "language_probability", 0.0) or 0.0),
@@ -210,6 +243,8 @@ class WhisperSTT:
         wav = audio.to_wav(pcm, rate=sample_rate)
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         data = {"model": self.model_name, "response_format": "json"}
+        if self.prompt():
+            data["prompt"] = self.prompt()
         if self.language:
             data["language"] = self.language
         with httpx.Client(timeout=60.0, trust_env=not _is_loopback(base)) as cl:
@@ -224,7 +259,9 @@ class WhisperSTT:
         # switch rules stay in one place.
         self._accept_language(
             str(payload.get("language") or self.language or ""), 1.0, "x" * 99)
-        return (payload.get("text") or "").strip()
+        return stt_quality.clean_transcript(
+            [type("Seg", (), {"text": payload.get("text") or ""})()],
+            self.prompt())
 
     # ── the contract ─────────────────────────────────────────────────────────
     async def transcribe(self, pcm: bytes, sample_rate: int = audio.MIC_RATE,
@@ -328,9 +365,30 @@ PROVIDER = {
         Field("backend", "Where it runs", kind="choice",
               choices=("local", "api"), default="local",
               hint="local = on this machine, nothing leaves it"),
-        Field("model", "Model", kind="choice", choices=MODELS,
+        Field("model", "Model", kind="choice", choices=("auto",) + MODELS,
               default=DEFAULT_MODEL,
-              hint="base is the fast default; small is more accurate and slower"),
+              hint="base is the fast default; small is more accurate and "
+                   "slower; auto picks one for this computer's CPU/GPU"),
+        Field("accuracy", "Accuracy", kind="choice",
+              choices=tuple(stt_quality.ACCURACY), default="balanced",
+              required=False, advanced=True,
+              hint="fast = greedy; balanced/accurate search more and hear "
+                   "accents and names better, for a little more wait"),
+        Field("vocabulary", "Extra words", default="", required=False,
+              advanced=True,
+              hint="Names or terms it keeps mishearing, comma separated "
+                   "(your name and contacts are added automatically)"),
+        Field("vad", "Voice detector", kind="choice",
+              choices=("auto", "neural", "energy"), default="auto",
+              required=False, advanced=True,
+              hint="Decides when you are talking. auto = neural if available"),
+        Field("end_of_turn", "End of turn", kind="choice",
+              choices=("adaptive", "fixed"), default="adaptive",
+              required=False, advanced=True,
+              hint="adaptive waits longer after 'um', 'and', half a number"),
+        Field("preprocess", "Clean audio", kind="choice",
+              choices=("off", "on"), default="off", required=False,
+              advanced=True, hint="High-pass and level the sound first"),
         Field("device", "Processor", kind="choice", choices=("cpu", "cuda"),
               default="cpu", required=False, advanced=True,
               hint="CPU is the default and needs no graphics card"),

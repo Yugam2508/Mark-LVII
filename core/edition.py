@@ -26,12 +26,23 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 70                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXX"
+MARK_NUMBER = 71                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXI"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXXI", "date": "2026-12-10", "items": [
+        "Talking over Jarvis works properly now: the microphone is echo-cancelled and noise-suppressed before Gemini "
+        "or your own setup hears it, a headset is recognised and interrupts faster, and he stops speaking at once",
+        "The wake word has a sensitivity setting, ignores Jarvis's own voice, logs near misses and can measure your "
+        "room (⚙ → PLUGIN SETTINGS → WAKE WORD). Custom wake models go in config/wake_models/",
+        "New voices for your own setup: Kokoro, a British male voice that runs on this PC, and Microsoft's free "
+        "Edge voices (Ryan). Numbers, prices, times and links are read out properly, he starts talking sooner and "
+        "says \"One moment\" when a slow local model is still thinking",
+        "Better hearing on your own setup: he waits for you to finish a sentence, knows your name and contacts, "
+        "and ignores Whisper's made-up words on silence",
+    ]},
     {"version": "LXX", "date": "2026-12-10", "items": [
         "Home routines: say \"goodnight\", \"I'm home\", \"I'm leaving\" or \"good morning\" and Jarvis does the house "
         "in one go: the AC, phone do not disturb, ringer and alarm, locking the PC, music, lights and the Echo. "
