@@ -3114,8 +3114,17 @@ class JarvisLive:
             cfg["log"] = self.ui.write_log
             return registry.build(pid, cfg)
 
+        # The backup answers when the main model cannot (Ollama not running,
+        # a cloud quota gone). A backup that will not build is reported and
+        # left out — it must never stop the main model from starting.
+        try:
+            backup = part("llm_backup")
+        except Exception as e:
+            backup = None
+            self.ui.write_log(f"SYS: backup model unavailable ({e}).")
         engine = PipelineEngine(part("llm"), part("stt"), part("tts"),
-                                config=config, log=self.ui.write_log)
+                                config=config, log=self.ui.write_log,
+                                backup=backup)
         # Without push-to-talk nothing else knows when a sentence ended, so the
         # engine finds it in the audio. With push-to-talk the key release is the
         # signal and the detector stays out of the way.

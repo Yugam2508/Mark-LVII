@@ -1075,6 +1075,304 @@ def test_panel_settings_survive():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+#  Local models: backup, tool calls written as text, Ollama's context window
+# ─────────────────────────────────────────────────────────────────────────────
+class DownLLM:
+    """A main model whose server is not running."""
+    caps = {"tools": True, "tool_format": "openai", "vision": False}
+    base = "http://127.0.0.1:11434/v1"
+    model = "qwen3:8b"
+
+    def __init__(self, exc=None):
+        self.calls = 0
+        self.exc = exc or ConnectionError("All connection attempts failed")
+
+    async def chat(self, messages, tools=None, **kw):
+        self.calls += 1
+        raise self.exc
+        yield  # pragma: no cover — makes this an async generator
+
+
+async def _one_turn(eng, text="hello"):
+    """Send one typed turn and collect (said, calls) until the turn ends."""
+    said, calls = [], []
+    await eng.send_client_content(turns={"parts": [{"text": text}]})
+    async def drain():
+        async for r in eng.receive():
+            sc = r.server_content
+            if sc and sc.output_transcription and sc.output_transcription.text:
+                said.append(sc.output_transcription.text)
+            if r.tool_call:
+                calls.extend(fc.name for fc in r.tool_call.function_calls)
+                return
+            if sc and sc.turn_complete:
+                return
+    await asyncio.wait_for(drain(), 10)
+    return said, calls
+
+
+async def test_a_backup_model_answers():
+    from providers.engine_pipeline import PipelineEngine
+
+    section("[16] When the main model is down, the backup answers")
+    down = DownLLM()
+    backup = FakeLLM([[{"text": "Hello from the backup."}],
+                      [{"text": "Still the backup."}]])
+    logs = []
+    eng = PipelineEngine(down, tts=FakeTTS(), config=Cfg(), log=logs.append,
+                         backup=backup)
+    said, _ = await _one_turn(eng)
+    check("the backup's answer was said", said == ["Hello from the backup."],
+          str(said))
+    check("the log says which model took over",
+          any("backup model" in l for l in logs), str(logs[-3:]))
+    check("the backup got the system prompt",
+          backup.seen and backup.seen[0][0]["role"] == "system")
+    said, _ = await _one_turn(eng, "again")
+    check("the next turn goes straight to the backup (main is resting)",
+          down.calls == 1 and said == ["Still the backup."],
+          f"main tried {down.calls}x, said {said}")
+
+    # No backup: the old behaviour, a spoken line naming the part.
+    eng2 = PipelineEngine(DownLLM(), tts=FakeTTS(), config=Cfg())
+    said, _ = await _one_turn(eng2)
+    check("with no backup, the failure is still said",
+          said and "language model" in said[0], str(said))
+
+
+async def test_models_without_tools():
+    from providers.engine_pipeline import PipelineEngine
+
+    section("[17] A model with no tool support gets the tools as text")
+
+    class NoTools(FakeLLM):
+        async def chat(self, messages, tools=None, **kw):
+            if tools:
+                raise RuntimeError('400 {"error":"registry.ollama.ai/library/'
+                                   'gemma2 does not support tools"}')
+            async for ev in super().chat(messages, tools, **kw):
+                yield ev
+
+    llm = NoTools([[{"text": '{"tool": "open_app", "args": {"app_name": "chrome"}}'}]])
+    logs = []
+    eng = PipelineEngine(llm, tts=FakeTTS(), config=Cfg(), log=logs.append)
+    said, calls = await _one_turn(eng, "open chrome")
+    check("the retry ran the tool", calls == ["open_app"], str(calls))
+    check("the JSON was not read aloud", not said, str(said))
+    check("the tools were in its instructions",
+          "open_app" in llm.seen[-1][0]["content"])
+    check("the log explains the switch",
+          any("no tool support" in l for l in logs), str(logs))
+
+    # The next request flattens tool turns into text for that model.
+    await eng.send_tool_response(function_responses=[FR("call_open_app",
+                                                        "open_app", "Opened.")])
+    await asyncio.sleep(0.05)
+    roles = [m["role"] for m in llm.seen[-1]]
+    check("no tool-role messages are sent to it", "tool" not in roles, str(roles))
+
+
+async def test_tool_calls_written_as_text():
+    import random
+
+    from providers.engine_pipeline import (PipelineEngine, _salvage_calls,
+                                           _ToolTextFilter)
+
+    section("[18] A tool call written as text runs, and is not read aloud")
+    known = {"open_app", "web_search"}
+
+    def run(chunks):
+        f = _ToolTextFilter()
+        said = "".join(f.feed(c) for c in chunks) + f.flush()
+        return said, f.held
+
+    qwen = 'Opening it.<tool_call>\n{"name": "open_app", "arguments": {"app_name": "chrome"}}\n</tool_call>'
+    said, held = run([qwen])
+    check("qwen <tool_call>: words kept, call hidden", said == "Opening it.", said)
+    calls = _salvage_calls(held, known)
+    check("qwen <tool_call>: call recovered",
+          [(c.name, c.args) for c in calls] == [("open_app", {"app_name": "chrome"})],
+          str(calls))
+
+    bad = 0
+    for _ in range(200):
+        cuts = sorted(random.sample(range(1, len(qwen)), random.randint(1, 15)))
+        chunks = [qwen[a:b] for a, b in zip([0] + cuts, cuts + [len(qwen)])]
+        s, h = run(chunks)
+        if s != "Opening it." or len(_salvage_calls(h, known)) != 1:
+            bad += 1
+    check(f"200 random chunk splits ({200 - bad}/200)", bad == 0)
+
+    for label, text in (
+        ("bare JSON", '{"name": "web_search", "arguments": {"query": "x"}}'),
+        ("llama <|python_tag|>", '<|python_tag|>{"name": "web_search", "parameters": {"query": "x"}}'),
+        ("mistral [TOOL_CALLS]", '[TOOL_CALLS][{"name": "web_search", "arguments": {"query": "x"}}]'),
+        ("<function=...>", '<function=web_search>{"query": "x"}</function>'),
+        ("fenced JSON", '```json\n{"name": "web_search", "arguments": "{\\"query\\": \\"x\\"}"}\n```'),
+    ):
+        s, h = run(list(text))
+        c = _salvage_calls(h, known)
+        check(f"{label}: nothing spoken, call recovered",
+              s == "" and [(x.name, x.args) for x in c] == [("web_search", {"query": "x"})],
+              f"said={s!r} calls={c}")
+
+    check("an undeclared name is not run",
+          _salvage_calls('{"name": "rm_rf", "arguments": {}}', known) == [])
+    s, _ = run(["Plain answer, no tools."])
+    check("ordinary text is untouched", s == "Plain answer, no tools.", s)
+
+    # End to end: the engine runs it, and says a non-call reply after all.
+    eng = PipelineEngine(FakeLLM([[{"text": "<tool_call>"},
+                                   {"text": '{"name": "open_app", "arguments": {"app_name": "x"}}'},
+                                   {"text": "</tool_call>"}]]),
+                         tts=FakeTTS(), config=Cfg())
+    said, calls = await _one_turn(eng, "open x")
+    check("the engine runs a text-written call", calls == ["open_app"], str(calls))
+    check("...without saying it", not said, str(said))
+
+    eng = PipelineEngine(FakeLLM([[{"text": '{"answer": 42}'}]]),
+                         tts=FakeTTS(), config=Cfg())
+    said, calls = await _one_turn(eng)
+    check("JSON that is not a call is said after all",
+          said == ['{"answer": 42}'] and not calls, f"{said} {calls}")
+
+
+class _MockOllama(BaseHTTPRequestHandler):
+    created = []
+    generated = []
+    chat_models = []
+    num_ctx = ""
+
+    def log_message(self, *a):
+        pass
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/api/version":
+            return self._json({"version": "0.33.1"})
+        return self._json({"data": [{"id": "qwen3:8b"},
+                                    {"id": "jarvis-qwen3-8b:16k"}]})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        cls = type(self)
+        if self.path == "/api/show":
+            return self._json({"model_info": {"qwen3.context_length": 40960},
+                               "parameters": cls.num_ctx})
+        if self.path == "/api/create":
+            cls.created.append(body)
+            return self._json({"status": "success"})
+        if self.path == "/api/generate":
+            cls.generated.append(body)
+            return self._json({"done": True})
+        cls.chat_models.append(body.get("model"))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(b'data: {"choices":[{"delta":{"content":"Hi."}}]}\n\n'
+                         b"data: [DONE]\n\n")
+
+
+async def test_ollama_reads_the_whole_prompt():
+    from providers.llm_openai import OpenAICompatLLM, _ollama_copy_name
+
+    section("[19] Ollama gets a context window big enough for Jarvis")
+    srv = HTTPServer(("127.0.0.1", 0), _MockOllama)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        logs = []
+        llm = OpenAICompatLLM({"base_url": base, "model": "qwen3:8b"})
+        await llm.warmup(logs.append)
+        made = _MockOllama.created
+        check("a copy with a bigger window was made",
+              made and made[0].get("from") == "qwen3:8b"
+              and made[0].get("parameters") == {"num_ctx": 16384}, str(made))
+        check("named so `ollama list` says what it is",
+              llm._wire_model == "jarvis-qwen3-8b:16k", llm._wire_model)
+        check("the model was loaded before anybody spoke",
+              any(g.get("model") == llm._wire_model for g in _MockOllama.generated))
+        check("the chosen model name is unchanged", llm.model == "qwen3:8b")
+        async for _ in llm.chat([{"role": "user", "content": "hi"}]):
+            pass
+        check("requests go to the copy",
+              _MockOllama.chat_models[-1] == "jarvis-qwen3-8b:16k",
+              str(_MockOllama.chat_models))
+        check("the copy is not offered in the model list",
+              llm.models() == ["qwen3:8b"], str(llm.models()))
+
+        _MockOllama.created.clear()
+        _MockOllama.num_ctx = "num_ctx                        32768"
+        llm2 = OpenAICompatLLM({"base_url": base, "model": "qwen3:8b"})
+        await llm2.warmup(logs.append)
+        check("a model that already reads enough is left alone",
+              not _MockOllama.created and llm2._wire_model == "")
+        _MockOllama.num_ctx = ""
+
+        llm3 = OpenAICompatLLM({"base_url": base, "model": "qwen3:8b",
+                                "context": "4096"})
+        await llm3.warmup(logs.append)
+        check("context 4096 means leave Ollama alone",
+              not _MockOllama.created and llm3._wire_model == "")
+        check("copy names are valid", _ollama_copy_name("hf.co/x/Qwen3-8B-GGUF:Q4_K_M", 8192)
+              == "jarvis-Qwen3-8B-GGUF-Q4_K_M:8k")
+        cloud = OpenAICompatLLM({"base_url": "https://api.groq.com/openai/v1",
+                                 "model": "llama"})
+        await cloud.warmup(logs.append)
+        check("hosted endpoints are not touched", cloud._ollama is None)
+    finally:
+        srv.shutdown()
+
+
+def test_panel_backup_model():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    section("[20] The panel offers and stores a backup model")
+    try:
+        from PyQt6.QtWidgets import QApplication
+    except Exception as e:
+        check("PyQt6 available", False, str(e))
+        return
+    global _qt_app      # kept, or Python collects it and Qt aborts
+    _qt_app = QApplication.instance() or QApplication([])
+    import ui as UI
+    from memory.config_manager import (_patch_config, get_pipeline,
+                                       get_providers, save_provider_mode,
+                                       save_pipeline)
+    cfg_file = Path(__file__).resolve().parent.parent / "config" / "api_keys.json"
+    had = cfg_file.exists()
+    restore = get_providers() if had else None
+    try:
+        save_provider_mode("pipeline")
+        save_pipeline(llm="openai_compat@ollama", llm_backup="")
+        ov = UI.ProvidersOverlay()
+        ov._set_mode("pipeline")
+        ov._rebuild_body()
+        box = getattr(ov, "_backup_combo", None)
+        check("the backup box is shown in MY OWN SETUP", box is not None)
+        if box is not None:
+            i = box.findData("openai_compat@gemini")
+            check("Gemini is offered as a backup", i > 0)
+            box.setCurrentIndex(i)
+            ov._backup_changed(i)
+            ov._apply()
+            check("the backup is stored",
+                  get_pipeline().get("llm_backup") == "openai_compat@gemini",
+                  str(get_pipeline()))
+    finally:
+        _patch_config(providers=restore or {})
+        if not had:
+            cfg_file.unlink(missing_ok=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 async def main() -> int:
     print("providers self-test")
     await test_real_caller_shapes()
@@ -1096,6 +1394,11 @@ async def main() -> int:
     test_voice_folder_is_writable()
     test_a_chosen_voice_downloads_itself()
     test_panel_settings_survive()
+    await test_a_backup_model_answers()
+    await test_models_without_tools()
+    await test_tool_calls_written_as_text()
+    await test_ollama_reads_the_whole_prompt()
+    test_panel_backup_model()
 
     print(f"\n{'=' * 56}")
     print(f"{_ok} passed, {_fail} failed")
