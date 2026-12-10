@@ -221,7 +221,8 @@ class ProvidersOverlay(_HudOverlay):
         # Every value below is a service id — "openai_compat@minimax" — so the
         # fallback, the coding model and ② THINKING can each be a different
         # service with settings of its own.
-        self._pipe = {slot: self._normalise(sid, slot)
+        self._pipe = {slot: self._normalise(sid, "llm" if slot == "llm_backup"
+                                            else slot)
                       for slot, sid in dict(get_pipeline()).items()}
         self._sidecar = self._normalise(get_sidecar_provider(), "llm")
         self._coding = self._normalise(get_coding_provider(), "llm")
@@ -603,6 +604,8 @@ class ProvidersOverlay(_HudOverlay):
         if self._mode == "pipeline":
             for slot, num, name, what in self._SLOTS:
                 self._body_lay.addWidget(self._slot_box(slot, num, name, what))
+                if slot == "llm":
+                    self._body_lay.addWidget(self._backup_box_widget())
         else:
             w, lay = self._box([])
             lay.addWidget(self._label(
@@ -826,6 +829,50 @@ class ProvidersOverlay(_HudOverlay):
         self._remember_edits()
         QTimer.singleShot(0, self._rebuild_body)
 
+    def _backup_box_widget(self) -> QWidget:
+        """A second model for ② THINKING, used when the first cannot answer.
+
+        The common case is a local model in front and a cloud one behind it:
+        Ollama on the PC, and Gemini when Ollama is not running or the model
+        was never pulled. The engine only switches for a turn that failed
+        before a word was said, and goes back to the main model on its own."""
+        head = self._label("↺  IF THINKING FAILS", 9, C.PRI, bold=True)
+        w, lay = self._box([head])
+        lay.addWidget(self._label(
+            "Answer with this model instead when the one above is not running, "
+            "out of quota or unreachable. Jarvis goes back to the main one by "
+            "itself a minute or two later.", 7, C.TEXT_DIM))
+
+        sid = self._pipe.get("llm_backup", "")
+
+        def fmt(entry, _decl):
+            mark = "🖥" if entry.get("local") else (
+                "☁" if entry.get("local") is False else "  ")
+            return f"{mark}  Back up with {entry['label']}"
+
+        self._backup_combo = self._service_combo(
+            "llm", ("No backup  —  say what failed", ""), fmt)
+        self._select(self._backup_combo, sid)
+        self._backup_combo.currentIndexChanged.connect(self._backup_changed)
+        lay.addWidget(self._backup_combo)
+
+        if sid and sid == self._pipe.get("llm"):
+            lay.addWidget(self._label(
+                "That is the same model as ② THINKING — pick a different one.",
+                7, C.TEXT_DIM))
+        elif sid:
+            self._fields_into(lay, "llm", sid)
+        return w
+
+    def _backup_changed(self, _ix) -> None:
+        sid = self._backup_combo.currentData() or ""
+        self._remember_edits()
+        self._pipe["llm_backup"] = sid
+        if sid:
+            self._apply_entry("llm", sid)
+            self._fetch_models(sid)
+        QTimer.singleShot(0, self._rebuild_body)
+
     def _sidecar_box_widget(self) -> QWidget:
         head = self._label("⚡  BACKGROUND REQUESTS", 9, C.PRI, bold=True)
         w, lay = self._box([head])
@@ -866,6 +913,9 @@ class ProvidersOverlay(_HudOverlay):
             if self._mode == "pipeline" and sid == self._pipe.get("llm"):
                 lay.addWidget(self._label(
                     "Uses the model you chose for ② THINKING.", 7, C.TEXT_DIM))
+            elif self._mode == "pipeline" and sid == self._pipe.get("llm_backup"):
+                lay.addWidget(self._label(
+                    "Uses the settings under IF THINKING FAILS.", 7, C.TEXT_DIM))
             else:
                 self._fields_into(lay, "llm", sid)
         else:
@@ -922,6 +972,9 @@ class ProvidersOverlay(_HudOverlay):
         elif self._mode == "pipeline" and sid == self._pipe.get("llm"):
             lay.addWidget(self._label(
                 "Uses the model you chose for ② THINKING.", 7, C.TEXT_DIM))
+        elif self._mode == "pipeline" and sid == self._pipe.get("llm_backup"):
+            lay.addWidget(self._label(
+                "Uses the settings under IF THINKING FAILS.", 7, C.TEXT_DIM))
         else:
             self._fields_into(lay, "llm", sid)
         return w
@@ -1117,7 +1170,7 @@ class ProvidersOverlay(_HudOverlay):
         def work():
             try:
                 r = subprocess.run(
-                    [_sys.executable, "-m", "pip", "install", pkg],
+                    [_sys.executable, "-m", "pip", "install", *pkg.split()],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
                 good = r.returncode == 0
                 tail = r.stdout.decode("utf-8", "replace").strip().splitlines()
@@ -1140,6 +1193,7 @@ class ProvidersOverlay(_HudOverlay):
             mode=self._mode,
             pipeline={"stt": self._pipe.get("stt", ""),
                       "llm": self._pipe.get("llm", ""),
+                      "llm_backup": self._pipe.get("llm_backup", ""),
                       "tts": self._pipe.get("tts", "")},
             creds=creds,
             sidecar=self._sidecar,

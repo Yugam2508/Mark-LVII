@@ -25,6 +25,8 @@ does the same by hand.
 """
 from __future__ import annotations
 
+import ast
+import json
 import os
 import shutil
 import subprocess
@@ -60,18 +62,106 @@ def _python_console() -> str:
     return str(exe)
 
 
-def check() -> tuple[int, str]:
-    """(commits behind, one-line summary of what's new)."""
+def _preflight() -> None:
+    """Only a normal install sitting on main updates itself. Device sync's
+    jarvis-data branch, or any branch checked out by hand, is never touched."""
     if not (REPO / ".git").exists():
         raise RuntimeError("this copy of Jarvis was not installed with git")
-    f = _git("fetch", "--quiet", "origin", BRANCH)
+    br = _git("symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
+    if br != BRANCH:
+        raise RuntimeError(
+            f"the Jarvis folder is on {('branch ' + br) if br else 'a detached commit'}, not "
+            f"{BRANCH}, so it won't update itself. Run `git switch {BRANCH}` in the Jarvis "
+            "folder first")
+    for marker in ("MERGE_HEAD", "rebase-merge", "rebase-apply"):
+        if (REPO / ".git" / marker).exists():
+            raise RuntimeError("a git merge or rebase is half-finished in the Jarvis folder")
+
+
+def _edition_at(ref: str) -> tuple[int, list]:
+    """(MARK_NUMBER, CHANGELOG) as core/edition.py has them at a commit, read
+    without running it. (0, []) when it can't be read."""
+    src = _git("show", f"{ref}:core/edition.py").stdout
+    mark, log = 0, []
+    try:
+        for node in ast.parse(src).body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                if node.targets[0].id == "MARK_NUMBER":
+                    mark = int(ast.literal_eval(node.value))
+                elif node.targets[0].id == "CHANGELOG":
+                    log = list(ast.literal_eval(node.value))
+    except (SyntaxError, ValueError, TypeError):
+        pass
+    return mark, log
+
+
+def _roman(n: int) -> str:
+    from core.edition import roman
+    return roman(n) if n else "?"
+
+
+def whats_new() -> dict:
+    """What an update would bring, after fetching main (and only main)."""
+    _preflight()
+    f = _git("fetch", "--quiet", "origin",
+             f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}")
     if f.returncode != 0:
         raise RuntimeError("could not reach GitHub: " + (f.stderr.strip()[:120] or "fetch failed"))
-    n = _git("rev-list", "--count", f"HEAD..origin/{BRANCH}")
-    behind = int((n.stdout or "0").strip() or 0)
-    log = _git("log", "--format=%s", f"HEAD..origin/{BRANCH}", "-n", "5").stdout.strip().splitlines()
+    target = f"origin/{BRANCH}"
+    behind = int((_git("rev-list", "--count", f"HEAD..{target}").stdout or "0").strip() or 0)
+    ahead = int((_git("rev-list", "--count", f"{target}..HEAD").stdout or "0").strip() or 0)
+    commits = [c for c in _git("log", "--no-merges", "--format=%s", f"HEAD..{target}",
+                               "-n", "12").stdout.splitlines() if c.strip()]
+    files = _git("diff", "--name-only", "HEAD", target).stdout.split() if behind else []
+    have, _ = _edition_at("HEAD")
+    new_mark, changelog = _edition_at(target)
+    marks = []
+    if new_mark > have:
+        newer = {_roman(n) for n in range(have + 1, new_mark + 1)}
+        marks = [e for e in changelog if e.get("version") in newer]
     _state.update(last_check=time.strftime("%H:%M"), behind=behind)
-    return behind, "; ".join(log)
+    return {"behind": behind, "ahead": ahead, "commits": commits, "files": len(files),
+            "packages": "requirements.txt" in files, "mark_now": have, "mark_new": new_mark,
+            "marks": marks, "target": _git("rev-parse", target).stdout.strip()}
+
+
+def check() -> tuple[int, str]:
+    """(commits behind, one-line summary of what's new)."""
+    w = whats_new()
+    return w["behind"], "; ".join(w["commits"][:5])
+
+
+def summary_text(w: dict) -> str:
+    """What's new, for a card: the new Marks' changelog first, else the changes."""
+    from core.edition import entry_tag
+    out = []
+    if w["mark_new"] > w["mark_now"]:
+        out.append(f"Mark {_roman(w['mark_now'])} → Mark {_roman(w['mark_new'])}")
+    for e in w["marks"]:
+        out.append(f"\n{entry_tag(e['version'])} — {e.get('date', '')}")
+        out += [f"  • {i}" for i in e.get("items", [])[:8]]
+    if w["commits"] and not w["marks"]:
+        out.append("Changes:")
+        out += [f"  • {c}" for c in w["commits"][:8]]
+    out.append(f"\n{w['behind']} change{'s' if w['behind'] != 1 else ''}, {w['files']} file"
+               f"{'s' if w['files'] != 1 else ''}"
+               + (", new packages to install" if w["packages"] else "")
+               + ". Jarvis restarts by itself and goes back if the new version won't start.")
+    return "\n".join(out).strip()
+
+
+def _broken_python(before: str) -> list[str]:
+    """Changed .py files that don't even compile — checked before any restart."""
+    bad = []
+    for rel in _git("diff", "--name-only", "--diff-filter=AM", before, "HEAD").stdout.split():
+        if rel.endswith(".py"):
+            try:
+                compile((REPO / rel).read_text(encoding="utf-8"), rel, "exec")
+            except SyntaxError as e:
+                bad.append(f"{rel} line {e.lineno}: {e.msg}")
+            except (OSError, UnicodeDecodeError) as e:
+                bad.append(f"{rel}: {e}")
+    return bad
 
 
 def _blocking_files(err: str) -> list[str]:
@@ -132,9 +222,13 @@ def update(restart: bool = True) -> tuple[bool, str]:
             return False, "An update is already running."
         _state["busy"] = True
     try:
-        behind, summary = check()
+        w = whats_new()
+        behind, summary = w["behind"], "; ".join(w["commits"][:5])
         if behind == 0:
-            return True, "Jarvis is already up to date."
+            return True, "Jarvis is already up to date (Mark " + _roman(w["mark_now"]) + ")."
+        if w["ahead"]:
+            return False, (f"This copy has {w['ahead']} commit(s) of its own that aren't on GitHub, "
+                           "so it won't pull over them. Push or drop them first.")
         before = _git("rev-parse", "HEAD").stdout.strip()
         update_guard.begin(before)      # so a bad update can be taken back
         pull = _git("pull", "--ff-only", "origin", BRANCH, timeout=300)
@@ -150,6 +244,12 @@ def update(restart: bool = True) -> tuple[bool, str]:
             else:
                 update_guard.cancel()
                 return False, "The update failed: " + err.strip()[:160]
+        bad = _broken_python(before)
+        if bad:
+            update_guard.roll_back("a file in it was broken: " + bad[0])
+            update_guard.take_notice()      # said here already
+            return False, ("The new version has a broken file (" + bad[0] + "), so Jarvis stayed "
+                           "on the version it had.")
         changed = _git("diff", "--name-only", before, "HEAD").stdout.split()
         if "requirements.txt" in changed:
             pip = subprocess.run([_python_console(), "-m", "pip", "install", "-q", "-r",
@@ -161,7 +261,8 @@ def update(restart: bool = True) -> tuple[bool, str]:
                 return False, ("The new code is in place but installing its packages failed: "
                                + (pip.stderr or pip.stdout).strip()[-200:]
                                + " So Jarvis went back to the version it was on.")
-        msg = f"Updated ({behind} change{'s' if behind != 1 else ''}: {summary[:160]})."
+        msg = (f"Updated to Mark {_roman(w['mark_new'])}." if w["mark_new"] > w["mark_now"]
+               else f"Updated ({behind} change{'s' if behind != 1 else ''}: {summary[:160]}).")
         if restart:
             threading.Thread(target=_restart, daemon=True).start()
             msg += " Restarting in a few seconds."
@@ -226,10 +327,64 @@ def check_async() -> None:
     threading.Thread(target=work, daemon=True, name="update-check").start()
 
 
+def _interval_hours() -> float:
+    try:
+        return max(1.0, float(get_plugin_setting(NAMESPACE, "check_every", "6") or 6))
+    except (TypeError, ValueError):
+        return 6.0
+
+
+def _rolled_back_commit() -> str:
+    """The update that was rolled back last; offered again only when main moves on."""
+    try:
+        return str(update_guard._read().get("bad_commit") or "")
+    except Exception:
+        return ""
+
+
+_OFFERED = REPO / "config" / "update_offered.json"
+
+
+def _offer(w: dict) -> None:
+    """A card with what's new and an UPDATE NOW button — once per new update,
+    not every time it looks."""
+    if w["target"] == _rolled_back_commit():
+        return
+    try:
+        if json.loads(_OFFERED.read_text(encoding="utf-8")).get("target") == w["target"]:
+            return
+    except (OSError, ValueError):
+        pass
+    try:
+        _OFFERED.parent.mkdir(parents=True, exist_ok=True)
+        _OFFERED.write_text(json.dumps({"target": w["target"],
+                                        "at": time.strftime("%Y-%m-%d %H:%M")}), encoding="utf-8")
+    except OSError:
+        pass
+    text = summary_text(w)
+    title = (f"Mark {_roman(w['mark_new'])} is ready" if w["mark_new"] > w["mark_now"]
+             else "An update is ready")
+    shown = addons.edit(title, [], [
+        {"label": "UPDATE NOW", "primary": True, "busy": "Updating…", "close": True,
+         "run": lambda _values: update(restart=True)},
+    ], note=text + "\n\nOr later: say \"update yourself\", press the UPDATE badge, or Ctrl+K → Update.")
+    if shown:
+        addons.say("[SYSTEM] An update is ready and its card is on screen. In one short sentence, "
+                   "tell the user they can press UPDATE NOW or say 'update yourself'.")
+    else:
+        addons.notify(title, text + '\nSay "update yourself" to install it.',
+                      "[SYSTEM] An update for you is ready. In one short sentence, tell the user "
+                      "and that they can say 'update yourself'.", phone=False)
+
+
 def _daily() -> None:
     time.sleep(120)
     if get_plugin_setting(NAMESPACE, "auto_install", False):
-        ok, msg = update(restart=True)
+        try:
+            skip = whats_new()["target"] == _rolled_back_commit()
+        except Exception:
+            skip = False
+        ok, msg = (False, "skipped") if skip else update(restart=True)
         if ok and "Updated" in msg:
             return
     last_check = 0.0
@@ -238,18 +393,15 @@ def _daily() -> None:
             now = time.time()
             nightly = get_plugin_setting(NAMESPACE, "auto_nightly", False)
             hour = time.localtime().tm_hour
-            if get_plugin_setting(NAMESPACE, "check_daily", True) and now - last_check > 24 * 3600:
+            if get_plugin_setting(NAMESPACE, "check_daily", True) and \
+                    now - last_check > _interval_hours() * 3600:
                 last_check = now
-                behind, summary = check()
-                if behind and not nightly:
-                    addons.notify("Update ready", f"{behind} change(s): {summary}\nSay \"update "
-                                  "yourself\", press the UPDATE badge, or Ctrl+K → Update.",
-                                  "[SYSTEM] An update for you is ready. In one short sentence, "
-                                  "tell the user and that they can say 'update yourself'.",
-                                  phone=False)
+                w = whats_new()
+                if w["behind"] and not nightly:
+                    _offer(w)
             if nightly and hour == 3:
-                behind, _ = check()
-                if behind:
+                w = whats_new()
+                if w["behind"] and w["target"] != _rolled_back_commit():
                     ok, msg = update(restart=True)
                     print(f"[Updater] overnight: {msg}")
                     if ok and "Updated" in msg:
@@ -284,6 +436,8 @@ PLUGIN_SETTINGS = {
     "fields": [
         {"key": "check_daily", "label": "Tell me when an update is ready", "type": "toggle",
          "default": True},
+        {"key": "check_every", "label": "Look for updates every (hours)", "type": "choice",
+         "options": ["1", "3", "6", "12", "24"], "default": "6"},
         {"key": "auto_install", "label": "Install updates by itself when Jarvis starts",
          "type": "toggle", "default": False},
         {"key": "auto_nightly", "label": "Install updates by itself overnight (around 3 AM)",
@@ -300,12 +454,24 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return (outcome.done("rollback", result=msg) if ok
                     else outcome.failed("rollback", msg))
         if parameters.get("action") == "update":
+            if player is not None:
+                try:
+                    w = whats_new()
+                    if w["behind"]:
+                        player.show_content("Updating Jarvis", summary_text(w))
+                except Exception:
+                    pass
             ok, msg = update(restart=True)
             return (outcome.done("update", result=msg) if ok
                     else outcome.failed("update", msg))
-        behind, summary = check()
-        return outcome.done("update_check", updates_waiting=behind,
-                            whats_new=summary[:200] or None)
+        w = whats_new()
+        if w["behind"] and player is not None:
+            player.show_content("Update ready", summary_text(w))
+        return outcome.done("update_check", updates_waiting=w["behind"],
+                            new_mark=_roman(w["mark_new"]) if w["mark_new"] > w["mark_now"] else None,
+                            whats_new=outcome.untrusted("git log", "; ".join(w["commits"][:6])[:400])
+                            if w["commits"] else None,
+                            new_packages=w["packages"] or None)
     except Exception as e:
         return outcome.failed("update", str(e)[:200])
 

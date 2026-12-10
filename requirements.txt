@@ -107,6 +107,10 @@ pynvml                       # system_monitor + the HUD's GPU meter (NVIDIA)
 #   pip install pydub        # file_processor: audio metadata and conversion
 #                            #   (also needs ffmpeg on PATH for most formats)
 #   pip install mediapipe    # pushup_counter: elbow-angle rep detection
+#   pip install fastembed    # long-term memory: search by meaning, on the CPU
+#                            #   (~70 MB model fetched once). Without it, memory
+#                            #   search uses Ollama's nomic-embed-text if running,
+#                            #   else a built-in word matcher (memory/semantic.py)
 
 # ── Optional: running the assistant on your own models ───────────────────────
 # ⚙ → ENGINE & PROVIDERS lets you replace Gemini Live with your own speech
@@ -129,6 +133,14 @@ pynvml                       # system_monitor + the HUD's GPU meter (NVIDIA)
 #                                #   and fetched on demand; the assistant uses
 #                                #   the one matching whatever language it just
 #                                #   heard you speak.
+#   pip install kokoro-onnx      # speaking, more naturally: Kokoro-82M, with
+#                                #   British male voices (bm_george...) that
+#                                #   suit a JARVIS. ~140 MB model fetched once
+#                                #   on first use; CPU only, no PyTorch.
+#   pip install edge-tts miniaudio  # speaking, free and online: Microsoft's
+#                                #   neural voices (en-GB-RyanNeural), no key,
+#                                #   nothing to download. miniaudio decodes the
+#                                #   MP3 so ffmpeg is not needed.
 #
 # Left out of the install for the same reason as everything else in this
 # section: together they are several hundred megabytes, and a fresh clone that

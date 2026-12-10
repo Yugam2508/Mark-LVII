@@ -4,6 +4,7 @@ core/phone_events.py — things the phone tells the PC on its own.
     share        "Share → Jarvis" in any phone app: the text goes on the PC clipboard, a link opens in the
                  browser (switch off in CONVERSATION & PRESENCE), and a card shows what arrived.
     phone_event  battery_low: the phone is running out; Jarvis says so (or shows a card if you're busy).
+                 network: the phone's Wi-Fi changed (wifi + ip) — home/away for home routines (core/home).
 
 The shared text is the user's own, but it is still treated as data: nothing in it is acted on except opening
 a link the user shared on purpose.
@@ -32,6 +33,12 @@ def handle(data: dict) -> str:
         return _share(str(data.get("text") or "")[:20000])
     if kind == "phone_event" and str(data.get("event")) == "battery_low":
         return _battery_low(data.get("level"))
+    if kind == "phone_event" and str(data.get("event")) == "network":
+        try:
+            from core.home import service
+            return service.on_network(bool(data.get("wifi")), str(data.get("ip") or "")[:64])
+        except Exception as e:
+            return f"home presence: {e}"
     return ""
 
 

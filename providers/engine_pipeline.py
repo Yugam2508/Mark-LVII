@@ -102,13 +102,33 @@ _VAD_ABSOLUTE_MIN = 0.006  # ...and never below this, so a silent room's own
 # and told to answer with what it has.
 _MAX_TOOL_ROUNDS = 4
 
+# ── A backup model ───────────────────────────────────────────────────────────
+# After the main model fails, the backup answers every turn for this long
+# before the main one is tried again. Long enough that a dead server costs one
+# wait rather than one per turn; short enough that starting Ollama mid-session
+# is noticed within a couple of minutes.
+_PRIMARY_REST_S = 90.0
+
 
 class PipelineEngine:
     """STT -> LLM -> TTS, wearing the Live session's interface."""
 
     def __init__(self, llm, stt=None, tts=None, *, config=None,
-                 log=None, history_chars: int = _DEFAULT_HISTORY_CHARS):
+                 log=None, history_chars: int = _DEFAULT_HISTORY_CHARS,
+                 backup=None):
         self._llm = llm
+        # A second model that answers when the first one cannot — Ollama not
+        # running, a model that was never pulled, a cloud key out of quota. It
+        # is only ever used for a turn that failed BEFORE a word was said, so
+        # nobody hears half an answer from one model and the rest from another.
+        self._backup = backup if backup is not llm else None
+        self._primary_rest_until = 0.0
+        self._on_backup = False
+        # Models that answered "does not support tools" — they are given the
+        # tools as text instead, for the rest of the session.
+        self._prompt_only: set[int] = set()
+        self._prep: dict[int, dict] = {}
+        self._active = llm
         self._stt = stt
         self._tts = tts
         self._log = log or (lambda m: None)
@@ -154,6 +174,11 @@ class PipelineEngine:
         self._done_calls: dict[str, str] = {}
         self._pending_sigs: dict[str, str] = {}
         self._rounds = 0
+        # Speech-text track: one voice at a time (so a "one moment" filler can
+        # never talk over the answer), and at most one filler per user turn.
+        self._speak_lock = asyncio.Lock()
+        self._filler_used = False
+        self._filler_last = ""
         # Something arrived while a generation was running and still needs an
         # answer once that one is finished.
         self._followup = False
@@ -167,6 +192,12 @@ class PipelineEngine:
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
         self._vad_started = False
+        # Neural detector + adaptive end of turn (providers/stt_turn.py).
+        # Loaded lazily on the first frame; None means "energy only".
+        self._nvad = None
+        self._nvad_tried = False
+        self._partial: Optional[asyncio.Task] = None   # early recognition
+        self._partial_text: Optional[str] = None
         # Per-turn stage timings, printed to the console when the turn ends.
         self._timing: dict = {}
 
@@ -182,31 +213,67 @@ class PipelineEngine:
                   else getattr(group, "function_declarations", None))
             if fd:
                 decls.extend(fd)
+        self._all_decls = decls
+        self._base_system = self._system
 
-        self._declarations = schema.budget(
-            decls,
-            max_tools=self.caps.get("max_tools"),
-            max_chars=self.caps.get("max_tool_chars"),
-        )
-        fmt = self.caps.get("tool_format")
-        if not self.caps.get("tools") or not self._declarations:
-            self._tools = None
-        elif fmt == "prompt":
-            # No native tool calling: the declarations become part of the
-            # instructions and the reply is parsed. Less reliable than a real
-            # tool API, and the engine says so through caps rather than
-            # pretending the difference is not there.
-            self._system = (self._system + "\n\n"
-                            + schema.to_prompt(self._declarations)).strip()
-            self._tools = None
-        else:
-            self._tools = schema.convert(self._declarations, fmt)
+        prep = self._prepare(self._llm)
+        self._declarations = prep["declarations"]
+        self._system = prep["system"]
+        self._tools = prep["tools"]
 
         kept, total = len(self._declarations), len(decls)
         if kept < total:
             self._log(f"SYS: {kept} of {total} tools declared "
                       f"({schema.payload_size(self._declarations):,} chars) — "
                       f"this model's budget.")
+
+    def _prepare(self, llm) -> dict:
+        """The system prompt, tool list and tool dialect for ONE model.
+
+        Per model rather than per engine because the backup can be a different
+        kind of model from the main one — Ollama with a 14-tool budget in front,
+        Gemini with every tool behind it — and each must be offered what it can
+        actually take."""
+        key = id(llm)
+        if key in self._prep:
+            return self._prep[key]
+        caps = getattr(llm, "caps", {}) or {}
+        decls = schema.budget(
+            getattr(self, "_all_decls", []),
+            max_tools=caps.get("max_tools"),
+            max_chars=caps.get("max_tool_chars"),
+        )
+        system = getattr(self, "_base_system", self._system)
+        fmt = caps.get("tool_format")
+        if key in self._prompt_only and caps.get("tools"):
+            fmt = "prompt"
+        if not caps.get("tools") or not decls:
+            tools, fmt = None, None
+        elif fmt == "prompt":
+            # No native tool calling: the declarations become part of the
+            # instructions and the reply is parsed. Less reliable than a real
+            # tool API, and the engine says so through caps rather than
+            # pretending the difference is not there.
+            system = (system + "\n\n" + schema.to_prompt(decls)).strip()
+            tools = None
+        else:
+            tools = schema.convert(decls, fmt)
+        out = {"system": system, "tools": tools, "declarations": decls,
+               "format": fmt,
+               # A model put in prompt mode by us, not by its declaration, still
+               # speaks a chat API that may refuse tool-role messages.
+               "flatten": fmt == "prompt" and caps.get("tool_format") != "prompt"}
+        self._prep[key] = out
+        return out
+
+    def _pick_llm(self):
+        """The main model, unless it failed moments ago and a backup exists."""
+        if self._backup is not None and time.monotonic() < self._primary_rest_until:
+            return self._backup
+        if self._on_backup:
+            self._on_backup = False
+            self._log(f"SYS: trying {_name_of(self._llm)} again.")
+        return self._llm
 
     def tool_names(self) -> list[str]:
         """What the model was actually offered. main.py uses this to decide what
@@ -219,9 +286,14 @@ class PipelineEngine:
         return out
 
     # ── history ──────────────────────────────────────────────────────────────
-    def _messages(self) -> list[dict]:
-        msgs = [{"role": "system", "content": self._system}] if self._system else []
-        return msgs + self._trimmed()
+    def _messages(self, llm=None) -> list[dict]:
+        prep = self._prepare(llm if llm is not None else self._llm)
+        system = prep["system"]
+        msgs = [{"role": "system", "content": system}] if system else []
+        body = self._trimmed()
+        if prep.get("flatten"):
+            body = _flatten_tools(body)
+        return msgs + body
 
     def _trimmed(self) -> list[dict]:
         """The tail of the conversation that fits the budget.
@@ -268,22 +340,14 @@ class PipelineEngine:
             return
         import numpy as np
 
-        rms = float(np.sqrt(np.mean(samples * samples)))
         ms = samples.size / _a.MIC_RATE * 1000.0
+        loud = self._is_speech(samples)
 
-        # The floor tracks downward quickly and upward slowly: a room that goes
-        # quiet should be recognised at once, while one loud moment must not
-        # raise the bar so far that the next sentence is inaudible to it.
-        if rms < self._vad_floor:
-            self._vad_floor = rms
-        else:
-            self._vad_floor += (rms - self._vad_floor) * 0.002
-
-        threshold = max(self._vad_floor * _VAD_FLOOR_MARGIN, _VAD_ABSOLUTE_MIN)
-
-        if rms >= threshold:
+        if loud:
             self._vad_speech_ms += ms
             self._vad_quiet_ms = 0.0
+            # Speech resumed: any early recognition was of an unfinished turn.
+            self._drop_partial()
             if self._vad_speech_ms >= _VAD_MIN_SPEECH_MS:
                 self._vad_started = True
             return
@@ -300,14 +364,102 @@ class PipelineEngine:
 
         self._vad_quiet_ms += ms
         max_bytes = int(_a.MIC_RATE * _VAD_MAX_TURN_S) * _a.SAMPLE_WIDTH
-        if self._vad_quiet_ms >= _VAD_SILENCE_MS or self._mic_bytes >= max_bytes:
+        if self._mic_bytes >= max_bytes:
             self._reset_vad()
             await self.flush_microphone()
+            return
+
+        if not self._adaptive():
+            if self._vad_quiet_ms >= _VAD_SILENCE_MS:
+                self._reset_vad()
+                await self.flush_microphone()
+            return
+
+        # ADAPTIVE: after a short pause recognise what we have IN THE
+        # BACKGROUND, then let the words decide how much longer to wait. If the
+        # turn really ended, that recognition is the final one, so it costs
+        # nothing extra; it is wasted only when the user keeps talking.
+        from . import stt_turn
+        if self._partial is None and self._vad_quiet_ms >= stt_turn.QUICK_MS * 0.6:
+            pcm = b"".join(self._mic)
+            self._partial = asyncio.ensure_future(self._early_text(pcm))
+            return
+        if self._partial is not None and self._partial.done():
+            if self._partial_text is None:
+                try:
+                    self._partial_text = self._partial.result()
+                except Exception:
+                    self._partial_text = ""
+            text = self._partial_text
+            # Nothing intelligible: do not keep waiting on silence.
+            need = stt_turn.silence_needed(text) if text else stt_turn.QUICK_MS
+            if self._vad_quiet_ms >= need:
+                self._reset_vad()
+                await self.flush_microphone(text=text)
+                return
+        if self._vad_quiet_ms >= stt_turn.HOLD_MS + 600:
+            # Hard cap: never wait indefinitely for a sentence that is not coming.
+            text = self._partial_text
+            self._reset_vad()
+            await self.flush_microphone(text=text)
+
+    def _adaptive(self) -> bool:
+        """Early recognition only for a local recogniser: against a hosted one
+        every speculative pass is a billed request."""
+        stt = self._stt
+        return (getattr(stt, "backend", "") == "local"
+                and getattr(stt, "end_of_turn", "fixed") == "adaptive")
+
+    async def _early_text(self, pcm: bytes) -> str:
+        try:
+            return (await self._stt.transcribe(pcm, 16000)).strip()
+        except Exception:
+            return ""
+
+    def _drop_partial(self) -> None:
+        if self._partial is not None:
+            self._partial.cancel()      # the worker thread finishes harmlessly
+        self._partial = None
+        self._partial_text = None
+
+    def _is_speech(self, samples) -> bool:
+        """Neural detector when available, otherwise the energy one."""
+        import numpy as np
+        from . import stt_turn
+
+        if not self._nvad_tried:
+            self._nvad_tried = True
+            mode = stt_turn.pick_detector(
+                getattr(self._stt, "vad_mode", "auto"),
+                stt_turn.NeuralVAD.available())
+            if mode == "neural":
+                v = stt_turn.NeuralVAD()
+                if v.load():
+                    self._nvad = v
+        if self._nvad is not None:
+            try:
+                return self._nvad.feed(samples)
+            except Exception as e:
+                print(f"[VAD] neural detector failed ({e}) - using energy")
+                self._nvad = None
+
+        rms = float(np.sqrt(np.mean(samples * samples)))
+        # The floor tracks downward quickly and upward slowly: a room that goes
+        # quiet should be recognised at once, while one loud moment must not
+        # raise the bar so far that the next sentence is inaudible to it.
+        if rms < self._vad_floor:
+            self._vad_floor = rms
+        else:
+            self._vad_floor += (rms - self._vad_floor) * 0.002
+        return rms >= max(self._vad_floor * _VAD_FLOOR_MARGIN, _VAD_ABSOLUTE_MIN)
 
     def _reset_vad(self) -> None:
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
         self._vad_started = False
+        self._drop_partial()
+        if self._nvad is not None:
+            self._nvad.reset()
 
     async def send_client_content(self, *, turns, turn_complete: bool = True) -> None:
         """A user turn: text, an image, or both. Starts a generation."""
@@ -337,6 +489,7 @@ class PipelineEngine:
         self._history.append({"role": "user", "content": content})
         self._done_calls.clear()
         self._rounds = 0
+        self._filler_used = False       # a new user turn may be filled again
         self._queue_generation()
 
     async def send_tool_response(self, *, function_responses) -> None:
@@ -395,7 +548,7 @@ class PipelineEngine:
         # Both ends, concurrently: the speech model and the voice each have a
         # one-off cost, and they do not need each other.
         jobs = []
-        for part in (self._stt, self._tts):
+        for part in (self._stt, self._tts, self._llm):
             warm = getattr(part, "warmup", None)
             if warm is not None:
                 jobs.append(warm(self._log))
@@ -440,53 +593,151 @@ class PipelineEngine:
         self._gen = asyncio.create_task(self._generate())
 
     async def _generate(self) -> None:
+        """One answer, from the main model or — if it cannot — the backup."""
+        llm = self._pick_llm()
+        tried: set[int] = set()
+        while True:
+            tried.add(id(llm))
+            try:
+                await self._generate_with(llm)
+                return
+            except asyncio.CancelledError:
+                raise
+            except _Unspoken as u:
+                e = u.exc
+                # Ollama answers "registry.ollama.ai/library/x does not support
+                # tools" for a model with no tool template. That model is still
+                # perfectly able to talk — and to call tools, given them as text.
+                if (_refuses_tools(e) and id(llm) not in self._prompt_only
+                        and (getattr(llm, "caps", {}) or {}).get("tools")):
+                    self._prompt_only.add(id(llm))
+                    self._prep.pop(id(llm), None)
+                    self._log(f"SYS: {_name_of(llm)} has no tool support — "
+                              f"giving it the tools as text instead.")
+                    continue
+                other = self._backup if llm is self._llm else None
+                if other is not None and id(other) not in tried:
+                    self._report("the language model", llm, e)
+                    # Rest the main model briefly, so every turn for the next
+                    # minute and a half does not wait on the same timeout first.
+                    self._primary_rest_until = time.monotonic() + _PRIMARY_REST_S
+                    self._on_backup = True
+                    self._log(f"SYS: answering with the backup model "
+                              f"({_name_of(other)}) for now.")
+                    llm = other
+                    continue
+                await self._fail(llm, e)
+                return
+            except Exception as e:
+                await self._fail(llm, e)
+                return
+
+    async def _fail(self, llm, e: Exception) -> None:
+        # A failed generation must still end the turn. Without this the UI
+        # sits in THINKING for ever and the stall watchdog reconnects an
+        # engine whose only problem was one bad request.
+        self._report("the language model", llm, e)
+        await self._emit(Msg.said(_failure_line("the language model", e)))
+        await self._emit(Msg.turn_end())
+
+    async def _generate_with(self, llm) -> None:
+        self._active = llm
+        prep = self._prepare(llm)
         said: list[str] = []
         calls: list[FunctionCall] = []
         t0 = time.monotonic()
         first_word = None
         thinking = _ReasoningFilter()
-        pending = ""            # visible text not yet a whole sentence
+        # Hides a tool call that a local model wrote as TEXT — see the class.
+        # In prompt mode that is the ONLY way a call arrives, and the JSON was
+        # being spoken before it was parsed.
+        toolish = _ToolTextFilter() if prep["format"] in ("openai", "prompt") \
+            else None
+        # Releases text to the voice: sentence by sentence, the first piece
+        # early at a clause boundary (providers/speech_text.py explains why).
+        cfg = _speech_cfg()
+        chunker = _make_chunker(cfg)
+        spoke = False           # has any real speech been released yet?
+        filler = self._start_filler(cfg)
         try:
-            async for ev in self._llm.chat(self._messages(), self._tools):
-                if ev.get("text"):
-                    visible = thinking.feed(ev["text"])
-                    if visible and first_word is None:
-                        first_word = time.monotonic() - t0
-                    pending += visible
-                    # Emit and speak a SENTENCE at a time — never a fragment.
-                    #
-                    # main.py joins transcript pieces with a space, because
-                    # Gemini Live sends whole phrases. A chat API sends tokens,
-                    # so emitting them as they arrive produced
-                    # "Hel lo ! How c an I assis t y ou today?" in the activity
-                    # log. Sentences join back together correctly, and they are
-                    # also the unit the voice synthesises, so speech now starts
-                    # at the first full stop instead of at the end of the reply.
-                    ready, pending = _take_sentences(pending)
-                    for sentence in ready:
-                        said.append(sentence)
-                        await self._emit(Msg.said(sentence))
-                        await self._speak(sentence)
-                if ev.get("tool_calls"):
-                    calls.extend(ev["tool_calls"])
+            try:
+                async for ev in llm.chat(self._messages(llm), prep["tools"]):
+                    if ev.get("text"):
+                        visible = thinking.feed(ev["text"])
+                        if toolish is not None:
+                            visible = toolish.feed(visible)
+                        if visible and first_word is None:
+                            first_word = time.monotonic() - t0
+                        if visible.strip() and not spoke:
+                            spoke = True
+                            if filler is not None:
+                                filler.cancel()     # the model got there first
+                        # Emit and speak a piece at a time - never a token.
+                        #
+                        # main.py joins transcript pieces with a space, because
+                        # Gemini Live sends whole phrases. A chat API sends tokens,
+                        # so emitting them as they arrive produced
+                        # "Hel lo ! How c an I assis t y ou today?" in the activity
+                        # log. Sentences join back together correctly, and they are
+                        # also the unit the voice synthesises. The Chunker may
+                        # release the FIRST piece at a comma so a slow model starts
+                        # talking sooner; it never splits "Dr." or "3.5".
+                        for sentence in chunker.feed(visible):
+                            said.append(sentence)
+                            await self._emit(Msg.said(sentence))
+                            await self._speak(sentence)
+                    if ev.get("tool_calls"):
+                        calls.extend(ev["tool_calls"])
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                # Nothing has been SAID yet (hidden reasoning does not count), so
+                # another model can still answer this turn without anybody
+                # hearing the join.
+                if not said and not calls:
+                    raise _Unspoken(e) from e
+                raise
 
-            pending += thinking.flush()
-            if pending.strip():
-                said.append(pending.strip())
-                if first_word is None:
-                    first_word = time.monotonic() - t0
-                await self._emit(Msg.said(pending.strip()))
-                await self._speak(pending.strip())
+            tail = thinking.flush()
+            if toolish is not None:
+                tail = toolish.feed(tail) + toolish.flush()
+            if tail.strip() and first_word is None:
+                first_word = time.monotonic() - t0
+            if filler is not None and (tail.strip() or calls):
+                filler.cancel()
+            for sentence in chunker.feed(tail) + chunker.flush():
+                said.append(sentence)
+                await self._emit(Msg.said(sentence))
+                await self._speak(sentence)
             if thinking.hid:
                 self._timing["thought"] = thinking.hid
 
-            text = "".join(said)
+            text = " ".join(said)
+
+            known = {n for n in (_decl_name(d) for d in prep["declarations"]) if n}
 
             # A prompt-mode model answers with JSON instead of a tool-call field.
-            if not calls and self.caps.get("tool_format") == "prompt":
-                parsed = _parse_prompt_call(text, set(self.tool_names()))
+            if not calls and prep["format"] == "prompt":
+                parsed = _parse_prompt_call(text, known)
                 if parsed:
                     calls, text = [parsed], ""
+
+            # A model with native tools that wrote its call as text anyway —
+            # common with local models whose chat template the server does not
+            # parse (qwen's <tool_call>, llama's <|python_tag|>, mistral's
+            # [TOOL_CALLS]). It was held back from the voice; run it.
+            if not calls and toolish is not None and toolish.held:
+                calls = _salvage_calls(toolish.held, known)
+                if calls:
+                    self._log(f"SYS: {_name_of(llm)} wrote a tool call as text "
+                              f"— running it anyway.")
+                elif toolish.held.strip() and not text:
+                    # Not a call after all: say it rather than swallow it.
+                    words = toolish.held.strip()
+                    said.append(words)
+                    text = words
+                    await self._emit(Msg.said(words))
+                    await self._speak(words)
 
             if calls:
                 self._rounds += 1
@@ -579,21 +830,45 @@ class PipelineEngine:
                 # Something was injected while this answer was being produced.
                 self._followup = False
                 self._gen = asyncio.create_task(self._generate())
+        finally:
+            if filler is not None:
+                filler.cancel()     # no-op if it already ran or was cancelled
 
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            # A failed generation must still end the turn. Without this the UI
-            # sits in THINKING for ever and the stall watchdog reconnects an
-            # engine whose only problem was one bad request.
-            self._report("the language model", self._llm, e)
-            await self._emit(Msg.said(_failure_line("the language model", e)))
-            await self._emit(Msg.turn_end())
+    def _start_filler(self, cfg: dict):
+        """Arm the "one moment" line for a slow model, or return None.
+
+        Why: a local 7B model on a laptop can take 5-10 s to its first word, and
+        silence that long reads as "it did not hear me". If no speakable text
+        has arrived after `filler_after_s`, say one short line - once per user
+        turn, English only (the lines are English), and through `_speak_lock`
+        so it can never overlap the real answer: the answer simply waits for
+        the filler to finish, which is a second at most.
+        """
+        if (not cfg.get("filler") or self._tts is None or self._filler_used):
+            return None
+        lang = (getattr(self._stt, "detected_language", "") or "").lower()
+        if lang and not lang.startswith("en"):
+            return None
+
+        async def run():
+            await asyncio.sleep(cfg["filler_after_s"])
+            if self._filler_used:
+                return
+            self._filler_used = True
+            from . import speech_text
+            phrase = speech_text.pick_filler(cfg.get("filler_phrases") or None,
+                                             self._filler_last)
+            self._filler_last = phrase
+            self._log(f"SYS: model slow - saying '{phrase}'")
+            await self._speak(phrase)
+
+        return asyncio.create_task(run())
 
     async def _speak(self, text: str) -> None:
         if self._tts is None:
             return
         text = _speakable(text)
+        text = _normalise_for_voice(text, getattr(self._stt, "detected_language", ""))
         if not text.strip():
             return
         from . import audio as _a
@@ -609,12 +884,14 @@ class PipelineEngine:
         if language and _accepts_language(self._tts):
             kwargs["language"] = language
         try:
-            async for pcm in self._tts.speak(text, **kwargs):
-                if pcm:
-                    if first is None:
-                        first = time.monotonic() - t0
-                    total += len(pcm)
-                    await self._emit(Msg.audio(pcm))
+            # One voice at a time: a filler and the answer must not interleave.
+            async with self._speak_lock:
+                async for pcm in self._tts.speak(text, **kwargs):
+                    if pcm:
+                        if first is None:
+                            first = time.monotonic() - t0
+                        total += len(pcm)
+                        await self._emit(Msg.audio(pcm))
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -750,7 +1027,8 @@ class PipelineEngine:
         return content
 
     # ── speech recognition, at the end of a turn ─────────────────────────────
-    async def flush_microphone(self, sample_rate: int = 16000) -> str:
+    async def flush_microphone(self, sample_rate: int = 16000,
+                               text: Optional[str] = None) -> str:
         """Recognise what has been buffered and start a turn with it.
 
         Called by whatever decides a turn has ended — push-to-talk releasing,
@@ -758,16 +1036,21 @@ class PipelineEngine:
         because those two decisions belong to different parts of the app, and
         the engine should not be the thing guessing when someone stopped
         talking.
+
+        `text` is a recognition already done by the adaptive end-of-turn pass;
+        when given the audio is not recognised a second time.
         """
         if self._stt is None or not self._mic:
             return ""
         pcm, self._mic, self._mic_bytes = b"".join(self._mic), [], 0
+        self._drop_partial()
         from . import audio as _a
 
         self._timing = {"heard_s": _a.duration_s(pcm, sample_rate)}
         t0 = time.monotonic()
         try:
-            text = (await self._stt.transcribe(pcm, sample_rate)).strip()
+            if text is None:
+                text = (await self._stt.transcribe(pcm, sample_rate)).strip()
         except Exception as e:
             self._report("speech recognition", self._stt, e)
             return ""
@@ -949,13 +1232,70 @@ def _speakable(text: str) -> str:
     return re.sub(r"[ 	]{2,}", " ", cleaned).strip()
 
 
+def _speech_cfg() -> dict:
+    """The user's speech_text settings; defaults if anything is wrong."""
+    try:
+        from . import speech_text
+        return speech_text.settings()
+    except Exception:
+        return {"normalise": True, "early_first_chunk": False, "filler": False,
+                "first_chunk_min_words": 5, "filler_after_s": 1.8,
+                "filler_phrases": [], "pronunciations": {}}
+
+
+def _make_chunker(cfg: dict):
+    """The sentence splitter for one generation. Falls back to the plain
+    regex splitter below if speech_text cannot be imported."""
+    try:
+        from . import speech_text
+        return speech_text.Chunker(early=cfg.get("early_first_chunk", True),
+                                   min_words=cfg.get("first_chunk_min_words", 5))
+    except Exception:
+        class _Plain:
+            buf = ""
+
+            def feed(self, t):
+                self.buf += t
+                out, self.buf = _take_sentences(self.buf)
+                return out
+
+            def flush(self):
+                out, self.buf = ([self.buf.strip()] if self.buf.strip() else []), ""
+                return out
+        return _Plain()
+
+
+def _normalise_for_voice(text: str, language: str = "") -> str:
+    """Markdown, numbers, units, URLs... as words (speech_text.normalise),
+    with the user's pronunciation lexicon. Never raises; on any problem the
+    text goes to the voice as it was."""
+    try:
+        from . import speech_text
+        cfg = speech_text.settings()
+        if not cfg.get("normalise", True):
+            return text
+        return speech_text.normalise(
+            text, language, speech_text.lexicon(cfg.get("pronunciations")))
+    except Exception:
+        return text
+
+
 def _take_sentences(buf: str) -> tuple:
     """(complete sentences, whatever is left over).
 
     Only complete ones are returned, so a sentence is never emitted twice and a
     half-formed one is never spoken. A buffer that has grown long without any
     punctuation at all — which happens, in several languages — is released at
-    the last space rather than held for ever."""
+    the last space rather than held for ever.
+
+    Delegates to speech_text, whose splitter knows "Dr.", "e.g." and "3.5" are
+    not sentence ends; the regex below is the fallback if it cannot be
+    imported."""
+    try:
+        from . import speech_text
+        return speech_text.take_sentences(buf)
+    except Exception:
+        pass
     out = []
     while True:
         m = _SENTENCE_END.search(buf)
@@ -1124,6 +1464,214 @@ def _stringify(value: Any) -> str:
         return str(value)
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+#  Local models: tool calls written as text, and models with no tools at all
+# ─────────────────────────────────────────────────────────────────────────────
+class _Unspoken(Exception):
+    """The model failed before a single word reached the speaker — so another
+    model can still answer this turn without anybody hearing the join."""
+
+    def __init__(self, exc: Exception):
+        super().__init__(str(exc))
+        self.exc = exc
+
+
+def _refuses_tools(exc: Exception) -> bool:
+    """A server saying this MODEL cannot take a tool list, as opposed to the
+    request being wrong. Ollama: "... does not support tools". llama.cpp started
+    without --jinja: "tools param requires --jinja flag"."""
+    msg = str(exc).lower()
+    return any(s in msg for s in ("does not support tools", "--jinja",
+                                  "tools are not supported",
+                                  "tool use is not supported",
+                                  "does not support function"))
+
+
+class _ToolTextFilter:
+    """Keeps a tool call that a local model wrote AS TEXT out of the voice.
+
+    A model asked for a tool through the API is supposed to answer in the
+    `tool_calls` field. Small local models regularly do not: the server's chat
+    template does not recognise what they wrote, and the call comes back as
+    ordinary content — `<tool_call>{"name": "open_app", ...}</tool_call>` from
+    qwen and hermes, `<|python_tag|>{...}` from llama 3.1, `[TOOL_CALLS][...]`
+    from mistral, or a bare JSON object. Without this the assistant reads the
+    JSON aloud, brace by brace, and the tool never runs.
+
+    Held text is kept in `held`; the engine tries to turn it into calls when the
+    stream ends, and says it after all if it was not one.
+    """
+
+    # opening marker -> closing marker, or None for "to the end of the reply"
+    _TAGS = {
+        "<tool_call>": "</tool_call>",
+        "<function=": "</function>",
+        "<|tool_call|>": "<|/tool_call|>",
+        "<|python_tag|>": None,
+        "[TOOL_CALLS]": None,
+    }
+    _HOLD = max(len(t) for t in _TAGS)
+
+    def __init__(self) -> None:
+        self._buf = ""
+        self._start = True      # nothing visible seen yet
+        self._all = False       # the whole reply looks like JSON: hold it all
+        self._close: Optional[str] = None
+        self._inside = False
+        self.held = ""
+
+    def feed(self, chunk: str) -> str:
+        self._buf += chunk
+        if self._start:
+            lead = self._buf.lstrip()
+            if not lead:
+                return ""
+            if lead.startswith("{") or lead.startswith("```"):
+                self._all = True
+            elif "```".startswith(lead):
+                return ""       # one or two backticks: wait for the third
+            self._start = False
+        if self._all:
+            self.held += self._buf
+            self._buf = ""
+            return ""
+
+        out = []
+        while True:
+            if self._inside:
+                if self._close is None:
+                    self.held += self._buf
+                    self._buf = ""
+                    return "".join(out)
+                idx = self._buf.find(self._close)
+                if idx < 0:
+                    keep = len(self._close) - 1
+                    if len(self._buf) > keep:
+                        self.held += self._buf[:-keep]
+                        self._buf = self._buf[-keep:]
+                    return "".join(out)
+                self.held += self._buf[:idx] + "\n"
+                self._buf = self._buf[idx + len(self._close):]
+                self._inside = False
+                continue
+            idx, tag = _first_of(self._buf, tuple(self._TAGS))
+            if idx < 0:
+                break
+            out.append(self._buf[:idx])
+            self._buf = self._buf[idx + len(tag):]
+            self._inside, self._close = True, self._TAGS[tag]
+            if tag == "<function=":
+                self.held += tag        # the name follows it, and is needed
+        keep = self._HOLD - 1
+        if len(self._buf) > keep:
+            out.append(self._buf[:-keep])
+            self._buf = self._buf[-keep:]
+        return "".join(out)
+
+    def flush(self) -> str:
+        if self._all or self._inside or (self._start and self._buf.strip()):
+            self.held += self._buf
+            self._buf = ""
+            return ""
+        tail, self._buf = self._buf, ""
+        return tail
+
+
+def _decl_name(d) -> str:
+    return str((d.get("name") if isinstance(d, dict) else getattr(d, "name", ""))
+               or "")
+
+
+def _salvage_calls(text: str, known: set[str]) -> list[FunctionCall]:
+    """Tool calls out of text a model wrote instead of using the tool field.
+
+    Only names that were actually declared count: anything else is the model
+    talking, and is said rather than run."""
+    calls: list[FunctionCall] = []
+    dec = json.JSONDecoder()
+
+    def add(name, args) -> None:
+        name = str(name or "").strip()
+        if name not in known:
+            return
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except Exception:
+                args = {}
+        if not isinstance(args, dict):
+            args = {}
+        calls.append(FunctionCall(id=f"call_{name}_{len(calls)}",
+                                  name=name, args=args))
+
+    def take(obj) -> None:
+        if isinstance(obj, list):
+            for o in obj:
+                take(o)
+            return
+        if not isinstance(obj, dict):
+            return
+        fn = obj.get("function") if isinstance(obj.get("function"), dict) else {}
+        name = obj.get("name") or obj.get("tool") or fn.get("name")
+        args = (obj.get("arguments") if "arguments" in obj else
+                obj.get("parameters") if "parameters" in obj else
+                obj.get("args") if "args" in obj else fn.get("arguments", {}))
+        add(name, args)
+
+    # llama's other form: <function=open_app>{"app_name": "chrome"}
+    for m in re.finditer(r"<function=([\w.\-]+)>\s*", text):
+        try:
+            args, _ = dec.raw_decode(text, m.end())
+        except Exception:
+            args = {}
+        add(m.group(1), args)
+    if calls:
+        return calls
+
+    i = 0
+    while i < len(text):
+        if text[i] in "{[":
+            try:
+                obj, end = dec.raw_decode(text, i)
+            except Exception:
+                i += 1
+                continue
+            take(obj)
+            i = end
+        else:
+            i += 1
+    return calls
+
+
+def _flatten_tools(history: list[dict]) -> list[dict]:
+    """The conversation with tool turns rewritten as plain text.
+
+    For a model that was switched to tools-as-text because its server refused a
+    tool list: the same server may refuse `tool` messages and `tool_calls`
+    fields too, and a model that sees its own earlier call in the format it was
+    asked to use repeats it correctly."""
+    out = []
+    for m in history:
+        if m.get("role") == "assistant" and m.get("tool_calls"):
+            calls = []
+            for tc in m["tool_calls"]:
+                fn = tc.get("function") or {}
+                try:
+                    args = json.loads(fn.get("arguments") or "{}")
+                except Exception:
+                    args = {}
+                calls.append(json.dumps({"tool": fn.get("name"), "args": args}))
+            text = ((m.get("content") or "") + "\n" + "\n".join(calls)).strip()
+            out.append({"role": "assistant", "content": text})
+        elif m.get("role") == "tool":
+            out.append({"role": "user",
+                        "content": f"[Result of {m.get('name') or 'the tool'}] "
+                                   f"{m.get('content') or ''}"})
+        else:
+            out.append(m)
+    return out
+
+
 def _parse_prompt_call(text: str, known: set[str]) -> Optional[FunctionCall]:
     """A tool call out of a prompt-mode model's reply.
 
@@ -1160,8 +1708,13 @@ def _make(cfg: dict) -> PipelineEngine:
     llm = part("llm")
     if llm is None:
         raise RuntimeError("the pipeline engine needs a language model")
+    try:
+        backup = part("llm_backup")
+    except Exception:
+        backup = None       # a broken backup must never stop the main model
     return PipelineEngine(llm, part("stt"), part("tts"),
-                          config=cfg.get("live_config"), log=cfg.get("log"))
+                          config=cfg.get("live_config"), log=cfg.get("log"),
+                          backup=backup)
 
 
 PROVIDER = {
