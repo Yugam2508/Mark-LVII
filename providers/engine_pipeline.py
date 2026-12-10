@@ -887,6 +887,42 @@ class PipelineEngine:
             return "\n".join(kept)
         return content
 
+    # ── is this turn for us? (core/addressee.py) ─────────────────────────────
+    async def _for_someone_else(self, text: str) -> bool:
+        """True when `text` was plainly not meant for the assistant: the turn is
+        dropped before the model sees it, so a conversation in the room costs no
+        reply and no tokens. Any failure answers the turn - never lose a request."""
+        try:
+            from core import addressee
+            d = addressee.judge(text)
+            if not d.addressed:
+                self._log(f"SYS: ignored (not for me): {d.reason}")
+                self._not_addressed()
+                return True
+            cfg = addressee.settings()
+            if d.ambiguous and cfg["mode"] == "smart" and cfg["ask_model"]:
+                loop = asyncio.get_running_loop()
+                ctx = addressee.gather(cfg)
+                try:
+                    verdict = await asyncio.wait_for(
+                        loop.run_in_executor(None, addressee.ask_model, text, d, ctx), 2.0)
+                except Exception:
+                    verdict = None
+                if verdict is False:
+                    self._log("SYS: ignored (a fast model judged it not for me)")
+                    self._not_addressed()
+                    return True
+        except Exception:
+            pass
+        return False
+
+    def _not_addressed(self) -> None:
+        try:
+            from core import presence
+            presence.note_not_addressed()
+        except Exception:
+            pass
+
     # ── speech recognition, at the end of a turn ─────────────────────────────
     async def flush_microphone(self, sample_rate: int = 16000,
                                text: Optional[str] = None) -> str:
@@ -916,6 +952,8 @@ class PipelineEngine:
             self._report("speech recognition", self._stt, e)
             return ""
         self._timing["stt"] = time.monotonic() - t0
+        if text and not await self._for_someone_else(text):
+            return ""
         if text:
             # THIS is what the user said, and the only thing that should reach
             # the activity log as "You:". Emitted here rather than in
