@@ -114,7 +114,7 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
 - [ ] "Text <yourself or a friend> hello from Jarvis" → shown for edit/confirm → the text arrives.
 - [ ] Restart the phone → the link notification comes back by itself (open the app once to start listening again:
       Android doesn't let an app open the microphone by itself after a restart).
-- [ ] Not built yet, so don't expect them: a wake word on the phone, the AC through the IR blaster, and controlling
+- [ ] Not built yet, so don't expect them: a wake word on the phone, and controlling
       other apps beyond WhatsApp's Send button.
 
 ## 7c. Deeper thinking
@@ -296,6 +296,56 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] Leave the PC plugged in and idle for an hour (screen off is fine) → the phone still connects and answers.
 - [ ] Reboot the PC → Jarvis comes back in the tray by itself and the phone relinks without touching anything.
 - [ ] Unplug it → the log/status says it can sleep again (it only stays awake on mains power).
+
+## 7i. Life tools (Mark LXIV)
+
+- [ ] "Log 30 minutes of guitar, worked on fingerstyle" → PRACTICE LOG panel with this week's total and the streak.
+- [ ] "I swam 2 km yesterday" → logged on yesterday's date. "How's my training going?" → every activity, streaks,
+      sessions per week for the last 4 weeks.
+- [ ] "I want to practise guitar 4 times a week" → the target shows in the status. "Delete the last session" works.
+- [ ] Open `JARVIS Life/Practice Log.json` in the knowledge folder: the sessions are there; the Music / Fitness area
+      files have a log line for each session (only when those areas exist).
+- [ ] "I'm going to Tokyo from 3 to 10 March" → TRIPS panel with a countdown. "Make me a packing list for Tokyo" →
+      a list for the place and season. "I've packed the passport and the charger" → ticked. "What's left to pack?"
+- [ ] "My passport expires on …" (a date within 6 months of the trip's end) → a warning, and it's in the briefing.
+- [ ] "Night review" → NIGHT REVIEW panel with today and tomorrow; Jarvis asks the three questions one at a time and
+      saves them. `JARVIS Life/Journal.md` has the entry. Next morning the briefing starts with that focus.
+
+## 7j. Messages and focus (Mark LXIV)
+
+- [ ] "Focus for 30 minutes on physics" → FOCUS panel with the end time; the phone goes to Do Not Disturb (needs
+      the phone linked and "Let Jarvis read notifications" on). Open YouTube for a minute → a short nudge.
+- [ ] "Focus for 30 minutes, strict" → YouTube in front twice → Jarvis minimises it and says so.
+- [ ] "Stop focusing" → the phone's Do Not Disturb goes back off. "What distracted me this week?" → a list with times.
+- [ ] "WhatsApp <someone you've messaged before> in 2 minutes: test" → a confirm card with EDIT; confirm → it is
+      sent two minutes later and Jarvis says so. "What messages are scheduled?" / "cancel the one to …" work.
+- [ ] Schedule one, close Jarvis until 40 minutes after it was due, reopen → it is NOT sent and Jarvis tells you.
+- [ ] Phone (after the app updates to Mark LXIV): CORE has a row of chips under the status line; tap FOCUS 60 →
+      Jarvis starts a focus session. SYSTEMS → ACTIVE MISSIONS shows "Focus · … min left", the next trip within
+      30 days, your best streak and scheduled messages (updates every ~30 s).
+- [ ] Desk mic (the PC has no good mic): phone app → PROTOCOLS → "Desk mic · PC speakers" on. Say "Hey Jarvis, what
+      time is it?" to the phone → the answer comes from the PC's speakers, not the phone. The PC log says "Phone
+      microphone live (desk mic …)". Switch it off → answers come back on the phone.
+
+## 7k. The AC through the phone's IR blaster (Mark LXIV)
+
+- [ ] "Is the IR blaster working?" → "IR blaster ready (carriers …)". If it says the phone has none, stop here.
+- [ ] Find your AC's codes (make and model) as Pronto hex. Type "save this code as on: 0000 006D …", and the same for
+      off and a temperature or two (name them temp_24 and so on).
+- [ ] Point the phone at the AC: "AC on" → it beeps. "Set the AC to 24", "AC off".
+- [ ] "Turn the AC on in 2 minutes" → it happens, and Jarvis tells you it sent it.
+
+## 7l. Dates, comedy, music and the weekly review (Mark LXIV)
+
+- [ ] "Aarav's birthday is 14 March 2005" → saved with the age they turn; "what's coming up?" lists the next 30 days.
+- [ ] "Gift ideas for Aarav under 50 dollars" → ideas that use the saved notes (still answers with the model offline).
+- [ ] The morning briefing mentions a birthday a week before, the day before and on the day.
+- [ ] "Save a bit: …" with tags; "give the … bit a 4"; "the … bit is about 90 seconds"; "build me a 5-minute set".
+- [ ] "Open mic at <venue> in 3 days, 5 minutes" → the briefing says whether the set is ready.
+- [ ] "Quiz me on chords" → a multiple-choice quiz on screen; "what notes are in E minor 7?" → E G B D at once;
+      "notes of F# major" includes E#; "chords of I-V-vi-IV in D" → D A Bm G.
+- [ ] "How did my week go?" → WEEK IN REVIEW with practice vs last week, focus, journal and next week;
+      "save this week's review" writes JARVIS Life/Weekly Reviews.md. On Sunday after 19:00 it comes up once by itself.
 
 ## 8. Things from earlier versions still worth a run
 
