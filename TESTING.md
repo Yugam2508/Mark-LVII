@@ -114,7 +114,7 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
 - [ ] "Text <yourself or a friend> hello from Jarvis" → shown for edit/confirm → the text arrives.
 - [ ] Restart the phone → the link notification comes back by itself (open the app once to start listening again:
       Android doesn't let an app open the microphone by itself after a restart).
-- [ ] Not built yet, so don't expect them: a wake word on the phone, the AC through the IR blaster, and controlling
+- [ ] Not built yet, so don't expect them: a wake word on the phone, and controlling
       other apps beyond WhatsApp's Send button.
 
 ## 7c. Deeper thinking
@@ -304,6 +304,14 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
 - [ ] Phone (after the app updates to Mark LXIV): CORE has a row of chips under the status line; tap FOCUS 60 →
       Jarvis starts a focus session. SYSTEMS → ACTIVE MISSIONS shows "Focus · … min left", the next trip within
       30 days, your best streak and scheduled messages (updates every ~30 s).
+
+## 7k. The AC through the phone's IR blaster (Mark LXIV)
+
+- [ ] "Is the IR blaster working?" → "IR blaster ready (carriers …)". If it says the phone has none, stop here.
+- [ ] Find your AC's codes (make and model) as Pronto hex. Type "save this code as on: 0000 006D …", and the same for
+      off and a temperature or two (name them temp_24 and so on).
+- [ ] Point the phone at the AC: "AC on" → it beeps. "Set the AC to 24", "AC off".
+- [ ] "Turn the AC on in 2 minutes" → it happens, and Jarvis tells you it sent it.
 
 ## 8. Things from earlier versions still worth a run
 

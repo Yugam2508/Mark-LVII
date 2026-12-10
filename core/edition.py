@@ -51,6 +51,10 @@ CHANGELOG = [
         "Phone app: quick-protocol chips under the core (Focus 60, My day, Training, Trips, Night review, "
         "Distractions) send that command to the PC in one tap, and SYSTEMS has an Active missions panel: the focus "
         "session's time left, the next trip, your best streak and messages waiting to send",
+        "The AC through the phone's IR blaster: \"AC on\", \"set the AC to 24\", \"AC on at 6pm\", \"turn the AC off "
+        "in 2 hours\". The phone sends the code (it must be in the room). Codes for your AC's model are saved once by "
+        "pasting them (\"save this code as AC on: 0000 006D …\"); schedules missed while the PC slept are skipped, "
+        "never run late",
     ]},
     {"version": "LXIII", "date": "2026-12-10", "items": [
         "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "
