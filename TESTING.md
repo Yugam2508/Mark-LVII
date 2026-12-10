@@ -316,6 +316,18 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
 - [ ] Point the phone at the AC: "AC on" → it beeps. "Set the AC to 24", "AC off".
 - [ ] "Turn the AC on in 2 minutes" → it happens, and Jarvis tells you it sent it.
 
+## 7l. Dates, comedy, music and the weekly review (Mark LXIV)
+
+- [ ] "Aarav's birthday is 14 March 2005" → saved with the age they turn; "what's coming up?" lists the next 30 days.
+- [ ] "Gift ideas for Aarav under 50 dollars" → ideas that use the saved notes (still answers with the model offline).
+- [ ] The morning briefing mentions a birthday a week before, the day before and on the day.
+- [ ] "Save a bit: …" with tags; "give the … bit a 4"; "the … bit is about 90 seconds"; "build me a 5-minute set".
+- [ ] "Open mic at <venue> in 3 days, 5 minutes" → the briefing says whether the set is ready.
+- [ ] "Quiz me on chords" → a multiple-choice quiz on screen; "what notes are in E minor 7?" → E G B D at once;
+      "notes of F# major" includes E#; "chords of I-V-vi-IV in D" → D A Bm G.
+- [ ] "How did my week go?" → WEEK IN REVIEW with practice vs last week, focus, journal and next week;
+      "save this week's review" writes JARVIS Life/Weekly Reviews.md. On Sunday after 19:00 it comes up once by itself.
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.

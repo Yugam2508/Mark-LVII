@@ -58,6 +58,18 @@ CHANGELOG = [
         "Desk mic: a PC without a good microphone can use the phone instead. In the phone app, Protocols, switch on "
         "\"Desk mic · PC speakers\": the phone listens (with \"Hey Jarvis\"), Jarvis answers from the PC's speakers, "
         "and the PC's own mic stays off while the phone is connected",
+        "Important dates: \"Aarav's birthday is 14 March 2005\", \"what's coming up?\", \"gift ideas for Aarav under 50 "
+        "dollars\". Jarvis says the age they turn, remembers what each person likes, and the morning briefing reminds you "
+        "a week before, the day before and on the day",
+        "Comedy notebook: \"save a bit: …\", \"that bit killed tonight, give it a 5\", \"build me a 5-minute set\", "
+        "\"open mic at … on Saturday\", \"punch up the airport bit\". Set lists come from your best-rated bits and the "
+        "briefing tells you when an open mic is close and whether your set is ready",
+        "Music theory quiz for guitar and singing: \"quiz me on chords\", \"hard fretboard quiz\", \"what notes are in "
+        "E minor 7?\", \"relative minor of G\". Chords, intervals, scales, key signatures, the fretboard and progressions, "
+        "worked out offline and spelled right for every key",
+        "Weekly review: on Sunday evenings Jarvis brings up your week (training against last week and your targets, "
+        "focus and distractions, journal mood, study) and what's next week. Ask \"how did my week go?\" any time, or "
+        "\"save this week's review\"",
     ]},
     {"version": "LXIII", "date": "2026-12-10", "items": [
         "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "
