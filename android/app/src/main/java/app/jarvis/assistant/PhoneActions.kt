@@ -30,9 +30,19 @@ object PhoneActions {
         "settings", "volume", "flashlight", "timer", "media", "navigate", "whatsapp",
         "notifications", "reply_notification", "dismiss_notification", "recent_calls",
         "send_to_phone", "location", "dnd", "texts", "alarm", "screenshot", "lock", "answer_call", "decline_call",
-        "screen_read", "tap", "scroll", "type_text", "nav", "ringer", "cab_fare")
+        "screen_read", "tap", "scroll", "type_text", "nav", "ringer", "cab_fare", "ir_info", "ir_send",
+        "notification_digest", "triggers", "trigger_add", "trigger_remove")
 
     class Result(val ok: Boolean, val text: String, val data: JSONObject? = null)
+
+    /** What piled up on the phone since the last digest, folded by app; [clear] starts the next one from now. */
+    private fun digest(context: Context, clear: Boolean, post: Boolean): Result {
+        if (!NotifyService.enabled(context)) return Result(false, "Turn on notification access for Jarvis on the phone first")
+        val s = DigestNote.summary(context)
+        if (post) DigestNote.post(context, always = true)
+        if (clear) DigestNote.clear(context)
+        return Result(true, Digest.headline(s) + (if (s.empty) "" else ": " + Digest.lines(s).joinToString("; ")), Digest.toJson(s))
+    }
 
     private var ringing: Ringtone? = null
 
@@ -76,6 +86,12 @@ object PhoneActions {
             "lock" -> globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "Phone locked")
             "whatsapp" -> whatsapp(context, args.optString("number"), args.optString("message"))
             "navigate" -> navigate(context, args.optString("where"))
+            "ir_info" -> IrBlaster.info(context)
+            "notification_digest" -> digest(context, args.optBoolean("clear", false), args.optBoolean("post", false))
+            "triggers" -> TriggerEngine.pcList(context)
+            "trigger_add" -> TriggerEngine.pcAdd(context, args.optString("when"), args.optString("do"))
+            "trigger_remove" -> TriggerEngine.pcRemove(context, args.optString("id"))
+            "ir_send" -> IrBlaster.send(context, args.optString("code"), args.optInt("repeat", 1))
             "cab_fare" -> FareCheck.run(context, args.optString("app"), args.optString("destination"), args.optBoolean("leave_open", false))
             else -> Result(false, "This phone doesn't know how to $action yet")
         }

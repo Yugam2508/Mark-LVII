@@ -106,8 +106,24 @@ alarms, media keys, navigation, where the phone is, Do Not Disturb, and — with
 switch — press WhatsApp's Send, take a screenshot, lock the phone. Each needs the matching clearance in
 PROTOCOLS to show GRANTED.
 
+## Outside the app (Mark LXIX)
+- **HUD widget**: long-press the home screen → Widgets → *Jarvis HUD*. Link and voice state, the PC's Mark and battery,
+  missions, the last answer (tap it for the digest), and TALK / FOCUS 60 / MY DAY / AC.
+- **Quick Settings tiles**: pencil in the pull-down panel → drag in *Jarvis*, *Focus 60*, *AC* and *Desk mic*.
+- **Lock screen**: the Jarvis notification has an **Ask** box (type a command without opening the app), Talk and
+  Focus 60, or Mute and Stop while listening. Answers to anything started outside the app come back as a notification.
+- **Smartwatch**: those answers are ordinary notifications, so a paired watch mirrors them; on Wear OS the Ask box
+  takes your voice. PROTOCOLS → *Replies to lock screen & watch* sends every answer there while the app is closed.
+- **Notification digest**: SYSTEMS → *Signal intercepts*, a notification with *Brief me* / *Clear*, and the PC can
+  ask for it ("what's on my phone?"). Needs Notification access.
+- **Automation triggers**: PROTOCOLS → *Automation triggers*. At a time ("weekdays 07:30" → "Show me my day") or on
+  arriving at / leaving a place ("arrive home" → "Turn the AC on"; the place is where the phone is when you arm it).
+  Or tell Jarvis on the PC: "when I get home, turn on the AC". Place triggers want *Location all the time*; exact
+  times want *Alarms on the minute* (both in PROTOCOLS). They use Android's own location service, no Google Play.
+- **App shortcuts**: long-press the Jarvis icon for Talk, Focus 60, My day and the digest.
+
 ## What it does *not* do yet (so you aren't surprised)
-- The AC through the IR blaster (needs the AC's make and model), and controlling other apps beyond the above.
+- Built-in codes for specific AC brands (for now you paste your AC's codes once: plugins/aircon.py), and controlling other apps beyond the above.
 - The PC has to be on and running Jarvis (hub mode keeps it that way).
 
 ## Build and run (about 10 minutes)

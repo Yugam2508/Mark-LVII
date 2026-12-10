@@ -20,6 +20,8 @@ class JarvisWidget : AppWidgetProvider() {
 
         fun refresh(context: Context?) {
             val c = context?.applicationContext ?: return
+            HudWidget.refresh(c)                          // the big HUD widget and the lock-screen controls follow too
+            LinkService.refresh(c)
             val state = when {
                 !LiveAudio.running -> "OFFLINE · TAP TO TALK"
                 LiveAudio.muted -> "MUTED"
