@@ -24,7 +24,7 @@ object HomeWatch {
     @Volatile var last: String? = null
         private set
     private var started = false
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }   // lazy: unit tests run without a Looper
     private val wifiNets = java.util.concurrent.ConcurrentHashMap<Network, String>()
     private val sendNow = Runnable { report() }
 
