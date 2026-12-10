@@ -34,6 +34,8 @@ memory/*.db
 # the word-for-word conversation log (core/transcript.py)
 memory/conversations/
 memory/screen_time/
+# the memory search cache (memory/semantic.py): vectors of your facts and conversations
+memory/embeddings/
 
 # ── Python build noise ────────────────────────────────────────────────────────
 __pycache__/
@@ -65,3 +67,7 @@ logs/
 downloads/
 screenshots/
 config/knowledge_index.json
+
+# ── Downloaded voice models (providers/tts_piper.py, tts_kokoro.py) ─────────
+# Hundreds of megabytes, fetched on demand; never part of the repository.
+providers/voices/

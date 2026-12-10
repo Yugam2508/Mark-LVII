@@ -179,6 +179,13 @@ def save_wake_word_enabled(enabled: bool) -> None:
     _write_config(data)
 
 
+def get_wake_word_settings() -> dict:
+    """Stored wake-word tuning (sensitivity, threshold, model, ...), as written
+    by the settings form under plugin_config["wake_word"]. Loosely typed on
+    purpose; core/wake_word.load_settings() normalises it. Empty if never set."""
+    return get_plugin_config("wake_word")
+
+
 def get_push_to_talk_enabled() -> bool:
     """Hold-a-key-to-speak. When on, the mic is closed unless the chord is held."""
     return load_api_keys().get("push_to_talk_enabled", False)
@@ -570,12 +577,15 @@ def save_provider_config(provider_id: str, values: dict) -> None:
 
 
 @_locked
-def save_pipeline(stt: str = None, llm: str = None, tts: str = None) -> None:
-    """Set one or more pipeline slots. `None` leaves a slot alone; '' clears it."""
+def save_pipeline(stt: str = None, llm: str = None, tts: str = None,
+                  llm_backup: str = None) -> None:
+    """Set one or more pipeline slots. `None` leaves a slot alone; '' clears it.
+    `llm_backup` is the model that answers when `llm` cannot."""
     p = get_providers()
     pipe = p.get("pipeline")
     pipe = dict(pipe) if isinstance(pipe, dict) else {}
-    for slot, value in (("stt", stt), ("llm", llm), ("tts", tts)):
+    for slot, value in (("stt", stt), ("llm", llm), ("tts", tts),
+                        ("llm_backup", llm_backup)):
         if value is not None:
             pipe[slot] = str(value).strip()
     p["pipeline"] = pipe

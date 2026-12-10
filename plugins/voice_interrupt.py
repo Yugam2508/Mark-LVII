@@ -55,6 +55,13 @@ PLUGIN_SETTINGS = {
          "default": True},
         {"key": "sensitivity", "label": "How sure before stopping (careful = loud speakers)",
          "type": "choice", "options": ["normal", "careful"], "default": "normal"},
+        {"key": "send_cleaned", "label": "Send the echo-cancelled microphone to the model",
+         "type": "toggle", "default": True},
+        {"key": "noise_suppression", "label": "Suppress steady background noise (fan, hum)",
+         "type": "toggle", "default": True},
+        {"key": "output_kind", "label": "What is JARVIS playing through?",
+         "type": "choice", "options": ["auto", "speakers", "headset", "speakerphone"],
+         "default": "auto"},
     ],
 }
 

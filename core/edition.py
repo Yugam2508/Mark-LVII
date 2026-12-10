@@ -26,12 +26,93 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 65                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXV"
+MARK_NUMBER = 72                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXXII", "date": "2026-12-10", "items": [
+        "arXiv watch: \"watch arXiv for quantum error correction\" checks every morning and the briefing says what's "
+        "new; \"search arXiv for …\", \"summarise the second one\", \"save it to my reading list\"",
+        "Citations: \"add 10.1103/PhysRevLett.116.061102 to my library\", an arXiv id or just a title; \"cite it in "
+        "APA / IEEE / BibTeX\" (copied to the clipboard), tags and bibliographies. Everything is also kept as JARVIS "
+        "Library.bib for LaTeX and Overleaf",
+        "Lab notebook: \"new experiment: pendulum damping\", \"log a run: length 0.5 m, period 1.41 s\", \"compare runs "
+        "2 and 5\", \"which run had the lowest val loss?\", \"export it\". Amendments keep the old value and the "
+        "reason, so data is never silently overwritten",
+        "Meeting briefs: ten minutes before a meeting with people or a place, Jarvis briefs you (who's coming, recent "
+        "email with them, notes that mention them, what to remember). \"Brief me on my next meeting\" any time",
+    ]},
+    {"version": "LXXI", "date": "2026-12-10", "items": [
+        "Talking over Jarvis works properly now: the microphone is echo-cancelled and noise-suppressed before Gemini "
+        "or your own setup hears it, a headset is recognised and interrupts faster, and he stops speaking at once",
+        "The wake word has a sensitivity setting, ignores Jarvis's own voice, logs near misses and can measure your "
+        "room (⚙ → PLUGIN SETTINGS → WAKE WORD). Custom wake models go in config/wake_models/",
+        "New voices for your own setup: Kokoro, a British male voice that runs on this PC, and Microsoft's free "
+        "Edge voices (Ryan). Numbers, prices, times and links are read out properly, he starts talking sooner and "
+        "says \"One moment\" when a slow local model is still thinking",
+        "Better hearing on your own setup: he waits for you to finish a sentence, knows your name and contacts, "
+        "and ignores Whisper's made-up words on silence",
+    ]},
+    {"version": "LXX", "date": "2026-12-10", "items": [
+        "Home routines: say \"goodnight\", \"I'm home\", \"I'm leaving\" or \"good morning\" and Jarvis does the house "
+        "in one go: the AC, phone do not disturb, ringer and alarm, locking the PC, music, lights and the Echo. "
+        "\"What does goodnight do?\" shows the steps; change them by voice (\"add alarm 7:30 to goodnight\")",
+        "Routines can run by themselves: at a time (\"run goodnight at 23:30 on weeknights\"), when your phone joins "
+        "or leaves home Wi-Fi (tick it in ⚙ → HOME ROUTINES), or from a webhook for Home Assistant, Tasker or a button",
+        "The Echo: it can speak for Jarvis and run your Alexa routines (through Voice Monkey), and \"Alexa, tell Jarvis "
+        "goodnight\" works with your own private Alexa skill. HOME.md has the setup",
+    ]},
+    {"version": "LXIX", "date": "2026-12-10", "items": [
+        "Phone HUD widget: a big Jarvis widget for the home screen with the link and voice state, the PC's Mark and "
+        "battery, active missions, Jarvis's last answer and four buttons: Talk, Focus 60, My day and AC",
+        "Quick Settings tiles: Focus 60, AC on/off (through the IR blaster) and Desk mic join the Jarvis tile in the "
+        "pull-down panel",
+        "Lock-screen controls: the Jarvis notification now shows the last answer and has an Ask box, so you can type a "
+        "command without opening the app, plus Talk and Focus 60 (or Mute and Stop while listening). Answers to "
+        "anything started from a widget, tile or the lock screen arrive as a notification",
+        "Smartwatch: those answers are ordinary notifications that a watch mirrors, with an Ask box that takes your "
+        "voice on Wear OS. Switch on \"Replies to lock screen & watch\" (Protocols) to get every answer there",
+        "Notification digest: everything that piled up on the phone, folded by app (\"WhatsApp ×7 · Mum, Ravi +2\"), "
+        "answerable chats and missed calls first. It's on SYSTEMS (Signal intercepts), as a notification with Brief "
+        "me and Clear, and Jarvis can read it: \"what's on my phone?\"",
+        "Automation triggers on the phone: at a time (\"weekdays 7:30 → show me my day\") or when you arrive at or "
+        "leave a place (\"arrive home → turn the AC on\"), Jarvis runs a command. Set them in Protocols (with presets) "
+        "or just say \"when I get home, turn on the AC\" to Jarvis",
+        "Long-press the Jarvis app icon for Talk, Focus 60, My day and the digest",
+    ]},
+    {"version": "LXVIII", "date": "2026-12-10", "items": [
+        "Jarvis now learns from what you say: after each chat it saves the lasting facts you mentioned (your "
+        "sister's new job, your gym days, how you take your coffee) without being told to. \"What have you picked "
+        "up about me?\" lists them, and you can correct or forget any",
+        "Memory search understands meaning, not just words, and runs on your PC: \"what did I say about the "
+        "graphics card?\" finds the day you talked about the 5090, in your facts, past sessions and the full "
+        "conversation log. For the best results: pip install fastembed (or Ollama with nomic-embed-text)",
+        "\"What do you know about Ayse?\" builds one profile of a person from everything you've said; \"what do I "
+        "like?\" does the same for your preferences",
+        "\"Forget everything about X\" shows what it would remove, then really removes it: the facts, the session "
+        "notes, the lines in the conversation log, and it won't quietly learn it again",
+        "With a sync passphrase, your memory and the conversation handoff between computers are now encrypted on "
+        "GitHub, not just your keys. Run python jarvis_sync.py scrub-history once to drop the old plain-text copies",
+    ]},
+    {"version": "LXVII", "date": "2026-12-10", "items": [
+        "Local models work properly: on Ollama, Jarvis gives your model a 16k context window by itself (Ollama's "
+        "default of 4k silently cut off Jarvis's instructions and tools), loads it before you speak and keeps it "
+        "loaded. Setup steps are in LOCAL_MODELS.md",
+        "New backup model (providers panel → IF THINKING FAILS): if Ollama isn't running or a cloud quota runs out, "
+        "Gemini or any other model answers instead, and Jarvis goes back to the main one by itself",
+        "Small local models no longer read tool code out loud. A tool call written as text (<tool_call>, JSON and "
+        "others) is run instead, and models with no tool support get the tools as text",
+    ]},
+    {"version": "LXVI", "date": "2026-12-10", "items": [
+        "When an update is ready, a card shows what's new (the new Mark's list, like this one) with an UPDATE NOW "
+        "button. It appears once per update, not on every check, and an update that was rolled back isn't offered "
+        "again until a newer one arrives. \"Any updates?\" shows the same list",
+        "Jarvis looks for updates every 6 hours instead of once a day (⚙ → PLUGIN SETTINGS → UPDATES, 1 to 24)",
+        "Updates are safer: only from main, never over the device-sync branch or a branch you checked out, never "
+        "over commits of your own, and a new version with a broken file is put back before Jarvis even restarts",
+    ]},
     {"version": "LXV", "date": "2026-12-10", "items": [
         "Ctrl+K opens the command palette: every button, switch and setting in one search box, plus everything "
         "you can say to Jarvis. Type a few letters and press Enter. Anything that doesn't match is sent to Jarvis "
