@@ -105,6 +105,11 @@ def _guard(sess: dict, period: float = 15.0, grace: float = 60.0, cooldown: floa
         if seen[what] >= grace and time.time() - last_nudge >= cooldown:
             last_nudge = time.time()
             sess.setdefault("distractions", []).append(what)
+            try:  # shared with "what distracted me this week?"
+                from plugins import focus_guard
+                focus_guard.note_distraction(what, seen[what], "study")
+            except Exception:
+                pass
             addons.say(f"[SYSTEM] The user is in a study block on {sess['subject']} but has had {what} in front "
                        "for over a minute. Nudge them back to studying in one short, friendly sentence (no lecture).")
 

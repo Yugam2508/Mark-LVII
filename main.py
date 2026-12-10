@@ -1392,6 +1392,16 @@ class JarvisLive:
         except Exception:
             self._barge_enabled = False
 
+    def _phone_mic_live(self) -> bool:
+        """True while a phone is connected as the microphone, including desk-mic mode (the phone listens,
+        this PC's speakers answer): the PC's own microphone stays off then, so a poor webcam mic or the
+        room doesn't compete with it."""
+        d = getattr(self, "_dashboard", None)
+        try:
+            return bool(d is not None and d.phone_mic_active())
+        except Exception:
+            return False
+
     def _phone_audio_routed(self) -> bool:
         """True while a phone is acting as the speaker (and microphone): this PC stays quiet."""
         d = getattr(self, "_dashboard", None)
@@ -2839,7 +2849,7 @@ class JarvisLive:
         # No audio for 1 s. The phone sends sound only while someone talks (it saves data), so
         # quiet doesn't mean it's gone: while it is still the speaker, the PC mic stays off;
         # only when its audio link closes does the PC listen again.
-        self._phone_active = self._phone_audio_routed()
+        self._phone_active = self._phone_audio_routed() or self._phone_mic_live()
         pw = getattr(self, "_phone_wake", None)
         if pw is not None:
             with self._speaking_lock:
@@ -3541,6 +3551,11 @@ def pc_status() -> dict:
         if b is not None:
             out["battery"] = round(b.percent)
             out["charging"] = bool(b.power_plugged)
+    except Exception:
+        pass
+    try:
+        from core import missions
+        out["missions"] = missions.lines()
     except Exception:
         pass
     return out

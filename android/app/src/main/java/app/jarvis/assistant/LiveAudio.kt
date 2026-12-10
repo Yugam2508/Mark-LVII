@@ -133,7 +133,7 @@ object LiveAudio {
         Hub.freshToken(c) { token ->
             if (!wanted) { connecting = false; return@freshToken }
             if (token == null) { connecting = false; schedule(); return@freshToken }
-            val url = Protocol.audioUrl(Prefs(c).baseUrl, token, Prefs(c).duplex, Prefs(c).wakeWord)
+            val url = Protocol.audioUrl(Prefs(c).baseUrl, token, Prefs(c).duplex, Prefs(c).wakeWord, Prefs(c).pcSpeakers)
             socket = Hub.client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     if (socket != null && socket !== webSocket) { webSocket.close(1000, "replaced"); return }
