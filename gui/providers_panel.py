@@ -1170,7 +1170,7 @@ class ProvidersOverlay(_HudOverlay):
         def work():
             try:
                 r = subprocess.run(
-                    [_sys.executable, "-m", "pip", "install", pkg],
+                    [_sys.executable, "-m", "pip", "install", *pkg.split()],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
                 good = r.returncode == 0
                 tail = r.stdout.decode("utf-8", "replace").strip().splitlines()

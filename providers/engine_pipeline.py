@@ -174,6 +174,11 @@ class PipelineEngine:
         self._done_calls: dict[str, str] = {}
         self._pending_sigs: dict[str, str] = {}
         self._rounds = 0
+        # Speech-text track: one voice at a time (so a "one moment" filler can
+        # never talk over the answer), and at most one filler per user turn.
+        self._speak_lock = asyncio.Lock()
+        self._filler_used = False
+        self._filler_last = ""
         # Something arrived while a generation was running and still needs an
         # answer once that one is finished.
         self._followup = False
@@ -187,6 +192,12 @@ class PipelineEngine:
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
         self._vad_started = False
+        # Neural detector + adaptive end of turn (providers/stt_turn.py).
+        # Loaded lazily on the first frame; None means "energy only".
+        self._nvad = None
+        self._nvad_tried = False
+        self._partial: Optional[asyncio.Task] = None   # early recognition
+        self._partial_text: Optional[str] = None
         # Per-turn stage timings, printed to the console when the turn ends.
         self._timing: dict = {}
 
@@ -329,22 +340,14 @@ class PipelineEngine:
             return
         import numpy as np
 
-        rms = float(np.sqrt(np.mean(samples * samples)))
         ms = samples.size / _a.MIC_RATE * 1000.0
+        loud = self._is_speech(samples)
 
-        # The floor tracks downward quickly and upward slowly: a room that goes
-        # quiet should be recognised at once, while one loud moment must not
-        # raise the bar so far that the next sentence is inaudible to it.
-        if rms < self._vad_floor:
-            self._vad_floor = rms
-        else:
-            self._vad_floor += (rms - self._vad_floor) * 0.002
-
-        threshold = max(self._vad_floor * _VAD_FLOOR_MARGIN, _VAD_ABSOLUTE_MIN)
-
-        if rms >= threshold:
+        if loud:
             self._vad_speech_ms += ms
             self._vad_quiet_ms = 0.0
+            # Speech resumed: any early recognition was of an unfinished turn.
+            self._drop_partial()
             if self._vad_speech_ms >= _VAD_MIN_SPEECH_MS:
                 self._vad_started = True
             return
@@ -361,14 +364,102 @@ class PipelineEngine:
 
         self._vad_quiet_ms += ms
         max_bytes = int(_a.MIC_RATE * _VAD_MAX_TURN_S) * _a.SAMPLE_WIDTH
-        if self._vad_quiet_ms >= _VAD_SILENCE_MS or self._mic_bytes >= max_bytes:
+        if self._mic_bytes >= max_bytes:
             self._reset_vad()
             await self.flush_microphone()
+            return
+
+        if not self._adaptive():
+            if self._vad_quiet_ms >= _VAD_SILENCE_MS:
+                self._reset_vad()
+                await self.flush_microphone()
+            return
+
+        # ADAPTIVE: after a short pause recognise what we have IN THE
+        # BACKGROUND, then let the words decide how much longer to wait. If the
+        # turn really ended, that recognition is the final one, so it costs
+        # nothing extra; it is wasted only when the user keeps talking.
+        from . import stt_turn
+        if self._partial is None and self._vad_quiet_ms >= stt_turn.QUICK_MS * 0.6:
+            pcm = b"".join(self._mic)
+            self._partial = asyncio.ensure_future(self._early_text(pcm))
+            return
+        if self._partial is not None and self._partial.done():
+            if self._partial_text is None:
+                try:
+                    self._partial_text = self._partial.result()
+                except Exception:
+                    self._partial_text = ""
+            text = self._partial_text
+            # Nothing intelligible: do not keep waiting on silence.
+            need = stt_turn.silence_needed(text) if text else stt_turn.QUICK_MS
+            if self._vad_quiet_ms >= need:
+                self._reset_vad()
+                await self.flush_microphone(text=text)
+                return
+        if self._vad_quiet_ms >= stt_turn.HOLD_MS + 600:
+            # Hard cap: never wait indefinitely for a sentence that is not coming.
+            text = self._partial_text
+            self._reset_vad()
+            await self.flush_microphone(text=text)
+
+    def _adaptive(self) -> bool:
+        """Early recognition only for a local recogniser: against a hosted one
+        every speculative pass is a billed request."""
+        stt = self._stt
+        return (getattr(stt, "backend", "") == "local"
+                and getattr(stt, "end_of_turn", "fixed") == "adaptive")
+
+    async def _early_text(self, pcm: bytes) -> str:
+        try:
+            return (await self._stt.transcribe(pcm, 16000)).strip()
+        except Exception:
+            return ""
+
+    def _drop_partial(self) -> None:
+        if self._partial is not None:
+            self._partial.cancel()      # the worker thread finishes harmlessly
+        self._partial = None
+        self._partial_text = None
+
+    def _is_speech(self, samples) -> bool:
+        """Neural detector when available, otherwise the energy one."""
+        import numpy as np
+        from . import stt_turn
+
+        if not self._nvad_tried:
+            self._nvad_tried = True
+            mode = stt_turn.pick_detector(
+                getattr(self._stt, "vad_mode", "auto"),
+                stt_turn.NeuralVAD.available())
+            if mode == "neural":
+                v = stt_turn.NeuralVAD()
+                if v.load():
+                    self._nvad = v
+        if self._nvad is not None:
+            try:
+                return self._nvad.feed(samples)
+            except Exception as e:
+                print(f"[VAD] neural detector failed ({e}) - using energy")
+                self._nvad = None
+
+        rms = float(np.sqrt(np.mean(samples * samples)))
+        # The floor tracks downward quickly and upward slowly: a room that goes
+        # quiet should be recognised at once, while one loud moment must not
+        # raise the bar so far that the next sentence is inaudible to it.
+        if rms < self._vad_floor:
+            self._vad_floor = rms
+        else:
+            self._vad_floor += (rms - self._vad_floor) * 0.002
+        return rms >= max(self._vad_floor * _VAD_FLOOR_MARGIN, _VAD_ABSOLUTE_MIN)
 
     def _reset_vad(self) -> None:
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
         self._vad_started = False
+        self._drop_partial()
+        if self._nvad is not None:
+            self._nvad.reset()
 
     async def send_client_content(self, *, turns, turn_complete: bool = True) -> None:
         """A user turn: text, an image, or both. Starts a generation."""
@@ -398,6 +489,7 @@ class PipelineEngine:
         self._history.append({"role": "user", "content": content})
         self._done_calls.clear()
         self._rounds = 0
+        self._filler_used = False       # a new user turn may be filled again
         self._queue_generation()
 
     async def send_tool_response(self, *, function_responses) -> None:
@@ -561,179 +653,222 @@ class PipelineEngine:
         # being spoken before it was parsed.
         toolish = _ToolTextFilter() if prep["format"] in ("openai", "prompt") \
             else None
-        pending = ""            # visible text not yet a whole sentence
+        # Releases text to the voice: sentence by sentence, the first piece
+        # early at a clause boundary (providers/speech_text.py explains why).
+        cfg = _speech_cfg()
+        chunker = _make_chunker(cfg)
+        spoke = False           # has any real speech been released yet?
+        filler = self._start_filler(cfg)
         try:
-            async for ev in llm.chat(self._messages(llm), prep["tools"]):
-                if ev.get("text"):
-                    visible = thinking.feed(ev["text"])
-                    if toolish is not None:
-                        visible = toolish.feed(visible)
-                    if visible and first_word is None:
-                        first_word = time.monotonic() - t0
-                    pending += visible
-                    # Emit and speak a SENTENCE at a time — never a fragment.
-                    #
-                    # main.py joins transcript pieces with a space, because
-                    # Gemini Live sends whole phrases. A chat API sends tokens,
-                    # so emitting them as they arrive produced
-                    # "Hel lo ! How c an I assis t y ou today?" in the activity
-                    # log. Sentences join back together correctly, and they are
-                    # also the unit the voice synthesises, so speech now starts
-                    # at the first full stop instead of at the end of the reply.
-                    ready, pending = _take_sentences(pending)
-                    for sentence in ready:
-                        said.append(sentence)
-                        await self._emit(Msg.said(sentence))
-                        await self._speak(sentence)
-                if ev.get("tool_calls"):
-                    calls.extend(ev["tool_calls"])
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            # Nothing has been SAID yet (hidden reasoning does not count), so
-            # another model can still answer this turn without anybody
-            # hearing the join.
-            if not said and not calls:
-                raise _Unspoken(e) from e
-            raise
+            try:
+                async for ev in llm.chat(self._messages(llm), prep["tools"]):
+                    if ev.get("text"):
+                        visible = thinking.feed(ev["text"])
+                        if toolish is not None:
+                            visible = toolish.feed(visible)
+                        if visible and first_word is None:
+                            first_word = time.monotonic() - t0
+                        if visible.strip() and not spoke:
+                            spoke = True
+                            if filler is not None:
+                                filler.cancel()     # the model got there first
+                        # Emit and speak a piece at a time - never a token.
+                        #
+                        # main.py joins transcript pieces with a space, because
+                        # Gemini Live sends whole phrases. A chat API sends tokens,
+                        # so emitting them as they arrive produced
+                        # "Hel lo ! How c an I assis t y ou today?" in the activity
+                        # log. Sentences join back together correctly, and they are
+                        # also the unit the voice synthesises. The Chunker may
+                        # release the FIRST piece at a comma so a slow model starts
+                        # talking sooner; it never splits "Dr." or "3.5".
+                        for sentence in chunker.feed(visible):
+                            said.append(sentence)
+                            await self._emit(Msg.said(sentence))
+                            await self._speak(sentence)
+                    if ev.get("tool_calls"):
+                        calls.extend(ev["tool_calls"])
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                # Nothing has been SAID yet (hidden reasoning does not count), so
+                # another model can still answer this turn without anybody
+                # hearing the join.
+                if not said and not calls:
+                    raise _Unspoken(e) from e
+                raise
 
-        tail = thinking.flush()
-        if toolish is not None:
-            tail = toolish.feed(tail) + toolish.flush()
-        pending += tail
-        if pending.strip():
-            said.append(pending.strip())
-            if first_word is None:
+            tail = thinking.flush()
+            if toolish is not None:
+                tail = toolish.feed(tail) + toolish.flush()
+            if tail.strip() and first_word is None:
                 first_word = time.monotonic() - t0
-            await self._emit(Msg.said(pending.strip()))
-            await self._speak(pending.strip())
-        if thinking.hid:
-            self._timing["thought"] = thinking.hid
+            if filler is not None and (tail.strip() or calls):
+                filler.cancel()
+            for sentence in chunker.feed(tail) + chunker.flush():
+                said.append(sentence)
+                await self._emit(Msg.said(sentence))
+                await self._speak(sentence)
+            if thinking.hid:
+                self._timing["thought"] = thinking.hid
 
-        text = "".join(said)
+            text = " ".join(said)
 
-        known = {n for n in (_decl_name(d) for d in prep["declarations"]) if n}
+            known = {n for n in (_decl_name(d) for d in prep["declarations"]) if n}
 
-        # A prompt-mode model answers with JSON instead of a tool-call field.
-        if not calls and prep["format"] == "prompt":
-            parsed = _parse_prompt_call(text, known)
-            if parsed:
-                calls, text = [parsed], ""
+            # A prompt-mode model answers with JSON instead of a tool-call field.
+            if not calls and prep["format"] == "prompt":
+                parsed = _parse_prompt_call(text, known)
+                if parsed:
+                    calls, text = [parsed], ""
 
-        # A model with native tools that wrote its call as text anyway —
-        # common with local models whose chat template the server does not
-        # parse (qwen's <tool_call>, llama's <|python_tag|>, mistral's
-        # [TOOL_CALLS]). It was held back from the voice; run it.
-        if not calls and toolish is not None and toolish.held:
-            calls = _salvage_calls(toolish.held, known)
+            # A model with native tools that wrote its call as text anyway —
+            # common with local models whose chat template the server does not
+            # parse (qwen's <tool_call>, llama's <|python_tag|>, mistral's
+            # [TOOL_CALLS]). It was held back from the voice; run it.
+            if not calls and toolish is not None and toolish.held:
+                calls = _salvage_calls(toolish.held, known)
+                if calls:
+                    self._log(f"SYS: {_name_of(llm)} wrote a tool call as text "
+                              f"— running it anyway.")
+                elif toolish.held.strip() and not text:
+                    # Not a call after all: say it rather than swallow it.
+                    words = toolish.held.strip()
+                    said.append(words)
+                    text = words
+                    await self._emit(Msg.said(words))
+                    await self._speak(words)
+
             if calls:
-                self._log(f"SYS: {_name_of(llm)} wrote a tool call as text "
-                          f"— running it anyway.")
-            elif toolish.held.strip() and not text:
-                # Not a call after all: say it rather than swallow it.
-                words = toolish.held.strip()
-                said.append(words)
-                text = words
-                await self._emit(Msg.said(words))
-                await self._speak(words)
+                self._rounds += 1
 
-        if calls:
-            self._rounds += 1
+                # A call this turn has already made is answered from what it
+                # returned the first time. It never reaches main.py, so the
+                # application is never launched twice — which is the difference
+                # between a wasted round trip and four copies of WhatsApp.
+                fresh, repeats = [], []
+                for c in calls:
+                    if _signature(c) in self._done_calls:
+                        repeats.append(c)
+                    else:
+                        fresh.append(c)
 
-            # A call this turn has already made is answered from what it
-            # returned the first time. It never reaches main.py, so the
-            # application is never launched twice — which is the difference
-            # between a wasted round trip and four copies of WhatsApp.
-            fresh, repeats = [], []
-            for c in calls:
-                if _signature(c) in self._done_calls:
-                    repeats.append(c)
-                else:
-                    fresh.append(c)
+                if repeats:
+                    names = ", ".join(sorted({c.name for c in repeats}))
+                    self._log(f"SYS: {names} was already done this turn - "
+                              f"reusing the result instead of running it again.")
+                    for c in repeats:
+                        self._history.append({
+                            "role": "assistant", "content": None,
+                            "tool_calls": [{"id": c.id, "type": "function",
+                                            "function": {"name": c.name,
+                                                         "arguments": json.dumps(c.args)}}]})
+                        self._history.append({
+                            "role": "tool", "tool_call_id": c.id, "name": c.name,
+                            "content": self._done_calls[_signature(c)]})
 
-            if repeats:
-                names = ", ".join(sorted({c.name for c in repeats}))
-                self._log(f"SYS: {names} was already done this turn - "
-                          f"reusing the result instead of running it again.")
-                for c in repeats:
+                if self._rounds > _MAX_TOOL_ROUNDS:
+                    # Wandering rather than converging. Stop asking for tools
+                    # and make it answer with what it has.
+                    self._log(f"SYS: stopping after {_MAX_TOOL_ROUNDS} tool "
+                              f"rounds - answering with what it has.")
                     self._history.append({
-                        "role": "assistant", "content": None,
-                        "tool_calls": [{"id": c.id, "type": "function",
-                                        "function": {"name": c.name,
-                                                     "arguments": json.dumps(c.args)}}]})
-                    self._history.append({
-                        "role": "tool", "tool_call_id": c.id, "name": c.name,
-                        "content": self._done_calls[_signature(c)]})
+                        "role": "user",
+                        "content": ("Do not call any more tools. Answer now, "
+                                    "briefly, using what the tools already "
+                                    "returned.")})
+                    fresh = []
 
-            if self._rounds > _MAX_TOOL_ROUNDS:
-                # Wandering rather than converging. Stop asking for tools
-                # and make it answer with what it has.
-                self._log(f"SYS: stopping after {_MAX_TOOL_ROUNDS} tool "
-                          f"rounds - answering with what it has.")
-                self._history.append({
-                    "role": "user",
-                    "content": ("Do not call any more tools. Answer now, "
-                                "briefly, using what the tools already "
-                                "returned.")})
-                fresh = []
+                if not fresh:
+                    # Everything was a repeat, or the cap was reached: go
+                    # straight back to the model rather than emitting nothing
+                    # and leaving the turn open for ever.
+                    self._start_generation()
+                    return
 
-            if not fresh:
-                # Everything was a repeat, or the cap was reached: go
-                # straight back to the model rather than emitting nothing
-                # and leaving the turn open for ever.
-                self._start_generation()
+                calls = fresh
+                for c in calls:
+                    self._done_calls.setdefault(_signature(c), "")
+
+                entry: dict[str, Any] = {"role": "assistant", "content": text or None,
+                                         "tool_calls": [
+                                             {"id": c.id, "type": "function",
+                                              "function": {"name": c.name,
+                                                           "arguments": json.dumps(c.args)}}
+                                             for c in calls]}
+                self._history.append(entry)
+                self._awaiting = {c.id: c.name for c in calls}
+                self._pending_sigs = {c.id: _signature(c) for c in calls}
+                # Say the acknowledgement before running the tool.
+                #
+                # A model that is about to use a tool usually says something
+                # first — "one moment", "opening it now" — and this used to
+                # return without speaking it. The words reached the log and the
+                # avatar's mouth and never reached the speakers, so the
+                # assistant appeared to mouth a sentence in silence and then go
+                # quiet for however long the tool took. That short reply is the
+                # whole point of the instant-acknowledgement behaviour; it is
+                # worth more here than anywhere else, because a tool call is
+                # exactly when the wait is long enough to need one.
+                self._tick("llm", time.monotonic() - t0, first_word, text)
+                # Already spoken, sentence by sentence, as it arrived.
+                self._timing["tool_at"] = time.monotonic()
+                await self._emit(Msg.calls(calls))
+                # No turn_end here: the turn continues once the results arrive.
+                # Emitting one would make main.py log a half-finished answer as
+                # if it were the whole reply.
                 return
 
-            calls = fresh
-            for c in calls:
-                self._done_calls.setdefault(_signature(c), "")
-
-            entry: dict[str, Any] = {"role": "assistant", "content": text or None,
-                                     "tool_calls": [
-                                         {"id": c.id, "type": "function",
-                                          "function": {"name": c.name,
-                                                       "arguments": json.dumps(c.args)}}
-                                         for c in calls]}
-            self._history.append(entry)
-            self._awaiting = {c.id: c.name for c in calls}
-            self._pending_sigs = {c.id: _signature(c) for c in calls}
-            # Say the acknowledgement before running the tool.
-            #
-            # A model that is about to use a tool usually says something
-            # first — "one moment", "opening it now" — and this used to
-            # return without speaking it. The words reached the log and the
-            # avatar's mouth and never reached the speakers, so the
-            # assistant appeared to mouth a sentence in silence and then go
-            # quiet for however long the tool took. That short reply is the
-            # whole point of the instant-acknowledgement behaviour; it is
-            # worth more here than anywhere else, because a tool call is
-            # exactly when the wait is long enough to need one.
             self._tick("llm", time.monotonic() - t0, first_word, text)
-            # Already spoken, sentence by sentence, as it arrived.
-            self._timing["tool_at"] = time.monotonic()
-            await self._emit(Msg.calls(calls))
-            # No turn_end here: the turn continues once the results arrive.
-            # Emitting one would make main.py log a half-finished answer as
-            # if it were the whole reply.
-            return
+            if text:
+                self._history.append({"role": "assistant", "content": text})
 
-        self._tick("llm", time.monotonic() - t0, first_word, text)
-        if text:
-            self._history.append({"role": "assistant", "content": text})
+            self._log(f"SYS: replied in {time.monotonic() - t0:.1f}s")
+            self._print_timing()
+            await self._emit(Msg.turn_end())
+            if self._followup:
+                # Something was injected while this answer was being produced.
+                self._followup = False
+                self._gen = asyncio.create_task(self._generate())
+        finally:
+            if filler is not None:
+                filler.cancel()     # no-op if it already ran or was cancelled
 
-        self._log(f"SYS: replied in {time.monotonic() - t0:.1f}s")
-        self._print_timing()
-        await self._emit(Msg.turn_end())
-        if self._followup:
-            # Something was injected while this answer was being produced.
-            self._followup = False
-            self._gen = asyncio.create_task(self._generate())
+    def _start_filler(self, cfg: dict):
+        """Arm the "one moment" line for a slow model, or return None.
 
+        Why: a local 7B model on a laptop can take 5-10 s to its first word, and
+        silence that long reads as "it did not hear me". If no speakable text
+        has arrived after `filler_after_s`, say one short line - once per user
+        turn, English only (the lines are English), and through `_speak_lock`
+        so it can never overlap the real answer: the answer simply waits for
+        the filler to finish, which is a second at most.
+        """
+        if (not cfg.get("filler") or self._tts is None or self._filler_used):
+            return None
+        lang = (getattr(self._stt, "detected_language", "") or "").lower()
+        if lang and not lang.startswith("en"):
+            return None
+
+        async def run():
+            await asyncio.sleep(cfg["filler_after_s"])
+            if self._filler_used:
+                return
+            self._filler_used = True
+            from . import speech_text
+            phrase = speech_text.pick_filler(cfg.get("filler_phrases") or None,
+                                             self._filler_last)
+            self._filler_last = phrase
+            self._log(f"SYS: model slow - saying '{phrase}'")
+            await self._speak(phrase)
+
+        return asyncio.create_task(run())
 
     async def _speak(self, text: str) -> None:
         if self._tts is None:
             return
         text = _speakable(text)
+        text = _normalise_for_voice(text, getattr(self._stt, "detected_language", ""))
         if not text.strip():
             return
         from . import audio as _a
@@ -749,12 +884,14 @@ class PipelineEngine:
         if language and _accepts_language(self._tts):
             kwargs["language"] = language
         try:
-            async for pcm in self._tts.speak(text, **kwargs):
-                if pcm:
-                    if first is None:
-                        first = time.monotonic() - t0
-                    total += len(pcm)
-                    await self._emit(Msg.audio(pcm))
+            # One voice at a time: a filler and the answer must not interleave.
+            async with self._speak_lock:
+                async for pcm in self._tts.speak(text, **kwargs):
+                    if pcm:
+                        if first is None:
+                            first = time.monotonic() - t0
+                        total += len(pcm)
+                        await self._emit(Msg.audio(pcm))
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -890,7 +1027,8 @@ class PipelineEngine:
         return content
 
     # ── speech recognition, at the end of a turn ─────────────────────────────
-    async def flush_microphone(self, sample_rate: int = 16000) -> str:
+    async def flush_microphone(self, sample_rate: int = 16000,
+                               text: Optional[str] = None) -> str:
         """Recognise what has been buffered and start a turn with it.
 
         Called by whatever decides a turn has ended — push-to-talk releasing,
@@ -898,16 +1036,21 @@ class PipelineEngine:
         because those two decisions belong to different parts of the app, and
         the engine should not be the thing guessing when someone stopped
         talking.
+
+        `text` is a recognition already done by the adaptive end-of-turn pass;
+        when given the audio is not recognised a second time.
         """
         if self._stt is None or not self._mic:
             return ""
         pcm, self._mic, self._mic_bytes = b"".join(self._mic), [], 0
+        self._drop_partial()
         from . import audio as _a
 
         self._timing = {"heard_s": _a.duration_s(pcm, sample_rate)}
         t0 = time.monotonic()
         try:
-            text = (await self._stt.transcribe(pcm, sample_rate)).strip()
+            if text is None:
+                text = (await self._stt.transcribe(pcm, sample_rate)).strip()
         except Exception as e:
             self._report("speech recognition", self._stt, e)
             return ""
@@ -1089,13 +1232,70 @@ def _speakable(text: str) -> str:
     return re.sub(r"[ 	]{2,}", " ", cleaned).strip()
 
 
+def _speech_cfg() -> dict:
+    """The user's speech_text settings; defaults if anything is wrong."""
+    try:
+        from . import speech_text
+        return speech_text.settings()
+    except Exception:
+        return {"normalise": True, "early_first_chunk": False, "filler": False,
+                "first_chunk_min_words": 5, "filler_after_s": 1.8,
+                "filler_phrases": [], "pronunciations": {}}
+
+
+def _make_chunker(cfg: dict):
+    """The sentence splitter for one generation. Falls back to the plain
+    regex splitter below if speech_text cannot be imported."""
+    try:
+        from . import speech_text
+        return speech_text.Chunker(early=cfg.get("early_first_chunk", True),
+                                   min_words=cfg.get("first_chunk_min_words", 5))
+    except Exception:
+        class _Plain:
+            buf = ""
+
+            def feed(self, t):
+                self.buf += t
+                out, self.buf = _take_sentences(self.buf)
+                return out
+
+            def flush(self):
+                out, self.buf = ([self.buf.strip()] if self.buf.strip() else []), ""
+                return out
+        return _Plain()
+
+
+def _normalise_for_voice(text: str, language: str = "") -> str:
+    """Markdown, numbers, units, URLs... as words (speech_text.normalise),
+    with the user's pronunciation lexicon. Never raises; on any problem the
+    text goes to the voice as it was."""
+    try:
+        from . import speech_text
+        cfg = speech_text.settings()
+        if not cfg.get("normalise", True):
+            return text
+        return speech_text.normalise(
+            text, language, speech_text.lexicon(cfg.get("pronunciations")))
+    except Exception:
+        return text
+
+
 def _take_sentences(buf: str) -> tuple:
     """(complete sentences, whatever is left over).
 
     Only complete ones are returned, so a sentence is never emitted twice and a
     half-formed one is never spoken. A buffer that has grown long without any
     punctuation at all — which happens, in several languages — is released at
-    the last space rather than held for ever."""
+    the last space rather than held for ever.
+
+    Delegates to speech_text, whose splitter knows "Dr.", "e.g." and "3.5" are
+    not sentence ends; the regex below is the fallback if it cannot be
+    imported."""
+    try:
+        from . import speech_text
+        return speech_text.take_sentences(buf)
+    except Exception:
+        pass
     out = []
     while True:
         m = _SENTENCE_END.search(buf)

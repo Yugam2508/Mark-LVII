@@ -24,6 +24,10 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Place triggers ("when I get home…") need the location while Jarvis is in the background. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Time triggers on the minute (otherwise Android may run them a few minutes late). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Over-the-air updates: Jarvis installs its own new builds from GitHub Releases (Updater.kt). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -94,6 +98,59 @@
             </intent-filter>
         </service>
 
+        <!-- The big HUD widget: status, missions, last reply, Talk / Focus / My day / AC -->
+        <receiver
+            android:name=".HudWidget"
+            android:exported="false"
+            android:label="Jarvis HUD">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/jarvis_hud_widget_info" />
+        </receiver>
+
+        <!-- Widget buttons, tiles, lock-screen Ask, digest actions (Quick.kt) and automation triggers -->
+        <receiver
+            android:name=".QuickReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".TriggerReceiver"
+            android:exported="false" />
+
+        <!-- More Quick Settings tiles -->
+        <service
+            android:name=".FocusTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_jarvis"
+            android:label="Focus 60"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".AcTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_jarvis"
+            android:label="AC"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".DeskMicTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_jarvis"
+            android:label="Desk mic"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- "Share → Jarvis" from any app sends text and links to the PC -->
         <activity
             android:name=".ShareActivity"
@@ -144,6 +201,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

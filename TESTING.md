@@ -347,7 +347,7 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "How did my week go?" → WEEK IN REVIEW with practice vs last week, focus, journal and next week;
       "save this week's review" writes JARVIS Life/Weekly Reviews.md. On Sunday after 19:00 it comes up once by itself.
 
-## 7n. Research tools and meeting briefs (Mark LXIX)
+## 7n. Research tools and meeting briefs (Mark LXXII)
 
 - [ ] "Watch arXiv for quantum error correction in quant-ph" → saved; "check arXiv now" → a list on screen and a
       spoken count. Next morning the briefing mentions new papers. "Summarise the first one", "save it".

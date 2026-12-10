@@ -1078,6 +1078,294 @@ def test_panel_settings_survive():
             cfg_file.unlink(missing_ok=True)
 
 
+def _install_stub(name: str, attrs: dict):
+    """Put a fake module in sys.modules; returns an undo function."""
+    import importlib.machinery
+    import types
+    old = sys.modules.get(name)
+    mod = types.ModuleType(name)
+    mod.__dict__.update(attrs)
+    # find_spec raises on a module whose __spec__ is None.
+    mod.__spec__ = importlib.machinery.ModuleSpec(name, None)
+    sys.modules[name] = mod
+
+    def undo():
+        if old is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = old
+    return undo
+
+
+async def test_new_voices():
+    """Kokoro and Edge: declarations, factories, speak() shape, and the
+    behaviour when the package is missing. Network-free: Edge's service is
+    stubbed, Kokoro is real only if its model is already on disk."""
+    section("[18] Kokoro and Edge voices")
+    import importlib
+    import inspect
+
+    from providers import registry, tts_edge, tts_kokoro, voice_fx
+    from providers.base import validate
+    import numpy as np
+    from providers import audio
+
+    for mod in (tts_kokoro, tts_edge):
+        d = mod.PROVIDER
+        check(f"{d['id']}: declaration validates", validate(d) == "", validate(d))
+        check(f"{d['id']}: registered", d["id"] in {
+            x["id"] for x in registry.discover("tts")})
+        t = mod._make({})
+        sig = inspect.signature(t.speak).parameters
+        check(f"{d['id']}: speak takes text, voice, language",
+              list(sig)[:3] == ["text", "voice", "language"], str(list(sig)))
+        check(f"{d['id']}: has warmup/probe/caps",
+              hasattr(t, "warmup") and hasattr(t, "probe") and t.caps["audio_out"])
+        check(f"{d['id']}: the default voice is in the list",
+              mod.DEFAULT_VOICE in [v for v, _ in t.voices()] or d["id"] == "edge")
+    check("kokoro defaults to a British male voice",
+          tts_kokoro.KokoroTTS({}).voice == "bm_george")
+    check("edge defaults to en-GB-RyanNeural",
+          tts_edge.EdgeTTS({}).voice == "en-GB-RyanNeural")
+    check("edge is not treated as a hosted service needing a key",
+          registry.missing_fields("edge", {"voice": "en-GB-RyanNeural"}) == [])
+
+    # -- voice_fx ---------------------------------------------------------
+    t = np.arange(24000) / 24000.0
+    pcm = audio.to_pcm16(0.3 * np.sin(2 * np.pi * 200 * t)
+                         + 0.1 * np.sin(2 * np.pi * 3500 * t))
+    check("voice_fx off returns the input untouched",
+          voice_fx.apply(pcm, 24000, "off") is pcm)
+    out = voice_fx.apply(pcm, 24000, "subtle")
+    check("voice_fx subtle: same rate, a short tail added",
+          len(out) >= len(pcm) and len(out) % 2 == 0 and out != pcm)
+    check("voice_fx keeps loudness roughly constant", abs(
+        np.sqrt(np.mean(audio.to_float32(out) ** 2))
+        / np.sqrt(np.mean(audio.to_float32(pcm) ** 2)) - 1) < 0.2)
+    check("voice_fx survives garbage", voice_fx.apply(b"\x01", 24000, "strong") == b"\x01")
+
+    # -- Edge, with the service stubbed -----------------------------------
+    import wave
+    import io
+    sr = 24000
+    tone = audio.to_pcm16(0.2 * np.sin(2 * np.pi * 440 * np.arange(sr // 2) / sr))
+    asked = []
+
+    class Comm:
+        def __init__(self, text, voice, **kw):
+            asked.append((text, voice, kw))
+
+        async def stream(self):
+            yield {"type": "WordBoundary"}
+            yield {"type": "audio", "data": b"mp3-1"}
+            yield {"type": "audio", "data": b"mp3-2"}
+
+    undo = _install_stub("edge_tts", {"Communicate": Comm})
+    real_decode = tts_edge.decode_mp3
+    tts_edge.decode_mp3 = lambda data, rate=24000: tone if data == b"mp3-1mp3-2" else b""
+    try:
+        e = tts_edge.EdgeTTS({"rate": "10", "pitch": "-5"})
+        got = [c async for c in e.speak("One. Two three. Four!", language="en")]
+        pcm_out = b"".join(got)
+        check("edge: PCM for three sentences, 24 kHz", len(pcm_out) == 3 * len(tone),
+              f"{len(pcm_out)} vs {3 * len(tone)}")
+        check("edge: rate/pitch use the service's signed form",
+              asked and asked[0][2] == {"rate": "+10%", "pitch": "-5Hz"}, str(asked[:1]))
+        check("edge: chunks are playback-sized",
+              all(len(c) <= 2400 for c in got))
+        asked.clear()
+        _ = [c async for c in tts_edge.EdgeTTS({}).speak("Hola.", language="es")]
+        check("edge: follows the spoken language", asked[0][1] == "es-ES-AlvaroNeural",
+              str(asked))
+        asked.clear()
+        _ = [c async for c in tts_edge.EdgeTTS({"follow_language": "0"}).speak(
+            "Hola.", language="es")]
+        check("edge: follow can be switched off", asked[0][1] == "en-GB-RyanNeural")
+        fx = [c async for c in tts_edge.EdgeTTS({"voice_fx": "subtle"}).speak("Hi.")]
+        check("edge: voice finish runs when asked", b"".join(fx) != tone)
+        # interrupt: closing the generator early must not hang or raise
+        g = tts_edge.EdgeTTS({}).speak("One. Two. Three.")
+        await g.__anext__()
+        await g.aclose()
+        check("edge: interrupting mid-answer is clean", True)
+        ok, msg = tts_edge.EdgeTTS({}).probe()
+        check("edge: probe reports speed", ok and "s of speech" in msg, msg)
+    finally:
+        tts_edge.decode_mp3 = real_decode
+        undo()
+
+    # -- a real MP3 through the real decoder, if miniaudio is here ---------
+    if importlib.util.find_spec("miniaudio"):
+        import miniaudio
+        wav = audio.to_wav(tone, sr, 1)
+        # miniaudio cannot encode; decode a WAV through the same entry point
+        # to prove sample rate/channel handling (MP3 shares the code path).
+        d = tts_edge.decode_mp3(wav, 24000)
+        check("edge: miniaudio decode gives mono 24 kHz PCM",
+              abs(len(d) - len(tone)) < 400, f"{len(d)} vs {len(tone)}")
+
+    # -- the package missing ----------------------------------------------
+    saved = sys.modules.pop("edge_tts", None)
+    real_spec = importlib.util.find_spec
+    importlib.util.find_spec = lambda n, *a, **k: (
+        None if n in ("edge_tts", "kokoro_onnx") else real_spec(n, *a, **k))
+    tts_edge.find_spec = tts_kokoro.find_spec = importlib.util.find_spec
+    try:
+        ok, msg = tts_edge.EdgeTTS({}).probe()
+        check("edge: missing package gives a plain message",
+              not ok and "INSTALL" in msg, msg)
+        ok, msg = tts_kokoro.KokoroTTS({}).probe()
+        check("kokoro: missing package gives a plain message",
+              not ok and "INSTALL" in msg, msg)
+        check("kokoro/edge report unavailable, not raise",
+              not tts_kokoro.available() and not tts_edge.available())
+    finally:
+        importlib.util.find_spec = real_spec
+        tts_edge.find_spec = tts_kokoro.find_spec = real_spec
+        if saved:
+            sys.modules["edge_tts"] = saved
+
+    # -- Kokoro: real when the model is on disk, else stubbed ---------------
+    if tts_kokoro.available() and tts_kokoro.is_downloaded("int8"):
+        k = tts_kokoro.KokoroTTS({"voice_fx": "subtle"})
+        pcm_k = b"".join([c async for c in k.speak("Good evening. Systems online.",
+                                                   language="en")])
+        secs = audio.duration_s(pcm_k, 24000)
+        check("kokoro (real): speech at 24 kHz, sensible length", 1.0 < secs < 8.0,
+              f"{secs:.1f}s")
+        check("kokoro (real): British voice used", k.last_voice == "bm_george")
+    else:
+        class FakeKokoro:
+            def create(self, text, voice, speed, lang):
+                return np.zeros(22050, dtype=np.float32) + 0.1, 22050
+        undo = _install_stub("kokoro_onnx", {"Kokoro": FakeKokoro})
+        real_load = tts_kokoro._load
+        tts_kokoro._load = lambda model, log=None: FakeKokoro()
+        try:
+            k = tts_kokoro.KokoroTTS({})
+            pcm_k = b"".join([c async for c in k.speak("One. Two.")])
+            check("kokoro (stub): resampled to 24 kHz",
+                  abs(audio.duration_s(pcm_k, 24000) - 2.0) < 0.05)
+        finally:
+            tts_kokoro._load = real_load
+            undo()
+    k = tts_kokoro.KokoroTTS({"blend": "bm_fable"})
+    check("kokoro: a blend overrides the dropdown", k.voice == "bm_fable")
+    check("kokoro: voice picks follow language",
+          tts_kokoro.KokoroTTS({})._pick("fr") == "ff_siwis"
+          and tts_kokoro.KokoroTTS({})._pick("en") == "bm_george")
+    check("kokoro: phoneme language follows the voice",
+          tts_kokoro._lang_of("bm_george") == "en-gb"
+          and tts_kokoro._lang_of("af_heart") == "en-us")
+
+
+def test_speech_text():
+    """What the model wrote versus what the voice is given."""
+    from providers import speech_text as st
+
+    section("[20] Speakable text: normaliser, lexicon, splitting")
+    n = st.normalise
+    cases = [
+        ("**Note:** the `ls` command", "Note: the ls command"),
+        ("# Weather\n- sunny\n- hot", "Weather. sunny. hot"),
+        ("It costs S$12.50", "It costs twelve Singapore dollars and fifty cents"),
+        ("It is 23°C and 12 km/h", "It is twenty-three degrees Celsius and twelve kilometres per hour"),
+        ("Meet at 14:30", "Meet at fourteen thirty"),
+        ("Meet at 2:30pm", "Meet at two thirty P M"),
+        ("On 2026-12-10", "On the tenth of December, twenty twenty-six"),
+        ("5-10 items", "five to ten items"),
+        ("up 15%", "up fifteen percent"),
+        ("see https://www.nea.gov.sg/weather", "see nea dot gov dot sg"),
+        ("Dr. Tan, e.g. a cat", "Doctor Tan, for example, a cat"),
+        ("the 3rd one", "the third one"),
+        ("Good news \U0001F60A", "Good news"),
+        ("Your GPU and WhatsApp", "Your G P U and Whats App"),
+    ]
+    for src, want in cases:
+        got = n(src)
+        check(f"say {src!r}", got.rstrip(".") == want.rstrip("."), repr(got))
+    code = n("Here:\n```python\nprint(1)\n```\nDone.")
+    check("a code block becomes one short line, not the code",
+          "print" not in code and "screen" in code and code.endswith("Done."), repr(code))
+    check("a table is not read as pipes", "|" not in n("| a | b |\n|---|---|\n| 1 | 2 |"))
+    # Language: English rules must not touch other languages.
+    for text in ("Sıcaklık 23°C, her şey yolunda.", "明日は23°Cです。", "Saya pergi ke pasar dengan 3 orang."):
+        check(f"digits left alone: {text[:12]}", n(text) == text, repr(n(text)))
+    check("markdown is still removed in another language",
+          n("**Tamam** hazırım") == "Tamam hazırım")
+    check("user lexicon overrides defaults",
+          n("Ask Yugam", lexicon_map=st.lexicon({"Yugam": "You-gum"})) == "Ask You-gum")
+    check("an empty lexicon entry removes a default",
+          n("the GPU", lexicon_map=st.lexicon({"GPU": ""})) == "the GPU")
+
+    # Splitting.
+    out, rest = st.take_sentences("Dr. Tan paid 3.5 dollars, e.g. for tea. Then left. ")
+    check("abbreviations and decimals do not split",
+          out and out[0].startswith("Dr. Tan paid 3.5") and "tea." in out[0], str(out))
+    c = st.Chunker(early=True, min_words=5)
+    got = c.feed("Well, the forecast for today says rain, and ")
+    check("first chunk released at a clause once long enough",
+          got == ["Well, the forecast for today says rain,"], str(got))
+    c = st.Chunker(early=True, min_words=5)
+    check("no tiny first fragment", c.feed("Well, it rains, ") == [])
+    c = st.Chunker(early=False)
+    check("early release can be switched off", c.feed("One two three four five six, seven ") == [])
+    c = st.Chunker()
+    pieces = []
+    for tok in "Yes. It is. The price is 3.5 dollars. ".split(" "):
+        pieces += c.feed(tok + " ")
+    pieces += c.flush()
+    check("a one-word opener goes at once; later short ones are joined",
+          pieces == ["Yes.", "It is. The price is 3.5 dollars."], str(pieces))
+
+
+async def test_slow_model_filler():
+    """A model slow to its first word gets one 'one moment'; a fast one none."""
+    from providers import speech_text as st
+    from providers.engine_pipeline import PipelineEngine
+
+    section("[21] The slow-model filler")
+
+    class SlowLLM(FakeLLM):
+        def __init__(self, delay, script):
+            super().__init__(script)
+            self.delay = delay
+
+        async def chat(self, messages, tools=None, **kw):
+            await asyncio.sleep(self.delay)
+            async for ev in super().chat(messages, tools):
+                yield ev
+
+    real = st.settings
+    st.settings = lambda: {**real(), "filler_after_s": 0.2, "filler": True}
+    try:
+        async def run(delay, **kw):
+            tts = FakeTTS()
+            eng = PipelineEngine(SlowLLM(delay, [[{"text": "It is 3.5 degrees. Fine."}]]),
+                                 stt=FakeSTT(), tts=tts, config=Cfg())
+            await eng.send_client_content(
+                turns={"role": "user", "parts": [{"text": "hi"}]})
+            async def drain():
+                async for r in eng.receive():
+                    sc = r.server_content
+                    if sc and sc.turn_complete:
+                        return
+            await asyncio.wait_for(drain(), 5)
+            return tts.said
+
+        said = await run(0.6)
+        check("slow model: filler first, then the answer",
+              len(said) >= 2 and said[0] in st.FILLERS and "three point five" in said[1],
+              str(said))
+        said = await run(0.0)
+        check("fast model: no filler",
+              not any(x in st.FILLERS for x in said), str(said))
+        check("the answer is normalised before the voice",
+              any("three point five" in x for x in said), str(said))
+    finally:
+        st.settings = real
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 #  Local models: backup, tool calls written as text, Ollama's context window
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1398,6 +1686,9 @@ async def main() -> int:
     test_voice_folder_is_writable()
     test_a_chosen_voice_downloads_itself()
     test_panel_settings_survive()
+    await test_new_voices()
+    test_speech_text()
+    await test_slow_model_filler()
     await test_a_backup_model_answers()
     await test_models_without_tools()
     await test_tool_calls_written_as_text()

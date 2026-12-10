@@ -35,7 +35,8 @@ from .base import Field, caps_of, validate
 _MODULES: dict[str, tuple[str, ...]] = {
     "llm": ("llm_openai", "llm_anthropic", "llm_claude_code"),
     "stt": ("stt_whisper",),
-    "tts": ("tts_piper", "tts_system", "tts_elevenlabs"),
+    "tts": ("tts_piper", "tts_system", "tts_elevenlabs", "tts_kokoro",
+            "tts_edge"),
     "engine": ("engine_pipeline",),
 }
 

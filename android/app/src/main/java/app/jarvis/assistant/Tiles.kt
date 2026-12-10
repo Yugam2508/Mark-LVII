@@ -1,0 +1,50 @@
+package app.jarvis.assistant
+
+import android.os.Build
+import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
+
+/**
+ * More Quick Settings tiles, next to the Jarvis (listening) tile: Focus 60, AC on/off through the IR blaster,
+ * and Desk mic. Add them from the pencil in the pull-down panel. Each says what happened in its subtitle.
+ */
+abstract class HudTile : TileService() {
+    override fun onStartListening() { refresh() }
+    protected abstract fun refresh()
+
+    protected fun show(label: String, active: Boolean, sub: String) {
+        val t = qsTile ?: return
+        t.label = label
+        t.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        if (Build.VERSION.SDK_INT >= 29) t.subtitle = sub
+        t.updateTile()
+    }
+}
+
+/** Starts a 60-minute focus session on the PC (phone Do Not Disturb, strict minimise; see focus_guard). */
+class FocusTile : HudTile() {
+    private var said = ""
+    override fun onClick() { said = Quick.run(this, "Start a 60 minute focus session", "Focus 60"); refresh() }
+    override fun refresh() {
+        val focusing = Telemetry.pc?.missions.orEmpty().any { it.contains("focus", ignoreCase = true) }
+        show("Focus 60", focusing, said.ifEmpty { if (focusing) "Engaged" else if (Hub.connected) "Tap to engage" else "PC offline · queues" })
+    }
+}
+
+/** The AC through the phone's IR blaster (plugins/aircon.py on the PC holds the codes). */
+class AcTile : HudTile() {
+    override fun onClick() { Quick.run(this, "local:ac", "AC"); refresh() }
+    override fun refresh() {
+        val on = Prefs(this).acOn
+        show("AC", on, if (on) "On · tap for off" else "Off · tap for on")
+    }
+}
+
+/** Desk mic: the phone listens, the PC's speakers answer. */
+class DeskMicTile : HudTile() {
+    override fun onClick() { Quick.run(this, "local:deskmic", "Desk mic"); refresh() }
+    override fun refresh() {
+        val on = Prefs(this).pcSpeakers
+        show("Desk mic", on, if (on) "PC speakers answer" else "Phone answers")
+    }
+}

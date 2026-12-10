@@ -1323,6 +1323,46 @@ class DashboardServer:
                     self._wake_callback()
             return JSONResponse({"ok": True})
 
+        # ── Home routines from outside: the Alexa skill and a webhook (core/home/service.py) ──
+        # Neither uses the phone's login token. The Alexa endpoint is checked against Amazon's signature and
+        # your skill id; the webhook needs the home key ("Jarvis, set up home routines" shows it). These are
+        # the only paths worth exposing through Tailscale Funnel — never the whole dashboard.
+
+        @app.post("/api/home/alexa")
+        async def home_alexa(req: Request):
+            body = await req.body()
+            try:
+                from core.home import service as _home
+                code, resp, action = await asyncio.to_thread(_home.alexa_request, body, dict(req.headers))
+            except Exception as e:
+                print(f"[Dashboard] alexa: {e}")
+                return JSONResponse({"error": "home routines unavailable"}, status_code=503)
+            if action and action.get("command"):
+                await self._command_queue.put(str(action["command"])[:500])
+                if self._wake_callback:
+                    self._wake_callback()
+            return JSONResponse(resp, status_code=code)
+
+        @app.post("/api/home/run")
+        async def home_run(req: Request):
+            who = _who(req)
+            if self._throttle.blocked_for(who) > 0:
+                return JSONResponse({"error": "Too many attempts"}, status_code=429)
+            try:
+                body = await req.json()
+            except Exception:
+                body = {}
+            try:
+                from core.home import service as _home
+                code, resp = await asyncio.to_thread(_home.webhook, req.headers.get("x-home-key", ""),
+                                                     str((body or {}).get("routine") or ""))
+            except Exception as e:
+                print(f"[Dashboard] home webhook: {e}")
+                return JSONResponse({"error": "home routines unavailable"}, status_code=503)
+            if code == 401:
+                self._throttle.record_failure(who)
+            return JSONResponse(resp, status_code=code)
+
         @app.post("/api/wake")
         async def wake_ep(req: Request):
             if not _auth(req):
@@ -1512,7 +1552,8 @@ class DashboardServer:
                             try:
                                 from core import phone_events
                                 await asyncio.to_thread(phone_events.handle, {k: data.get(k) for k in
-                                                                              ("type", "text", "event", "level")})
+                                                                              ("type", "text", "event", "level",
+                                                                               "wifi", "ip")})
                             except Exception as e:
                                 print(f"[Dashboard] phone event: {e}")
                     elif data.get("type") == "notification":
