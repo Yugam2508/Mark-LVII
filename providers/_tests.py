@@ -1074,6 +1074,113 @@ def test_panel_settings_survive():
             cfg_file.unlink(missing_ok=True)
 
 
+def test_speech_text():
+    """What the model wrote versus what the voice is given."""
+    from providers import speech_text as st
+
+    section("[20] Speakable text: normaliser, lexicon, splitting")
+    n = st.normalise
+    cases = [
+        ("**Note:** the `ls` command", "Note: the ls command"),
+        ("# Weather\n- sunny\n- hot", "Weather. sunny. hot"),
+        ("It costs S$12.50", "It costs twelve Singapore dollars and fifty cents"),
+        ("It is 23°C and 12 km/h", "It is twenty-three degrees Celsius and twelve kilometres per hour"),
+        ("Meet at 14:30", "Meet at fourteen thirty"),
+        ("Meet at 2:30pm", "Meet at two thirty P M"),
+        ("On 2026-12-10", "On the tenth of December, twenty twenty-six"),
+        ("5-10 items", "five to ten items"),
+        ("up 15%", "up fifteen percent"),
+        ("see https://www.nea.gov.sg/weather", "see nea dot gov dot sg"),
+        ("Dr. Tan, e.g. a cat", "Doctor Tan, for example, a cat"),
+        ("the 3rd one", "the third one"),
+        ("Good news \U0001F60A", "Good news"),
+        ("Your GPU and WhatsApp", "Your G P U and Whats App"),
+    ]
+    for src, want in cases:
+        got = n(src)
+        check(f"say {src!r}", got.rstrip(".") == want.rstrip("."), repr(got))
+    code = n("Here:\n```python\nprint(1)\n```\nDone.")
+    check("a code block becomes one short line, not the code",
+          "print" not in code and "screen" in code and code.endswith("Done."), repr(code))
+    check("a table is not read as pipes", "|" not in n("| a | b |\n|---|---|\n| 1 | 2 |"))
+    # Language: English rules must not touch other languages.
+    for text in ("Sıcaklık 23°C, her şey yolunda.", "明日は23°Cです。", "Saya pergi ke pasar dengan 3 orang."):
+        check(f"digits left alone: {text[:12]}", n(text) == text, repr(n(text)))
+    check("markdown is still removed in another language",
+          n("**Tamam** hazırım") == "Tamam hazırım")
+    check("user lexicon overrides defaults",
+          n("Ask Yugam", lexicon_map=st.lexicon({"Yugam": "You-gum"})) == "Ask You-gum")
+    check("an empty lexicon entry removes a default",
+          n("the GPU", lexicon_map=st.lexicon({"GPU": ""})) == "the GPU")
+
+    # Splitting.
+    out, rest = st.take_sentences("Dr. Tan paid 3.5 dollars, e.g. for tea. Then left. ")
+    check("abbreviations and decimals do not split",
+          out and out[0].startswith("Dr. Tan paid 3.5") and "tea." in out[0], str(out))
+    c = st.Chunker(early=True, min_words=5)
+    got = c.feed("Well, the forecast for today says rain, and ")
+    check("first chunk released at a clause once long enough",
+          got == ["Well, the forecast for today says rain,"], str(got))
+    c = st.Chunker(early=True, min_words=5)
+    check("no tiny first fragment", c.feed("Well, it rains, ") == [])
+    c = st.Chunker(early=False)
+    check("early release can be switched off", c.feed("One two three four five six, seven ") == [])
+    c = st.Chunker()
+    pieces = []
+    for tok in "Yes. It is. The price is 3.5 dollars. ".split(" "):
+        pieces += c.feed(tok + " ")
+    pieces += c.flush()
+    check("a one-word opener goes at once; later short ones are joined",
+          pieces == ["Yes.", "It is. The price is 3.5 dollars."], str(pieces))
+
+
+async def test_slow_model_filler():
+    """A model slow to its first word gets one 'one moment'; a fast one none."""
+    from providers import speech_text as st
+    from providers.engine_pipeline import PipelineEngine
+
+    section("[21] The slow-model filler")
+
+    class SlowLLM(FakeLLM):
+        def __init__(self, delay, script):
+            super().__init__(script)
+            self.delay = delay
+
+        async def chat(self, messages, tools=None, **kw):
+            await asyncio.sleep(self.delay)
+            async for ev in super().chat(messages, tools):
+                yield ev
+
+    real = st.settings
+    st.settings = lambda: {**real(), "filler_after_s": 0.2, "filler": True}
+    try:
+        async def run(delay, **kw):
+            tts = FakeTTS()
+            eng = PipelineEngine(SlowLLM(delay, [[{"text": "It is 3.5 degrees. Fine."}]]),
+                                 stt=FakeSTT(), tts=tts, config=Cfg())
+            await eng.send_client_content(
+                turns={"role": "user", "parts": [{"text": "hi"}]})
+            async def drain():
+                async for r in eng.receive():
+                    sc = r.server_content
+                    if sc and sc.turn_complete:
+                        return
+            await asyncio.wait_for(drain(), 5)
+            return tts.said
+
+        said = await run(0.6)
+        check("slow model: filler first, then the answer",
+              len(said) >= 2 and said[0] in st.FILLERS and "three point five" in said[1],
+              str(said))
+        said = await run(0.0)
+        check("fast model: no filler",
+              not any(x in st.FILLERS for x in said), str(said))
+        check("the answer is normalised before the voice",
+              any("three point five" in x for x in said), str(said))
+    finally:
+        st.settings = real
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 async def main() -> int:
     print("providers self-test")
@@ -1096,6 +1203,8 @@ async def main() -> int:
     test_voice_folder_is_writable()
     test_a_chosen_voice_downloads_itself()
     test_panel_settings_survive()
+    test_speech_text()
+    await test_slow_model_filler()
 
     print(f"\n{'=' * 56}")
     print(f"{_ok} passed, {_fail} failed")
