@@ -50,7 +50,7 @@ import time
 from typing import Any, AsyncIterator, Optional
 
 from . import schema
-from .base import DEFAULT_CAPS, FunctionCall, Msg
+from .base import DEFAULT_CAPS, FunctionCall, Msg, ServerContent
 
 # How much conversation to carry. Gemini Live compresses its own context with a
 # sliding window server-side; a stateless chat API has no such thing, so the
@@ -169,6 +169,16 @@ class PipelineEngine:
         # or the second result arrives with no call to attach to and several
         # servers reject the whole request for it.
         self._awaiting: dict[str, str] = {}
+        self._stale_ids: set[str] = set()      # calls cancelled by interrupt()
+        self._loop = None                       # the loop the engine runs on
+        self._patience_at = -1e9
+        self._patience_val = 1.0
+        # Voice consistency: see _tts_language.
+        self._home_lang = ""
+        self._lang_streak = ("", 0)
+        self._speech_turns = 0       # user utterances heard (not injected text)
+        self._lang_turn = -1
+        self._lang_result = ""
         # What has already been run this turn: signature -> the result the tool
         # gave. Cleared when the user speaks again.
         self._done_calls: dict[str, str] = {}
@@ -373,7 +383,7 @@ class PipelineEngine:
             return
 
         if not self._adaptive():
-            if self._vad_quiet_ms >= _VAD_SILENCE_MS:
+            if self._vad_quiet_ms >= _VAD_SILENCE_MS * self._patience():
                 self._reset_vad()
                 await self.flush_microphone()
             return
@@ -396,15 +406,29 @@ class PipelineEngine:
             text = self._partial_text
             # Nothing intelligible: do not keep waiting on silence.
             need = stt_turn.silence_needed(text) if text else stt_turn.QUICK_MS
-            if self._vad_quiet_ms >= need:
+            if self._vad_quiet_ms >= need * self._patience():
                 self._reset_vad()
                 await self.flush_microphone(text=text)
                 return
-        if self._vad_quiet_ms >= stt_turn.HOLD_MS + 600:
+        if self._vad_quiet_ms >= (stt_turn.HOLD_MS + 600) * self._patience():
             # Hard cap: never wait indefinitely for a sentence that is not coming.
             text = self._partial_text
             self._reset_vad()
             await self.flush_microphone(text=text)
+
+    def _patience(self) -> float:
+        """How much longer than the stock waits to hold a pause before deciding
+        the user has finished (core/manners.py). Cached: this runs per frame."""
+        now = time.monotonic()
+        if now - self._patience_at > 5.0:
+            self._patience_at = now
+            try:
+                from core import manners
+                self._patience_val = manners.pipeline_patience_scale(
+                    manners.settings()["patience"])
+            except Exception:
+                self._patience_val = 1.0
+        return self._patience_val
 
     def _adaptive(self) -> bool:
         """Early recognition only for a local recogniser: against a hosted one
@@ -504,8 +528,15 @@ class PipelineEngine:
             self._tick("tools", time.monotonic() - started)
             self._timing["tool_names"] = ", ".join(
                 sorted(set(self._awaiting.values()))) or ""
+        fresh_result = False
         for fr in function_responses or []:
             call_id = str(getattr(fr, "id", "") or "")
+            if call_id in self._stale_ids:
+                # Answered "cancelled" when the user interrupted; the real
+                # result must not resume that old answer.
+                self._stale_ids.discard(call_id)
+                continue
+            fresh_result = True
             name = str(getattr(fr, "name", "") or self._awaiting.get(call_id, ""))
             payload = getattr(fr, "response", None)
             if isinstance(payload, dict) and "result" in payload:
@@ -522,10 +553,11 @@ class PipelineEngine:
             self._awaiting.pop(call_id, None)
 
         # Only ask the model again once every call it made has an answer.
-        if not self._awaiting:
+        if fresh_result and not self._awaiting:
             self._start_generation()
 
     async def receive(self) -> AsyncIterator[Msg]:
+        self._loop = asyncio.get_running_loop()
         while True:
             msg = await self._queue.get()
             if msg is None:
@@ -560,14 +592,70 @@ class PipelineEngine:
 
     # ── interruption ─────────────────────────────────────────────────────────
     def interrupt(self) -> None:
-        """Stop the current generation. Called when the user talks over it.
+        """The user talked over the answer: stop it, and make sure it stays stopped.
 
-        The generation is cancelled but the history is left as it is: whatever
-        was already said was heard, and deleting it would make the assistant
-        deny having said something the user is replying to.
+        main.py calls this from a worker thread, and an asyncio task or queue
+        may only be touched from the loop's own thread, so the work is handed
+        to the loop when it is running.
+
+        STOPPING IS NOT ENOUGH. Four things used to bring the old answer back or
+        silence the new one, each found by reading the flow, not by luck:
+          * audio already queued for main.py (not yet played) still played;
+          * main.py keeps discarding audio until the engine says "interrupted"
+            (the way Gemini's server does) - so with no such event the NEXT
+            answer was thrown away too;
+          * a tool that was still running finished later and its result started
+            a fresh generation: the cancelled answer resumed after the user had
+            moved on;
+          * an injected alert waiting behind the answer ("followup") started a
+            generation of its own afterwards.
+        The history is left as it is - what was said was heard.
         """
+        loop = getattr(self, "_loop", None)
+        if loop is not None and loop.is_running():
+            try:
+                running = asyncio.get_running_loop()
+            except RuntimeError:
+                running = None
+            if running is not loop:
+                loop.call_soon_threadsafe(self._interrupt_now)
+                return
+        self._interrupt_now()
+
+    def _interrupt_now(self) -> None:
         if self._gen and not self._gen.done():
             self._gen.cancel()
+        self._followup = False
+        # A tool call the model made and nobody has answered: close it in the
+        # history now (a call without a result is rejected by several servers),
+        # and ignore the real result if it ever arrives.
+        for cid, name in list(self._awaiting.items()):
+            self._history.append({"role": "tool", "tool_call_id": cid or name,
+                                  "name": name,
+                                  "content": "(cancelled: the user interrupted)"})
+            self._stale_ids.add(cid)
+        self._awaiting.clear()
+        self._pending_sigs.clear()
+        # Drop everything the cancelled answer had queued for the speakers and
+        # the log; keep what the USER said.
+        keep = []
+        while True:
+            try:
+                m = self._queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            sc = getattr(m, "server_content", None)
+            if m is None or (sc is not None and getattr(sc, "input_transcription", None)):
+                keep.append(m)
+        for m in keep:
+            self._queue.put_nowait(m)
+        self._queue.put_nowait(Msg(server_content=ServerContent(interrupted=True)))
+
+    @property
+    def user_speaking(self) -> bool:
+        """True while the user is mid-turn (voice detected, turn not yet ended).
+        main.py holds unprompted announcements back while this is set."""
+        return bool(self._vad_started)
 
     # ── generation ───────────────────────────────────────────────────────────
     def _queue_generation(self) -> None:
@@ -867,6 +955,44 @@ class PipelineEngine:
 
         return asyncio.create_task(run())
 
+    def _tts_language(self, detected: str) -> str:
+        """The language to hand the voice - which decides whether it changes voice.
+
+        KEEP ONE VOICE. Voices that follow the language (Piper, Kokoro, Edge)
+        swap to a different person the moment Whisper hears another language,
+        including after one foreign word in an English sentence. The user wants
+        the same voice always, so a switch needs the same non-home language on
+        TWO turns in a row (and each voice still refuses when the chosen one can
+        already speak it). The first language heard is "home"; English users
+        stay English. With `keep_one_voice` off it follows every turn as before.
+        """
+        code = (detected or "").split("-")[0].split("_")[0].lower()
+        if not code:
+            return detected or ""
+        # One decision per spoken turn, however many sentences it is said in.
+        if self._lang_turn == self._speech_turns:
+            return self._lang_result
+        self._lang_turn = self._speech_turns
+        self._lang_result = self._decide_language(detected, code)
+        return self._lang_result
+
+    def _decide_language(self, detected: str, code: str) -> str:
+        try:
+            from core import manners
+            keep = manners.settings()["keep_one_voice"]
+        except Exception:
+            keep = False
+        if not keep:
+            return detected
+        if not self._home_lang:
+            self._home_lang = code
+        last, n = self._lang_streak
+        n = n + 1 if code == last else 1
+        self._lang_streak = (code, n)
+        if code == self._home_lang or n >= 2:
+            return detected
+        return self._home_lang
+
     async def _speak(self, text: str) -> None:
         if self._tts is None:
             return
@@ -883,7 +1009,7 @@ class PipelineEngine:
         # one per language. A voice that does not take the argument never sees
         # it — this is the only place that knows both halves.
         kwargs = {}
-        language = getattr(self._stt, "detected_language", "")
+        language = self._tts_language(getattr(self._stt, "detected_language", ""))
         if language and _accepts_language(self._tts):
             kwargs["language"] = language
         try:
@@ -1074,6 +1200,7 @@ class PipelineEngine:
             return ""
         self._timing["stt"] = time.monotonic() - t0
         if text:
+            self._speech_turns += 1
             # THIS is what the user said, and the only thing that should reach
             # the activity log as "You:". Emitted here rather than in
             # `send_client_content`, which is also how the app injects system
