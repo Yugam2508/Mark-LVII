@@ -42,6 +42,12 @@ CHANGELOG = [
         "passport's expiry date and it warns when it's under six months on a trip's return",
         "Night review: say \"night review\" for a two-minute check-in (what got done, tomorrow's one thing, anything to "
         "remember). It's kept as a journal you can read, and tomorrow's focus opens the next morning briefing",
+        "Focus sessions: \"focus for 90 minutes on the physics set\" puts the phone on Do Not Disturb, nudges you when "
+        "YouTube, a game or social media takes over, and in strict mode minimises it the second time. \"What distracted "
+        "me this week?\" answers from a log the study timer now feeds too",
+        "Send later: \"WhatsApp Mum at 6pm: on my way\", \"message Aarav in 2 hours saying happy birthday\". You confirm "
+        "or edit it now, it goes at the time, and Jarvis says whether it went. If the PC was off at that time it is not "
+        "sent late; Jarvis tells you instead",
     ]},
     {"version": "LXIII", "date": "2026-12-10", "items": [
         "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "

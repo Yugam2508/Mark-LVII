@@ -292,6 +292,16 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
 - [ ] "Night review" → NIGHT REVIEW panel with today and tomorrow; Jarvis asks the three questions one at a time and
       saves them. `JARVIS Life/Journal.md` has the entry. Next morning the briefing starts with that focus.
 
+## 7j. Messages and focus (Mark LXIV)
+
+- [ ] "Focus for 30 minutes on physics" → FOCUS panel with the end time; the phone goes to Do Not Disturb (needs
+      the phone linked and "Let Jarvis read notifications" on). Open YouTube for a minute → a short nudge.
+- [ ] "Focus for 30 minutes, strict" → YouTube in front twice → Jarvis minimises it and says so.
+- [ ] "Stop focusing" → the phone's Do Not Disturb goes back off. "What distracted me this week?" → a list with times.
+- [ ] "WhatsApp <someone you've messaged before> in 2 minutes: test" → a confirm card with EDIT; confirm → it is
+      sent two minutes later and Jarvis says so. "What messages are scheduled?" / "cancel the one to …" work.
+- [ ] Schedule one, close Jarvis until 40 minutes after it was due, reopen → it is NOT sent and Jarvis tells you.
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.
