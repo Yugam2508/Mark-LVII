@@ -232,3 +232,40 @@ def histogram(path: Path, values, *, title="", xlabel="value", bins: int | None 
                 _, Yb = c.px(xv, 0)
                 c.d.line([(X, Yt), (X, Yb)], fill=col, width=2 * S)
     return c.save(path)
+
+
+PALETTE = [DATA, FIT, (160, 120, 255), (90, 230, 150), BAD, (240, 240, 240)]
+
+
+def lines(path: Path, series, *, title="", xlabel="x", ylabel="y", equal: bool = False,
+          marks=()) -> Path:
+    """Line chart. `series` is a list of (x, y, label). `equal` keeps one unit the same
+    length on both axes (orbits, trajectories). `marks` are (x, y, label) dots."""
+    c = _Canvas(title, xlabel, ylabel)
+    allx = np.concatenate([np.asarray(s[0], float) for s in series] + [np.array([m[0] for m in marks], float)])
+    ally = np.concatenate([np.asarray(s[1], float) for s in series] + [np.array([m[1] for m in marks], float)])
+    c.set_range(allx, ally)
+    if equal:
+        l, t, r, b = c.box
+        sx, sy = (c.x1 - c.x0) / (r - l), (c.y1 - c.y0) / (b - t)
+        s = max(sx, sy)
+        cx, cy = (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2
+        c.x0, c.x1 = cx - s * (r - l) / 2, cx + s * (r - l) / 2
+        c.y0, c.y1 = cy - s * (b - t) / 2, cy + s * (b - t) / 2
+    c.axes()
+    for i, (x, y, label) in enumerate(series):
+        col = PALETTE[i % len(PALETTE)]
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        step = max(1, x.size // 2000)
+        pts = [c.px(a, b) for a, b in zip(x[::step], y[::step]) if math.isfinite(a) and math.isfinite(b)]
+        if len(pts) > 1:
+            c.d.line(pts, fill=col, width=3 * S, joint="curve")
+        if label:
+            w = c.d.textlength(label, font=c.f_small)
+            c.d.text((920 * S - w, (66 + 18 * i) * S), label, fill=col, font=c.f_small)
+    for x, y, label in marks:
+        X, Y = c.px(x, y)
+        c.d.ellipse([X - 5 * S, Y - 5 * S, X + 5 * S, Y + 5 * S], fill=FIT)
+        if label:
+            c.d.text((X + 8 * S, Y - 20 * S), label, fill=TEXT, font=c.f_small)
+    return c.save(path)
