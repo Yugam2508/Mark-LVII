@@ -1,24 +1,29 @@
 """
-core/update_guard.py — restarts Jarvis after an update and rolls it back if it won't start.
+core/update_guard.py — a self-update that can't leave Jarvis broken.
 
-plugins/updater.py starts this as its own detached process just before the old Jarvis
-closes. It uses only the standard library and is copied out of the Jarvis folder first, so
-nothing an update changes (or a rollback changes back) can break it halfway through.
+plugins/updater.py pulls the newest code and restarts. Before this, a bad update
+(a typo in one file, a package that would not install) meant Jarvis simply did
+not come back, and the only fix was a terminal. Now every update is a step that
+can be taken back:
 
-    python update_guard.py <path of .git/jarvis-update/state.json>
+    1. Before the pull, the updater calls `begin(previous_commit)`. That writes
+       config/update_state.json: the commit Jarvis was on, and "not yet proven".
+    2. The restart goes through `python -m core.update_guard watch`, which starts
+       the new Jarvis and watches it for 90 seconds. If it exits with an error in
+       that time, the guard puts the previous commit back and starts that one.
+    3. If Jarvis is started by hand instead, `on_boot()` (top of main.py) counts
+       the starts. Three starts in a row that never reached "healthy" also roll
+       back, so a crash on start-up fixes itself on the third try.
+    4. Once the window has been up for two minutes, the app calls
+       `mark_healthy()` and the update is kept.
 
-What it does:
-    1. waits for the old Jarvis to close (its process id is in the state file);
-    2. starts the new one, with its output going to .git/jarvis-update/boot.log;
-    3. waits for the new Jarvis to say it is healthy: plugins/updater.py writes the
-       `healthy` file once it has been running for a little while;
-    4. if the new Jarvis exits before that, it puts the code back to the commit it was
-       on before the update (`git reset --keep`), reinstalls the old packages when the
-       update changed requirements.txt, starts that version again and leaves the reason
-       in the state file. The restored Jarvis reads it and tells you.
+"Roll back the update" (voice, or Ctrl+K → Undo last update) does step 2 by
+hand. The rollback uses `git reset --keep`, which refuses rather than overwrite
+a file that was changed by hand, and settings, keys and memory are files git
+does not track, so they are never touched.
 
-Everything it writes lives inside .git/, which git never tracks and device sync never
-copies, so settings, keys, memory and the jarvis-data sync branch are never touched.
+Standard library only: this runs before anything else is imported, so that a
+broken import elsewhere can't stop it from working.
 """
 from __future__ import annotations
 
@@ -30,192 +35,179 @@ import sys
 import time
 from pathlib import Path
 
-HEALTH_WINDOW = 240        # seconds the new Jarvis has to report healthy
-OLD_EXIT_WAIT = 60         # seconds to wait for the old Jarvis to close
+REPO = Path(__file__).resolve().parent.parent
+STATE = REPO / "config" / "update_state.json"
+MAX_UNPROVEN_STARTS = 3          # the third start that never got healthy rolls back
+WATCH_SECONDS = 90
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
-def _now() -> str:
-    return time.strftime("%Y-%m-%d %H:%M:%S")
+# ── state file ───────────────────────────────────────────────────────────────
 
-
-def _alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
+def _read() -> dict:
     try:
-        import psutil  # in requirements.txt; optional here
-        return psutil.pid_exists(pid) and psutil.Process(pid).status() != "zombie"
-    except ImportError:
-        pass
+        d = json.loads(STATE.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(d: dict) -> None:
+    try:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = STATE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
+        os.replace(tmp, STATE)
+    except OSError as e:
+        print(f"[update_guard] could not save state: {e}")
+
+
+def _git(*args: str, timeout: float = 120) -> subprocess.CompletedProcess:
+    exe = shutil.which("git")
+    if exe is None:
+        raise RuntimeError("git is not installed")
+    return subprocess.run([exe, "-C", str(REPO), *args], capture_output=True, text=True,
+                          timeout=timeout, creationflags=_NO_WINDOW)
+
+
+def head() -> str:
+    try:
+        return _git("rev-parse", "HEAD").stdout.strip()
     except Exception:
-        return False
-    if sys.platform == "win32":
-        import ctypes
-        k = ctypes.windll.kernel32
-        h = k.OpenProcess(0x1000, False, pid)        # PROCESS_QUERY_LIMITED_INFORMATION
-        if not h:
-            return False
-        code = ctypes.c_ulong()
-        k.GetExitCodeProcess(h, ctypes.byref(code))
-        k.CloseHandle(h)
-        return code.value == 259                    # STILL_ACTIVE
-    try:
-        os.kill(pid, 0)                             # signal 0 only checks, on POSIX
-        return True
-    except OSError:
-        return False
-
-
-class Guard:
-    def __init__(self, state_path: Path):
-        self.state_path = state_path
-        self.dir = state_path.parent
-        self.state = json.loads(state_path.read_text(encoding="utf-8"))
-        self.repo = Path(self.state["repo"])
-        self.log_path = self.dir / "guard.log"
-
-    # ── bookkeeping ───────────────────────────────────────────────────────
-    def log(self, text: str) -> None:
-        try:
-            with self.log_path.open("a", encoding="utf-8") as f:
-                f.write(f"{_now()}  {text}\n")
-        except OSError:
-            pass
-
-    def save(self, **changes) -> None:
-        try:        # the restored Jarvis writes to this file too ("announced"); keep its keys
-            self.state = {**json.loads(self.state_path.read_text(encoding="utf-8")), **self.state}
-            self.state.update({k: v for k, v in json.loads(
-                self.state_path.read_text(encoding="utf-8")).items() if k == "announced"})
-        except (OSError, ValueError):
-            pass
-        self.state.update(changes)
-        tmp = self.state_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.state, indent=2), encoding="utf-8")
-        os.replace(tmp, self.state_path)
-
-    def git(self, *args: str, timeout: float = 120) -> subprocess.CompletedProcess:
-        return subprocess.run([shutil.which("git") or "git", "-C", str(self.repo), *args],
-                              capture_output=True, text=True, timeout=timeout,
-                              creationflags=_NO_WINDOW)
-
-    # ── the steps ─────────────────────────────────────────────────────────
-    def wait_for_old(self) -> None:
-        pid = int(self.state.get("old_pid") or 0)
-        end = time.monotonic() + OLD_EXIT_WAIT
-        while _alive(pid) and time.monotonic() < end:
-            time.sleep(0.5)
-        if _alive(pid):
-            self.log(f"old Jarvis (pid {pid}) still running after {OLD_EXIT_WAIT}s; starting anyway")
-        time.sleep(1.5)        # let it release the dashboard port and the microphone
-
-    def launch(self, label: str) -> subprocess.Popen:
-        healthy = self.dir / "healthy"
-        healthy.unlink(missing_ok=True)
-        log = (self.dir / "boot.log").open("w", encoding="utf-8", errors="replace")
-        log.write(f"{_now()}  starting {label}\n")
-        log.flush()
-        exe = self.state.get("python") or sys.executable
-        env = dict(os.environ, JARVIS_UPDATE_GUARD="1")
-        flags = 0x00000200 if sys.platform == "win32" else 0   # NEW_PROCESS_GROUP
-        return subprocess.Popen([exe, str(self.repo / "main.py")], cwd=str(self.repo),
-                                stdout=log, stderr=subprocess.STDOUT, env=env,
-                                creationflags=flags,
-                                start_new_session=(sys.platform != "win32"))
-
-    def watch(self, proc: subprocess.Popen) -> str:
-        """'' when healthy (or still running at the end), else why it failed."""
-        healthy = self.dir / "healthy"
-        end = time.monotonic() + HEALTH_WINDOW
-        while time.monotonic() < end:
-            if healthy.exists():
-                return ""
-            code = proc.poll()
-            if code is not None:
-                time.sleep(0.5)
-                if healthy.exists():           # reported, then closed on purpose
-                    return ""
-                return f"the new version closed {self._elapsed(proc)} after starting (exit code {code})"
-            time.sleep(1)
-        self.log("no health report within the window, but it is still running; keeping it")
         return ""
 
-    def _elapsed(self, proc) -> str:
-        started = self.state.get("_launched", time.time())
-        return f"{int(time.time() - started)}s"
 
-    def boot_tail(self, lines: int = 12) -> str:
-        try:
-            text = (self.dir / "boot.log").read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return ""
-        keep = [ln for ln in text.splitlines() if ln.strip()][-lines:]
-        return "\n".join(keep)
+# ── the updater's side ───────────────────────────────────────────────────────
 
-    def roll_back(self) -> tuple[bool, str]:
-        before = self.state["before"]
-        r = self.git("reset", "--keep", before)
-        if r.returncode != 0:
-            r = self.git("reset", "--merge", before)
-        if r.returncode != 0:
-            return False, (r.stderr or r.stdout).strip()[:300]
-        if self.state.get("requirements_changed"):
-            pip = subprocess.run([self.state.get("pip_python") or sys.executable, "-m", "pip",
-                                  "install", "-q", "-r", str(self.repo / "requirements.txt")],
-                                 capture_output=True, text=True, timeout=900,
-                                 cwd=str(self.repo), creationflags=_NO_WINDOW)
-            if pip.returncode != 0:
-                self.log("pip for the old version failed: " + (pip.stderr or pip.stdout)[-300:])
-        return True, ""
-
-    def run(self) -> int:
-        self.log(f"guard started for {self.state.get('before', '')[:8]} -> "
-                 f"{self.state.get('after', '')[:8]}")
-        self.wait_for_old()
-        self.save(result="starting", _launched=time.time())
-        proc = self.launch("updated Jarvis")
-        why = self.watch(proc)
-        if not why:
-            self.save(result="ok", finished=_now())
-            self.log("new version is healthy")
-            return 0
-
-        tail = self.boot_tail()
-        self.log("FAILED: " + why + ("\n" + tail if tail else ""))
-        if self.state.get("no_rollback"):
-            self.save(result="failed", reason=why, boot_tail=tail, finished=_now())
-            return 1
-        ok, err = self.roll_back()
-        if not ok:
-            self.save(result="rollback_failed", reason=why, boot_tail=tail,
-                      rollback_error=err, finished=_now())
-            self.log("rollback failed: " + err)
-            return 1
-        self.save(result="rolled_back", reason=why, boot_tail=tail, finished=_now(),
-                  _launched=time.time())
-        self.log(f"rolled back to {self.state['before'][:8]}; starting it again")
-        proc = self.launch("previous Jarvis (after rollback)")
-        again = self.watch(proc)
-        if again:
-            self.log("the previous version did not start either: " + again)
-            self.save(restart_after_rollback=again)
-        return 1
+def begin(previous: str) -> None:
+    """Called by the updater just before it pulls."""
+    d = _read()
+    d.update(previous=previous, pending=True, starts=0, started_at=time.time(),
+             rolled_back=None)
+    _write(d)
 
 
-def main() -> int:
-    if len(sys.argv) != 2:
-        print(__doc__)
-        return 2
+def cancel() -> None:
+    """The pull did not happen after all: nothing to prove."""
+    d = _read()
+    d["pending"] = False
+    _write(d)
+
+
+def mark_healthy() -> None:
+    """The new code ran long enough to trust it."""
+    d = _read()
+    if d.get("pending"):
+        d.update(pending=False, starts=0, healthy_at=time.time(), healthy_commit=head())
+        _write(d)
+
+
+def can_roll_back() -> bool:
+    return bool(_read().get("previous"))
+
+
+def take_notice() -> str | None:
+    """A one-time message for the UI after an automatic rollback."""
+    d = _read()
+    msg = d.get("rolled_back")
+    if msg:
+        d["rolled_back"] = None
+        _write(d)
+    return msg
+
+
+# ── rolling back ─────────────────────────────────────────────────────────────
+
+def _python_console() -> str:
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe" and (exe.parent / "python.exe").exists():
+        return str(exe.parent / "python.exe")
+    return str(exe)
+
+
+def roll_back(reason: str = "by request") -> tuple[bool, str]:
+    """Put the commit from before the last update back. (ok, message)."""
+    d = _read()
+    prev = d.get("previous")
+    if not prev:
+        return False, "There is no earlier version to go back to (no update has run yet)."
+    now = head()
+    if now == prev:
+        return False, "Jarvis is already on the version from before the last update."
+    r = _git("reset", "--keep", prev)
+    if r.returncode != 0:
+        return False, ("Could not roll back: files in the Jarvis folder were changed by hand ("
+                       + (r.stderr or r.stdout).strip()[:140] + ").")
     try:
-        return Guard(Path(sys.argv[1])).run()
-    except Exception as e:                      # never die silently
-        try:
-            with (Path(sys.argv[1]).parent / "guard.log").open("a", encoding="utf-8") as f:
-                f.write(f"{_now()}  guard crashed: {e!r}\n")
-        except OSError:
-            pass
-        return 3
+        changed = _git("diff", "--name-only", prev, now).stdout.split() if now else []
+    except Exception:
+        changed = []
+    if "requirements.txt" in changed:
+        subprocess.run([_python_console(), "-m", "pip", "install", "-q", "-r",
+                        str(REPO / "requirements.txt")], capture_output=True, text=True,
+                       timeout=900, cwd=str(REPO), creationflags=_NO_WINDOW)
+    d.update(pending=False, starts=0, previous=None, bad_commit=now,
+             rolled_back=f"The last update was rolled back ({reason}). Jarvis is on the "
+                         f"version from before it; say \"update yourself\" to try again later.")
+    _write(d)
+    return True, "Rolled back to the version from before the last update."
+
+
+# ── start-up ─────────────────────────────────────────────────────────────────
+
+def on_boot() -> bool:
+    """Count an unproven start. Returns True when it rolled back (the caller
+    should start again so the old code is what runs)."""
+    d = _read()
+    if not d.get("pending"):
+        return False
+    d["starts"] = int(d.get("starts") or 0) + 1
+    _write(d)
+    if d["starts"] >= MAX_UNPROVEN_STARTS:
+        ok, msg = roll_back(f"it failed to start {d['starts'] - 1} times")
+        print(f"[update_guard] {msg}")
+        return ok
+    return False
+
+
+def restart_command() -> list[str]:
+    """What the updater runs to bring Jarvis back after an update."""
+    return [sys.executable, "-m", "core.update_guard", "watch"]
+
+
+def _launch() -> subprocess.Popen:
+    kw: dict = {"cwd": str(REPO)}
+    if sys.platform == "win32":
+        kw["creationflags"] = 0x00000008 | 0x00000200   # DETACHED | NEW_PROCESS_GROUP
+    else:
+        kw["start_new_session"] = True
+    return subprocess.Popen([sys.executable, str(REPO / "main.py")], **kw)
+
+
+def watch(delay: float = 6.0) -> int:
+    """Start the updated Jarvis; if it dies with an error in the first
+    WATCH_SECONDS, roll back and start the previous version instead."""
+    time.sleep(delay)
+    p = _launch()
+    deadline = time.time() + WATCH_SECONDS
+    while time.time() < deadline:
+        code = p.poll()
+        if code is not None:
+            if code != 0 and _read().get("pending"):
+                ok, msg = roll_back(f"the new version stopped with error {code} on start-up")
+                print(f"[update_guard] {msg}")
+                if ok:
+                    _launch()
+            return 0
+        time.sleep(1)
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if len(sys.argv) > 1 and sys.argv[1] == "watch":
+        sys.exit(watch())
+    if len(sys.argv) > 1 and sys.argv[1] == "rollback":
+        ok, msg = roll_back()
+        print(msg)
+        sys.exit(0 if ok else 1)
+    print(json.dumps(_read(), indent=1))
