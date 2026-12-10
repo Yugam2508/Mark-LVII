@@ -107,7 +107,7 @@ switch — press WhatsApp's Send, take a screenshot, lock the phone. Each needs 
 PROTOCOLS to show GRANTED.
 
 ## What it does *not* do yet (so you aren't surprised)
-- The AC through the IR blaster (needs the AC's make and model), and controlling other apps beyond the above.
+- Built-in codes for specific AC brands (for now you paste your AC's codes once: plugins/aircon.py), and controlling other apps beyond the above.
 - The PC has to be on and running Jarvis (hub mode keeps it that way).
 
 ## Build and run (about 10 minutes)

@@ -30,6 +30,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
     private val topo = Topology(context)
     private val cells = BatteryCells(context)
     private val phoneState = Hud.label(context, "", Hud.DIM, 8f).apply { setLineSpacing(0f, 1.7f) }
+    private val missions = Hud.label(context, "", Hud.AMBER_SOFT, 9f).apply { setLineSpacing(0f, 1.6f) }
     private val log = Hud.label(context, "", Hud.DIM, 8.5f).apply { letterSpacing = 0.04f; setLineSpacing(0f, 1.55f) }
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
@@ -46,6 +47,11 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         pc.addView(Hud.label(context, "CPU · last minutes", Hud.FAINT, 7f))
         pc.addView(bars, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 34)).apply { topMargin = Hud.dpi(context, 4) })
         col.addView(pc, lp(4))
+
+        val ops = HudPanel(context, Hud.AMBER)
+        ops.addView(hrow(context, Hud.label(context, "Active missions", Hud.AMBER), spacer(context), Hud.label(context, "From PC", Hud.AMBER_DIM, 8f)))
+        ops.addView(missions, lp(6))
+        col.addView(ops, lp(10))
 
         val link = HudPanel(context)
         link.addView(hrow(context, Hud.label(context, "Link topology"), spacer(context), Hud.label(context, "Tailscale · WireGuard", Hud.FAINT, 8f)))
@@ -70,7 +76,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         events.addView(log, lp(6))
         col.addView(events, lp(10))
 
-        listOf(pc, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
+        listOf(pc, ops, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
         refresh()
     }
 
@@ -97,6 +103,9 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
             else Gauges.G("PC POWER", 1f, "AC", Hud.AMBER),
             Gauges.G("PHONE", phonePct / 100f, if (phonePct >= 0) "$phonePct%" else "--", Hud.GREEN),
         ))
+        val m = pc?.missions.orEmpty()
+        missions.text = if (m.isEmpty()) "NO ACTIVE MISSIONS" else m.joinToString("\n") { "▸ ${it.uppercase()}" }
+        missions.setTextColor(if (m.isEmpty()) Hud.AMBER_DIM else Hud.AMBER_SOFT)
         bars.values = Telemetry.cpu.toList()
         topo.linked = linked
         cells.level = phonePct / 100f
