@@ -1734,6 +1734,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(comm, stretch=1)
 
         cmd = HoloPanel("COMMAND", "INPUT")
+        self._cmd_panel = cmd
         self._drop_zone = FileDropZone()
         self._drop_zone.file_selected.connect(self._on_file_selected)
         cmd.body.addWidget(self._drop_zone)
@@ -1925,7 +1926,7 @@ class MainWindow(QMainWindow):
         row.addWidget(prompt)
 
         self._input = QLineEdit()
-        self._input.setPlaceholderText("Type a command or question…   ( / or Ctrl+K: every command · F1: what I can do )")
+        self._input.setPlaceholderText("Type a command or question  ·  / for commands")
         self._input.setFont(px_font(13))
         self._input.setStyleSheet(f"""
             QLineEdit {{
@@ -2534,7 +2535,7 @@ class MainWindow(QMainWindow):
             first = owner_first_name().upper()
         except Exception:
             first = ""
-        return "F4 MUTE   ·   F11 FULLSCREEN   ·   ESC INTERRUPT" + (f"   ·   BY {first}" if first else "")
+        return "CTRL+K COMMANDS   ·   F1 HELP   ·   F4 MUTE   ·   ESC INTERRUPT" + (f"   ·   BY {first}" if first else "")
 
     def _build_footer(self) -> QWidget:
         self._status_strip = StatusStrip()
@@ -3065,6 +3066,8 @@ class MainWindow(QMainWindow):
 
     def _show_confirm_banner(self, title: str, detail: str):
         self._hide_confirm_banner()
+        if getattr(self, "_cmd_panel", None) is not None:
+            self._cmd_panel.set_alert(True)     # amber while something waits for your OK
         try:
             from core.confirm import pending_fields
             fields = pending_fields()
@@ -3376,6 +3379,8 @@ class MainWindow(QMainWindow):
         self._edit_overlay = ov
 
     def _hide_confirm_banner(self):
+        if getattr(self, "_cmd_panel", None) is not None:
+            self._cmd_panel.set_alert(False)
         ov = getattr(self, "_confirm_overlay", None)
         if ov is not None:
             ov.hide()

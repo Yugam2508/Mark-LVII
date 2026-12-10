@@ -400,7 +400,7 @@ class CommandBar(QFrame):
         p.setStyleSheet(f"color: {C.PRI}; background: transparent; border: none;")
         row.addWidget(p)
         self.input = QLineEdit()
-        self.input.setPlaceholderText("Talk, or type here…   ( / or Ctrl+K: every command · F1: what I can do )")
+        self.input.setPlaceholderText("Talk, or type here…   ( / or Ctrl+K for every command · F1 for what I can do )")
         self.input.setFont(px_font(13))
         self.input.setStyleSheet(f"QLineEdit {{ background: transparent; color: {C.WHITE}; border: none; }}")
         self.input.returnPressed.connect(self._go)
