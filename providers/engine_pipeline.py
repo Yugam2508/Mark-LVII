@@ -1247,8 +1247,20 @@ class PipelineEngine:
             # It also clears main.py's stall watchdog immediately, so a local
             # model taking its time never looks like a dead connection.
             await self._emit(Msg.heard(text))
+            # Guest privacy (core/guest_guard.py): tell the model a stranger's
+            # voice said this, and let the tool gate know. The log line above
+            # keeps the plain words.
+            _model_text = text
+            try:
+                from core import guest_guard as _gg
+                _lab = (self.turn_speaker or {}).get("label")
+                _gg.note_turn(_lab)
+                if _lab == "other" and _gg.enabled():
+                    _model_text = "[GUEST] " + text
+            except Exception:
+                pass
             await self.send_client_content(
-                turns={"role": "user", "parts": [{"text": text}]})
+                turns={"role": "user", "parts": [{"text": _model_text}]})
         return text
 
 

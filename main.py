@@ -853,6 +853,13 @@ class JarvisLive:
                 logger=lambda m: print(f"[Wake] {m}"),
                 notify=lambda m: self.ui.write_log(f"SYS: {m}"),
             )
+        # Second-stage "did it really say Jarvis?" check (core/wake_verify.py):
+        # lazy, fails open, and a no-op without faster-whisper.
+        try:
+            from core import wake_verify as _wv
+            _wv.install(logger=lambda m: print(f"[Wake] {m}"))
+        except Exception:
+            pass
         if not self._wake_detector.ready:
             return self._wake_detector.start()
         return True
@@ -1887,6 +1894,21 @@ class JarvisLive:
         except Exception:
             pass
 
+
+        # Guest privacy: a voice that is not the owner's gets general help but not
+        # the owner's private things or outward actions (core/guest_guard.py).
+        # Returns None (go ahead) in every case where it cannot be sure.
+        try:
+            from core import guest_guard as _gg
+            _blocked = _gg.check(name, args)
+        except Exception:
+            _blocked = None
+        if _blocked:
+            print(f"[JARVIS] 🔒 {name} refused: guest speaking")
+            if not self.ui.muted:
+                self.ui.set_state("LISTENING")
+            return types.FunctionResponse(
+                id=fc.id, name=name, response={"result": _blocked, "silent": False})
 
         if name == "save_memory":
             category = args.get("category", "notes")
