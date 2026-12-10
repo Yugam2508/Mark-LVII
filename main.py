@@ -650,6 +650,11 @@ class JarvisLive:
         self._barge_extra          = 0       # extra blocks required on "careful"
         self._barge_run            = 0       # consecutive blocks judged to be the user
         self._barge_next_check     = 0.0
+        self._send_cleaned         = True    # core/aec: send the echo-cancelled mic upstream
+        self._out_kind             = "speakers"   # "headset" | "speakerphone" | "speakers"
+        self._out_dev_name         = ""      # name of the device actually playing
+        self._spk_stream           = None    # the open speaker stream, for a fast stop
+        self._flush_req            = False   # set by interrupt(); see _write_out
         # Real echo cancellation for talking over JARVIS (core/aec.py); None
         # falls back to the EchoGuard heuristic below.
         self._aec = None
@@ -1389,6 +1394,17 @@ class JarvisLive:
             cfg = get_plugin_config("voice_interrupt")
             self._barge_enabled = bool(cfg.get("enabled", True))
             self._barge_extra = 4 if str(cfg.get("sensitivity", "")).lower() == "careful" else 0
+            self._send_cleaned = bool(cfg.get("send_cleaned", True))
+            if self._aec is not None:
+                self._aec.set_noise_suppression(bool(cfg.get("noise_suppression", True)))
+                # Headset / speakerphone / speakers, from the device name unless
+                # the user said which (core/audio_devices.classify_output).
+                kind = audio_devices.classify_output(
+                    self._out_dev_name, str(cfg.get("output_kind", "auto")))
+                if kind != self._out_kind:
+                    self._out_kind = kind
+                    self._aec.set_mode(kind)
+                    print(f"[JARVIS] 🔊 Output treated as: {kind}")
         except Exception:
             self._barge_enabled = False
 
@@ -1420,6 +1436,10 @@ class JarvisLive:
             if drained:
                 print(f"[JARVIS] ✋ Interrupted — {drained} audio chunks discarded")
         self.set_speaking(False)
+        if self._aec is not None:
+            self._aec.flush_far()       # the canceller must not subtract speech nobody heard
+        self._flush_req = True
+        threading.Thread(target=self._abort_playback, daemon=True).start()
         # The words we were about to mouth are never going to be spoken now.
         self._visemes.reset()
         self._play_cursor = 0.0     # next batch starts a fresh timeline
@@ -1434,6 +1454,38 @@ class JarvisLive:
             except Exception:
                 pass
         self.ui.write_log("SYS: Interrupted — listening...")
+
+    def _abort_playback(self) -> None:
+        """Silence the speakers now, not when the device's buffer runs dry.
+
+        Draining the queue only stops NEW audio; what was already written sits
+        in the sound card's buffer (often 200-500 ms on Windows) and would play
+        on after the user said "stop". abort() discards it. `_write_out` then
+        restarts the stream. Not on the audio callback thread."""
+        st = self._spk_stream
+        try:
+            if st is not None and st.active:
+                st.abort()
+        except Exception:
+            pass
+
+    def _write_out(self, stream, data: bytes) -> None:
+        """stream.write that survives interrupt()'s abort: the blocked write
+        raises, and a stream that was aborted on purpose is started again."""
+        try:
+            stream.write(data)
+        except Exception:
+            # Aborted on purpose: the batch was pre-interrupt audio, drop it.
+            if not self._flush_req:
+                raise
+        if not self._flush_req:
+            return
+        self._flush_req = False
+        try:
+            if not stream.active:
+                stream.start()
+        except Exception:
+            pass
 
     def speak(self, text: str):
         if not self._loop or not self.session:
@@ -1977,6 +2029,14 @@ class JarvisLive:
                         if self._aec.barge(indata, self._barge_extra):
                             print(f"[JARVIS] 🗣 Voice interrupt (echo-cancelled; room floor "
                                   f"{self._aec.floor:.4f})")
+                            # The ~0.3 s of you that it took to decide was never
+                            # sent. Send it first, so the model hears the whole
+                            # sentence and not "...ke it Tuesday".
+                            pre = self._aec.take_preroll()
+                            if pre and self._send_cleaned and not self.ui.muted:
+                                loop.call_soon_threadsafe(
+                                    self.out_queue.put_nowait,
+                                    {"data": pre, "mime_type": "audio/pcm"})
                             threading.Thread(target=self.interrupt, daemon=True).start()
                     except Exception:
                         pass
@@ -2007,9 +2067,15 @@ class JarvisLive:
             # it was addressed, and answers its own last sentence. The microphone
             # stays OPEN — the guard only drops blocks that are our own voice, so
             # replying the instant it stops still works.
+            if self._tail_active() and self._out_kind == "headset":
+                self._tail_until = 0.0      # nothing comes back into a headset mic
             if self._tail_active():
                 try:
-                    if not self._echo.is_user_speech(
+                    # The canceller's verdict beats the heuristic when we have one.
+                    if self._aec is not None:
+                        if not self._aec.voice_now():
+                            return
+                    elif not self._echo.is_user_speech(
                             indata, SEND_SAMPLE_RATE, _pcm_level(indata)):
                         return
                     self._tail_until = 0.0      # a real voice ends the tail early
@@ -2027,6 +2093,12 @@ class JarvisLive:
             
             if not self.ui.muted and not self._phone_active:
                 data = indata.tobytes()
+                # Echo-cancelled, high-passed, noise-suppressed (core/aec.py) —
+                # what the model's own voice detector should hear.
+                if self._aec is not None and self._send_cleaned:
+                    _c = self._aec.last_clean
+                    if len(_c):
+                        data = _c.tobytes()
                 loop.call_soon_threadsafe(
                     self.out_queue.put_nowait,
                     {"data": data, "mime_type": "audio/pcm"}
@@ -2382,6 +2454,13 @@ class JarvisLive:
         # assuming. This is what the echo tail is sized from, so a machine with a
         # large audio buffer gets a correspondingly longer guard — and one with a
         # tiny buffer is not penalised with a delay it does not need.
+        self._spk_stream = stream
+        try:
+            _di = getattr(stream, "device", None)
+            self._out_dev_name = str(sd.query_devices(_di)["name"]) if _di is not None else _spk_name
+        except Exception:
+            self._out_dev_name = _spk_name
+        threading.Thread(target=self._barge_in_settings, daemon=True).start()
         try:
             lat = float(getattr(stream, "latency", 0.0) or 0.0)
             if 0.0 < lat < 1.0:
@@ -2484,7 +2563,7 @@ class JarvisLive:
                         await self._dashboard.send_phone_audio(bytes(batch))
                         await asyncio.sleep(len(batch) / 2.0 / RECEIVE_SAMPLE_RATE)
                     else:
-                        await asyncio.to_thread(stream.write, bytes(batch))
+                        await asyncio.to_thread(self._write_out, stream, bytes(batch))
                 except (RuntimeError, asyncio.CancelledError):
                     break   # executor shutting down — exit cleanly
                 finally:
@@ -2493,6 +2572,7 @@ class JarvisLive:
             print(f"[JARVIS] ❌ Play: {e}")
             raise
         finally:
+            self._spk_stream = None
             self.set_speaking(False)
             stream.stop()
             stream.close()

@@ -254,7 +254,50 @@ def test_device_kinds() -> None:
     check("'auto' does not override", ad.classify_output("AirPods", override="auto") == "headset")
 
 
+def test_fast_stop() -> None:
+    print("\n-- playback abort survives (main.py's _write_out)")
+    import ast
+    import textwrap
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "main.py").read_text(encoding="utf-8")
+    fn = next(n for n in ast.walk(ast.parse(src))
+              if isinstance(n, ast.FunctionDef) and n.name == "_write_out")
+    ns: dict = {}
+    exec(textwrap.dedent(ast.get_source_segment(src, fn)), ns)
+    write_out = ns["_write_out"]
+
+    class Stream:
+        def __init__(self, fail=False):
+            self.active, self.fail, self.started, self.wrote = True, fail, 0, 0
+
+        def write(self, d):
+            if self.fail:
+                self.active = False
+                raise RuntimeError("aborted")
+            self.wrote += 1
+
+        def start(self):
+            self.active = True
+            self.started += 1
+
+    me = type("Me", (), {"_flush_req": False})()
+    st = Stream()
+    write_out(me, st, b"x")
+    check("normal write passes through", st.wrote == 1 and st.started == 0)
+    me._flush_req, st = True, Stream(fail=True)
+    write_out(me, st, b"x")
+    check("an aborted write is swallowed and the stream restarted",
+          st.started == 1 and st.active and me._flush_req is False)
+    me._flush_req, st = False, Stream(fail=True)
+    try:
+        write_out(me, st, b"x")
+        check("a real device error still raises", False)
+    except RuntimeError:
+        check("a real device error still raises", True)
+
+
 def main() -> int:
+    test_fast_stop()
     test_device_kinds()
     test_delay_estimate()
     test_canceller()
