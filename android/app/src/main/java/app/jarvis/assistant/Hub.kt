@@ -57,7 +57,10 @@ object Hub {
 
     private fun emitConnection(ok: Boolean, detail: String) {
         connected = ok
-        main.post { Telemetry.connection(ok, detail); listeners.forEach { it.onConnection(ok, detail) } }
+        main.post {
+            Telemetry.connection(ok, detail); listeners.forEach { it.onConnection(ok, detail) }
+            appContext?.let { HudWidget.refresh(it); LinkService.refresh(it) }
+        }
     }
 
     private fun emit(e: Protocol.Event) {
@@ -68,6 +71,13 @@ object Hub {
             }
             Telemetry.record(e)
             listeners.forEach { it.onEvent(e) }
+            // outside the app: the widget, the lock-screen controls and (for replies) a notification follow along
+            appContext?.let { c ->
+                if (e is Protocol.Event.Said) ReplyNote.onSaid(c, e)
+                if (e is Protocol.Event.Said || e is Protocol.Event.PcStatus || e is Protocol.Event.Card) {
+                    HudWidget.refresh(c); LinkService.refresh(c)
+                }
+            }
         }
     }
 
@@ -162,6 +172,7 @@ object Hub {
                             // Tell the PC this phone is here and what it can do, then send anything that waited.
                             webSocket.send(Protocol.helloBody(Build.MODEL, PhoneActions.abilities))
                             flushOutbox(webSocket)
+                            HomeWatch.resend { webSocket.send(it) }
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {
@@ -228,6 +239,19 @@ object Hub {
             val m = outbox.poll() ?: break
             if (!ws.send(m)) { outbox.add(m); break }
         }
+    }
+
+    /**
+     * A command from outside the app (widget, tile, lock screen, trigger, shortcut): sent now, or kept and sent
+     * the moment the link is back. Jarvis's answer then shows as a notification ([ReplyNote]). True when sent now.
+     */
+    fun command(context: Context, text: String): Boolean {
+        ReplyNote.expect()
+        if (send(text)) return true
+        sendRaw(Protocol.commandBody(text), queue = true)
+        try { LinkService.start(context) } catch (e: Exception) { }   // Android may refuse from the background
+        connect(context)
+        return false
     }
 
     /** Say something to Jarvis as text. Returns false when there is no connection. */

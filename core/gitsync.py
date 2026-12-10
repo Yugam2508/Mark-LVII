@@ -35,11 +35,12 @@ Jarvis's memory and settings, kept in step between your computers by
 
 | File | What it is |
 | --- | --- |
-| `long_term.json` | what Jarvis knows about you (merged entry by entry) |
+| `long_term.enc` | what Jarvis knows about you, encrypted with your sync passphrase |
+| `long_term.json` | the same, in plain text, only when no passphrase is set |
 | `settings.json` | shared settings: names, voice, plugins on/off, plugin options |
 | `secrets.enc` | API keys and tokens, encrypted with your sync passphrase |
-| `files/` | places, protocols and other small memory files |
-| `handoff_*.json` | each computer's last few turns, so the other can carry on |
+| `files/` | places, protocols and other small memory files (`.enc` with a passphrase) |
+| `handoff_*.json` | each computer's last few turns, so the other can carry on (encrypted with a passphrase) |
 
 This can be its own repository, or a `jarvis-data` branch of a private code repository.
 
@@ -191,6 +192,26 @@ class DataRepo:
         p = _run(["push", "--quiet", "-u", "origin", f"HEAD:refs/heads/{self.branch}"],
                  self.folder, interactive=interactive, check=False)
         return p.returncode == 0
+
+
+    def squash_history(self, message: str, interactive: bool = False) -> None:
+        """Replace the whole history of the data branch on GitHub with ONE commit of what is
+        in the folder now. Used by `jarvis_sync.py scrub-history` after memory is encrypted,
+        so the plain-text copies in older commits stop being served. Refuses (GitError) if the
+        other computer pushed in the meantime."""
+        lease = ""
+        if self.has_remote_branch():
+            lease = _run(["rev-parse", f"origin/{self.branch}"], self.folder,
+                         want_output=True).stdout.strip()
+        tmp = "jarvis-scrub-tmp"
+        _run(["checkout", "--quiet", "--orphan", tmp], self.folder)
+        _run(["add", "-A"], self.folder)
+        _run(["commit", "--quiet", "-m", message], self.folder)
+        _run(["branch", "-D", self.branch], self.folder, check=False)
+        _run(["branch", "-m", self.branch], self.folder)
+        _run(["push", "--quiet", f"--force-with-lease=refs/heads/{self.branch}:{lease}",
+              "origin", f"HEAD:refs/heads/{self.branch}"], self.folder, interactive=interactive)
+        _run(["fetch", "--quiet", "origin"], self.folder, interactive=interactive, check=False)
 
 
 def is_public_github(url: str) -> bool | None:

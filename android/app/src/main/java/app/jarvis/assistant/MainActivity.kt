@@ -33,6 +33,16 @@ class MainActivity : Activity() {
         tab = intent?.getIntExtra(EXTRA_TAB, TAB_CORE) ?: TAB_CORE
         show()
         Updater.check(this)
+        Shortcuts.publish(this)
+        if (savedInstanceState == null) runShortcut(intent)
+    }
+
+    /** A launcher shortcut (Focus 60, My day, digest) asked for something: do it, and stay on CORE to see the answer. */
+    private fun runShortcut(i: Intent?) {
+        val action = i?.getStringExtra(Shortcuts.EXTRA_RUN) ?: return
+        i.removeExtra(Shortcuts.EXTRA_RUN)
+        if (!Prefs(this).paired) return
+        android.widget.Toast.makeText(this, Quick.run(this, action, "shortcut"), android.widget.Toast.LENGTH_SHORT).show()
     }
 
     override fun onResume() {
@@ -90,8 +100,9 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.hasExtra(EXTRA_TAB)) tab = intent.getIntExtra(EXTRA_TAB, TAB_CORE)
-        else if (intent.action == Intent.ACTION_ASSIST) tab = TAB_CORE
+        else if (intent.action == Intent.ACTION_ASSIST || intent.hasExtra(Shortcuts.EXTRA_RUN)) tab = TAB_CORE
         show()
+        runShortcut(intent)
     }
 
     // Phones with a menu key get the Protocols screen from it.

@@ -31,6 +31,9 @@ WHAT IS SHARED
       encrypted (secrets.enc). The passphrase stays on each computer and never goes into
       the shared copy. No passphrase: keys stay on the computer they were typed on.
     * Small memory files: memory/places.json and memory/protocols.json.
+    * With a passphrase, ALL of the above except settings.json is written encrypted
+      (long_term.enc, files/*.enc, handoff_*.json sealed; core/vault.py), so a public data
+      branch shows nothing personal. Without one, memory travels in plain text as before.
 
 WHAT IS NOT SHARED, ON PURPOSE
     * Microphone and speakers, voice sensitivity, window scale — they belong to the machine.
@@ -64,7 +67,7 @@ import threading
 import time
 from pathlib import Path
 
-from core import outcome
+from core import outcome, vault
 from memory import config_manager, memory_manager
 from memory.config_manager import BASE_DIR, CONFIG_DIR, get_plugin_setting
 
@@ -73,6 +76,8 @@ SNAPSHOT_FILE = CONFIG_DIR / "device_sync_base.json"   # what we last agreed on
 SHARED_NAME = "long_term.json"
 SETTINGS_NAME = "settings.json"
 SECRETS_NAME = "secrets.enc"
+SEALED_NAME = "long_term.enc"          # long_term.json, encrypted, when a passphrase is set
+MEMORY_STUB = '["Memory is encrypted in long_term.enc. Update Jarvis on this computer to sync."]\n'
 FILES_DIR = "files"
 INTERVAL_SECONDS = 60
 MAX_ROUNDS = 3
@@ -316,6 +321,67 @@ def _crypto_ok() -> bool:
         return False
 
 
+# ── memory and files in the shared copy: plain, or sealed with the passphrase ──
+def _seal_memory(passphrase: str) -> bool:
+    """Memory, small files and handoff turns are encrypted whenever keys are: a passphrase is
+    set and the cryptography package is installed."""
+    return bool(passphrase) and vault.available()
+
+
+def _read_shared_memory(folder: Path, passphrase: str) -> dict | None:
+    """The shared memory, decrypted if it is sealed. None when the shared copy has none.
+    Raises RuntimeError (and so skips this round, changing nothing) when it cannot be read."""
+    sealed = folder / SEALED_NAME
+    if sealed.exists():
+        if not passphrase:
+            raise RuntimeError("The shared memory is encrypted; set the same sync passphrase "
+                               "as your other computer to read it. Nothing was changed.")
+        if not vault.available():
+            raise RuntimeError("The shared memory is encrypted; install the cryptography package "
+                               "(pip install cryptography). Nothing was changed.")
+        try:
+            data = vault.open_text(sealed.read_text(encoding="utf-8"), passphrase)
+        except vault.WrongPassphrase:
+            raise RuntimeError("The shared memory is encrypted with a different passphrase than "
+                               "this computer's. Nothing was changed.")
+        except (OSError, ValueError, KeyError):
+            raise RuntimeError("The shared memory file is being synced right now; trying again later.")
+        if not isinstance(data, dict):
+            raise RuntimeError("The shared memory file could not be read; trying again later.")
+        return data
+    plain = folder / SHARED_NAME
+    data = _read_json(plain)
+    if data is None and plain.exists():
+        try:
+            if isinstance(json.loads(plain.read_text(encoding="utf-8")), list):
+                return None                   # the stub, with long_term.enc gone: no memory
+        except (OSError, ValueError):
+            pass
+        raise RuntimeError("The shared memory file is being synced right now; trying again later.")
+    return data
+
+
+def _read_shared_files(folder: Path, passphrase: str) -> dict:
+    out = {}
+    for name in SHARED_FILES:
+        enc = folder / FILES_DIR / (name + ".enc")
+        try:
+            if enc.exists():
+                if passphrase and vault.available():
+                    out[name] = vault.open_text(enc.read_text(encoding="utf-8"), passphrase)
+                else:
+                    raise RuntimeError("Some shared files are encrypted; set the same sync "
+                                       "passphrase as your other computer. Nothing was changed.")
+            else:
+                out[name] = (folder / FILES_DIR / name).read_text(encoding="utf-8")
+        except vault.WrongPassphrase:
+            raise RuntimeError("Shared files are encrypted with a different passphrase than this "
+                               "computer's. Nothing was changed.")
+        except (OSError, UnicodeDecodeError, ValueError, KeyError):
+            pass
+    return out
+
+
 # ── this computer's side ──────────────────────────────────────────────────────
 def _mem_dir() -> Path:
     return BASE_DIR / "memory"
@@ -391,19 +457,18 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     ours_files = _local_files()
 
     # theirs
+    seal = _seal_memory(passphrase)
     shared_mem = folder / SHARED_NAME
-    theirs_mem = _read_json(shared_mem)
+    sealed_mem = folder / SEALED_NAME
+    theirs_mem = _read_shared_memory(folder, passphrase)
     if theirs_mem is None:
-        if shared_mem.exists():
-            raise RuntimeError("The shared memory file is being synced right now; trying again later.")
+        # No memory in the shared copy at all. Reading that as "the other computer deleted
+        # everything" would wipe this one; treat it as a first round (a union) instead.
         theirs_mem = {}
+        base = dict(base)
+        base.pop("memory", None)
     theirs_set = _read_json(folder / SETTINGS_NAME) or {}
-    theirs_files = {}
-    for name in SHARED_FILES:
-        try:
-            theirs_files[name] = (folder / FILES_DIR / name).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            pass
+    theirs_files = _read_shared_files(folder, passphrase)
 
     sync_secrets = bool(passphrase) and _crypto_ok()
     theirs_sec, salt = {}, None
@@ -430,16 +495,36 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
                    if sync_secrets else ({}, 0, 0))
 
     # write the shared copy
-    if mem != theirs_mem:
+    if seal:
+        # Encrypted: long_term.enc replaces long_term.json in the shared copy (old commits keep
+        # the plain one until the history is scrubbed: `python jarvis_sync.py scrub-history`).
+        if mem != theirs_mem or not sealed_mem.exists():
+            _write_atomic(sealed_mem, vault.seal_text(mem, passphrase))
+        # long_term.json stays as a stub that is not a JSON object. A Jarvis from before
+        # this change reads it, cannot parse it as memory, and skips its whole round
+        # ("being synced right now") instead of reading a missing file as "everything was
+        # deleted" and wiping itself. It holds nothing personal.
+        if _read_json(shared_mem) is not None or not shared_mem.exists():
+            _write_atomic(shared_mem, MEMORY_STUB)
+    elif mem != theirs_mem:
         _write_atomic(shared_mem, mem)
     if st != theirs_set:
         _write_atomic(folder / SETTINGS_NAME, st)
     for name in set(fl) | set(theirs_files):
         p = folder / FILES_DIR / name
-        if name in fl and fl[name] != theirs_files.get(name):
-            _write_atomic(p, fl[name])
-        elif name not in fl and p.exists():
-            p.unlink()
+        enc = p.with_name(name + ".enc")
+        if name in fl:
+            if seal:
+                if fl[name] != theirs_files.get(name) or not enc.exists():
+                    _write_atomic(enc, vault.seal_text(fl[name], passphrase))
+                if p.exists():
+                    p.unlink()
+            elif fl[name] != theirs_files.get(name):
+                _write_atomic(p, fl[name])
+        else:
+            for q in (p, enc):
+                if q.exists():
+                    q.unlink()
     if sync_secrets and (sec != theirs_sec or not sec_path.exists()):
         _write_atomic(sec_path, encrypt_secrets(sec, passphrase, salt))
 

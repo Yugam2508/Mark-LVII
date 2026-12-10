@@ -688,3 +688,41 @@ def set_output_volume(percent: int, name: str = "") -> bool:
     except Exception as e:
         print(f"[Audio] could not set the output volume: {e}")
         return False
+
+
+# ── what kind of output is it? ──────────────────────────────────────────────
+# Echo handling depends on it. A headset puts nothing into the microphone, so
+# nothing needs waiting out and the user can interrupt almost at once. A
+# speakerphone (a USB conference puck) cancels its own echo in hardware, so we
+# trust it and do not stack a second guess on top. Plain speakers are the hard
+# case and get the full treatment. Decided from the device NAME because that
+# is all Windows gives us; the user can override it in the voice settings.
+_SPEAKERPHONE_WORDS = (
+    "jabra speak", "powerconf", "anker conf", "emeet", "yealink", "poly sync",
+    "plantronics calisto", "speakerphone", "conference", "sennheiser sp ",
+    "logitech p710", "logi p710", "konftel", "dialpad",
+)
+_HEADSET_WORDS = (
+    "headset", "headphone", "earphone", "earbud", "hands-free", "handsfree",
+    "hands free", "airpods", "buds", "in-ear", "earpods", "arctis", "hyperx cloud",
+    "wh-1000", "wf-1000", "evolve", "gaming head",
+)
+
+
+def classify_output(name: str, override: str = "auto") -> str:
+    """"headset", "speakerphone" or "speakers" for an output device name.
+
+    `override` is the user's setting; anything but one of the three kinds
+    ("auto", empty, junk) means "decide from the name". Speakerphone words are
+    tested first: "Speakers (Jabra SPEAK 510)" contains neither headset word,
+    but "Jabra Evolve2 65 Headset" must not match "jabra speak".
+    """
+    o = str(override or "").strip().lower()
+    if o in ("headset", "speakerphone", "speakers"):
+        return o
+    n = str(name or "").lower()
+    if any(w in n for w in _SPEAKERPHONE_WORDS):
+        return "speakerphone"
+    if any(w in n for w in _HEADSET_WORDS):
+        return "headset"
+    return "speakers"

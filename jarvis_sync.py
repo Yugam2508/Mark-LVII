@@ -12,6 +12,10 @@ already set up. After that Jarvis keeps both in step by itself every minute whil
     python jarvis_sync.py now       sync once, now
     python jarvis_sync.py status    show how this computer is set up
     python jarvis_sync.py off       stop syncing on this computer (nothing is deleted)
+    python jarvis_sync.py scrub-history
+                                    after memory is encrypted, replace the data branch's
+                                    history with one commit, so older plain-text copies of
+                                    your memory stop being served by GitHub
 
 The repository must be PRIVATE (connect checks with GitHub and refuses a public one). It can
 be a repository of its own, or the code repository itself once that is private, in which case
@@ -56,8 +60,9 @@ def connect(url: str, folder: str | None, passphrase: str | None, branch: str | 
         return 1
     public = gitsync.is_public_github(url)
     if public and allow_public:
-        print("Note: the repository is PUBLIC. Your memory and settings will be readable by anyone;\n"
-              "API keys and tokens are encrypted with your passphrase, so make it a long one.")
+        print("Note: the repository is PUBLIC. With a sync passphrase your memory, conversation\n"
+              "handoffs and keys are encrypted with it (only settings.json stays readable), so make\n"
+              "it a long one. Without one, your memory is readable by anyone.")
     elif public:
         print("GitHub says that repository is PUBLIC. Your memory and keys would be readable by\n"
               "anyone. Make it private (GitHub > the repository > Settings > General > Danger\n"
@@ -102,6 +107,42 @@ def status() -> int:
         print(f"Repository: {device_sync._remote()} (branch {device_sync._branch()})")
     print(f"Folder:     {device_sync._folder()}")
     print(f"Keys:       {'shared, encrypted' if cfg.get('passphrase') else 'kept on this computer'}")
+    print(f"Memory:     {'shared, encrypted' if cfg.get('passphrase') else 'shared in PLAIN TEXT'}")
+    return 0
+
+
+def scrub_history(yes: bool = False) -> int:
+    cfg = get_plugin_config(device_sync.NAMESPACE)
+    if not cfg.get("enabled") or device_sync._method() != "git":
+        print("Git sync is not set up on this computer.")
+        return 1
+    if not device_sync._seal_memory(device_sync._passphrase()):
+        print("Set a sync passphrase first (python jarvis_sync.py connect ...): without one the\n"
+              "scrubbed branch would hold your memory in plain text again.")
+        return 1
+    result = device_sync.sync_once(interactive=True)      # make sure what's there now is sealed
+    print(result)
+    if not result.startswith("in sync"):
+        return 1
+    folder = device_sync._folder()
+    if device_sync._read_json(folder / device_sync.SHARED_NAME) is not None:
+        print("long_term.json is still in the data folder; not scrubbing.")
+        return 1
+    print(f"This replaces ALL history of branch {device_sync._branch()} on\n"
+          f"{device_sync._remote()} with one commit of the current, encrypted files.\n"
+          "Close Jarvis on your other computers first. It cannot be undone.")
+    if not yes and input("Type yes to go ahead: ").strip().lower() != "yes":
+        print("Nothing changed.")
+        return 1
+    repo = gitsync.DataRepo(folder, device_sync._remote(), device_sync._branch())
+    try:
+        with device_sync._lock:
+            repo.squash_history("Jarvis data (history scrubbed; memory encrypted)", interactive=True)
+    except gitsync.GitError as e:
+        print(f"Not scrubbed: {e}")
+        return 1
+    print("Done. GitHub may still serve old commits to someone who already has their exact\n"
+          "address for a while; anything that was in them should be treated as seen.")
     return 0
 
 
@@ -119,6 +160,8 @@ def main(argv=None) -> int:
     sub.add_parser("now", help="sync once, now")
     sub.add_parser("status", help="show the setup on this computer")
     sub.add_parser("off", help="stop syncing on this computer")
+    sc = sub.add_parser("scrub-history", help="squash the data branch to one encrypted commit")
+    sc.add_argument("--yes", action="store_true", help="don't ask")
     a = ap.parse_args(argv)
     if a.cmd == "connect":
         return connect(a.url, a.folder, a.passphrase, a.branch, a.allow_public)
@@ -130,6 +173,8 @@ def main(argv=None) -> int:
         save_plugin_config(device_sync.NAMESPACE, {"enabled": False})
         print("Device sync is off on this computer. Your data repository is untouched.")
         return 0
+    if a.cmd == "scrub-history":
+        return scrub_history(a.yes)
     return status()
 
 

@@ -1,7 +1,7 @@
 import json
 import re
 from datetime import datetime
-from threading import Lock
+from threading import Lock, RLock
 from pathlib import Path
 import sys
 
@@ -15,6 +15,9 @@ def get_base_dir() -> Path:
 BASE_DIR         = get_base_dir()
 MEMORY_PATH      = BASE_DIR / "memory" / "long_term.json"
 _lock            = Lock()
+# Held across a whole load -> change -> save, so two writers on different threads (the session
+# summary and the fact extractor finish at the same moment) cannot overwrite each other.
+_rmw_lock        = RLock()
 MAX_VALUE_LENGTH = 380
 
 # ── Why there are two very different numbers here ────────────────────────────
@@ -54,6 +57,12 @@ CORE_BOXES = (
     ("core_user", "THE ESSENTIALS ABOUT THIS PERSON — always keep these in mind and steer "
                   "toward them: their goals, what matters to them, how they like to be helped"),
 )
+
+# "forgotten" holds no facts: only salted hashes of what the user asked Jarvis to forget, so
+# automatic learning (memory/extract.py) never quietly learns it again. See forget_about().
+FORGOTTEN = "forgotten"
+HIDDEN_CATEGORIES = {FORGOTTEN}
+
 
 def _empty_memory() -> dict:
     return {
@@ -162,6 +171,11 @@ def _recursive_update(target: dict, updates: dict) -> bool:
         else:
             new_val  = _truncate_value(str(value["value"] if isinstance(value, dict) else value))
             entry    = {"value": new_val, "updated": datetime.now().strftime("%Y-%m-%d")}
+            # "source": "auto" marks a fact Jarvis picked up by itself from a conversation
+            # (memory/extract.py) rather than one it was told to save. Kept so the user can
+            # ask "what have you learned about me lately?" and correct it.
+            if isinstance(value, dict) and value.get("source"):
+                entry["source"] = str(value["source"])
             existing = target.get(key, {})
             if not isinstance(existing, dict) or existing.get("value") != new_val:
                 target[key] = entry
@@ -172,10 +186,11 @@ def _recursive_update(target: dict, updates: dict) -> bool:
 def update_memory(memory_update: dict) -> dict:
     if not isinstance(memory_update, dict) or not memory_update:
         return load_memory()
-    memory = load_memory()
-    if _recursive_update(memory, memory_update):
-        save_memory(memory)
-        print(f"[Memory] 💾 Saved: {list(memory_update.keys())}")
+    with _rmw_lock:
+        memory = load_memory()
+        if _recursive_update(memory, memory_update):
+            save_memory(memory)
+            print(f"[Memory] 💾 Saved: {list(memory_update.keys())}")
     return memory
 
 def _entry_value(entry) -> str:
@@ -375,31 +390,62 @@ def _score(query_words: list[str], cat: str, key: str, value: str) -> int:
     return score
 
 
+def _fact_rows(memory: dict) -> list[tuple[str, str, str]]:
+    """(category, key, value) for every stored fact, skipping lists ('sessions') and the
+    forget list."""
+    rows = []
+    for cat, items in memory.items():
+        if not isinstance(items, dict) or cat in HIDDEN_CATEGORIES:
+            continue
+        for key, entry in items.items():
+            val = _entry_value(entry)
+            if val:
+                rows.append((cat, key, val))
+    return rows
+
+
+def fact_text(cat: str, key: str, val: str) -> str:
+    """What gets embedded for a fact: its key reads as words, so 'sister_name' helps too."""
+    return f"{_pretty(key)}: {val} ({cat})"
+
+
+def rank_facts(query: str, memory: dict | None = None) -> list[tuple[float, str, str, str]]:
+    """Every fact scored against `query`, best first: (score, category, key, value).
+
+    Hybrid: the old word match (exact names and keys still win) plus the semantic score from
+    memory/semantic.py, which finds 'what is my sister into' -> ayse: 'loves pottery'. The
+    semantic half is local and cached; if it fails for any reason the word match still runs."""
+    memory = load_memory() if memory is None else memory
+    rows = _fact_rows(memory)
+    words = [w for w in re.split(r"[^\w]+", (query or "").lower()) if len(w) > 1]
+    sims = None
+    if words and rows:
+        try:
+            from memory import semantic
+            sims = semantic.similarities(query, [fact_text(*r) for r in rows])
+        except Exception as e:
+            print(f"[Memory] semantic recall unavailable: {e}")
+    out = []
+    for i, (cat, key, val) in enumerate(rows):
+        lex = _score(words, cat, key, val) if words else 1
+        sem = float(sims[i]) if sims is not None else 0.0
+        # Lexical points are 1..~20 (a key hit is 6+); semantic relevance is 0..1.
+        score = lex + sem * 12
+        if lex > 0 or sem >= 0.25:
+            out.append((score, cat, key, val))
+    out.sort(key=lambda r: (-r[0], r[2]))
+    return out
+
+
 def search_memory(query: str, limit: int = 8) -> str:
     """Find stored facts matching `query`. Backs the recall_memory tool.
 
     An empty query is treated as "show me everything you know", capped - the
     model asks that when the user says "what do you remember about me?"."""
-    memory = load_memory()
-    words  = [w for w in re.split(r"[^\w]+", (query or "").lower()) if len(w) > 1]
-
-    rows: list[tuple[int, str, str, str]] = []
-    for cat, items in memory.items():
-        if not isinstance(items, dict):
-            continue                     # skip 'sessions', which is a list
-        for key, entry in items.items():
-            val = _entry_value(entry)
-            if not val:
-                continue
-            s = _score(words, cat, key, val) if words else 1
-            if s > 0:
-                rows.append((s, cat, key, val))
-
+    rows = rank_facts(query)
     if not rows:
         return (f"Nothing stored about '{query}'." if query
                 else "I have not stored anything about this person yet.")
-
-    rows.sort(key=lambda r: (-r[0], r[2]))
     lines = [f"{cat}/{_pretty(key)}: {val}" for _s, cat, key, val in rows[:max(1, limit)]]
     head  = (f"Stored facts matching '{query}':" if query
              else "Everything currently stored:")
@@ -414,7 +460,7 @@ def all_entries_for_ui() -> list[dict]:
     memory = load_memory()
     rows = []
     for cat, items in memory.items():
-        if not isinstance(items, dict):
+        if not isinstance(items, dict) or cat in HIDDEN_CATEGORIES:
             continue
         for key, entry in items.items():
             val = _entry_value(entry)
@@ -438,13 +484,14 @@ def remember(key: str, value: str, category: str = "notes") -> str:
 
 
 def forget(key: str, category: str = "notes") -> str:
-    memory = load_memory()
-    cat    = memory.get(category, {})
-    if key in cat:
-        del cat[key]
-        memory[category] = cat
-        save_memory(memory)
-        return f"Forgotten: {category}/{key}"
+    with _rmw_lock:
+        memory = load_memory()
+        cat    = memory.get(category, {})
+        if key in cat:
+            del cat[key]
+            memory[category] = cat
+            save_memory(memory)
+            return f"Forgotten: {category}/{key}"
     return f"Not found: {category}/{key}"
 
 
@@ -461,24 +508,25 @@ def save_session_summary(summary: str, language: str = "") -> None:
     summary = (summary or "").strip()
     if not summary:
         return
-    memory   = load_memory()
-    sessions = memory.get("sessions", [])
-    if not isinstance(sessions, list):
-        sessions = []
-    entry: dict = {
-        "date":    datetime.now().strftime("%Y-%m-%d"),
-        "summary": summary[:700],
-    }
-    if language:
-        entry["language"] = language
-    sessions.append(entry)
-    memory["sessions"] = sessions[-_SESSION_MAX:]
-    with _lock:
-        MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-        MEMORY_PATH.write_text(
-            json.dumps(memory, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+    with _rmw_lock:
+        memory   = load_memory()
+        sessions = memory.get("sessions", [])
+        if not isinstance(sessions, list):
+            sessions = []
+        entry: dict = {
+            "date":    datetime.now().strftime("%Y-%m-%d"),
+            "summary": summary[:700],
+        }
+        if language:
+            entry["language"] = language
+        sessions.append(entry)
+        memory["sessions"] = sessions[-_SESSION_MAX:]
+        with _lock:
+            MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+            MEMORY_PATH.write_text(
+                json.dumps(memory, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
     print(f"[Memory] 📝 Session saved ({entry['date']}): {summary[:60]}…")
 
 
