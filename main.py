@@ -41,6 +41,19 @@ try:
 except Exception as _e:
     print(f"[tls] not installed: {type(_e).__name__}")
 
+# ── A bad self-update takes itself back ──────────────────────────────────────
+# Counts starts after an update until the app has run long enough to trust it;
+# the third start that never got there puts the previous version back and
+# starts that instead (core/update_guard.py). Standard library only, and first,
+# so a broken import further down can't stop it.
+try:
+    from core import update_guard as _update_guard
+    if _update_guard.on_boot():
+        import os as _os
+        _os.execv(_sys.executable, [_sys.executable, *_sys.argv])
+except Exception as _e:
+    print(f"[update_guard] skipped: {type(_e).__name__}: {_e}")
+
 # ─────────────────────────────────────────────────────────────────────────────
 
 import asyncio
@@ -3596,7 +3609,16 @@ def main():
             print("\n🔴 Shutting down...")
 
     threading.Thread(target=runner, daemon=True).start()
+    started = time.time()
     ui.root.mainloop()
+
+    # Closed normally after a real run: a fresh update counts as working
+    # (core/update_guard.py), so closing it early a few times never rolls back.
+    if time.time() - started > 20:
+        try:
+            _update_guard.mark_healthy()
+        except Exception:
+            pass
 
     # The window is closed: write the session summary, stop the engines, go.
     jarvis = holder.get("jarvis")
