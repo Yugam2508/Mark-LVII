@@ -15,4 +15,18 @@
         <item name="android:statusBarColor">#FF02070B</item>
         <item name="android:navigationBarColor">#FF02070B</item>
     </style>
+
+    <!-- A button on the HUD widget (RemoteViews can't draw custom views, so this is a shape and text). -->
+    <style name="HudWidgetButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/widget_btn</item>
+        <item name="android:gravity">center</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#FFBFF3FF</item>
+        <item name="android:textSize">9sp</item>
+    </style>
 </resources>

@@ -52,7 +52,7 @@ class NotifyService : NotificationListenerService() {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
         } catch (e: Exception) { sbn.packageName }
         val entry = Entry(sbn.key, sbn.packageName, app, title.take(120), text.take(600), sbn.postTime, reply,
-            n.category ?: "", n.actions?.toList() ?: emptyList())
+            n.category ?: "", n.actions?.toList() ?: emptyList(), (msgs?.size ?: 1).coerceIn(1, 99))
         synchronized(recent) {
             recent.removeAll { it.key == entry.key }
             recent.add(entry)
@@ -65,7 +65,7 @@ class NotifyService : NotificationListenerService() {
 
     class Entry(val key: String, val pkg: String, val app: String, val title: String, val text: String,
                 val time: Long, val reply: Notification.Action?, val category: String = "",
-                val actions: List<Notification.Action> = emptyList())
+                val actions: List<Notification.Action> = emptyList(), val count: Int = 1)
 
     companion object {
         @Volatile var instance: NotifyService? = null
@@ -74,6 +74,11 @@ class NotifyService : NotificationListenerService() {
         fun enabled(context: Context): Boolean =
             android.provider.Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
                 ?.contains(context.packageName) == true
+
+        /** What the digest folds up (see [Digest]). */
+        fun snapshot(): List<Digest.Item> = synchronized(recent) {
+            recent.map { Digest.Item(it.app, it.title, it.text, it.time, it.category, it.count, it.reply != null) }
+        }
 
         fun list(app: String, limit: Int): JSONArray {
             val out = JSONArray()
