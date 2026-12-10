@@ -64,7 +64,10 @@ no location permission.
 * The first report after a restart only sets the state; nothing runs.
 * This needs a computer that is on: today the PC in hub mode (HUB.md), later the Raspberry Pi.
 
-Switch it off with the first tick box in HOME ROUTINES.
+It is **off until you tick** the first box in HOME ROUTINES. The phone app also has its own place
+triggers (Protocols → automation: "arrive home → …", from the phone's location). Use one or the other
+for arriving and leaving: a place trigger that says "I'm home" runs this same routine, so with both on it
+would run twice.
 
 ## The Amazon Echo
 

@@ -218,7 +218,7 @@ def home_prefixes() -> list[str]:
 
 def on_network(wifi: bool, ip: str) -> str:
     """The phone's network changed (or it just reconnected). Returns what happened, for the log."""
-    if not setting("presence", True):
+    if not setting("presence", False):
         return ""
     at_home = P.on_home_network(bool(wifi), str(ip or ""), home_prefixes())
     events = _presence.report(at_home)

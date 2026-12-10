@@ -128,7 +128,7 @@ PLUGIN_SETTINGS = {
     "title": "HOME ROUTINES",
     "fields": [
         {"key": "presence", "label": "Run routines when my phone arrives home / leaves (home Wi-Fi)", "type": "toggle",
-         "default": True},
+         "default": False},
         {"key": "home_networks", "label": "Home network (blank = this PC's own network)", "type": "text",
          "placeholder": "192.168.1.0/24"},
         {"key": "ir_in_room", "label": "An IR blaster stays in the room (AC steps also run on arrive/leave)",
