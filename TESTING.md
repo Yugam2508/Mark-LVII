@@ -347,6 +347,17 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "How did my week go?" → WEEK IN REVIEW with practice vs last week, focus, journal and next week;
       "save this week's review" writes JARVIS Life/Weekly Reviews.md. On Sunday after 19:00 it comes up once by itself.
 
+## 7m. Research tools and meeting briefs (Mark LXVIII)
+
+- [ ] "Watch arXiv for quantum error correction in quant-ph" → saved; "check arXiv now" → a list on screen and a
+      spoken count. Next morning the briefing mentions new papers. "Summarise the first one", "save it".
+- [ ] "Add 10.1103/PhysRevLett.116.061102 to my library" → saved; "cite it in APA" → shown and on the clipboard.
+      "Add arXiv 2101.00001", "add the paper Attention is all you need". JARVIS Library.bib appears in JARVIS Life.
+- [ ] "New experiment: pendulum damping"; log three runs with parameters and results; "compare runs 1 and 3";
+      "which run had the lowest period?"; "amend run 2 period 1.73 s, re-timed" (history kept); "export it".
+- [ ] With Google connected, put a meeting with someone in the calendar 12 minutes from now → about 10 minutes
+      before, a BRIEFING card or spoken brief. "Brief me on my next meeting" works any time.
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.

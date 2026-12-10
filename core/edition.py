@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 66                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXVI"
+MARK_NUMBER = 68                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXVIII", "date": "2026-12-10", "items": [
+        "arXiv watch: \"watch arXiv for quantum error correction\" checks every morning and the briefing says what's "
+        "new; \"search arXiv for …\", \"summarise the second one\", \"save it to my reading list\"",
+        "Citations: \"add 10.1103/PhysRevLett.116.061102 to my library\", an arXiv id or just a title; \"cite it in "
+        "APA / IEEE / BibTeX\" (copied to the clipboard), tags and bibliographies. Everything is also kept as JARVIS "
+        "Library.bib for LaTeX and Overleaf",
+        "Lab notebook: \"new experiment: pendulum damping\", \"log a run: length 0.5 m, period 1.41 s\", \"compare runs "
+        "2 and 5\", \"which run had the lowest val loss?\", \"export it\". Amendments keep the old value and the "
+        "reason, so data is never silently overwritten",
+        "Meeting briefs: ten minutes before a meeting with people or a place, Jarvis briefs you (who's coming, recent "
+        "email with them, notes that mention them, what to remember). \"Brief me on my next meeting\" any time",
+    ]},
     {"version": "LXVI", "date": "2026-12-10", "items": [
         "When an update is ready, a card shows what's new (the new Mark's list, like this one) with an UPDATE NOW "
         "button. It appears once per update, not on every check, and an update that was rolled back isn't offered "
