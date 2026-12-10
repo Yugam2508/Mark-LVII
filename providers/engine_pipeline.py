@@ -180,6 +180,9 @@ class PipelineEngine:
         self._partial_text: Optional[str] = None
         # Per-turn stage timings, printed to the console when the turn ends.
         self._timing: dict = {}
+        # Verdict of the last flushed turn's speaker (see flush_microphone); None
+        # when no voice print is enrolled.
+        self.turn_speaker: Optional[dict] = None
 
     # ── configuration ────────────────────────────────────────────────────────
     def _read_config(self, config) -> None:
@@ -908,6 +911,21 @@ class PipelineEngine:
         from . import audio as _a
 
         self._timing = {"heard_s": _a.duration_s(pcm, sample_rate)}
+        # Whose voice was that? core/speaker_id.classify_turn answers None (and
+        # costs nothing) unless a voice print is enrolled. The verdict
+        # {'label': 'owner'|'other'|'unknown', 'score', 'ts'} is left on
+        # `turn_speaker` for whatever decides if the turn is for JARVIS (it is
+        # never used to drop a turn here). Run off the event loop: ~30-60 ms of CPU.
+        self.turn_speaker = None
+        try:
+            from core import speaker_id as _sid
+            if _sid.is_enrolled():
+                self.turn_speaker = await asyncio.get_running_loop().run_in_executor(
+                    None, _sid.classify_turn, pcm, sample_rate)
+                if self.turn_speaker:
+                    self._timing["speaker"] = self.turn_speaker["label"]
+        except Exception:
+            self.turn_speaker = None
         t0 = time.monotonic()
         try:
             if text is None:

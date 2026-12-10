@@ -189,6 +189,31 @@ else:
         check("disabled -> no gating", S.monitor().gate_barge(lambda: None) is True)
         S.settings = lambda fresh=False: dict(S.DEFAULTS)
 
+        # pipeline engine: flush tags the turn with the speaker verdict
+        import asyncio
+        from providers.engine_pipeline import PipelineEngine
+
+        class _Stt:
+            async def transcribe(self, pcm, sr):
+                return "hello there"
+
+        async def _flush(voice):
+            eng = PipelineEngine(llm=None, stt=_Stt(), tts=None)
+            eng._mic = [say(voice, probe).tobytes()]
+
+            async def _noop(**kw):          # no model: only the tagging is under test
+                return None
+            eng.send_client_content = _noop
+            await eng.flush_microphone()
+            return eng.turn_speaker
+        try:
+            ts = asyncio.run(_flush("en+m1"))
+            check("pipeline tags a stranger's turn", ts and ts["label"] == "other", str(ts))
+            ts = asyncio.run(_flush(OWNER))
+            check("pipeline tags the owner's turn", ts and ts["label"] == "owner", str(ts))
+        except Exception as e:
+            check("pipeline flush runs", False, repr(e))
+
         # optional extra: Kokoro voices as people
         km, kv = Path("/tmp/spkm/kokoro.onnx"), Path("/tmp/spkm/voices.bin")
         try:
