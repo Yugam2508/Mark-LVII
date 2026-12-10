@@ -26,12 +26,26 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 67                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXVII"
+MARK_NUMBER = 68                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXVIII", "date": "2026-12-10", "items": [
+        "Jarvis now learns from what you say: after each chat it saves the lasting facts you mentioned (your "
+        "sister's new job, your gym days, how you take your coffee) without being told to. \"What have you picked "
+        "up about me?\" lists them, and you can correct or forget any",
+        "Memory search understands meaning, not just words, and runs on your PC: \"what did I say about the "
+        "graphics card?\" finds the day you talked about the 5090, in your facts, past sessions and the full "
+        "conversation log. For the best results: pip install fastembed (or Ollama with nomic-embed-text)",
+        "\"What do you know about Ayse?\" builds one profile of a person from everything you've said; \"what do I "
+        "like?\" does the same for your preferences",
+        "\"Forget everything about X\" shows what it would remove, then really removes it: the facts, the session "
+        "notes, the lines in the conversation log, and it won't quietly learn it again",
+        "With a sync passphrase, your memory and the conversation handoff between computers are now encrypted on "
+        "GitHub, not just your keys. Run python jarvis_sync.py scrub-history once to drop the old plain-text copies",
+    ]},
     {"version": "LXVII", "date": "2026-12-10", "items": [
         "Local models work properly: on Ollama, Jarvis gives your model a 16k context window by itself (Ollama's "
         "default of 4k silently cut off Jarvis's instructions and tools), loads it before you speak and keeps it "

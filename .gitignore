@@ -34,6 +34,8 @@ memory/*.db
 # the word-for-word conversation log (core/transcript.py)
 memory/conversations/
 memory/screen_time/
+# the memory search cache (memory/semantic.py): vectors of your facts and conversations
+memory/embeddings/
 
 # ── Python build noise ────────────────────────────────────────────────────────
 __pycache__/

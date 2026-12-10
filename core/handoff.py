@@ -8,7 +8,9 @@ its instructions: "the user was just talking to you on their desktop; this is wh
 said". So you walk to the laptop, say "where were we?" or just carry on, and it knows.
 
 Needs device sync switched on (that is what makes the folder shared). Files hold only the
-last turns, are overwritten, and are ignored after 30 minutes.
+last turns, are overwritten, and are ignored after 30 minutes. With a sync passphrase the
+turns are encrypted (core/vault.py), so a public data branch never shows what was said; only
+the device name and the time stay readable, which is what freshness is judged by.
 """
 from __future__ import annotations
 
@@ -44,7 +46,18 @@ def _safe(name: str) -> str:
     return "".join(c for c in name if c.isalnum() or c in "-_") or "device"
 
 
-def publish(turns: list[str], folder: Path | None = None, name: str | None = None) -> bool:
+def _passphrase() -> str:
+    try:
+        from plugins import device_sync
+        if device_sync._seal_memory(device_sync._passphrase()):
+            return device_sync._passphrase()
+    except Exception:
+        pass
+    return ""
+
+
+def publish(turns: list[str], folder: Path | None = None, name: str | None = None,
+            passphrase: str | None = None) -> bool:
     folder = folder or _folder()
     if folder is None or not turns:
         return False
@@ -52,8 +65,15 @@ def publish(turns: list[str], folder: Path | None = None, name: str | None = Non
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{_PREFIX}{_safe(name or device_name())}.json"
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"device": name or device_name(), "at": time.time(),
-                                   "turns": [t[:500] for t in turns[-KEEP_TURNS:]]}), encoding="utf-8")
+        body = {"device": name or device_name(), "at": time.time()}
+        kept = [t[:500] for t in turns[-KEEP_TURNS:]]
+        pw = _passphrase() if passphrase is None else passphrase
+        if pw:
+            from core import vault
+            body["sealed"] = vault.seal(kept, pw)
+        else:
+            body["turns"] = kept
+        tmp.write_text(json.dumps(body), encoding="utf-8")
         os.replace(tmp, path)
         return True
     except OSError:
@@ -61,7 +81,7 @@ def publish(turns: list[str], folder: Path | None = None, name: str | None = Non
 
 
 def latest_other(folder: Path | None = None, me: str | None = None,
-                 now: float | None = None) -> dict | None:
+                 now: float | None = None, passphrase: str | None = None) -> dict | None:
     """The freshest conversation another device left, or None."""
     folder = folder or _folder()
     if folder is None or not folder.exists():
@@ -76,6 +96,15 @@ def latest_other(folder: Path | None = None, me: str | None = None,
             d = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        if "sealed" in d:
+            pw = _passphrase() if passphrase is None else passphrase
+            if not pw:
+                continue
+            try:
+                from core import vault
+                d["turns"] = vault.open_(d.pop("sealed"), pw)
+            except Exception:
+                continue                      # another passphrase, or half-written
         if not d.get("turns") or now - float(d.get("at", 0)) > FRESH_SECONDS:
             continue
         if best is None or d["at"] > best["at"]:
