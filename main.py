@@ -669,6 +669,15 @@ class JarvisLive:
         self._out_dev_name         = ""      # name of the device actually playing
         self._spk_stream           = None    # the open speaker stream, for a fast stop
         self._flush_req            = False   # set by interrupt(); see _write_out
+        # Who is talking (core/speaker_id.py). The monitor costs one boolean
+        # check per audio block until a voice print exists; None if the module
+        # cannot even be imported.
+        self._voice_id = None
+        try:
+            from core import speaker_id as _sid
+            self._voice_id = _sid.monitor()
+        except Exception:
+            pass
         # Real echo cancellation for talking over JARVIS (core/aec.py); None
         # falls back to the EchoGuard heuristic below.
         self._aec = None
@@ -2051,28 +2060,52 @@ class JarvisLive:
                     return
                 if self._aec is not None:
                     try:
-                        if self._aec.barge(indata, self._barge_extra):
-                            print(f"[JARVIS] 🗣 Voice interrupt (echo-cancelled; room floor "
-                                  f"{self._aec.floor:.4f})")
+                        _fire = bool(self._aec.barge(indata, self._barge_extra))
+                        # Who is talking? Feeds the speaker monitor with the
+                        # echo-cancelled block (JARVIS's own voice removed).
+                        _vid = self._voice_id
+                        if _vid is not None and _vid.wants_audio:
+                            _c = self._aec.last_clean
+                            _vid.feed(_c if len(_c) else indata, speaking=True)
+                        if _fire:
                             # The ~0.3 s of you that it took to decide was never
                             # sent. Send it first, so the model hears the whole
                             # sentence and not "...ke it Tuesday".
                             pre = self._aec.take_preroll()
-                            if pre and self._send_cleaned and not self.ui.muted:
-                                loop.call_soon_threadsafe(
-                                    self.out_queue.put_nowait,
-                                    {"data": pre, "mime_type": "audio/pcm"})
-                            threading.Thread(target=self.interrupt, daemon=True).start()
+
+                            def _barge_now(pre=pre, floor=self._aec.floor):
+                                print(f"[JARVIS] 🗣 Voice interrupt (echo-cancelled; room floor "
+                                      f"{floor:.4f})")
+                                if pre and self._send_cleaned and not self.ui.muted:
+                                    loop.call_soon_threadsafe(
+                                        self.out_queue.put_nowait,
+                                        {"data": pre, "mime_type": "audio/pcm"})
+                                threading.Thread(target=self.interrupt, daemon=True).start()
+
+                            # Voice print enrolled: only the owner's voice may
+                            # interrupt; the monitor calls _barge_now later (from
+                            # its own thread) if it was the owner. Not enrolled:
+                            # gate_barge returns True and it fires right now.
+                            if _vid is None or _vid.gate_barge(_barge_now):
+                                _barge_now()
                     except Exception:
                         pass
                     return
                 try:
+                    _vid = self._voice_id
+                    if _vid is not None and _vid.wants_audio:
+                        _vid.feed(indata, speaking=True)
                     if self._echo.is_user_speech(indata, SEND_SAMPLE_RATE, _pcm_level(indata)):
                         self._barge_run += 1
                         if self._barge_run >= self._echo.required_blocks + self._barge_extra:
                             self._barge_run = 0
-                            print("[JARVIS] 🗣 Voice interrupt")
-                            threading.Thread(target=self.interrupt, daemon=True).start()
+
+                            def _barge_now():
+                                print("[JARVIS] 🗣 Voice interrupt")
+                                threading.Thread(target=self.interrupt, daemon=True).start()
+
+                            if _vid is None or _vid.gate_barge(_barge_now):
+                                _barge_now()
                     else:
                         # a pause between syllables lowers the count, it doesn't reset it
                         self._barge_run = max(0, self._barge_run - 1)
@@ -2085,6 +2118,14 @@ class JarvisLive:
                     self._aec.observe_idle(indata)   # learns the room; keeps the canceller warm
                 except Exception:
                     pass
+            # Who is talking: the same cleaned block the model will hear.
+            try:
+                _vid = self._voice_id
+                if _vid is not None and _vid.wants_audio:
+                    _c = self._aec.last_clean if self._aec is not None else ()
+                    _vid.feed(_c if len(_c) else indata)
+            except Exception:
+                pass
 
             # ── Echo tail ────────────────────────────────────────────────────
             # The speaking flag has dropped but the speakers have not finished.
