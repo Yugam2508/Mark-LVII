@@ -974,7 +974,11 @@ def test_panel_settings_survive():
     except Exception as e:
         check("PyQt6 available", False, str(e))
         return
-    app = QApplication.instance() or QApplication([])
+    # Kept for the whole run: panel workers (the voice catalogue fetch) call
+    # back into Qt after this test returns, and a collected QApplication turns
+    # that into a segfault in whichever test happens to be running then.
+    global _qt_app
+    _qt_app = QApplication.instance() or QApplication([])
 
     import ui as UI
     from memory.config_manager import (get_pipeline, get_provider_config,
