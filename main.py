@@ -95,6 +95,7 @@ from core.echo                 import EchoGuard
 from core.viseme               import VisemeStream
 from core.wake_word            import (
     WakeWordDetector, is_ready as wake_is_ready, install_and_download as wake_install,
+    note_assistant_speaking as wake_note_speaking,
 )
 
 # How long the assistant stays awake with no user speech before it auto-sleeps
@@ -1295,6 +1296,7 @@ class JarvisLive:
     def set_speaking(self, value: bool):
         with self._speaking_lock:
             self._is_speaking = value
+        wake_note_speaking(value)   # so "Jarvis" said by JARVIS doesn't wake it
         if not value and getattr(self, "_aec", None) is not None:
             self._aec.speaking_stopped()
         if value:
@@ -2932,7 +2934,8 @@ class JarvisLive:
                     threading.Thread(target=lambda: _ww.install_and_download(
                         lambda m: print(f"[PhoneWake] {m}")), daemon=True, name="phone_wake_setup").start()
                 raise RuntimeError("the wake word isn't set up on this PC yet")
-            d = _ww.WakeWordDetector(on_detect=on_detect, logger=lambda m: print(f"[PhoneWake] {m}"))
+            d = _ww.WakeWordDetector(on_detect=on_detect, logger=lambda m: print(f"[PhoneWake] {m}"),
+                                    source="phone")
             if not d.start():
                 raise RuntimeError("the wake word detector didn't start")
             return d
