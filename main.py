@@ -41,6 +41,19 @@ try:
 except Exception as _e:
     print(f"[tls] not installed: {type(_e).__name__}")
 
+# ── A bad self-update takes itself back ──────────────────────────────────────
+# Counts starts after an update until the app has run long enough to trust it;
+# the third start that never got there puts the previous version back and
+# starts that instead (core/update_guard.py). Standard library only, and first,
+# so a broken import further down can't stop it.
+try:
+    from core import update_guard as _update_guard
+    if _update_guard.on_boot():
+        import os as _os
+        _os.execv(_sys.executable, [_sys.executable, *_sys.argv])
+except Exception as _e:
+    print(f"[update_guard] skipped: {type(_e).__name__}: {_e}")
+
 # ─────────────────────────────────────────────────────────────────────────────
 
 import asyncio
@@ -95,6 +108,7 @@ from core.echo                 import EchoGuard
 from core.viseme               import VisemeStream
 from core.wake_word            import (
     WakeWordDetector, is_ready as wake_is_ready, install_and_download as wake_install,
+    note_assistant_speaking as wake_note_speaking,
 )
 
 # How long the assistant stays awake with no user speech before it auto-sleeps
@@ -650,6 +664,11 @@ class JarvisLive:
         self._barge_extra          = 0       # extra blocks required on "careful"
         self._barge_run            = 0       # consecutive blocks judged to be the user
         self._barge_next_check     = 0.0
+        self._send_cleaned         = True    # core/aec: send the echo-cancelled mic upstream
+        self._out_kind             = "speakers"   # "headset" | "speakerphone" | "speakers"
+        self._out_dev_name         = ""      # name of the device actually playing
+        self._spk_stream           = None    # the open speaker stream, for a fast stop
+        self._flush_req            = False   # set by interrupt(); see _write_out
         # Real echo cancellation for talking over JARVIS (core/aec.py); None
         # falls back to the EchoGuard heuristic below.
         self._aec = None
@@ -1295,6 +1314,7 @@ class JarvisLive:
     def set_speaking(self, value: bool):
         with self._speaking_lock:
             self._is_speaking = value
+        wake_note_speaking(value)   # so "Jarvis" said by JARVIS doesn't wake it
         if not value and getattr(self, "_aec", None) is not None:
             self._aec.speaking_stopped()
         if value:
@@ -1389,6 +1409,17 @@ class JarvisLive:
             cfg = get_plugin_config("voice_interrupt")
             self._barge_enabled = bool(cfg.get("enabled", True))
             self._barge_extra = 4 if str(cfg.get("sensitivity", "")).lower() == "careful" else 0
+            self._send_cleaned = bool(cfg.get("send_cleaned", True))
+            if self._aec is not None:
+                self._aec.set_noise_suppression(bool(cfg.get("noise_suppression", True)))
+                # Headset / speakerphone / speakers, from the device name unless
+                # the user said which (core/audio_devices.classify_output).
+                kind = audio_devices.classify_output(
+                    self._out_dev_name, str(cfg.get("output_kind", "auto")))
+                if kind != self._out_kind:
+                    self._out_kind = kind
+                    self._aec.set_mode(kind)
+                    print(f"[JARVIS] 🔊 Output treated as: {kind}")
         except Exception:
             self._barge_enabled = False
 
@@ -1430,6 +1461,10 @@ class JarvisLive:
             if drained:
                 print(f"[JARVIS] ✋ Interrupted — {drained} audio chunks discarded")
         self.set_speaking(False)
+        if self._aec is not None:
+            self._aec.flush_far()       # the canceller must not subtract speech nobody heard
+        self._flush_req = True
+        threading.Thread(target=self._abort_playback, daemon=True).start()
         # The words we were about to mouth are never going to be spoken now.
         self._visemes.reset()
         self._play_cursor = 0.0     # next batch starts a fresh timeline
@@ -1444,6 +1479,38 @@ class JarvisLive:
             except Exception:
                 pass
         self.ui.write_log("SYS: Interrupted — listening...")
+
+    def _abort_playback(self) -> None:
+        """Silence the speakers now, not when the device's buffer runs dry.
+
+        Draining the queue only stops NEW audio; what was already written sits
+        in the sound card's buffer (often 200-500 ms on Windows) and would play
+        on after the user said "stop". abort() discards it. `_write_out` then
+        restarts the stream. Not on the audio callback thread."""
+        st = self._spk_stream
+        try:
+            if st is not None and st.active:
+                st.abort()
+        except Exception:
+            pass
+
+    def _write_out(self, stream, data: bytes) -> None:
+        """stream.write that survives interrupt()'s abort: the blocked write
+        raises, and a stream that was aborted on purpose is started again."""
+        try:
+            stream.write(data)
+        except Exception:
+            # Aborted on purpose: the batch was pre-interrupt audio, drop it.
+            if not self._flush_req:
+                raise
+        if not self._flush_req:
+            return
+        self._flush_req = False
+        try:
+            if not stream.active:
+                stream.start()
+        except Exception:
+            pass
 
     def speak(self, text: str):
         if not self._loop or not self.session:
@@ -1987,6 +2054,14 @@ class JarvisLive:
                         if self._aec.barge(indata, self._barge_extra):
                             print(f"[JARVIS] 🗣 Voice interrupt (echo-cancelled; room floor "
                                   f"{self._aec.floor:.4f})")
+                            # The ~0.3 s of you that it took to decide was never
+                            # sent. Send it first, so the model hears the whole
+                            # sentence and not "...ke it Tuesday".
+                            pre = self._aec.take_preroll()
+                            if pre and self._send_cleaned and not self.ui.muted:
+                                loop.call_soon_threadsafe(
+                                    self.out_queue.put_nowait,
+                                    {"data": pre, "mime_type": "audio/pcm"})
                             threading.Thread(target=self.interrupt, daemon=True).start()
                     except Exception:
                         pass
@@ -2017,9 +2092,15 @@ class JarvisLive:
             # it was addressed, and answers its own last sentence. The microphone
             # stays OPEN — the guard only drops blocks that are our own voice, so
             # replying the instant it stops still works.
+            if self._tail_active() and self._out_kind == "headset":
+                self._tail_until = 0.0      # nothing comes back into a headset mic
             if self._tail_active():
                 try:
-                    if not self._echo.is_user_speech(
+                    # The canceller's verdict beats the heuristic when we have one.
+                    if self._aec is not None:
+                        if not self._aec.voice_now():
+                            return
+                    elif not self._echo.is_user_speech(
                             indata, SEND_SAMPLE_RATE, _pcm_level(indata)):
                         return
                     self._tail_until = 0.0      # a real voice ends the tail early
@@ -2037,6 +2118,12 @@ class JarvisLive:
             
             if not self.ui.muted and not self._phone_active:
                 data = indata.tobytes()
+                # Echo-cancelled, high-passed, noise-suppressed (core/aec.py) —
+                # what the model's own voice detector should hear.
+                if self._aec is not None and self._send_cleaned:
+                    _c = self._aec.last_clean
+                    if len(_c):
+                        data = _c.tobytes()
                 loop.call_soon_threadsafe(
                     self.out_queue.put_nowait,
                     {"data": data, "mime_type": "audio/pcm"}
@@ -2392,6 +2479,13 @@ class JarvisLive:
         # assuming. This is what the echo tail is sized from, so a machine with a
         # large audio buffer gets a correspondingly longer guard — and one with a
         # tiny buffer is not penalised with a delay it does not need.
+        self._spk_stream = stream
+        try:
+            _di = getattr(stream, "device", None)
+            self._out_dev_name = str(sd.query_devices(_di)["name"]) if _di is not None else _spk_name
+        except Exception:
+            self._out_dev_name = _spk_name
+        threading.Thread(target=self._barge_in_settings, daemon=True).start()
         try:
             lat = float(getattr(stream, "latency", 0.0) or 0.0)
             if 0.0 < lat < 1.0:
@@ -2494,7 +2588,7 @@ class JarvisLive:
                         await self._dashboard.send_phone_audio(bytes(batch))
                         await asyncio.sleep(len(batch) / 2.0 / RECEIVE_SAMPLE_RATE)
                     else:
-                        await asyncio.to_thread(stream.write, bytes(batch))
+                        await asyncio.to_thread(self._write_out, stream, bytes(batch))
                 except (RuntimeError, asyncio.CancelledError):
                     break   # executor shutting down — exit cleanly
                 finally:
@@ -2503,6 +2597,7 @@ class JarvisLive:
             print(f"[JARVIS] ❌ Play: {e}")
             raise
         finally:
+            self._spk_stream = None
             self.set_speaking(False)
             stream.stop()
             stream.close()
@@ -2698,12 +2793,31 @@ class JarvisLive:
     # ── Session memory ──────────────────────────────────────────────────────────
 
     async def _save_session_summary(self) -> None:
-        """Summarise the current session in 1-2 sentences and save to long_term.json."""
+        """Summarise the current session in 1-2 sentences and save to long_term.json,
+        and (at the same time) learn the lasting facts said in it — memory/extract.py."""
         log = self._session_log
         if len(log) < 3:          # need at least one exchange to be worth saving
             return
         self._session_log = []    # reset immediately so the next session starts clean
+        # Both run together: on exit _wrap_up allows 12 seconds for the pair.
+        await asyncio.gather(self._summarise_session(log), self._learn_from_session(log),
+                             return_exceptions=True)
 
+    async def _learn_from_session(self, log: list[str]) -> None:
+        """Save the lasting facts the user mentioned but nobody saved."""
+        try:
+            from memory import extract
+            learned = await asyncio.to_thread(
+                extract.learn_from_conversation, log[-60:], self._asst_name)
+            if learned:
+                self.ui.write_log(f"SYS: Remembered {len(learned)} new thing"
+                                  f"{'s' if len(learned) != 1 else ''} from our chat: "
+                                  + "; ".join(x.split(': ', 1)[-1] for x in learned[:3])
+                                  + ("…" if len(learned) > 3 else ""))
+        except Exception as e:
+            print(f"[Memory] ⚠️ Fact extraction failed: {e}")
+
+    async def _summarise_session(self, log: list[str]) -> None:
         memory = load_memory()
         lang_entry = memory.get("identity", {}).get("language", {})
         lang = (lang_entry.get("value", "") if isinstance(lang_entry, dict) else str(lang_entry)).strip()
@@ -2942,7 +3056,8 @@ class JarvisLive:
                     threading.Thread(target=lambda: _ww.install_and_download(
                         lambda m: print(f"[PhoneWake] {m}")), daemon=True, name="phone_wake_setup").start()
                 raise RuntimeError("the wake word isn't set up on this PC yet")
-            d = _ww.WakeWordDetector(on_detect=on_detect, logger=lambda m: print(f"[PhoneWake] {m}"))
+            d = _ww.WakeWordDetector(on_detect=on_detect, logger=lambda m: print(f"[PhoneWake] {m}"),
+                                    source="phone")
             if not d.start():
                 raise RuntimeError("the wake word detector didn't start")
             return d
@@ -3124,8 +3239,17 @@ class JarvisLive:
             cfg["log"] = self.ui.write_log
             return registry.build(pid, cfg)
 
+        # The backup answers when the main model cannot (Ollama not running,
+        # a cloud quota gone). A backup that will not build is reported and
+        # left out — it must never stop the main model from starting.
+        try:
+            backup = part("llm_backup")
+        except Exception as e:
+            backup = None
+            self.ui.write_log(f"SYS: backup model unavailable ({e}).")
         engine = PipelineEngine(part("llm"), part("stt"), part("tts"),
-                                config=config, log=self.ui.write_log)
+                                config=config, log=self.ui.write_log,
+                                backup=backup)
         # Without push-to-talk nothing else knows when a sentence ended, so the
         # engine finds it in the audio. With push-to-talk the key release is the
         # signal and the detector stays out of the way.
@@ -3596,7 +3720,16 @@ def main():
             print("\n🔴 Shutting down...")
 
     threading.Thread(target=runner, daemon=True).start()
+    started = time.time()
     ui.root.mainloop()
+
+    # Closed normally after a real run: a fresh update counts as working
+    # (core/update_guard.py), so closing it early a few times never rolls back.
+    if time.time() - started > 20:
+        try:
+            _update_guard.mark_healthy()
+        except Exception:
+            pass
 
     # The window is closed: write the session summary, stop the engines, go.
     jarvis = holder.get("jarvis")

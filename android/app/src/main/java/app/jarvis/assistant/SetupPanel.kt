@@ -29,6 +29,12 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
     private val clearances = HudPanel(activity)
     private val voice = HudPanel(activity)
     private val update = HudPanel(activity)
+    private val automation = HudPanel(activity, Hud.AMBER)
+    private val ruleList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val autoHead = Hud.label(activity, "", Hud.AMBER_DIM, 8f)
+    private val whenField = HudField(activity, "When · 07:30 · weekdays 7am · arrive home")
+    private val doField = HudField(activity, "Do · “Show me my day” · digest · dnd on")
+    private val autoStatus = Hud.label(activity, "", Hud.AMBER_SOFT, 8f).apply { setLineSpacing(0f, 1.4f) }
     private val updateLine = Hud.text(activity, "", 13f, Hud.SOFT)
     private val updateBtn = HudButton(activity, "Check now")
     private var booted = false
@@ -41,6 +47,8 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         val lp = { top: Int -> LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, top) } }
         col.addView(clearances, lp(4))
         col.addView(voice, lp(10))
+        buildAutomation(lp)
+        col.addView(automation, lp(10))
 
         update.addView(hrow(activity, Hud.label(activity, "System update"), spacer(activity), Hud.label(activity, "${Mark.short} · build ${Mark.build}", Hud.FAINT, 8f)))
         update.addView(updateLine, lp(6))
@@ -58,7 +66,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         })
         col.addView(sever, lp(14))
         refresh()
-        listOf(clearances, voice, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
+        listOf(clearances, voice, automation, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
         booted = true
     }
 
@@ -117,7 +125,12 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
                 } catch (e: Exception) { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
             Row("Install updates", "Lets Jarvis update itself", activity.packageManager.canRequestPackageInstalls()) {
                 open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))) },
+            Row("Location all the time", "Place triggers: arrive / leave home", TriggerEngine.backgroundLocation(activity)) {
+                if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) askOrSettings(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                else askOrSettings(Manifest.permission.ACCESS_BACKGROUND_LOCATION) },
         )
+        if (Build.VERSION.SDK_INT >= 31) list += Row("Alarms on the minute", "Time triggers fire exactly on time", TriggerEngine.exactAlarms(activity)) {
+            open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${activity.packageName}"))) }
         return list
     }
 
@@ -176,9 +189,68 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         toggle("Desk mic · PC speakers", if (prefs.pcSpeakers) "Phone listens, the PC answers out loud" else "Jarvis answers on this phone", prefs.pcSpeakers) { prefs.pcSpeakers = it; restart(); refresh() }
         toggle("Chime on wake", "A chime and a buzz when Jarvis wakes", prefs.chime) { prefs.chime = it }
         toggle("Save mobile data", "Send the mic only while you talk", prefs.saveData) { prefs.saveData = it; restart() }
+        toggle("Replies to lock screen & watch", "Every answer as a notification when the app is closed", prefs.replyNotes) { prefs.replyNotes = it }
+        refreshRules()
 
         onUpdate(Updater.state)
         shell?.setSubtitle("System integrity ${granted * 100 / rows.size}% · ${rows.size - granted} clearance${if (rows.size - granted == 1) "" else "s"} pending")
+    }
+
+    /** The automation panel: armed triggers, presets, and a When / Do form. Built once; [refreshRules] redraws the list. */
+    private fun buildAutomation(lp: (Int) -> LinearLayout.LayoutParams) {
+        automation.addView(hrow(activity, Hud.label(activity, "Automation triggers", Hud.AMBER), spacer(activity), autoHead))
+        automation.addView(Hud.label(activity, "At a time, or when you arrive at / leave a place, Jarvis runs a command. Place triggers pin the spot where the phone is when you arm them.",
+            Hud.FAINT, 7.5f).apply { setLineSpacing(0f, 1.4f) }, lp(4))
+        automation.addView(ruleList, lp(6))
+        val presets = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        Triggers.PRESETS.forEachIndexed { i, (label, w, d) ->
+            presets.addView(HudButton(activity, label, Hud.AMBER).apply {
+                textSize = 8.5f; letterSpacing = 0.15f
+                setPadding(Hud.dpi(activity, 10), Hud.dpi(activity, 8), Hud.dpi(activity, 10), Hud.dpi(activity, 8))
+                setOnClickListener { whenField.setText(w); doField.setText(Triggers.LOCAL[d] ?: d); autoStatus.text = "PRESET LOADED · CHECK IT, THEN ARM" }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = Hud.dpi(activity, 8) })
+        }
+        automation.addView(android.widget.HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(presets) }, lp(10))
+        automation.addView(whenField, lp(10))
+        automation.addView(doField, lp(8))
+        val arm = HudButton(activity, "Arm trigger", Hud.AMBER, filled = true).apply {
+            setOnClickListener {
+                val d = doField.text.toString().let { t -> Triggers.LOCAL.entries.firstOrNull { it.value.equals(t.trim(), true) }?.key ?: t }
+                val (rule, said) = TriggerEngine.add(activity, whenField.text.toString(), d)
+                Hud.decode(autoStatus, said.uppercase())
+                autoStatus.setTextColor(if (rule != null) Hud.GREEN else Hud.AMBER)
+                if (rule != null) { whenField.setText(""); doField.setText(""); refreshRules() }
+            }
+        }
+        automation.addView(hrow(activity, arm, spacer(activity)), lp(10))
+        automation.addView(autoStatus, lp(8))
+    }
+
+    private fun refreshRules() {
+        val rules = TriggerEngine.all(activity)
+        autoHead.text = "${rules.count { it.enabled }} ARMED"
+        ruleList.removeAllViews()
+        if (rules.isEmpty()) {
+            ruleList.addView(Hud.label(activity, "NO TRIGGERS · PICK A PRESET OR WRITE ONE", Hud.AMBER_DIM, 8f))
+            return
+        }
+        rules.forEach { r ->
+            val text = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(Hud.label(activity, Triggers.describe(r), if (r.enabled) Hud.AMBER else Hud.AMBER_DIM, 9f))
+                addView(Hud.text(activity, Triggers.describeAction(r.action), 13f, if (r.enabled) Hud.TEXT else Hud.FAINT).apply { setPadding(0, Hud.dpi(activity, 3), 0, 0) })
+            }
+            val del = HudButton(activity, "✕", Hud.RED).apply {
+                textSize = 9f; setPadding(Hud.dpi(activity, 10), Hud.dpi(activity, 6), Hud.dpi(activity, 10), Hud.dpi(activity, 6))
+                setOnClickListener { TriggerEngine.remove(activity, r.id); refreshRules() }
+            }
+            val sw = HudToggle(activity, r.enabled) { on -> TriggerEngine.setEnabled(activity, r.id, on); post { refreshRules() } }
+            val row = hrow(activity, text, sw, del)
+            text.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            (del.layoutParams as? LinearLayout.LayoutParams)?.marginStart = Hud.dpi(activity, 10)
+            row.setPadding(0, Hud.dpi(activity, 7), 0, Hud.dpi(activity, 7))
+            ruleList.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     override fun onUpdate(state: Updater.State) {
