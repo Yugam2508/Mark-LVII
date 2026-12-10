@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 65                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXV"
+MARK_NUMBER = 67                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
-    {"version": "LXV", "date": "2026-12-10", "items": [
+    {"version": "LXVII", "date": "2026-12-10", "items": [
         "Phone HUD widget: a big Jarvis widget for the home screen with the link and voice state, the PC's Mark and "
         "battery, active missions, Jarvis's last answer and four buttons: Talk, Focus 60, My day and AC",
         "Quick Settings tiles: Focus 60, AC on/off (through the IR blaster) and Desk mic join the Jarvis tile in the "
