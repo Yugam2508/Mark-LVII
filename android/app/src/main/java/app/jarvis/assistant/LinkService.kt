@@ -85,7 +85,7 @@ class LinkService : Service() {
                 waiting -> "Jarvis — say “Hey Jarvis”"
                 else -> "Jarvis is listening"
             })
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.CYAN)
             .setContentIntent(open)
             .setOngoing(true)
         if (mic) {
@@ -106,7 +106,7 @@ class LinkService : Service() {
             // stay linked without the mic; opening the app turns listening back on.
             return try {
                 val linkOnly = Notification.Builder(this, "link").setContentTitle("Jarvis is linked to your PC")
-                    .setContentText("Open Jarvis to start listening").setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentText("Open Jarvis to start listening").setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.CYAN)
                     .setOngoing(true).build()
                 if (Build.VERSION.SDK_INT >= 34) startForeground(1, linkOnly, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
                 else startForeground(1, linkOnly)

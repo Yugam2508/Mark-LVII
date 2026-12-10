@@ -25,7 +25,7 @@ object ConfirmNote {
             Intent(c, ConfirmReceiver::class.java).putExtra("title", card.title).putExtra("ok", ok),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(c, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.AMBER)
             .setContentTitle("Jarvis needs your OK")
             .setContentText(card.title)
             .setStyle(Notification.BigTextStyle().bigText("${card.title}\n${card.text}"))

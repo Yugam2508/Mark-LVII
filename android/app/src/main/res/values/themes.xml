@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- MK HUD: near-black glass, cyan for the machine. The screens themselves are drawn in code (Hud.kt). -->
+    <style name="Theme.Jarvis" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#FF02070B</item>
+        <item name="android:colorPrimaryDark">#FF02070B</item>
+        <item name="android:colorAccent">#FF3FE0FF</item>
+        <item name="android:colorControlActivated">#FF3FE0FF</item>
+        <item name="android:colorControlHighlight">#263FE0FF</item>
+        <item name="android:textColorPrimary">#FFEAFCFF</item>
+        <item name="android:textColorSecondary">#FF4FB3CF</item>
+        <item name="android:textColorHint">#FF2F7088</item>
+        <item name="android:textCursorDrawable">@null</item>
+        <item name="android:windowBackground">#FF02070B</item>
+        <item name="android:statusBarColor">#FF02070B</item>
+        <item name="android:navigationBarColor">#FF02070B</item>
+    </style>
+</resources>

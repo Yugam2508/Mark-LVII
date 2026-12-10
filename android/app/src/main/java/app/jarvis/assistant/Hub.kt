@@ -57,7 +57,7 @@ object Hub {
 
     private fun emitConnection(ok: Boolean, detail: String) {
         connected = ok
-        main.post { listeners.forEach { it.onConnection(ok, detail) } }
+        main.post { Telemetry.connection(ok, detail); listeners.forEach { it.onConnection(ok, detail) } }
     }
 
     private fun emit(e: Protocol.Event) {
@@ -66,6 +66,7 @@ object Hub {
                 history.addLast(e)
                 while (history.size > 60) history.removeFirst()
             }
+            Telemetry.record(e)
             listeners.forEach { it.onEvent(e) }
         }
     }

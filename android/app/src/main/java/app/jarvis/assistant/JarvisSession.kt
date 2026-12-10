@@ -5,14 +5,17 @@ import android.os.Bundle
 import android.view.View
 import android.service.voice.VoiceInteractionSession
 
-/** The overlay that appears over whatever you are doing when you invoke the assistant. */
+/** The overlay that appears over whatever you are doing when you invoke the assistant: the CORE screen, without the tabs. */
 class JarvisSession(context: Context) : VoiceInteractionSession(context) {
     private var panel: ConversationPanel? = null
 
     override fun onCreateContentView(): View {
-        val p = ConversationPanel(context, listenOnShow = true)
+        val shell = HudShell(context, withNav = false)
+        shell.setScreen("CORE // ${if (Hub.connected) "ONLINE" else "STANDBY"}", "Voice channel", 0)
+        val p = ConversationPanel(context, listenOnShow = true, shell = shell)
+        shell.content.addView(p, android.widget.FrameLayout.LayoutParams(-1, -1))
         panel = p
-        return p
+        return shell
     }
 
     override fun onShow(args: Bundle?, showFlags: Int) {

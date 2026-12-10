@@ -5,158 +5,150 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
+import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * The phone's version of the holographic display: turning rings in the colour of what Jarvis
- * is doing, a ring of bars that moves with the voice, and the name in the middle.
+ * Jarvis's face: a sphere of light made of ~1,400 particles that breathes, ripples with the voice and
+ * shimmers while it thinks, inside an instrument dial with turning amber arcs and a tilted orbit.
+ * Optional leader lines run from the sphere to the readout panels placed around it ([targets]).
+ *
+ * Colours follow what Jarvis is doing: cyan listening, amber thinking, ice-white with molten amber
+ * streaks speaking, dimmer when idle.
  */
-class HoloView(context: Context) : View(context) {
+class HoloView(context: Context, private val particles: Int = 1400, private val dial: Boolean = true) : View(context) {
     enum class State { IDLE, LISTENING, THINKING, SPEAKING }
 
     var state: State = State.IDLE
     /** 0..1, how loud the voice is right now. */
     var level: Float = 0f
-    var label: String = "JARVIS"
+    var label: String = ""
+    /** Centres (in this view's coordinates) of the panels to draw leader lines to; amber for index 2. */
+    var targets: List<FloatArray> = emptyList()
 
-    private var phase = 0f
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE; textAlign = Paint.Align.CENTER; letterSpacing = 0.25f; isFakeBoldText = true
+    private val pts = Geo.sphere(particles)
+    private val tmp = FloatArray(3)
+    private val dot = Paint().apply { style = Paint.Style.FILL }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f, 10f), 0f)
     }
-    private val rect = RectF()
-
-    // Living layers, as on the PC: drifting motes with depth, ripples on loud moments, a turning globe.
-    private val rnd = java.util.Random(7)
-    private val motes = Array(48) { floatArrayOf((rnd.nextFloat() * 6.283f), 0.55f + rnd.nextFloat() * 1.0f,
-        0.25f + rnd.nextFloat() * 0.75f, (0.02f + rnd.nextFloat() * 0.07f) * (if (rnd.nextBoolean()) 1 else -1), rnd.nextFloat() * 6.3f) }
-    private val ripples = ArrayList<FloatArray>()      // [age, strength]
-    private var lastPeak = 0f
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var t = 0f
+    private var born = 0f          // 0 → 1 as the sphere assembles when the view appears
+    private var smooth = 0f
 
     private val ticker = object : Runnable {
         override fun run() {
-            val speed = when (state) { State.THINKING -> 1.6f; State.SPEAKING -> 0.9f; else -> 0.4f }
-            phase += 0.016f * speed
-            // motes: drawn in while listening, blown out while speaking
-            val push = when (state) { State.SPEAKING -> 0.10f + 0.5f * level; State.LISTENING -> -0.06f; else -> 0f }
-            for (m in motes) {
-                m[0] += m[3] * 0.016f * (if (state == State.THINKING) 2.2f else 1f)
-                m[1] += push * 0.016f * (0.4f + m[2])
-                m[4] += 0.016f * (1.5f + m[2])
-                if (m[1] > 1.6f) m[1] = 0.55f else if (m[1] < 0.5f) m[1] = 1.55f
-            }
-            if (level > 0.35f && level > lastPeak * 1.25f && (ripples.isEmpty() || ripples.last()[0] > 0.35f))
-                ripples.add(floatArrayOf(0f, level.coerceAtMost(1f)))
-            lastPeak = maxOf(level, lastPeak * 0.92f)
-            for (r in ripples) r[0] += 0.016f
-            ripples.removeAll { it[0] > 1.6f }
-            level *= 0.92f
+            t += 0.016f
+            born = min(1f, born + 0.016f / 1.1f)
+            smooth = smooth * 0.8f + level * 0.2f
+            level *= 0.93f
             invalidate()
             postOnAnimation(this)
         }
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); born = 0f; postOnAnimation(ticker) }
     override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
 
-    private fun accent(): Int = when (state) {
-        State.LISTENING -> Color.rgb(0, 255, 136)
-        State.THINKING -> Color.rgb(255, 196, 0)
-        State.SPEAKING -> Color.rgb(255, 106, 0)
-        State.IDLE -> Color.rgb(0, 212, 255)
+    private fun col(): Int = when (state) {
+        State.THINKING -> Hud.AMBER
+        State.SPEAKING -> Color.rgb(150, 235, 255)
+        State.LISTENING -> Hud.CYAN
+        State.IDLE -> Color.rgb(40, 170, 210)
     }
 
     override fun onDraw(c: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val r = min(width, height) * 0.42f
-        val main = Color.rgb(0, 212, 255)
-        val acc = accent()
+        val cx = width / 2f; val cy = height / 2f
+        val base = min(width, height) / 2f
+        val R = base * if (dial) 0.43f else 0.62f
+        val lv = smooth
+        val col = col()
+        val d1 = Hud.dp(context, 1f)
 
-        // soft glow behind everything, brighter with the voice
-        glow.shader = RadialGradient(cx, cy, r * 1.2f, intArrayOf(Color.argb((40 + 70 * level).toInt().coerceIn(0, 255),
-            Color.red(acc), Color.green(acc), Color.blue(acc)), Color.argb(0, Color.red(acc), Color.green(acc), Color.blue(acc))),
-            floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-        c.drawCircle(cx, cy, r * 1.2f, glow)
-        // motes
-        for (m in motes) {
-            val tw = 0.55f + 0.45f * sin(m[4])
-            fill.color = if (state == State.SPEAKING || state == State.LISTENING) acc else main
-            fill.alpha = ((0.10f + 0.45f * m[2]) * tw * 255).toInt().coerceIn(0, 255)
-            c.drawCircle(cx + cos(m[0]) * m[1] * r, cy + sin(m[0]) * m[1] * r * 0.85f, 1.2f + 2.2f * m[2], fill)
-        }
-        // ripples leaving the core on loud moments
-        for (rp in ripples) {
-            val k = rp[0] / 1.6f
-            stroke.color = acc; stroke.strokeWidth = 2f; stroke.alpha = ((1 - k) * 140 * rp[1]).toInt().coerceIn(0, 255)
-            c.drawCircle(cx, cy, r * (0.40f + 0.75f * k), stroke)
+        if (dial) {
+            // instrument dial
+            val rd = base * 0.86f
+            line.strokeWidth = d1; line.color = Hud.alpha(Hud.CYAN, 0.3f)
+            c.drawCircle(cx, cy, rd, line)
+            for (i in 0 until 180) {
+                val a = i / 180f * 2 * PI.toFloat() + t * 0.05f
+                val major = i % 15 == 0
+                val l = if (major) base * 0.055f else base * 0.02f
+                line.color = Hud.alpha(Hud.CYAN, if (major) 0.7f else 0.22f)
+                c.drawLine(cx + cos(a) * rd, cy + sin(a) * rd, cx + cos(a) * (rd - l), cy + sin(a) * (rd - l), line)
+            }
+            // turning amber arcs
+            val ra = base * 0.91f
+            line.color = Hud.alpha(Hud.AMBER, 0.85f); line.strokeWidth = d1 * 2f
+            val s = -t * 34f
+            c.drawArc(cx - ra, cy - ra, cx + ra, cy + ra, s, 40f, false, line)
+            c.drawArc(cx - ra, cy - ra, cx + ra, cy + ra, s + 180f, 14f, false, line)
+            // dotted inner ring
+            dash.strokeWidth = d1; dash.color = Hud.alpha(Hud.CYAN, 0.45f)
+            val rr = base * 0.72f
+            c.save(); c.rotate(t * 17f, cx, cy); c.drawCircle(cx, cy, rr, dash); c.restore()
+            // tilted orbit with a satellite
+            c.save(); c.rotate(-20f, cx, cy)
+            line.color = Hud.alpha(Hud.CYAN, 0.25f); line.strokeWidth = d1
+            val ox = base * 0.78f; val oy = base * 0.19f
+            c.drawOval(cx - ox, cy - oy, cx + ox, cy + oy, line)
+            dot.color = Hud.ICE
+            c.drawCircle(cx + cos(t * 0.9f) * ox, cy + sin(t * 0.9f) * oy, d1 * 2.5f, dot.also { it.isAntiAlias = true })
+            c.restore()
+            dot.isAntiAlias = false
         }
 
-        // outer tick dial
-        stroke.color = main; stroke.strokeWidth = 2f; stroke.alpha = 150
-        for (i in 0 until 90) {
-            val a = (phase * 0.4f + i * (Math.PI * 2 / 90)).toFloat()
-            val long = i % 10 == 0
-            val r0 = r * (if (long) 0.93f else 0.97f)
-            c.drawLine(cx + cos(a) * r0, cy + sin(a) * r0, cx + cos(a) * r * 1.02f, cy + sin(a) * r * 1.02f, stroke)
-        }
-        // turning arcs in the state colour
-        stroke.color = acc; stroke.alpha = 230; stroke.strokeWidth = 7f
-        rect.set(cx - r * 0.84f, cy - r * 0.84f, cx + r * 0.84f, cy + r * 0.84f)
-        val base = -phase * 70f
-        c.drawArc(rect, base, 96f, false, stroke)
-        c.drawArc(rect, base + 130f, 58f, false, stroke)
-        stroke.strokeWidth = 3f; stroke.alpha = 150
-        c.drawArc(rect, base + 215f, 120f, false, stroke)
-        // voice spectrum
-        val live = state == State.SPEAKING || state == State.LISTENING
-        for (i in 0 until 60) {
-            val a = (-Math.PI / 2 + i * (Math.PI * 2 / 60)).toFloat()
-            val wob = (0.5f + 0.5f * sin(phase * 9f + i * 0.9f)) * (0.6f + 0.4f * sin(phase * 3f + i * 2.3f))
-            val h = 2f + (if (live) level * wob * r * 0.22f else 0f)
-            val r0 = r * 0.50f
-            stroke.color = if (h > 6f) acc else main; stroke.alpha = 200; stroke.strokeWidth = 3f
-            c.drawLine(cx + cos(a) * r0, cy + sin(a) * r0, cx + cos(a) * (r0 + h), cy + sin(a) * (r0 + h), stroke)
-        }
-        // core, with a wireframe globe turning inside it
-        fill.color = acc; fill.alpha = (50 + 90 * level).toInt().coerceIn(0, 255)
-        c.drawCircle(cx, cy, r * 0.36f, fill)
-        drawGlobe(c, cx, cy, r * 0.33f, main)
-        stroke.color = main; stroke.strokeWidth = 2f; stroke.alpha = 200
-        c.drawCircle(cx, cy, r * 0.36f, stroke)
-        text.textSize = r * 0.14f
-        c.drawText(label, cx, cy + text.textSize * 0.35f, text)
-    }
+        // glow
+        val gr = R * 1.75f
+        glowPaint.shader = RadialGradient(cx, cy, gr, intArrayOf(Hud.alpha(col, 0.42f + lv * 0.3f), Hud.alpha(col, 0.08f), Hud.alpha(col, 0f)),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        glowPaint.blendMode = Geo.additive
+        c.drawCircle(cx, cy, gr, glowPaint)
 
-    private fun drawGlobe(c: Canvas, cx: Float, cy: Float, R: Float, main: Int) {
-        val yaw = phase * 0.9f
-        val tilt = 0.38f
-        val ct = cos(tilt); val st = sin(tilt)
-        fun line(lat1: Float, lon1: Float, lat2: Float, lon2: Float) {
-            val x1 = cos(lat1) * sin(lon1); val y1 = sin(lat1); val z1 = cos(lat1) * cos(lon1)
-            val x2 = cos(lat2) * sin(lon2); val y2 = sin(lat2); val z2 = cos(lat2) * cos(lon2)
-            val yy1 = y1 * ct - z1 * st; val zz1 = y1 * st + z1 * ct
-            val yy2 = y2 * ct - z2 * st; val zz2 = y2 * st + z2 * ct
-            val front = (zz1 + zz2) / 2f
-            stroke.color = main; stroke.strokeWidth = 1.2f
-            stroke.alpha = ((0.08f + 0.25f * maxOf(0f, front)) * 255).toInt()
-            c.drawLine(cx + x1 * R, cy + yy1 * R, cx + x2 * R, cy + yy2 * R, stroke)
+        // particles
+        dot.blendMode = Geo.additive
+        val ay = t * 0.35f; val ax = 0.4f
+        val grow = 0.3f + 0.7f * (1 - (1 - born) * (1 - born) * (1 - born))
+        val think = state == State.THINKING
+        val speak = state == State.SPEAKING
+        val persp = R * 4.8f
+        for (i in 0 until particles) {
+            val bx = pts[i * 3]; val by = pts[i * 3 + 1]; val bz = pts[i * 3 + 2]
+            var d = 1 + lv * 0.24f * sin(by * 5 + t * 5) * cos(bx * 4 - t * 3.4f)
+            if (think) d += 0.06f * sin(by * 14 - t * 12)
+            d *= grow
+            Geo.rot(bx * R * d, by * R * d, bz * R * d, ax, ay, tmp)
+            val z = tmp[2]
+            val pz = persp / (persp - z)
+            val dep = ((z / (R * d)) + 1) / 2
+            val mix = if (speak) max(0f, sin(by * 3 + t * 2)) * 0.6f else 0f
+            dot.color = Hud.alpha(if (mix > 0f) Hud.mix(col, Hud.AMBER, mix) else col, 0.08f + 0.85f * dep * dep)
+            val sz = d1 * (0.45f + 1.05f * dep)
+            val x = cx + tmp[0] * pz; val y = cy + tmp[1] * pz
+            c.drawRect(x, y, x + sz, y + sz, dot)
         }
-        val pi = Math.PI.toFloat()
-        for (k in 0 until 8) {                                     // meridians
-            val lon = yaw + k * pi / 8
-            for (i in 0 until 16) line(-pi / 2 + i * pi / 16, lon, -pi / 2 + (i + 1) * pi / 16, lon)
-        }
-        for (latDeg in intArrayOf(-60, -30, 0, 30, 60)) {          // parallels
-            val lat = latDeg * pi / 180f
-            for (i in 0 until 28) line(lat, yaw + i * 2 * pi / 28, lat, yaw + (i + 1) * 2 * pi / 28)
+        dot.blendMode = null
+
+        // leader lines to the readout panels
+        for ((k, tg) in targets.withIndex()) {
+            val sx = if (tg[0] < cx) -1 else 1; val sy = if (tg[1] < cy) -1 else 1
+            val x1 = cx + sx * R * 0.78f; val y1 = cy + sy * R * 0.78f
+            val reveal = ((born * 1.6f) - k * 0.15f).coerceIn(0f, 1f)
+            if (reveal <= 0f) continue
+            val lc = if (k == 2) Hud.AMBER else Hud.CYAN
+            line.color = Hud.alpha(lc, 0.55f); line.strokeWidth = d1 * 0.8f
+            val ex = x1 + (tg[0] - x1) * min(1f, reveal * 2)
+            c.drawLine(x1, y1, ex, y1, line)
+            if (reveal > 0.5f) c.drawLine(tg[0], y1, tg[0], y1 + (tg[1] - y1) * ((reveal - 0.5f) * 2), line)
+            dot.isAntiAlias = true; dot.color = lc
+            c.drawCircle(x1, y1, d1 * 2.2f, dot); dot.isAntiAlias = false
         }
     }
 }

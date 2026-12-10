@@ -4,24 +4,24 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.FrameLayout
+import android.view.View
 
 /**
- * The app's own screen. Also answers the system's ASSIST intent, so it opens from
- * "long-press power" even before it is chosen as the default assistant.
+ * The app's own screen: the MK HUD with four tabs (CORE, COMMS, SYSTEMS, PROTOCOLS). Also answers the
+ * system's ASSIST intent, so it opens from long-press power even before it is chosen as the assistant.
  */
 class MainActivity : Activity() {
-    private val root by lazy { FrameLayout(this) }
+    private var shell: HudShell? = null
     private var triedAuto = false
+    private var tab = TAB_CORE
     private var setup: SetupPanel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(root)
+        window.statusBarColor = Hud.BG
+        window.navigationBarColor = Hud.BG
         // Everything Jarvis may be asked to do on this phone, asked for once up front.
         val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
             Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS,
@@ -30,13 +30,9 @@ class MainActivity : Activity() {
         val missing = wanted.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
         PhoneActions.stopRinging()
+        tab = intent?.getIntExtra(EXTRA_TAB, TAB_CORE) ?: TAB_CORE
         show()
-    }
-
-    /** The "Permissions & setup" screen (from the ⋮ button: the phone has no menu key). */
-    fun showSetup() {
-        root.removeAllViews()
-        setup = SetupPanel(this) { show() }.also { root.addView(it) }
+        Updater.check(this)
     }
 
     override fun onResume() {
@@ -52,37 +48,55 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (setup != null) show() else @Suppress("DEPRECATION") super.onBackPressed()
+        if (Prefs(this).paired && tab != TAB_CORE) { tab = TAB_CORE; show() } else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
+    /** Builds the frame once and swaps what's inside it. */
     private fun show() {
         setup = null
-        root.removeAllViews()
-        if (Prefs(this).paired) {
-            LinkService.start(this)
-            root.addView(ConversationPanel(this, listenOnShow = intent?.action == Intent.ACTION_ASSIST, onUnpaired = { show() }))
+        val paired = Prefs(this).paired
+        val s = HudShell(this, withNav = paired) { i -> if (i != tab) { tab = i; show() } }
+        shell = s
+        setContentView(s)
+        val view: View = if (!paired) {
+            s.setScreen("LINK // HANDSHAKE", "Phone ↔ PC pairing required", 0)
+            PairPanel(this, autoConnect = Prefs(this).canAutoConnect && !triedAuto) { show() }.also { triedAuto = true }
         } else {
-            root.addView(PairPanel(this, autoConnect = Prefs(this).canAutoConnect && !triedAuto) { show() })
-            triedAuto = true
+            LinkService.start(this)
+            when (tab) {
+                TAB_COMMS -> { s.setScreen("COMMS // CHANNEL", "${Telemetry.feed.size} transmissions", 2); CommsPanel(this, s) }
+                TAB_SYSTEMS -> { s.setScreen("SYSTEMS // NODES", "Polling telemetry", 3); SystemsPanel(this, s) }
+                TAB_PROTOCOLS -> { s.setScreen("PROTOCOLS", "Running diagnostics", 4); SetupPanel(this, s) { show() }.also { setup = it } }
+                else -> {
+                    s.setScreen("CORE // ${if (Hub.connected) "ONLINE" else "STANDBY"}", "Voice channel", 1)
+                    ConversationPanel(this, listenOnShow = intent?.action == Intent.ACTION_ASSIST, onUnpaired = { show() },
+                        onOpenComms = { tab = TAB_COMMS; show() }, shell = s)
+                }
+            }
         }
-        window.statusBarColor = android.graphics.Color.rgb(2, 8, 12)
+        s.content.addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
     }
+
+    /** The "Permissions & setup" screen, kept for anything that still opens it by name. */
+    fun showSetup() { tab = TAB_PROTOCOLS; show() }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (setup != null) setup?.refresh()       // asked from the setup screen: stay there, show the new ticks
+        if (setup != null) setup?.refresh()       // asked from Protocols: stay there, show the new state
         else show()                               // the microphone may just have been allowed: start listening
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.hasExtra(EXTRA_TAB)) tab = intent.getIntExtra(EXTRA_TAB, TAB_CORE)
+        else if (intent.action == Intent.ACTION_ASSIST) tab = TAB_CORE
         show()
     }
 
-    // Phones with a menu key get the same screen from it.
+    // Phones with a menu key get the Protocols screen from it.
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, 1, 0, "Permissions & setup")
+        menu.add(0, 1, 0, "Protocols")
         return true
     }
 
@@ -91,17 +105,18 @@ class MainActivity : Activity() {
         return true
     }
 
-    // The window has no action bar (NoActionBar theme), so open the menu from the hardware/gesture menu key.
     override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent?): Boolean {
         if (keyCode == android.view.KeyEvent.KEYCODE_MENU) { openOptionsMenu(); return true }
         return super.onKeyUp(keyCode, event)
     }
 
-    @Suppress("unused")
-    private fun gravityCenter() = Gravity.CENTER
-
     companion object {
         /** On screen right now: Android lets an app open other apps and pages while it is visible. */
         @Volatile var visible = false
+        const val EXTRA_TAB = "tab"
+        const val TAB_CORE = 0
+        const val TAB_COMMS = 1
+        const val TAB_SYSTEMS = 2
+        const val TAB_PROTOCOLS = 3
     }
 }

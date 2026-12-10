@@ -1,8 +1,47 @@
 # Jarvis for Android
 
-An Android app that connects to your Jarvis PC over Tailscale, shows the holographic display, takes
-typed or spoken requests, shows and reads the replies, and registers as the phone's **default
-digital assistant** so long-press power opens it. Design and later steps: `../ANDROID.md`.
+An Android app that connects to your Jarvis PC over Tailscale, takes typed or spoken requests, speaks and
+shows the replies, and registers as the phone's **default digital assistant** so long-press power opens it.
+It **updates itself** from GitHub (see *Updates* below). Design and later steps: `../ANDROID.md`.
+
+## The MK HUD
+Four screens on a rail at the bottom, in angled glass panels over a gridded backdrop:
+- **CORE**: Jarvis's face, a sphere of light that ripples with its voice (amber while thinking), wired to four
+  live readouts (PC load, PC power, voice, link). Under it, what Jarvis is doing, the last exchange decoding in,
+  the voice wave, and a box to type in beside the reactor-style mic. Tap the core to talk without "Hey
+  Jarvis", tap it while Jarvis speaks to cut it off, long-press it to send it back to waiting. The long-press
+  power overlay is this screen without the rail.
+- **COMMS**: the whole conversation and every card the PC showed, newest at the bottom. Long-press to copy.
+- **SYSTEMS**: the PC's CPU, memory and power gauges and CPU history, the phone ↔ Tailscale ↔ PC link with
+  packets moving while it's up, this phone's state, the home hub slot (waiting for the Raspberry Pi), and a
+  live event log.
+- **PROTOCOLS**: every permission as a clearance (green, or amber with AUTHORISE), the voice switches, *System
+  update*, and *Forget this PC* (press and hold).
+
+Anything that needs your OK (a text, a call, an install on the PC) is **press and hold** on the amber ring, so it
+can't happen by an accidental tap. It's also on the lock screen as a notification with CONFIRM / CANCEL.
+
+## Updates (no cable, no USB debugging)
+Every change to `android/` on `main` is built by GitHub Actions (`.github/workflows/android.yml`) and published
+as a release tagged `android-<build>`. The app checks for one when it opens (at most every six hours) and under
+**PROTOCOLS → System update** (*Check now*), shows a notification when one is ready, and installs it with
+Android's own installer. The first time, Android asks you to allow "Install unknown apps" for Jarvis and to
+confirm the update; after Jarvis has updated itself once, Android 12+ lets later updates go straight through.
+
+**One-time setup** (about two minutes, on the PC whose Android Studio last installed Jarvis on your phone):
+
+    cd $env:USERPROFILE\jarvis\android\tools
+    powershell -ExecutionPolicy Bypass -File .\setup-updates.ps1
+
+It stores that PC's Android signing key as the repository secret `ANDROID_KEYSTORE_B64` (with the GitHub CLI,
+or by putting it on your clipboard with the page to paste it into), and your baked-in PC address as
+`JARVIS_PC_ADDRESS` if you have one. Then open the repository's **Actions** tab and enable workflows if GitHub
+asks. From then on every build GitHub makes is signed with the same key as the app on your phone, so it
+installs over it and keeps your pairing.
+
+If the phone says the update is *signed with a different key* (the app was installed from another PC),
+uninstall Jarvis once, download the newest `jarvis-<build>.apk` from the repository's **Releases** on the
+phone and open it. You'll pair again once; after that it updates itself.
 
 ## The phone is Jarvis's microphone and speaker
 One Jarvis, not two. While the app is paired and listening:
@@ -18,9 +57,9 @@ One Jarvis, not two. While the app is paired and listening:
   Tap the orb to talk without the phrase, tap it while Jarvis speaks to cut it off, long-press to send it
   back to waiting. The line under the orb always says what it's doing.
 - **Only speech is sent** (with a moment either side), so listening all day costs little mobile data.
-- **⋮ (top right) → Permissions & setup** is where every switch lives (phones have no menu key): a tick or a
-  cross for each permission with one tap to fix it, *Always listening*, *Wake word*, *Chime*, *Save mobile
-  data*, *Talk over Jarvis*, and *Forget this PC*. If Jarvis seems to hear itself, turn *Talk over Jarvis* off.
+- **PROTOCOLS** (the fourth tab) is where every switch lives: each permission with one tap to fix it, *Always
+  listening*, *Wake phrase*, *Chime*, *Save mobile data*, *Talk over Jarvis*, *System update* and *Forget this
+  PC*. If Jarvis seems to hear itself, turn *Talk over Jarvis* off.
 - The listening notification has **Mute** and **Stop listening**; tap it to open the app. Add the **Jarvis
   tile** to Quick Settings (pull down twice → edit) to switch listening on and off from anywhere.
 - Android only lets a listening service start while the app is open: after a phone restart the link
@@ -28,8 +67,8 @@ One Jarvis, not two. While the app is paired and listening:
 
 ## What it does now
 - Pairs with a PC (address + the key from **Remote Control**), and remembers the phone.
-- Conversation screen: the living orb, the conversation (long-press to copy it), a box to type in, and a
-  bar with **CONFIRM / CANCEL** when something you asked for needs your OK (also as a lock-screen notification).
+- The MK HUD above: the core, the conversation (long-press to copy it), a box to type in, and a press-and-hold
+  ring when something you asked for needs your OK (also as a lock-screen notification).
 - **Share → Jarvis (to my PC)** from any app: text goes on the PC clipboard, links open on the PC.
 - Replies are Jarvis's own voice, played on the phone (see above), and shown as text.
 - Registers as an assistant: Settings → Apps → Default apps → **Digital assistant app** → Jarvis.
@@ -64,8 +103,8 @@ Control on the PC and enter the new key: the address is kept.
 Read and reply to WhatsApp/Telegram/Messages notifications, read your texts and call log, announce a ringing
 call ("answer it" / "decline it"), open apps and links, Bluetooth/Wi-Fi pages, volume, flashlight, timers and
 alarms, media keys, navigation, where the phone is, Do Not Disturb, and — with the optional accessibility
-switch — press WhatsApp's Send, take a screenshot, lock the phone. Each needs the matching line in
-⋮ → Permissions & setup to show ✓.
+switch — press WhatsApp's Send, take a screenshot, lock the phone. Each needs the matching clearance in
+PROTOCOLS to show GRANTED.
 
 ## What it does *not* do yet (so you aren't surprised)
 - The AC through the IR blaster (needs the AC's make and model), and controlling other apps beyond the above.
@@ -94,6 +133,6 @@ version nudge (accept the update), Jarvis not listed as an assistant (the phone 
 `BIND_VOICE_INTERACTION` services to be installed and the app opened once), and the microphone permission.
 
 ## Checked without a phone
-The Kotlin compiles against the real Android 15 framework and `ProtocolTest` (address and message
-parsing) passes on a plain JVM. The Gradle build, the screens and the assistant registration have
-**not** been run: that needs Android Studio and your phone.
+GitHub Actions builds the APK and runs the unit tests (`ProtocolTest`, `FareParseTest`, `SpeechGateTest`,
+`UpdaterTest`) on every change. The screens and the assistant registration have **not** been run on a phone:
+that needs your phone.
