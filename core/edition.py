@@ -26,12 +26,25 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 71                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXI"
+MARK_NUMBER = 72                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-10"
+DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXII", "date": "2026-12-11", "items": [
+        "Jarvis knows your voice: say \"Jarvis, learn my voice\" (or ⚙ → VOICE PROFILE) once. After that only you "
+        "can interrupt him, and other people talking nearby don't",
+        "He calls you by your name, keeps answers short unless you ask for more (\"be briefer\", \"more detail\"), "
+        "and keeps one voice instead of switching when the language wobbles",
+        "He waits until you have finished: Gemini listens for a longer pause before answering (\"wait longer\" makes "
+        "it more patient), and alerts and reminders hold until you have been quiet for a couple of seconds",
+        "Say anything while he talks, \"wait\" or \"stop\" included, and he stops and listens; the old answer "
+        "no longer comes back afterwards",
+        "He can tell when you are talking to him and when you are talking to someone else or on a call: he answers "
+        "when named, during a back-and-forth or after the wake word, and stays quiet otherwise. "
+        "\"Only answer when I say your name\" makes that strict (⚙ → WHO I'M TALKING TO)",
+    ]},
     {"version": "LXXI", "date": "2026-12-10", "items": [
         "Talking over Jarvis works properly now: the microphone is echo-cancelled and noise-suppressed before Gemini "
         "or your own setup hears it, a headset is recognised and interrupts faster, and he stops speaking at once",
