@@ -7,10 +7,16 @@ plugins/calendar_control.py — read and change your Google Calendar by voice.
     "What's next?"                            action=next
     "Add gym tomorrow at 6pm for an hour"     action=create title=Gym start="tomorrow 18:00"
     "Delete the second one"                   action=delete event_number=2
+    "When am I free tomorrow?"                action=free   range=tomorrow
+    "Find me an hour this week"               action=free   range=this_week duration_minutes=60
+    "Move it to Friday at 3"                  action=move   event_number=1 start="2026-12-11 15:00"
+    "Remind me 30 minutes before"             action=create ... reminder_minutes=30
 
 Sign-in is shared with gmail_control — see plugins/_google_auth.py.
 Deleting goes through the on-screen confirmation (core/confirm.py); creating
 does not, because a new event is one sentence away from being removed again.
+Moving does not either: the old time is said back, so "move it back" undoes it.
+A new or moved event that overlaps another one says so, so Jarvis can mention it.
 """
 from __future__ import annotations
 
@@ -22,14 +28,16 @@ from core import confirm, outcome
 from plugins import _google_auth as gauth
 
 PLUGIN_SETTINGS = gauth.PLUGIN_SETTINGS
+_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 PLUGIN = {
     "name": "calendar_control",
     "description": (
         "Reads and edits the user's Google Calendar. Use for anything about their "
         "schedule, meetings, appointments or events: what is on today/tomorrow/this "
-        "week or on a date, finding an event, what is next, adding an event, or "
-        "deleting one. For timed alerts that are not calendar events use `reminder` "
+        "week or on a date, finding an event, what is next, adding an event (with an "
+        "optional reminder), moving one to a new time, deleting one, or finding free "
+        "time ('when am I free tomorrow', 'find me an hour this week'). For timed alerts that are not calendar events use `reminder` "
         "instead. Dates and times are the user's local time."
     ),
     "parameters": {
@@ -37,13 +45,15 @@ PLUGIN = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "enum": ["list", "search", "next", "create", "delete"],
+                "enum": ["list", "search", "next", "create", "delete", "free", "move"],
                 "description": "list = events in a range; search = find by words; "
-                               "next = the next upcoming event; create; delete",
+                               "next = the next upcoming event; create; delete; "
+                               "free = free time slots in a range; move = change an "
+                               "event's start time (keeps its length)",
             },
             "range": {
                 "type": "STRING",
-                "description": "For list: today, tomorrow, this_week, next_7_days, "
+                "description": "For list/free: today, tomorrow, this_week, next_7_days, "
                                "or a date YYYY-MM-DD. Default today.",
             },
             "query": {
@@ -53,21 +63,25 @@ PLUGIN = {
             "title": {"type": "STRING", "description": "For create: the event title"},
             "start": {
                 "type": "STRING",
-                "description": "For create: 'YYYY-MM-DD HH:MM' (24h), 'YYYY-MM-DD' for an "
-                               "all-day event, or 'today HH:MM' / 'tomorrow HH:MM'",
+                "description": "For create/move: 'YYYY-MM-DD HH:MM' (24h), 'YYYY-MM-DD' for an "
+                               "all-day event, or 'today HH:MM' / 'tomorrow HH:MM' / "
+                               "'friday HH:MM' (the next one)",
             },
-            "duration_minutes": {"type": "INTEGER", "description": "For create: length, default 60"},
+            "duration_minutes": {"type": "INTEGER", "description": "For create: length, default 60. "
+                                 "For free: the shortest slot wanted, default 30"},
+            "reminder_minutes": {"type": "INTEGER", "description": "For create: a pop-up "
+                                 "reminder this many minutes before (phone and PC)"},
             "location": {"type": "STRING", "description": "For create: optional place"},
             "description": {"type": "STRING", "description": "For create: optional notes"},
             "event_number": {
                 "type": "INTEGER",
-                "description": "For delete: the number of the event in the list you last read out",
+                "description": "For delete/move: the number of the event in the list you last read out",
             },
         },
         "required": ["action"],
     },
     "tier": "core",
-    "brief": "Google Calendar: list/search/next/create/delete events.",
+    "brief": "Google Calendar: list/search/next/create/move/delete events, find free time.",
 }
 
 # The events read out last, so "delete the second one" means something.
@@ -112,7 +126,12 @@ def _parse_start(text: str) -> tuple[dt.datetime | dt.date, bool] | None:
     text = re.sub(r"\s+", " ", text)
     today = _local_now().date()
     words = {"today": today, "tomorrow": today + dt.timedelta(days=1)}
-    m = re.match(r"^(today|tomorrow|\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2})[:.](\d{2}))?$", text)
+    for i, name in enumerate(_WEEKDAYS):   # "friday" = the next Friday, a week away if today
+        ahead = (i - today.weekday()) % 7 or 7
+        words[name] = words[name[:3]] = today + dt.timedelta(days=ahead)
+    text = re.sub(r"^(next|this|on)\s+", "", text)
+    m = re.match(r"^(today|tomorrow|[a-z]{3,9}|\d{4}-\d{2}-\d{2})(?:\s+(?:at\s+)?(\d{1,2})[:.](\d{2}))?$",
+                 text)
     if not m:
         return None
     day_word, hh, mm = m.groups()
@@ -227,16 +246,193 @@ def _create(svc, p, player) -> str:
             minutes = 60
         body["start"] = {"dateTime": when.isoformat()}
         body["end"] = {"dateTime": (when + dt.timedelta(minutes=minutes)).isoformat()}
+    reminder = p.get("reminder_minutes")
+    if reminder not in (None, ""):
+        try:
+            mins = max(0, min(40320, int(reminder)))   # Google's limit is four weeks
+            body["reminders"] = {"useDefault": False,
+                                 "overrides": [{"method": "popup", "minutes": mins}]}
+        except (TypeError, ValueError):
+            pass
 
+    clashes = [] if all_day else _clashes(svc, when, when + dt.timedelta(minutes=minutes))
     ev = svc.events().insert(calendarId="primary", body=body).execute()
     if not ev.get("id"):
         return outcome.unverified("calendar_create", "Google did not return the new event",
                                   title=title)
     _remember([ev])
     _open_editor(ev, body, player)
-    return outcome.done("calendar_create", title=title, when=_event_when(ev),
-                        undo="say 'delete it' to remove it",
-                        note="it is on screen where the user can edit it")
+    facts = {"title": title, "when": _event_when(ev), "undo": "say 'delete it' to remove it",
+             "note": "it is on screen where the user can edit it"}
+    if "reminders" in body:
+        facts["reminder"] = f"{body['reminders']['overrides'][0]['minutes']} min before"
+    return _with_clashes(outcome.done("calendar_create", clashes=len(clashes), **facts), clashes)
+
+
+def _clashes(svc, start: dt.datetime, end: dt.datetime, skip_id: str = "") -> list[dict]:
+    """Timed events that overlap [start, end) — all-day ones don't block a time."""
+    try:
+        evs = _fetch(svc, timeMin=start.isoformat(), timeMax=end.isoformat())
+    except Exception:
+        return []
+    return [e for e in evs if "dateTime" in e.get("start", {}) and e.get("id") != skip_id
+            and e.get("transparency") != "transparent"]
+
+
+def _with_clashes(result: str, clashes: list[dict]) -> str:
+    if not clashes:
+        return result
+    text = "\n".join(f"{_event_when(e)} — {e.get('summary') or '(no title)'}" for e in clashes)
+    return result + "\nIt overlaps (mention this briefly):\n" + outcome.untrusted("calendar", text)
+
+
+# ── free time ─────────────────────────────────────────────────────────────────
+
+def _hours() -> tuple[dt.time, dt.time]:
+    """The part of the day free time is looked for in (⚙ → GOOGLE), 08:00–22:00 by default."""
+    from memory.config_manager import get_plugin_setting
+
+    def t(key, default):
+        raw = str(get_plugin_setting(gauth.NAMESPACE, key, "") or "").strip()
+        m = re.match(r"^(\d{1,2})[:.]?(\d{2})?$", raw)
+        if m and int(m.group(1)) < 24:
+            return dt.time(int(m.group(1)), int(m.group(2) or 0))
+        return default
+    return t("day_start", dt.time(8, 0)), t("day_end", dt.time(22, 0))
+
+
+def free_slots(busy: list[tuple[dt.datetime, dt.datetime]], start: dt.datetime,
+               end: dt.datetime, min_minutes: int = 30) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Gaps of at least `min_minutes` between `start` and `end` not covered by `busy`.
+    Pure — no network — so it can be tested."""
+    slots, cursor = [], start
+    for b0, b1 in sorted(busy):
+        if b1 <= cursor:
+            continue
+        if b0 >= end:
+            break
+        if b0 > cursor and (b0 - cursor) >= dt.timedelta(minutes=min_minutes):
+            slots.append((cursor, min(b0, end)))
+        cursor = max(cursor, b1)
+        if cursor >= end:
+            break
+    if end > cursor and (end - cursor) >= dt.timedelta(minutes=min_minutes):
+        slots.append((cursor, end))
+    return slots
+
+
+def _round_up(t: dt.datetime, minutes: int = 15) -> dt.datetime:
+    t = t.replace(second=0, microsecond=0)
+    extra = (-t.minute) % minutes
+    return t + dt.timedelta(minutes=extra)
+
+
+def _busy(events: list[dict]) -> list[tuple[dt.datetime, dt.datetime]]:
+    out = []
+    for e in events:
+        s, f = e.get("start", {}), e.get("end", {})
+        if "dateTime" not in s or "dateTime" not in f or e.get("transparency") == "transparent":
+            continue
+        out.append((dt.datetime.fromisoformat(s["dateTime"].replace("Z", "+00:00")).astimezone(),
+                    dt.datetime.fromisoformat(f["dateTime"].replace("Z", "+00:00")).astimezone()))
+    return out
+
+
+def free_by_day(svc, first: dt.date, last: dt.date, min_minutes: int = 30,
+                per_day: int = 4) -> list[tuple[dt.date, list[tuple[dt.datetime, dt.datetime]]]]:
+    day_start, day_end = _hours()
+    lo = _day_start(first)
+    hi = _day_start(last + dt.timedelta(days=1))
+    resp = svc.events().list(calendarId="primary", singleEvents=True, orderBy="startTime",
+                             timeMin=lo.isoformat(), timeMax=hi.isoformat(),
+                             maxResults=250).execute()
+    busy = _busy([e for e in resp.get("items", []) if e.get("status") != "cancelled"])
+    now = _local_now()
+    out = []
+    d = first
+    while d <= last:
+        s = dt.datetime.combine(d, day_start).astimezone()
+        e = dt.datetime.combine(d, day_end).astimezone()
+        if d == now.date():
+            s = max(s, _round_up(now))
+        if s < e:
+            out.append((d, free_slots(busy, s, e, min_minutes)[:per_day]))
+        d += dt.timedelta(days=1)
+    return out
+
+
+def _fmt_slot(a: dt.datetime, b: dt.datetime) -> str:
+    mins = int((b - a).total_seconds() // 60)
+    length = f"{mins // 60}h{mins % 60:02d}" if mins >= 60 else f"{mins} min"
+    return f"{a.strftime('%H:%M')}–{b.strftime('%H:%M')} ({length})"
+
+
+def _free(svc, p, player) -> str:
+    r = _range(p.get("range") or "today")
+    if r is None:
+        return outcome.failed("calendar_free", "range not understood; use today, tomorrow, "
+                              "this_week, next_7_days or YYYY-MM-DD", range=p.get("range"))
+    start, end, label = r
+    try:
+        minutes = max(5, int(p.get("duration_minutes") or 30))
+    except (TypeError, ValueError):
+        minutes = 30
+    first = start.date()
+    last = (end - dt.timedelta(seconds=1)).date()
+    days = free_by_day(svc, first, last, minutes, per_day=4 if first == last else 3)
+    lines = []
+    for d, slots in days:
+        head = d.strftime("%a %d %b")
+        lines.append(f"{head}: " + (", ".join(_fmt_slot(a, b) for a, b in slots)
+                                    if slots else "no free slot that long"))
+    hs, he = _hours()
+    text = "\n".join(lines) or "Nothing left of that day."
+    _show(player, f"FREE TIME — {label.upper()} (≥{minutes} MIN)", text)
+    found = sum(len(s) for _, s in days)
+    return outcome.done("calendar_free", range=label, min_minutes=minutes, slots=found,
+                        hours=f"{hs.strftime('%H:%M')}-{he.strftime('%H:%M')}",
+                        note="offer to book one if they want") + "\n" + text
+
+
+# ── move ──────────────────────────────────────────────────────────────────────
+
+def _move(svc, p, player) -> str:
+    target = _target(p)
+    if isinstance(target, str):
+        return target
+    parsed = _parse_start(p.get("start") or "")
+    if parsed is None:
+        return outcome.ask("calendar_move", "When should it move to? I need a day and a time.",
+                           start=p.get("start"))
+    when, all_day = parsed
+    ev = svc.events().get(calendarId="primary", eventId=target["id"]).execute()
+    old_when = _event_when(ev)
+    s, f = ev.get("start", {}), ev.get("end", {})
+    if all_day:
+        days = 1
+        if "date" in s and "date" in f:
+            days = max(1, (dt.date.fromisoformat(f["date"]) - dt.date.fromisoformat(s["date"])).days)
+        patch = {"start": {"date": when.isoformat(), "dateTime": None},
+                 "end": {"date": (when + dt.timedelta(days=days)).isoformat(), "dateTime": None}}
+        new_end = None
+    else:
+        length = dt.timedelta(minutes=60)
+        if "dateTime" in s and "dateTime" in f:
+            length = (dt.datetime.fromisoformat(f["dateTime"].replace("Z", "+00:00"))
+                      - dt.datetime.fromisoformat(s["dateTime"].replace("Z", "+00:00")))
+        new_end = when + length
+        patch = {"start": {"dateTime": when.isoformat(), "date": None},
+                 "end": {"dateTime": new_end.isoformat(), "date": None}}
+    new = svc.events().patch(calendarId="primary", eventId=target["id"], body=patch).execute()
+    _remember([new])
+    clashes = [] if new_end is None else _clashes(svc, when, new_end, skip_id=target["id"])
+    _show(player, "CALENDAR — MOVED", f"{new.get('summary') or '(no title)'}\n"
+                                      f"was {old_when}\nnow {_event_when(new)}")
+    others = [a for a in (new.get("attendees") or []) if not a.get("self")]
+    return _with_clashes(outcome.done(
+        "calendar_move", was=old_when, now=_event_when(new), clashes=len(clashes),
+        guests=len(others), undo=f"say 'move it back' to return it to {old_when}",
+        note=("it has other guests; Google shows them the new time" if others else "")), clashes)
 
 
 def _open_editor(ev: dict, body: dict, player) -> None:
@@ -292,16 +488,18 @@ def _open_editor(ev: dict, body: dict, player) -> None:
         _show(player, "CALENDAR — ADDED", _describe([ev]))
 
 
-def _delete(svc, p, player) -> str:
+def _target(p: dict) -> dict | str:
+    """The event meant by event_number / query in the last list, or an outcome to return."""
     with _last_lock:
         last = list(_last)
+    action = f"calendar_{p.get('action') or 'event'}"
     target = None
     n = p.get("event_number")
     if n:
         if 1 <= int(n) <= len(last):
             target = last[int(n) - 1]
         else:
-            return outcome.failed("calendar_delete", "there is no event with that number in "
+            return outcome.failed(action, "there is no event with that number in "
                                   "the last list; list the calendar first", event_number=n)
     elif len(last) == 1:
         target = last[0]
@@ -311,10 +509,17 @@ def _delete(svc, p, player) -> str:
         if len(hits) == 1:
             target = hits[0]
         elif not hits:
-            return outcome.failed("calendar_delete", "no event in the last list matches; "
+            return outcome.failed(action, "no event in the last list matches; "
                                   "search for it first", query=p["query"])
     if target is None:
-        return outcome.ask("calendar_delete", "Which event should I delete? Tell me its number.")
+        return outcome.ask(action, "Which event? Tell me its number.")
+    return target
+
+
+def _delete(svc, p, player) -> str:
+    target = _target(p)
+    if isinstance(target, str):
+        return target
 
     def really_delete() -> str:
         s = gauth.service("calendar", "v3")
@@ -331,7 +536,7 @@ def _delete(svc, p, player) -> str:
 
 
 _ACTIONS = {"list": _list, "search": _search, "next": _next,
-            "create": _create, "delete": _delete}
+            "create": _create, "delete": _delete, "free": _free, "move": _move}
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
