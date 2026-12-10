@@ -57,8 +57,9 @@ class ProtocolTest {
     }
 
     @Test fun bodiesAreValidJson() {
-        assertEquals("""{"pin":"ABCD1234","name":"OnePlus 13"}""", Protocol.pairBody(" abcd1234", "OnePlus 13"))
-        assertEquals("""{"type":"command","text":"what's \"up\""}""", Protocol.commandBody("what's \"up\""))
+        // org.json doesn't promise key order, so compare what the bodies say, not how they're spelled
+        assertJson("""{"pin":"ABCD1234","name":"OnePlus 13"}""", Protocol.pairBody(" abcd1234", "OnePlus 13"))
+        assertJson("""{"type":"command","text":"what's \"up\""}""", Protocol.commandBody("what's \"up\""))
     }
 
     @Test fun phoneActionsFromThePc() {
@@ -71,7 +72,7 @@ class ProtocolTest {
     }
 
     @Test fun helloAndResultBodies() {
-        assertEquals("""{"type":"hello","name":"OnePlus 13","abilities":["call","text"]}""",
+        assertJson("""{"type":"hello","name":"OnePlus 13","abilities":["call","text"]}""",
             Protocol.helloBody("OnePlus 13", listOf("call", "text")))
         val r = org.json.JSONObject(Protocol.resultBody("ab12", true, "Calling", org.json.JSONObject().put("n", 1)))
         assertEquals("result", r.getString("type")); assertEquals("ab12", r.getString("id"))
@@ -100,4 +101,7 @@ class ProtocolTest {
         assertEquals(Protocol.Event.Card("New email", "", "email"), Protocol.parseEvent("""{"type":"card","title":"New email","text":"","kind":"email"}"""))
         assertNull(Protocol.parseEvent("""{"type":"card","title":"","text":""}"""))
     }
+
+    private fun assertJson(expected: String, actual: String) =
+        assertEquals(org.json.JSONObject(expected).toMap(), org.json.JSONObject(actual).toMap())
 }
