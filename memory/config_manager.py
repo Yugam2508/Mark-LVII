@@ -570,12 +570,15 @@ def save_provider_config(provider_id: str, values: dict) -> None:
 
 
 @_locked
-def save_pipeline(stt: str = None, llm: str = None, tts: str = None) -> None:
-    """Set one or more pipeline slots. `None` leaves a slot alone; '' clears it."""
+def save_pipeline(stt: str = None, llm: str = None, tts: str = None,
+                  llm_backup: str = None) -> None:
+    """Set one or more pipeline slots. `None` leaves a slot alone; '' clears it.
+    `llm_backup` is the model that answers when `llm` cannot."""
     p = get_providers()
     pipe = p.get("pipeline")
     pipe = dict(pipe) if isinstance(pipe, dict) else {}
-    for slot, value in (("stt", stt), ("llm", llm), ("tts", tts)):
+    for slot, value in (("stt", stt), ("llm", llm), ("tts", tts),
+                        ("llm_backup", llm_backup)):
         if value is not None:
             pipe[slot] = str(value).strip()
     p["pipeline"] = pipe

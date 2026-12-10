@@ -30,6 +30,7 @@ WHAT IS DELIBERATELY NOT HERE
 from __future__ import annotations
 
 import json
+import re
 import time
 import contextlib
 from importlib.util import find_spec
@@ -107,6 +108,11 @@ PRESETS: dict[str, str] = {
 # not show, and taking tools away from a capable model would be a loss for no
 # gain. Anybody can change or clear it under MORE.
 _LOCAL_BUDGET = {"max_tools": "14", "max_tool_chars": "12000"}
+
+# The context window asked of Ollama — see OpenAICompatLLM._ollama_prepare.
+# Jarvis's prompt, tools and a few turns run to about 10-12k tokens; 16k leaves
+# room. Capped at what the model was trained on.
+_OLLAMA_CONTEXT = 16384
 
 # What every entry resets when it is picked. All of these share ONE stored
 # config, so without it the model name from the last service carried over —
@@ -414,6 +420,18 @@ class OpenAICompatLLM:
         if self._vision_known and self._vision_known != self.model:
             self._vision_known = ""
 
+        # Ollama only — see `_ollama_prepare`. The model name actually sent can
+        # differ from the one chosen: a copy of it with a bigger context window.
+        # Empty and 0 both mean "the default" (the panel writes 0 into a number
+        # box nobody touched); 4096 or less means "leave Ollama alone".
+        self.context = _int_or(cfg.get("context"), _OLLAMA_CONTEXT)
+        if self.context <= 4096:
+            self.context = 0
+        self.keep_alive = str(cfg.get("keep_alive") or "30m").strip()
+        self._wire_model = ""
+        self._ollama: Optional[bool] = None
+        self._log = cfg.get("log") if callable(cfg.get("log")) else None
+
     # -- headers ------------------------------------------------------------
     def _headers(self) -> dict:
         h = {"Content-Type": "application/json"}
@@ -423,8 +441,8 @@ class OpenAICompatLLM:
 
     def _body(self, messages: list[dict], tools: list[dict] | None,
               stream: bool, temperature: float | None) -> dict:
-        body: dict[str, Any] = {"model": self.model, "messages": messages,
-                                "stream": stream}
+        body: dict[str, Any] = {"model": self._wire_model or self.model,
+                                "messages": messages, "stream": stream}
         if tools and self.caps["tools"]:
             body["tools"] = tools
             body["tool_choice"] = "auto"
@@ -525,6 +543,17 @@ class OpenAICompatLLM:
             if calls:
                 yield {"tool_calls": calls}
 
+            # Every /v1 request resets Ollama's unload timer to its default
+            # five minutes, so the keep_alive set at warm-up does not last. One
+            # empty native request puts it back; it does no inference.
+            if self._ollama:
+                try:
+                    await cl.post(f"{self._root}/api/generate", timeout=2.0,
+                                  json={"model": self._wire_model or self.model,
+                                        "keep_alive": self.keep_alive})
+                except Exception:
+                    pass
+
     def _gemini_order(self) -> list[str]:
         """The chosen model first, then spares, skipping any resting one.
 
@@ -560,6 +589,122 @@ class OpenAICompatLLM:
                 _gemini_rest[model] = time.monotonic() + (60 if r.status_code == 429 else 20)
         raise RuntimeError(last)
 
+    # -- getting ready before the first word -------------------------------
+    @property
+    def _root(self) -> str:
+        """The server without its /v1 — where Ollama's own API lives."""
+        b = self.base
+        return b[:-3] if b.endswith("/v1") else b
+
+    async def warmup(self, log=None) -> None:
+        """Load the model before anybody speaks, and on Ollama make sure it can
+        read the whole prompt.
+
+        A local server loads a model on its first request. On a 7-8B model that
+        is several seconds — spent, without this, on the first thing the user
+        says. Hosted endpoints have nothing to load and are left alone.
+        """
+        log = log or self._log or (lambda m: None)
+        if not self.model or not _is_own_hardware(self.base):
+            return
+        try:
+            async with self._httpx.AsyncClient(
+                    timeout=self.timeout, trust_env=self._trust_env) as cl:
+                if await self._is_ollama(cl):
+                    await self._ollama_prepare(cl, log)
+                    r = await cl.post(f"{self._root}/api/generate",
+                                      json={"model": self._wire_model or self.model,
+                                            "keep_alive": self.keep_alive})
+                    if r.status_code < 400:
+                        log(f"SYS: {self.model} loaded in Ollama and kept ready "
+                            f"for {self.keep_alive}.")
+                    return
+                # LM Studio, llama.cpp, vLLM, Jan: one token is enough to load
+                # it (LM Studio loads models on first use).
+                await cl.post(f"{self.base}/chat/completions",
+                              headers=self._headers(),
+                              json={"model": self.model, "max_tokens": 1,
+                                    "messages": [{"role": "user",
+                                                  "content": "hi"}]})
+        except Exception as e:
+            print(f"[LLM] warm-up skipped: {type(e).__name__}: {e}")
+
+    async def _is_ollama(self, cl) -> bool:
+        if self._ollama is None:
+            try:
+                r = await cl.get(f"{self._root}/api/version", timeout=3.0)
+                self._ollama = r.status_code == 200 and "version" in r.text
+            except Exception:
+                self._ollama = False
+        return bool(self._ollama)
+
+    async def _ollama_prepare(self, cl, log) -> None:
+        """Give the model a context window big enough for Jarvis.
+
+        THE PROBLEM
+            Ollama decides how much of a prompt a model reads from the GPU it
+            finds: 4,096 tokens on anything under 23 GB of VRAM, and on CPU.
+            Jarvis's system prompt, its tools and a few turns of conversation
+            are well past that, and Ollama does not refuse a prompt that is too
+            long — it silently drops the beginning. The beginning is the system
+            prompt. The model forgets who it is and which tools it has, and
+            nothing anywhere says so.
+
+            The /v1 API Jarvis talks has no way to ask for more (Ollama's own
+            documentation says so), so the size has to live in the model.
+
+        THE FIX
+            Ollama can make a copy of a model with different settings in a
+            fraction of a second, sharing the same weights on disk. So Jarvis
+            makes `jarvis-<model>` with `num_ctx` set, once, and talks to that.
+            Nothing is downloaded and nothing the user chose is changed.
+        """
+        want = self.context
+        if not want:
+            return
+        try:
+            r = await cl.post(f"{self._root}/api/show", json={"model": self.model})
+            info = r.json() if r.status_code < 400 else {}
+        except Exception:
+            info = {}
+        trained = 0
+        for k, v in (info.get("model_info") or {}).items():
+            if k.endswith(".context_length"):
+                try:
+                    trained = int(v)
+                except (TypeError, ValueError):
+                    pass
+        if trained:
+            want = min(want, trained)
+        have = 0
+        for line in str(info.get("parameters") or "").splitlines():
+            bits = line.split()
+            if len(bits) >= 2 and bits[0] == "num_ctx":
+                try:
+                    have = int(bits[1])
+                except ValueError:
+                    pass
+        if have >= want:
+            return
+
+        name = _ollama_copy_name(self.model, want)
+        try:
+            r = await cl.post(f"{self._root}/api/create", timeout=120.0,
+                              json={"model": name, "from": self.model,
+                                    "parameters": {"num_ctx": want},
+                                    "stream": False})
+            if r.status_code >= 400:
+                raise RuntimeError(f"{r.status_code} {_terse(r.text)}")
+        except Exception as e:
+            log(f"SYS: could not raise {self.model}'s context window ({e}). "
+                f"Ollama may cut off the start of the prompt — set the "
+                f"environment variable OLLAMA_CONTEXT_LENGTH={want} and "
+                f"restart Ollama.")
+            return
+        self._wire_model = name
+        log(f"SYS: {self.model} can now read {want:,} tokens at once "
+            f"(Ollama's default would cut the prompt short).")
+
     # -- for the settings panel ---------------------------------------------
     def models(self, timeout: float = 8.0) -> list[str]:
         """What this endpoint offers, so the panel can present a list instead of
@@ -570,7 +715,10 @@ class OpenAICompatLLM:
             r.raise_for_status()
             data = r.json()
         rows = data.get("data") if isinstance(data, dict) else data
-        return sorted({str(m.get("id")) for m in (rows or []) if m.get("id")})
+        # The context-window copies made by `_ollama_prepare` are not models
+        # anybody chose, and listing them would invite picking one.
+        return sorted({str(m.get("id")) for m in (rows or [])
+                       if m.get("id") and not str(m.get("id")).startswith("jarvis-")})
 
     # A 1x1 transparent PNG — 68 bytes, the smallest thing that is a real image.
     _PIXEL = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
@@ -675,6 +823,13 @@ class OpenAICompatLLM:
         return True, f"Answered in {took:.2f}s{note}"
 
 
+def _ollama_copy_name(model: str, ctx: int) -> str:
+    """"qwen3:8b" at 16384 -> "jarvis-qwen3-8b:16k". A valid Ollama name that
+    says what it is when somebody runs `ollama list`."""
+    base = re.sub(r"[^A-Za-z0-9._-]+", "-", model.split("/")[-1]).strip("-")
+    return f"jarvis-{base}:{max(1, ctx // 1024)}k"
+
+
 def _with_address(exc: Exception, base: str) -> Exception:
     """The same failure, carrying the address it happened at.
 
@@ -753,6 +908,12 @@ PROVIDER = {
         Field("max_tool_chars", "Tool prompt limit", kind="number", default=0,
               required=False, advanced=True,
               hint="0 = no limit. Characters of tool descriptions sent each  turn"),
+        Field("context", "Context window (Ollama)", kind="number",
+              default=_OLLAMA_CONTEXT, required=False, advanced=True,
+              hint="Tokens it reads at once. 8192 on a small GPU, 4096 = Ollama's own"),
+        Field("keep_alive", "Keep loaded (Ollama)", kind="text", default="30m",
+              required=False, advanced=True,
+              hint="How long the model stays in memory: 30m, 2h, or -1 for always"),
     ),
     "caps": {"tools": True, "tool_format": "openai"},
     "factory": _make,
