@@ -270,6 +270,25 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
       what the app's screen looked like and paste it to Claude: the words it looks for are in
       `android/.../FareCheck.kt` and are quick to adjust.
 
+## 7m. Email and calendar assistant
+
+Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
+
+- [ ] "Sort my inbox" / "what needs a reply?" → an INBOX panel grouped Needs your reply /
+      Important / FYI / Newsletters, and a one-sentence summary of who is waiting on you.
+- [ ] "Summarise number 1" → five lines: what it's about, what they want, any dates.
+- [ ] "Draft a reply to 1 saying I'll send it Thursday" → "writing it" → a REPLY DRAFT
+      panel opens and the draft is in Gmail Drafts. Nothing is sent until you press
+      SEND REPLY. Press SAVE DRAFT after editing → the same draft updates (no duplicate).
+- [ ] "Archive the newsletters" → they leave the inbox (still in All Mail). "Put them
+      back" → they return.
+- [ ] "When am I free tomorrow?" / "find me an hour this week" → FREE TIME panel
+      (08:00–22:00; change the hours in the GOOGLE settings).
+- [ ] "Add a call at <a time you're busy> and remind me 10 minutes before" → it says it
+      overlaps; the event has a 10-minute pop-up on the phone.
+- [ ] "Move it to Friday at 3" → it says the old and new time; "move it back" works.
+- [ ] Morning briefing → mentions who needs a reply; then "draft a reply to the first one".
+
 ## 7h. The PC as the hub
 
 - [ ] Say "this PC is my hub" → it says what's still needed (plug in, AUTO-START). Press AUTO-START.
