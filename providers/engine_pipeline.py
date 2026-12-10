@@ -1293,8 +1293,20 @@ class PipelineEngine:
                     return text
             except Exception:
                 pass
+            # Guest privacy (core/guest_guard.py): tell the model a stranger's
+            # voice said this, and let the tool gate know. The log line above
+            # keeps the plain words.
+            _model_text = text
+            try:
+                from core import guest_guard as _gg
+                _lab = (getattr(self, "turn_speaker", None) or {}).get("label")
+                _gg.note_turn(_lab)
+                if _lab == "other" and _gg.enabled():
+                    _model_text = "[GUEST] " + text
+            except Exception:
+                pass
             await self.send_client_content(
-                turns={"role": "user", "parts": [{"text": text}]})
+                turns={"role": "user", "parts": [{"text": _model_text}]})
         return text
 
 

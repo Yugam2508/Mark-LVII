@@ -70,6 +70,8 @@ PLUGIN_SETTINGS = {
          "type": "toggle", "default": False},
         {"key": "verify", "label": "Strict mode: confirm 'Jarvis' with the local speech model when one is loaded",
          "type": "toggle", "default": True},
+        {"key": "verify_always", "label": "Also confirm in normal/relaxed mode (adds ~0.2 s to each wake)",
+         "type": "toggle", "default": False},
         {"key": "telemetry", "label": "Keep a local log of wakes and near misses", "type": "toggle", "default": True},
     ],
     "action": {"label": "MEASURE ROOM (6 s, stay quiet)", "run": _measure},
