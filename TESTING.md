@@ -304,6 +304,9 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
 - [ ] Phone (after the app updates to Mark LXIV): CORE has a row of chips under the status line; tap FOCUS 60 →
       Jarvis starts a focus session. SYSTEMS → ACTIVE MISSIONS shows "Focus · … min left", the next trip within
       30 days, your best streak and scheduled messages (updates every ~30 s).
+- [ ] Desk mic (the PC has no good mic): phone app → PROTOCOLS → "Desk mic · PC speakers" on. Say "Hey Jarvis, what
+      time is it?" to the phone → the answer comes from the PC's speakers, not the phone. The PC log says "Phone
+      microphone live (desk mic …)". Switch it off → answers come back on the phone.
 
 ## 7k. The AC through the phone's IR blaster (Mark LXIV)
 

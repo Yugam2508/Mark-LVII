@@ -84,6 +84,8 @@ class ProtocolTest {
         assertEquals("ws://100.1.2.3:8000/ws/phone-audio?token=T&out=1&duplex=1", Protocol.audioUrl("http://100.1.2.3:8000", "T", true))
         assertEquals("wss://x.ts.net:8000/ws/phone-audio?token=T&out=1&duplex=0", Protocol.audioUrl("https://x.ts.net:8000", "T", false))
         assertEquals("ws://h:8000/ws/phone-audio?token=T&out=1&duplex=1&wake=1", Protocol.audioUrl("http://h:8000", "T", true, wake = true))
+        assertEquals("ws://h:8000/ws/phone-audio?token=T&out=0&duplex=0&wake=1",
+            Protocol.audioUrl("http://h:8000", "T", true, wake = true, pcSpeakers = true))
         assertEquals(Protocol.Event.Wake(true, true), Protocol.parseEvent("""{"type":"phone_wake","awake":true,"available":true}"""))
         assertEquals(Protocol.Event.Wake(false, false), Protocol.parseEvent("""{"type":"phone_wake","awake":false,"available":false}"""))
         assertEquals(Protocol.Event.PcStatus("MARK LXI", 23, 61, 84, true),

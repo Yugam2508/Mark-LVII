@@ -45,10 +45,12 @@ object Protocol {
     fun wsUrl(baseUrl: String, token: String): String =
         baseUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/ws?token=" + token
 
-    /** The audio socket: the phone's microphone goes up, Jarvis's voice comes down. */
-    fun audioUrl(baseUrl: String, token: String, duplex: Boolean, wake: Boolean = false): String =
+    /** The audio socket: the phone's microphone goes up, Jarvis's voice comes down. With [pcSpeakers] (desk-mic
+     *  mode) the phone is only the microphone (out=0) and Jarvis answers from the PC's
+     *  speakers; the phone can't cancel the PC's echo, so talking over Jarvis (duplex) is off then. */
+    fun audioUrl(baseUrl: String, token: String, duplex: Boolean, wake: Boolean = false, pcSpeakers: Boolean = false): String =
         baseUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") +
-            "/ws/phone-audio?token=$token&out=1&duplex=${if (duplex) 1 else 0}" + (if (wake) "&wake=1" else "")
+            "/ws/phone-audio?token=$token&out=${if (pcSpeakers) 0 else 1}&duplex=${if (duplex && !pcSpeakers) 1 else 0}" + (if (wake) "&wake=1" else "")
 
     /** Loudness of 16-bit little-endian mono PCM, 0..1 (for the display). */
     fun rms(pcm: ByteArray, length: Int = pcm.size): Float {

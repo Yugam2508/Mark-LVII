@@ -55,6 +55,9 @@ CHANGELOG = [
         "in 2 hours\". The phone sends the code (it must be in the room). Codes for your AC's model are saved once by "
         "pasting them (\"save this code as AC on: 0000 006D …\"); schedules missed while the PC slept are skipped, "
         "never run late",
+        "Desk mic: a PC without a good microphone can use the phone instead. In the phone app, Protocols, switch on "
+        "\"Desk mic · PC speakers\": the phone listens (with \"Hey Jarvis\"), Jarvis answers from the PC's speakers, "
+        "and the PC's own mic stays off while the phone is connected",
     ]},
     {"version": "LXIII", "date": "2026-12-10", "items": [
         "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "

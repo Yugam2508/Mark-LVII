@@ -40,6 +40,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("duplex", v).apply()
 
     /** Wait for "Hey Jarvis" before anything heard reaches Jarvis (the PC listens for it). */
+    /** Desk-mic mode: the phone listens, the PC's speakers answer (for a PC without a good microphone). */
+    var pcSpeakers: Boolean
+        get() = sp.getBoolean("pcSpeakers", false)
+        set(v) = sp.edit().putBoolean("pcSpeakers", v).apply()
+
     var wakeWord: Boolean
         get() = sp.getBoolean("wakeWord", true)
         set(v) = sp.edit().putBoolean("wakeWord", v).apply()
