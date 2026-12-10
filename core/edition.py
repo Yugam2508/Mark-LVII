@@ -26,12 +26,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 66                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXVI"
+MARK_NUMBER = 67                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXVII", "date": "2026-12-10", "items": [
+        "Local models work properly: on Ollama, Jarvis gives your model a 16k context window by itself (Ollama's "
+        "default of 4k silently cut off Jarvis's instructions and tools), loads it before you speak and keeps it "
+        "loaded. Setup steps are in LOCAL_MODELS.md",
+        "New backup model (providers panel → IF THINKING FAILS): if Ollama isn't running or a cloud quota runs out, "
+        "Gemini or any other model answers instead, and Jarvis goes back to the main one by itself",
+        "Small local models no longer read tool code out loud. A tool call written as text (<tool_call>, JSON and "
+        "others) is run instead, and models with no tool support get the tools as text",
+    ]},
     {"version": "LXVI", "date": "2026-12-10", "items": [
         "When an update is ready, a card shows what's new (the new Mark's list, like this one) with an UPDATE NOW "
         "button. It appears once per update, not on every check, and an update that was rolled back isn't offered "
