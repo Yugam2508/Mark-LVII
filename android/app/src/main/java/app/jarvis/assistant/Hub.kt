@@ -162,6 +162,7 @@ object Hub {
                             // Tell the PC this phone is here and what it can do, then send anything that waited.
                             webSocket.send(Protocol.helloBody(Build.MODEL, PhoneActions.abilities))
                             flushOutbox(webSocket)
+                            HomeWatch.resend { webSocket.send(it) }
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {

@@ -1,0 +1,152 @@
+# Home routines: "I'm home", "goodnight", "I'm leaving"
+
+One phrase runs the whole house: the AC (through the phone's IR blaster), the phone (do not disturb,
+ringer, alarm), the PC (lock, volume, screen), music, lights and plugs (Home Assistant), and the Amazon
+Echo. The code is `core/home/` and the voice tool is `plugins/home_routines.py`.
+
+## Try it
+
+| Say | What happens |
+|---|---|
+| "Jarvis, goodnight" | AC to 26, music paused, phone on do not disturb, PC locked, "goodnight" |
+| "I'm home" | AC on, phone back to normal, a welcome, then what came in while you were out |
+| "I'm leaving" | AC off, music paused, PC locked |
+| "Good morning" | AC off, phone off do not disturb, your morning briefing |
+| "What does goodnight do?" | the steps on screen, with how Jarvis understood each one |
+| "Add 'alarm 7:30' to goodnight" / "take the AC out of leaving" | edit a routine |
+| "Make a movie routine: lights off, AC to 24, phone silent" | a new routine |
+| "Run goodnight at 23:30 on weeknights" | a timed run (skipped, not run late, if the PC was asleep) |
+| "Run home when I get home" / "don't run leaving by itself" | presence trigger on or off |
+| "Am I home?" / "what ran last?" | presence and the last run's results |
+
+The four starter routines exist from the start; the first time you change one it is saved to
+`memory/home_routines.json`, which device sync carries to your other PCs. "Reset goodnight" brings
+the starter back.
+
+### Steps Jarvis does by itself
+
+`AC on` · `AC off` · `AC to 24` · `AC cool mode` · `phone on do not disturb` · `phone do not disturb off` ·
+`phone silent | vibrate | normal` · `alarm 7:30` · `phone volume 40` · `lock the phone` · `lock the pc` ·
+`pc volume 30` · `mute` · `screen off` · `brightness 40` · `study mode` (any Jarvis mode) · `pause music` ·
+`resume music` · `play lofi on spotify` · `bedroom light off` · `desk lamp on` · `scene movie` ·
+`wait 5 minutes` · `say welcome home` · `echo say dinner is ready` · `alexa routine lights off`
+
+Anything else ("tell me anything urgent in my email") is handed to Jarvis to do with its normal tools.
+That part needs the voice session to be connected; the steps above don't.
+
+How this differs from protocols: a protocol gives every step to the model. A home routine does the
+usual home steps itself, so it still works at 23:30 with nobody talking, when your phone leaves, or when
+Alexa asks, and it costs no model calls.
+
+## The AC needs the phone in the room
+
+The phone's IR blaster is the AC remote, so the AC only reacts when the phone is in the room and
+pointing roughly at it. When "leaving" runs because the phone left home, the phone is already in your
+pocket outside. So **on arrive/leave triggers the AC steps are skipped**, and the results say so. Saying
+"I'm leaving" before you go, or "I'm home" once you're in the room, does run them.
+
+The AC codes themselves come from `plugins/aircon.py` (save them with "save this code as AC on: …").
+
+For an AC that switches off after you've left, the room needs its own IR blaster: a Wi-Fi one (Broadlink
+RM4 mini, about S$30, through Home Assistant) or an IR LED on the Raspberry Pi hub. Then tick
+"An IR blaster stays in the room" in ⚙ → PLUGIN SETTINGS → HOME ROUTINES.
+
+## Arriving and leaving, from the phone's Wi-Fi
+
+The Jarvis app (this version or later) tells the PC whenever the phone joins or leaves Wi-Fi, with its
+Wi-Fi address. The phone counts as home when that address is on the home network: the PC's own network
+by default, or what you type in HOME ROUTINES (for example `192.168.1.0/24`). It reads no SSID and needs
+no location permission.
+
+* **Leaving** runs after the phone has been off home Wi-Fi for 10 minutes, so a Wi-Fi blip in the
+  bathroom doesn't lock your PC.
+* **Arriving** runs only after you've been away at least 15 minutes.
+* The first report after a restart only sets the state; nothing runs.
+* This needs a computer that is on: today the PC in hub mode (HUB.md), later the Raspberry Pi.
+
+Switch it off with the first tick box in HOME ROUTINES.
+
+## The Amazon Echo
+
+An Echo can't be a raw microphone or speaker for other software (Amazon doesn't expose its audio), but
+it works with Jarvis in three ways.
+
+### 1. The Echo speaks for Jarvis, and runs Alexa routines (Voice Monkey)
+
+[Voice Monkey](https://voicemonkey.io) is an Alexa skill with a web API.
+
+1. Alexa app → Skills → enable **Voice Monkey**, and sign in at voicemonkey.io.
+2. There, copy your **API token** and the **device id** of your Echo (Devices → your Echo as a speaker).
+3. In Jarvis: ⚙ → PLUGIN SETTINGS → HOME ROUTINES → paste both, then **TEST ECHO**. The Echo says
+   "Jarvis is connected to this Echo."
+
+Now `echo say dinner is ready` works as a routine step, and "make the Echo say …" works by voice.
+
+To run an **Alexa routine** from Jarvis (for anything only Alexa controls, like an Alexa plug or music on
+the Echo): in Voice Monkey make a *Routine Trigger* device; in the Alexa app make a routine
+"When: Smart Home → that trigger device"; in HOME ROUTINES add `lights off = <trigger device id>`. Then
+`alexa routine lights off` is a step.
+
+### 2. "Alexa, tell Jarvis goodnight" (your own private skill)
+
+1. [developer.amazon.com/alexa/console/ask](https://developer.amazon.com/alexa/console/ask) → **Create skill**:
+   name "Jarvis", type **Custom**, hosting **Provision your own**, template "Start from scratch".
+2. **Interaction model → JSON editor**: paste `docs/alexa-skill.json`. Save, then **Build**.
+   (If the console refuses the one-word invocation name, use "home jarvis".)
+3. **Endpoint**: the skill needs a public HTTPS address on port 443. Tailscale Funnel gives one, for just
+   this path, in an admin terminal on the hub PC:
+
+   ```
+   tailscale funnel --bg --set-path /api/home/alexa https+insecure://localhost:8000/api/home/alexa
+   ```
+
+   The endpoint is `https://<your-pc>.<tailnet>.ts.net/api/home/alexa`; choose "My development endpoint
+   is a sub-domain of a domain that has a wildcard certificate". Funnel makes **everything on port 443**
+   public, so if the phone reaches Jarvis through "Tailscale HTTPS" (`tailscale serve` on 443), move that to
+   another port first (`tailscale serve --bg --https=8443 8000`) and re-pair the phone; never funnel the
+   whole dashboard.
+4. Copy the **skill id** (amzn1.ask.skill.…) into HOME ROUTINES.
+5. **Test** tab → enable for Development. Your Echo now has the skill.
+
+Jarvis checks every request: Amazon's signature and certificate chain, the 150-second timestamp window,
+and that it is for your skill id. Anything else gets a 400/403 and nothing runs.
+
+Then say: "Alexa, tell Jarvis goodnight", "Alexa, ask Jarvis to run the movie routine", or
+"Alexa, ask Jarvis can you turn the volume down" (anything after *please / can you / could you* goes to
+Jarvis like a typed command; Alexa answers "Passing it to Jarvis", and Jarvis answers on the PC).
+
+**Without "tell Jarvis"**: in the Alexa app make a routine "When you say: goodnight" → Add action →
+**Customised** → type `tell jarvis goodnight`. Now "Alexa, goodnight" runs Jarvis's goodnight too.
+
+### 3. The Echo as the PC's speaker
+
+The simple one: say "Alexa, pair" and connect it as a Bluetooth speaker in Windows. Jarvis then talks
+through the Echo.
+
+## A webhook (Home Assistant, Tasker, IFTTT, a desk button)
+
+"Jarvis, set up home routines" shows the home key. Then:
+
+```
+POST https://<pc>:8000/api/home/run
+X-Home-Key: <the key>
+{"routine": "goodnight"}
+```
+
+Wrong keys are throttled like logins. Inside the tailnet this needs nothing else; from the internet use
+the Funnel above with `--set-path /api/home/run` as well.
+
+## Moving to the Raspberry Pi
+
+`core/home` is standard library (plus `requests` and `cryptography` for the Echo), with no Qt and no
+voice session. On the Pi, `service.py`'s `DesktopHost` is the only piece that changes: its `call_tool`
+asks the PC or the phone over the network instead of importing plugins. Presence, schedules, the Alexa
+skill and the webhook stay as they are, and run 24/7 instead of only while the PC is on.
+
+## Testing
+
+```
+python -m core.home._tests
+```
+
+No phone, Echo or network needed.
