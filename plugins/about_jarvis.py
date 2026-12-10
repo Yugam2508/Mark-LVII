@@ -27,7 +27,8 @@ GOOGLE & NOTES  email, calendar, to-dos, Drive, Notion ("add this to my Jarvis i
 THINKING  "think harder about that" / "second opinion" (OpenAI or Claude) · background research: "look into… and report back"
 STUDY  "start a 25 minute study session on chemistry" (nudges you off YouTube) · quizzes from your notes · study stats
 LIFE  morning briefing · money tracker · reading & watch list · modes (work, study, gaming) · smart home
-SELF  "run a self-check" · "what's new?" · "update yourself"
+SELF  "run a self-check" · "what's new?" · "update yourself" · "roll back the update"
+KEYS  Ctrl+K every command · F1 everything you can say · F4 mute · Esc stop talking · F2 layout
 """
 
 PLUGIN = {

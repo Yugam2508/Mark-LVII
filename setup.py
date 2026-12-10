@@ -6,6 +6,9 @@ packages in requirements.txt carry `sys_platform` markers, so a macOS or Linux
 user never pulls Windows-only libraries (and vice-versa). Then it fetches the
 Playwright browsers needed for web automation (current-OS builds only).
 
+`python setup.py --check` only prints the setup checklist (core/doctor.py): what is
+done on this computer and the one command or click that does each thing left.
+
 Two things it deliberately does NOT install:
   * the optional local wake word ("Hey Jarvis") — one-click, opt-in, from
     ⚙ → WAKE WORD inside the app;
@@ -123,7 +126,27 @@ def main() -> None:
     print("   1) Launch it:  python main.py")
     print("   2) Paste your free Gemini API key when the setup screen appears.")
     print("   3) (Optional) Enable 'Hey Jarvis' from ⚙ → WAKE WORD.")
+    print("   In the app: press Ctrl+K for every command, F1 for what Jarvis can do.")
+    _checklist()
+
+
+def _checklist() -> int:
+    """What's done and what's left (core/doctor.py). Never fails the install."""
+    try:
+        sys.path.insert(0, str(HERE))
+        from core import doctor
+        return doctor.print_report(network=True)
+    except Exception as e:
+        print(f"\n(setup checklist skipped: {e})")
+        return 0
 
 
 if __name__ == "__main__":
+    if "--check" in sys.argv:
+        for _s in ("stdout", "stderr"):
+            try:
+                getattr(sys, _s).reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+        sys.exit(_checklist())
     main()
