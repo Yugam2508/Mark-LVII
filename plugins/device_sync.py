@@ -77,6 +77,7 @@ SHARED_NAME = "long_term.json"
 SETTINGS_NAME = "settings.json"
 SECRETS_NAME = "secrets.enc"
 SEALED_NAME = "long_term.enc"          # long_term.json, encrypted, when a passphrase is set
+MEMORY_STUB = '["Memory is encrypted in long_term.enc. Update Jarvis on this computer to sync."]\n'
 FILES_DIR = "files"
 INTERVAL_SECONDS = 60
 MAX_ROUNDS = 3
@@ -351,6 +352,11 @@ def _read_shared_memory(folder: Path, passphrase: str) -> dict | None:
     plain = folder / SHARED_NAME
     data = _read_json(plain)
     if data is None and plain.exists():
+        try:
+            if isinstance(json.loads(plain.read_text(encoding="utf-8")), list):
+                return None                   # the stub, with long_term.enc gone: no memory
+        except (OSError, ValueError):
+            pass
         raise RuntimeError("The shared memory file is being synced right now; trying again later.")
     return data
 
@@ -490,13 +496,16 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
 
     # write the shared copy
     if seal:
-        # Encrypted: long_term.enc replaces long_term.json, which is removed from the shared
-        # copy (and, with git, from the next commit; old commits keep it until the history is
-        # scrubbed: `python jarvis_sync.py scrub-history`).
+        # Encrypted: long_term.enc replaces long_term.json in the shared copy (old commits keep
+        # the plain one until the history is scrubbed: `python jarvis_sync.py scrub-history`).
         if mem != theirs_mem or not sealed_mem.exists():
             _write_atomic(sealed_mem, vault.seal_text(mem, passphrase))
-        if shared_mem.exists():
-            shared_mem.unlink()
+        # long_term.json stays as a stub that is not a JSON object. A Jarvis from before
+        # this change reads it, cannot parse it as memory, and skips its whole round
+        # ("being synced right now") instead of reading a missing file as "everything was
+        # deleted" and wiping itself. It holds nothing personal.
+        if _read_json(shared_mem) is not None or not shared_mem.exists():
+            _write_atomic(shared_mem, MEMORY_STUB)
     elif mem != theirs_mem:
         _write_atomic(shared_mem, mem)
     if st != theirs_set:

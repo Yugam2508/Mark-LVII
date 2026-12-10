@@ -125,8 +125,7 @@ def scrub_history(yes: bool = False) -> int:
     if not result.startswith("in sync"):
         return 1
     folder = device_sync._folder()
-    leftovers = [p.name for p in folder.glob("*.json") if p.name == device_sync.SHARED_NAME]
-    if leftovers:
+    if device_sync._read_json(folder / device_sync.SHARED_NAME) is not None:
         print("long_term.json is still in the data folder; not scrubbing.")
         return 1
     print(f"This replaces ALL history of branch {device_sync._branch()} on\n"
