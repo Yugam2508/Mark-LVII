@@ -26,12 +26,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 65                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXV"
+MARK_NUMBER = 66                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXVI"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXVI", "date": "2026-12-10", "items": [
+        "When an update is ready, a card shows what's new (the new Mark's list, like this one) with an UPDATE NOW "
+        "button. It appears once per update, not on every check, and an update that was rolled back isn't offered "
+        "again until a newer one arrives. \"Any updates?\" shows the same list",
+        "Jarvis looks for updates every 6 hours instead of once a day (⚙ → PLUGIN SETTINGS → UPDATES, 1 to 24)",
+        "Updates are safer: only from main, never over the device-sync branch or a branch you checked out, never "
+        "over commits of your own, and a new version with a broken file is put back before Jarvis even restarts",
+    ]},
     {"version": "LXV", "date": "2026-12-10", "items": [
         "Ctrl+K opens the command palette: every button, switch and setting in one search box, plus everything "
         "you can say to Jarvis. Type a few letters and press Enter. Anything that doesn't match is sent to Jarvis "
