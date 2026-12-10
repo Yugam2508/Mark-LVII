@@ -31,6 +31,8 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
     private val cells = BatteryCells(context)
     private val phoneState = Hud.label(context, "", Hud.DIM, 8f).apply { setLineSpacing(0f, 1.7f) }
     private val missions = Hud.label(context, "", Hud.AMBER_SOFT, 9f).apply { setLineSpacing(0f, 1.6f) }
+    private val intercepts = Hud.label(context, "", Hud.SOFT, 8.5f).apply { setLineSpacing(0f, 1.6f) }
+    private val interceptHead = Hud.label(context, "", Hud.AMBER_DIM, 8f)
     private val log = Hud.label(context, "", Hud.DIM, 8.5f).apply { letterSpacing = 0.04f; setLineSpacing(0f, 1.55f) }
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
@@ -52,6 +54,21 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         ops.addView(hrow(context, Hud.label(context, "Active missions", Hud.AMBER), spacer(context), Hud.label(context, "From PC", Hud.AMBER_DIM, 8f)))
         ops.addView(missions, lp(6))
         col.addView(ops, lp(10))
+
+        // the notification digest: what piled up on the phone since the last one
+        val sig = HudPanel(context, Hud.AMBER)
+        sig.addView(hrow(context, Hud.label(context, "Signal intercepts", Hud.AMBER), spacer(context), interceptHead))
+        sig.addView(intercepts, lp(6))
+        val brief = HudButton(context, "Brief me", Hud.AMBER).apply {
+            textSize = 8.5f; setPadding(Hud.dpi(context, 10), Hud.dpi(context, 7), Hud.dpi(context, 10), Hud.dpi(context, 7))
+            setOnClickListener { Quick.run(context, "Brief me on my phone notifications: what came in and what needs an answer", "brief me") }
+        }
+        val clear = HudButton(context, "Clear", Hud.AMBER).apply {
+            textSize = 8.5f; setPadding(Hud.dpi(context, 10), Hud.dpi(context, 7), Hud.dpi(context, 10), Hud.dpi(context, 7))
+            setOnClickListener { DigestNote.clear(context); refresh() }
+        }
+        sig.addView(hrow(context, brief, View(context).apply { layoutParams = LinearLayout.LayoutParams(Hud.dpi(context, 8), 1) }, clear), lp(8))
+        col.addView(sig, lp(10))
 
         val link = HudPanel(context)
         link.addView(hrow(context, Hud.label(context, "Link topology"), spacer(context), Hud.label(context, "Tailscale · WireGuard", Hud.FAINT, 8f)))
@@ -76,7 +93,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         events.addView(log, lp(6))
         col.addView(events, lp(10))
 
-        listOf(pc, ops, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
+        listOf(pc, ops, sig, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
         refresh()
     }
 
@@ -103,6 +120,14 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
             else Gauges.G("PC POWER", 1f, "AC", Hud.AMBER),
             Gauges.G("PHONE", phonePct / 100f, if (phonePct >= 0) "$phonePct%" else "--", Hud.GREEN),
         ))
+        if (NotifyService.enabled(context)) {
+            val d = DigestNote.summary(context)
+            interceptHead.text = Digest.headline(d).uppercase()
+            intercepts.text = Digest.lines(d, 5).joinToString("\n") { "▸ $it" }.ifEmpty { "NOTHING NEW SINCE THE LAST DIGEST" }
+        } else {
+            interceptHead.text = "OFFLINE"
+            intercepts.text = "GRANT NOTIFICATION ACCESS IN PROTOCOLS"
+        }
         val m = pc?.missions.orEmpty()
         missions.text = if (m.isEmpty()) "NO ACTIVE MISSIONS" else m.joinToString("\n") { "▸ ${it.uppercase()}" }
         missions.setTextColor(if (m.isEmpty()) Hud.AMBER_DIM else Hud.AMBER_SOFT)

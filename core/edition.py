@@ -26,12 +26,30 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 68                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXVIII"
+MARK_NUMBER = 69                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXIX"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXIX", "date": "2026-12-10", "items": [
+        "Phone HUD widget: a big Jarvis widget for the home screen with the link and voice state, the PC's Mark and "
+        "battery, active missions, Jarvis's last answer and four buttons: Talk, Focus 60, My day and AC",
+        "Quick Settings tiles: Focus 60, AC on/off (through the IR blaster) and Desk mic join the Jarvis tile in the "
+        "pull-down panel",
+        "Lock-screen controls: the Jarvis notification now shows the last answer and has an Ask box, so you can type a "
+        "command without opening the app, plus Talk and Focus 60 (or Mute and Stop while listening). Answers to "
+        "anything started from a widget, tile or the lock screen arrive as a notification",
+        "Smartwatch: those answers are ordinary notifications that a watch mirrors, with an Ask box that takes your "
+        "voice on Wear OS. Switch on \"Replies to lock screen & watch\" (Protocols) to get every answer there",
+        "Notification digest: everything that piled up on the phone, folded by app (\"WhatsApp ×7 · Mum, Ravi +2\"), "
+        "answerable chats and missed calls first. It's on SYSTEMS (Signal intercepts), as a notification with Brief "
+        "me and Clear, and Jarvis can read it: \"what's on my phone?\"",
+        "Automation triggers on the phone: at a time (\"weekdays 7:30 → show me my day\") or when you arrive at or "
+        "leave a place (\"arrive home → turn the AC on\"), Jarvis runs a command. Set them in Protocols (with presets) "
+        "or just say \"when I get home, turn on the AC\" to Jarvis",
+        "Long-press the Jarvis app icon for Talk, Focus 60, My day and the digest",
+    ]},
     {"version": "LXVIII", "date": "2026-12-10", "items": [
         "Jarvis now learns from what you say: after each chat it saves the lasting facts you mentioned (your "
         "sister's new job, your gym days, how you take your coffee) without being told to. \"What have you picked "
