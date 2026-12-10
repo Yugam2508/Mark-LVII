@@ -1253,6 +1253,8 @@ async def test_new_voices():
     check("kokoro: phoneme language follows the voice",
           tts_kokoro._lang_of("bm_george") == "en-gb"
           and tts_kokoro._lang_of("af_heart") == "en-us")
+
+
 def test_speech_text():
     """What the model wrote versus what the voice is given."""
     from providers import speech_text as st
