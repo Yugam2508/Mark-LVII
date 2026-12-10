@@ -311,7 +311,7 @@ object PhoneActions {
         val pi = android.app.PendingIntent.getActivity(context, 7, tap.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
         val n = android.app.Notification.Builder(context, "from_pc")
-            .setSmallIcon(android.R.drawable.ic_menu_send)
+            .setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.CYAN)
             .setContentTitle(title.ifBlank { "From Jarvis" })
             .setContentText(text.take(200))
             .setStyle(android.app.Notification.BigTextStyle().bigText(text.take(2000)))

@@ -1,71 +1,95 @@
 package app.jarvis.assistant
 
 import android.content.Context
-import android.graphics.Color
-import android.text.InputType
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
-import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * The conversation screen, built in code so the same panel is the app's main screen AND the overlay
- * that opens when Jarvis is the phone's assistant (long-press power).
+ * CORE: the home screen, and also the assistant overlay that opens on long-press power.
  *
- * The microphone is open (see LiveAudio): just talk. Jarvis's voice plays here, the same voice as on the
- * PC. Everything said and everything Jarvis shows on the PC (cards, notices) is listed below the display.
+ * The particle hologram sits in the middle with four live readouts wired to it (PC load, PC power, voice,
+ * link). Under it: what Jarvis is doing, the last exchange decoding in as it arrives, any authorisation
+ * waiting on you (press and hold to confirm), the live voice wave, and a box to type in beside the mic.
+ *
+ * The microphone is open (see LiveAudio): just talk. Tap the hologram to talk without the wake word, tap it
+ * while Jarvis speaks to cut it off, long-press it to send it back to waiting.
  */
 class ConversationPanel(
     context: Context,
     private val listenOnShow: Boolean = false,
     /** Called when the PC no longer knows this phone, so the app can go back to the connect screen. */
     private val onUnpaired: (() -> Unit)? = null,
+    /** Opens the full conversation (the Comms screen); null in the overlay. */
+    private val onOpenComms: (() -> Unit)? = null,
+    /** Lets the shell show the link and the subtitle. */
+    private val shell: HudShell? = null,
 ) : LinearLayout(context), Hub.Listener, LiveAudio.Listener {
 
     private val prefs = Prefs(context)
     private val holo = HoloView(context)
-    private val status = TextView(context)
-    private val hint = TextView(context)
-    private val pcLine = TextView(context)
-    private val log = TextView(context)
-    private val scroll = ScrollView(context)
-    private val input = EditText(context)
-    private val mic = Button(context)
-    private val confirmBar = LinearLayout(context)
-    private val confirmText = TextView(context)
+    private val greet = Hud.label(context, "")
+    private val clock = Hud.text(context, "", 30f, Hud.TEXT, Hud.thin)
+    private val meta = Hud.label(context, "", Hud.FAINT, 8f).apply { gravity = Gravity.END; setLineSpacing(0f, 1.6f) }
+    private val satLoad = Satellite(context, "PC · LOAD")
+    private val satPower = Satellite(context, "PC · POWER")
+    private val satVoice = Satellite(context, "VOICE", Hud.AMBER)
+    private val satLink = Satellite(context, "LINK")
+    private val stateLine = Hud.label(context, "", Hud.ICE, 10f).apply { gravity = Gravity.CENTER; letterSpacing = 0.5f }
+    private val heard = Hud.text(context, "", 13f, Hud.SOFT).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+    private val reply = Hud.text(context, "", 15.5f, Hud.TEXT).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+    private val seq = Hud.label(context, "SEQ 0x0000", Hud.FAINT, 8f)
+    private val confirm = HudPanel(context, Hud.AMBER)
+    private val confirmText = Hud.text(context, "", 14f, Hud.AMBER_SOFT)
+    private val confirmState = Hud.label(context, "HOLD TO CONFIRM", Hud.AMBER, 10f)
+    private val hold = HoldButton(context, Hud.AMBER) { answerConfirm(true) }
+    private val wave = VoiceWave(context)
+    private val input = HudField(context, "Type, or just talk")
+    private val mic = ReactorButton(context)
     private var confirmTitle = ""
-    private val lines = StringBuilder()
+    private var seqNo = 0x3F20
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(Color.rgb(2, 8, 12))
-        setPadding(dp(14), dp(10), dp(14), dp(10))
+        val side = Hud.dpi(context, 16)
+        setPadding(side, Hud.dpi(context, 4), side, Hud.dpi(context, 6))
+        clipChildren = false
 
-        status.setTextColor(Color.rgb(90, 140, 160)); status.textSize = 12f; status.gravity = Gravity.CENTER
-        val top = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        // Every switch lives behind this button (phones have no menu key). Not in the assistant overlay.
-        (context as? MainActivity)?.let { act ->
-            top.addView(Button(context).apply {
-                text = "⋮"; textSize = 20f; setBackgroundColor(Color.TRANSPARENT); setTextColor(Color.rgb(0, 212, 255))
-                contentDescription = "Permissions and setup"
-                setOnClickListener { act.showSetup() }
-            }, LayoutParams(dp(48), dp(48)))
+        // greeting and time
+        val left = LinearLayout(context).apply { orientation = VERTICAL; addView(greet); addView(clock) }
+        addView(hrow(context, left, spacer(context), meta), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // the hologram with its four readouts
+        val stage = FrameLayout(context).apply { clipChildren = false }
+        stage.addView(holo, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val sw = Hud.dpi(context, 112); val sh = Hud.dpi(context, 62)
+        stage.addView(satLoad, FrameLayout.LayoutParams(sw, sh, Gravity.TOP or Gravity.START))
+        stage.addView(satPower, FrameLayout.LayoutParams(sw, sh, Gravity.TOP or Gravity.END))
+        stage.addView(satVoice, FrameLayout.LayoutParams(sw, sh, Gravity.BOTTOM or Gravity.START))
+        stage.addView(satLink, FrameLayout.LayoutParams(sw, sh, Gravity.BOTTOM or Gravity.END))
+        stage.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            holo.targets = listOf(satLoad, satPower, satVoice, satLink).map { s ->
+                val top = s.top < stage.height / 2
+                floatArrayOf((s.left + s.right) / 2f, if (top) s.bottom.toFloat() else s.top.toFloat())
+            }
         }
-        addView(top, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        // How the PC is doing, updated every few seconds while linked.
-        pcLine.setTextColor(Color.rgb(70, 120, 140)); pcLine.textSize = 11f; pcLine.gravity = Gravity.CENTER
-        pcLine.typeface = android.graphics.Typeface.MONOSPACE
-        addView(pcLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(holo, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1.3f))
-        // What Jarvis is doing right now, in words: waiting for "Hey Jarvis", listening, speaking.
-        hint.setTextColor(Color.rgb(0, 212, 255)); hint.textSize = 14f; hint.gravity = Gravity.CENTER
-        hint.setPadding(0, dp(2), 0, dp(6))
-        addView(hint, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        // Tap the orb to talk without the wake word; long-press to send it back to waiting.
+        addView(stage, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Hud.dpi(context, 6) })
         holo.setOnClickListener {
             when {
                 !LiveAudio.running -> toggleMic()
@@ -74,46 +98,63 @@ class ConversationPanel(
             }
         }
         holo.setOnLongClickListener { LiveAudio.sleepNow(); true }
+        holo.contentDescription = "Jarvis. Tap to talk, long-press to stop listening"
+        satLink.setOnClickListener { if (!Hub.connected && !vpnUp()) openTailscale() }
 
-        log.setTextColor(Color.rgb(220, 235, 245)); log.textSize = 15f
-        log.setOnLongClickListener {
-            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Jarvis conversation", lines.toString().trim()))
-            android.widget.Toast.makeText(context, "Conversation copied", android.widget.Toast.LENGTH_SHORT).show()
-            true
+        addView(stateLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Hud.dpi(context, 8); bottomMargin = Hud.dpi(context, 8) })
+
+        // the last exchange
+        val transcript = HudPanel(context)
+        transcript.addView(hrow(context, Hud.label(context, "Transcript"), spacer(context), seq))
+        transcript.addView(heard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 6) })
+        transcript.addView(Hud.label(context, "Jarvis", Hud.AMBER), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 9) })
+        transcript.addView(reply, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 4) })
+        transcript.minimumHeight = Hud.dpi(context, 118)
+        transcript.setOnClickListener { onOpenComms?.invoke() }
+        transcript.setOnLongClickListener { copyConversation(); true }
+        addView(transcript, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // an authorisation waiting on you
+        confirm.addView(Hud.label(context, "Authorisation required", Hud.AMBER))
+        confirm.addView(confirmText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 6) })
+        val holdCol = LinearLayout(context).apply {
+            orientation = VERTICAL; addView(confirmState)
+            addView(Hud.label(context, "Or cancel", Hud.AMBER_DIM, 8f).apply { setPadding(0, Hud.dpi(context, 4), 0, 0) })
         }
-        scroll.addView(log)
-        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        val cancel = HudButton(context, "Cancel", Hud.AMBER).apply { setOnClickListener { answerConfirm(false) } }
+        val holdRow = hrow(context, hold, holdCol, spacer(context), cancel)
+        hold.layoutParams = LayoutParams(Hud.dpi(context, 60), Hud.dpi(context, 60)).apply { marginEnd = Hud.dpi(context, 12) }
+        confirm.addView(holdRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 8) })
+        confirm.visibility = GONE
+        addView(confirm, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 8) })
 
-        // A confirmation waiting on the PC (a text to send, an install): answer it right here.
-        confirmBar.orientation = VERTICAL
-        confirmBar.setBackgroundColor(Color.argb(235, 40, 22, 0))
-        confirmBar.setPadding(dp(10), dp(8), dp(10), dp(8))
-        confirmText.setTextColor(Color.rgb(255, 200, 120)); confirmText.textSize = 14f
-        confirmBar.addView(confirmText)
-        val answers = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.END }
-        answers.addView(Button(context).apply { text = "CANCEL"; setOnClickListener { answerConfirm(false) } })
-        answers.addView(Button(context).apply { text = "CONFIRM"; setOnClickListener { answerConfirm(true) } })
-        confirmBar.addView(answers)
-        confirmBar.visibility = GONE
-        addView(confirmBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(wave, LayoutParams(LayoutParams.MATCH_PARENT, Hud.dpi(context, 30)).apply { topMargin = Hud.dpi(context, 4) })
 
-        val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        input.hint = "Just talk, or type here"; input.setHintTextColor(Color.rgb(80, 110, 125))
-        input.setTextColor(Color.WHITE); input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        input.imeOptions = EditorInfo.IME_ACTION_SEND; input.maxLines = 3
+        // type, or the mic
+        input.imeOptions = EditorInfo.IME_ACTION_SEND
+        input.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        input.maxLines = 3
         input.setOnEditorActionListener { _, _, _ -> sendTyped(); true }
-        row.addView(input, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        mic.setOnClickListener { toggleMic() }
-        row.addView(mic, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        mic.setOnClickListener { if (input.text.isNotBlank()) sendTyped() else toggleMic() }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) { mic.send = !s.isNullOrBlank() }
+        })
+        val composer = hrow(context, input, mic)
+        input.layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        mic.layoutParams = LayoutParams(Hud.dpi(context, 52), Hud.dpi(context, 52)).apply { marginStart = Hud.dpi(context, 10) }
+        addView(composer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 4) })
 
-        Hub.history.forEach { append(it.speaker, it.text) }
-        render()
+        Hub.history.lastOrNull { it.speaker == "user" }?.let { heard.text = "“${it.text}”" }
+        Hub.history.lastOrNull { it.speaker != "user" }?.let { reply.text = it.text }
+        Telemetry.pc?.let { showPc(it) } ?: run { satLoad.set("--", "AWAITING PC"); satPower.set("--", "AWAITING PC") }
+        refreshClock()
         refreshMic()
+        listOf(satLoad, satPower, satVoice, satLink).forEachIndexed { i, s -> Hud.bootIn(s, 2 + i, dy = Hud.dp(context, 10f)) }
+        Hud.bootIn(transcript, 6, dy = Hud.dp(context, 14f))
     }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -122,6 +163,7 @@ class ConversationPanel(
         LiveAudio.add(this)
         // Listening is the default: the app and the assistant overlay both open the microphone.
         if (prefs.openMic || listenOnShow) LinkService.start(context, listen = true)
+        onState(LiveAudio.state, 0f)
     }
 
     override fun onDetachedFromWindow() {
@@ -130,18 +172,30 @@ class ConversationPanel(
         super.onDetachedFromWindow()
     }
 
+    private fun refreshClock() {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        greet.text = when (h) { in 5..11 -> "GOOD MORNING"; in 12..16 -> "GOOD AFTERNOON"; in 17..21 -> "GOOD EVENING"; else -> "LATE SHIFT" }
+        clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        val pc = Telemetry.pc
+        meta.text = SimpleDateFormat("EEE dd MMM", Locale.getDefault()).format(Date()).uppercase() + "\n" +
+            "PC · ${(pc?.mark?.ifBlank { null } ?: "JARVIS").uppercase()}\n" + if (Hub.connected) "SYS NOMINAL" else "LINK DOWN"
+        meta.setTextColor(if (Hub.connected) Hud.FAINT else Hud.AMBER_DIM)
+        postDelayed({ if (isAttachedToWindow) refreshClock() }, 15_000)
+    }
+
     // ── Hub ──────────────────────────────────────────────────────────────────
 
     override fun onConnection(connected: Boolean, detail: String) {
         if (!connected && !prefs.paired) onUnpaired?.let { post(it) }
         val vpnOff = !connected && !vpnUp()
-        status.text = when {
-            connected -> "● connected to your PC"
-            vpnOff -> "○ Tailscale looks off — tap here to open it"
-            else -> "○ $detail"
-        }
-        status.setTextColor(if (connected) Color.rgb(0, 255, 136) else Color.rgb(255, 160, 60))
-        status.setOnClickListener(if (vpnOff) OnClickListener { openTailscale() } else null)
+        satLink.accent = if (connected) Hud.CYAN else Hud.AMBER
+        satLink.set(if (connected) "ON" else "OFF", when {
+            connected -> "TAILSCALE · PC"
+            vpnOff -> "TAP: TAILSCALE OFF"
+            else -> detail.uppercase().take(22)
+        })
+        shell?.setLink(connected)
+        refreshClock()
     }
 
     private fun vpnUp(): Boolean = try {
@@ -157,49 +211,82 @@ class ConversationPanel(
 
     override fun onEvent(event: Protocol.Event) {
         when (event) {
-            is Protocol.Event.Said -> { append(event.speaker, event.text); render() }
+            is Protocol.Event.Said -> {
+                seqNo++; seq.text = "SEQ 0x%04X".format(seqNo)
+                if (event.speaker == "user") Hud.decode(heard, "“${event.text}”") else Hud.decode(reply, event.text)
+            }
             is Protocol.Event.Card -> {
                 if (event.kind == "confirm") { showConfirm(event.title, event.text); return }
-                if (event.kind == "confirm_done") { confirmBar.visibility = GONE; confirmTitle = ""; return }
-                lines.append("▣ ").append(event.title.uppercase())
-                if (event.text.isNotEmpty()) lines.append("\n").append(event.text)
-                lines.append("\n\n"); render()
+                if (event.kind == "confirm_done") { confirm.visibility = GONE; confirmTitle = ""; return }
+                seqNo++; seq.text = "SEQ 0x%04X".format(seqNo)
+                Hud.decode(reply, if (event.text.isNotEmpty()) "${event.title}: ${event.text}" else event.title)
             }
             is Protocol.Event.Wake -> onState(LiveAudio.state, 0f)
-            is Protocol.Event.PcStatus -> {
-                val bat = if (event.battery >= 0) " · BATTERY ${event.battery}%${if (event.charging) " charging" else ""}" else ""
-                pcLine.text = "PC · ${event.mark.ifBlank { "JARVIS" }} · CPU ${event.cpu}% · MEM ${event.mem}%$bat"
-                pcLine.setTextColor(if (event.battery in 0..15 && !event.charging) Color.rgb(255, 120, 80) else Color.rgb(70, 120, 140))
-            }
+            is Protocol.Event.PcStatus -> showPc(event)
             is Protocol.Event.System, is Protocol.Event.Status, is Protocol.Event.PhoneAction -> Unit
         }
     }
 
+    private fun showPc(e: Protocol.Event.PcStatus) {
+        satLoad.set("${e.cpu}%", "MEM ${e.mem}%")
+        if (e.battery >= 0) {
+            satPower.set("${e.battery}%", if (e.charging) "CHARGING" else "ON BATTERY")
+            satPower.accent = if (e.battery in 0..15 && !e.charging) Hud.RED else Hud.CYAN
+        } else satPower.set("AC", "MAINS POWER")
+    }
+
     private fun showConfirm(title: String, text: String) {
         confirmTitle = title
-        confirmText.text = "Jarvis needs your OK: $title\n$text"
-        confirmBar.visibility = VISIBLE
+        confirmText.text = if (text.isNotEmpty()) "$title\n$text" else title
+        confirmState.text = "HOLD TO CONFIRM"; confirmState.setTextColor(Hud.AMBER)
+        hold.reset()
+        confirm.visibility = VISIBLE
+        Hud.bootIn(confirm, 0, dy = Hud.dp(context, 16f))
     }
 
     private fun answerConfirm(accepted: Boolean) {
         if (confirmTitle.isNotEmpty()) Hub.sendRaw(Protocol.confirmBody(confirmTitle, accepted))
-        confirmBar.visibility = GONE
-        confirmTitle = ""
         ConfirmNote.clear(context)
+        confirmTitle = ""
+        if (accepted) {
+            confirmState.text = "CONFIRMED ✓"; confirmState.setTextColor(Hud.GREEN)
+            postDelayed({ confirm.visibility = GONE }, 700)
+        } else confirm.visibility = GONE
     }
 
     // ── the voice ────────────────────────────────────────────────────────────
 
     override fun onState(state: LiveAudio.State, level: Float) {
         val waiting = LiveAudio.wakeMode && LiveAudio.wakeAvailable && !LiveAudio.awake
-        hint.text = when {
-            !LiveAudio.running -> "Not listening — tap the orb or LISTEN"
-            LiveAudio.muted -> "Muted — tap UNMUTE"
-            state == LiveAudio.State.CONNECTING -> "Connecting to your PC…"
-            state == LiveAudio.State.SPEAKING -> if (prefs.duplex) "Speaking — talk to interrupt" else "Speaking…"
-            waiting -> "Say “Hey Jarvis” — or tap the orb"
-            LiveAudio.wakeMode && !LiveAudio.wakeAvailable -> "Listening (the wake word isn't set up on the PC yet)"
-            else -> "Listening — just talk"
+        val word = when {
+            !LiveAudio.running -> "OFFLINE"
+            LiveAudio.muted -> "MUTED"
+            state == LiveAudio.State.CONNECTING -> "LINKING"
+            state == LiveAudio.State.SPEAKING -> "SPEAKING"
+            waiting -> "STANDBY"
+            else -> "LISTENING"
+        }
+        val line = "◂ $word ▸"
+        if (stateLine.text.toString() != line) {
+            stateLine.text = line
+            stateLine.setTextColor(if (word == "SPEAKING") Hud.AMBER else if (word == "OFFLINE" || word == "MUTED") Hud.FAINT else Hud.ICE)
+            satVoice.set(when (word) { "STANDBY" -> "WAKE"; "LISTENING" -> "LIVE"; "SPEAKING" -> "TALK"; "OFFLINE" -> "OFF"; else -> word.take(5) },
+                when {
+                    !LiveAudio.running -> "TAP THE CORE"
+                    LiveAudio.muted -> "TAP MIC TO UNMUTE"
+                    state == LiveAudio.State.SPEAKING -> if (prefs.duplex) "TALK TO INTERRUPT" else "SPEAKING"
+                    waiting -> "SAY “HEY JARVIS”"
+                    LiveAudio.wakeMode && !LiveAudio.wakeAvailable -> "NO WAKE WORD ON PC"
+                    else -> "JUST TALK"
+                })
+            shell?.setSubtitle(when (word) {
+                "STANDBY" -> "Voice channel open · wake phrase armed"
+                "LISTENING" -> "Voice channel open · listening"
+                "SPEAKING" -> "Voice channel open · Jarvis speaking"
+                "LINKING" -> "Opening voice channel to PC"
+                "MUTED" -> "Voice channel muted"
+                else -> "Voice channel closed · tap the core"
+            })
         }
         holo.state = when (state) {
             LiveAudio.State.LISTENING -> if (LiveAudio.muted || waiting) HoloView.State.IDLE else HoloView.State.LISTENING
@@ -208,18 +295,20 @@ class ConversationPanel(
             LiveAudio.State.OFF -> HoloView.State.IDLE
         }
         holo.level = maxOf(holo.level, level)
+        wave.level = maxOf(wave.level, level)
         refreshMic()
     }
 
     private fun refreshMic() {
-        mic.text = when {
-            !LiveAudio.running -> "LISTEN"
-            LiveAudio.muted -> "UNMUTE"
-            else -> "MUTE"
+        mic.mode = when {
+            !LiveAudio.running -> ReactorButton.OFF
+            LiveAudio.muted -> ReactorButton.MUTED
+            else -> ReactorButton.LIVE
         }
+        mic.contentDescription = when (mic.mode) { ReactorButton.OFF -> "Start listening"; ReactorButton.MUTED -> "Unmute"; else -> "Mute" }
     }
 
-    /** LISTEN starts the open microphone; MUTE/UNMUTE pauses sending without hanging up. */
+    /** The mic starts the open microphone; then it mutes and unmutes without hanging up. */
     private fun toggleMic() {
         when {
             !LiveAudio.running -> { prefs.openMic = true; LinkService.start(context, listen = true) }
@@ -229,8 +318,8 @@ class ConversationPanel(
 
     fun startListening() { if (!LiveAudio.running) LinkService.start(context, listen = true) }
 
-    /** The assistant overlay was dismissed: stop talking, but leave the link up. */
-    fun stopAll() { /* the microphone stays open in the background service until you stop it */ }
+    /** The assistant overlay was dismissed: the microphone stays open in the background service until you stop it. */
+    fun stopAll() = Unit
 
     // ── typing ───────────────────────────────────────────────────────────────
 
@@ -238,17 +327,102 @@ class ConversationPanel(
         val t = input.text.toString().trim()
         if (t.isEmpty()) return
         input.setText("")
-        if (Hub.send(t)) holo.state = HoloView.State.THINKING else { append("jarvis", "Not connected to your PC."); render() }
+        if (Hub.send(t)) holo.state = HoloView.State.THINKING else Hud.decode(reply, "Not connected to your PC.")
     }
 
-    // ── the log ──────────────────────────────────────────────────────────────
-
-    private fun append(who: String, text: String) {
-        lines.append(if (who == "user") "YOU   " else "JARVIS   ").append(text).append("\n\n")
+    private fun copyConversation() {
+        val text = Hub.history.joinToString("\n\n") { (if (it.speaker == "user") "YOU   " else "JARVIS   ") + it.text }
+        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Jarvis conversation", text))
+        android.widget.Toast.makeText(context, "Conversation copied", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    private fun render() {
-        log.text = lines.toString().trimEnd()
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    /** A readout wired to the hologram: caption, a big value, a small detail line. */
+    class Satellite(context: Context, caption: String, accent: Int = Hud.CYAN) : HudPanel(context, accent) {
+        private val cap = Hud.label(context, caption, if (accent == Hud.AMBER) Hud.AMBER else Hud.DIM, 8f)
+        private val value = Hud.text(context, "--", 22f, if (accent == Hud.AMBER) Hud.AMBER_SOFT else Hud.TEXT, Hud.thin)
+        private val detail = Hud.label(context, "", if (accent == Hud.AMBER) Hud.AMBER_DIM else Hud.FAINT, 7f)
+
+        init {
+            setPadding(Hud.dpi(context, 10), Hud.dpi(context, 7), Hud.dpi(context, 8), Hud.dpi(context, 6))
+            addView(cap); addView(value); addView(detail)
+            detail.maxLines = 1; detail.ellipsize = TextUtils.TruncateAt.END
+        }
+
+        fun set(v: String, d: String) {
+            if (value.text.toString() != v) Hud.decode(value, v, 260)
+            detail.text = d.uppercase()
+        }
     }
+}
+
+/** Three layered waves across the screen that swell with the voice. */
+class VoiceWave(context: Context) : View(context) {
+    var level = 0f
+    private var t = 0f
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val path = android.graphics.Path()
+    private val ticker = object : Runnable { override fun run() { t += 0.016f; level *= 0.94f; invalidate(); postOnAnimation(this) } }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
+    override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val mid = height / 2f; val amp = height * 0.45f
+        val lv = level.coerceIn(0.04f, 1f)
+        for (l in 0..2) {
+            p.color = Hud.alpha(if (l == 1) Hud.AMBER else Hud.CYAN, 0.6f - l * 0.15f); p.strokeWidth = Hud.dp(context, 1.2f)
+            path.reset()
+            var x = 0f
+            while (x <= w) {
+                val e = sin((x / w) * PI.toFloat())
+                val y = mid + sin(x * 0.03f + t * (6 + l * 2) + l) * sin(x * 0.0065f - t * 2) * amp * lv * e * (1 - l * 0.25f)
+                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                x += Hud.dp(context, 2.5f)
+            }
+            c.drawPath(path, p)
+        }
+    }
+}
+
+/** The mic: a reactor of counter-rotating arcs around a lit core. Becomes a send arrow while you type. */
+class ReactorButton(context: Context) : View(context) {
+    var mode = OFF
+        set(v) { field = v; invalidate() }
+    var send = false
+        set(v) { field = v; invalidate() }
+    private var t = 0f
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ticker = object : Runnable { override fun run() { t += 0.016f; invalidate(); postOnAnimation(this) } }
+
+    init { isClickable = true; isFocusable = true }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
+    override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+
+    override fun onDraw(c: Canvas) {
+        val cx = width / 2f; val cy = height / 2f; val r = min(cx, cy) - Hud.dp(context, 2f); val d = Hud.dp(context, 1f)
+        val col = when { send -> Hud.AMBER; mode == LIVE -> Hud.CYAN; mode == MUTED -> Hud.AMBER; else -> Hud.FAINT }
+        p.style = Paint.Style.FILL; p.shader = null; p.color = 0xFF020A10.toInt(); c.drawCircle(cx, cy, r, p)
+        p.style = Paint.Style.STROKE
+        for (k in 0..2) {
+            val rr = r - k * r * 0.22f
+            val dir = if (k % 2 == 0) 1 else -1
+            val speed = if (mode == LIVE || send) (k + 1) * 60f else 10f
+            p.color = Hud.alpha(col, 0.9f - k * 0.25f); p.strokeWidth = if (k == 0) d * 2 else d
+            val s = dir * t * speed
+            c.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, s, 270f, false, p)
+        }
+        if (send) {
+            p.color = Hud.AMBER; p.strokeWidth = d * 2.2f; p.strokeCap = Paint.Cap.ROUND
+            val a = r * 0.32f
+            c.drawLine(cx, cy + a, cx, cy - a, p); c.drawLine(cx - a * 0.7f, cy - a * 0.3f, cx, cy - a, p); c.drawLine(cx + a * 0.7f, cy - a * 0.3f, cx, cy - a, p)
+            return
+        }
+        p.style = Paint.Style.FILL
+        val core = r * 0.3f * (if (mode == LIVE) 1f + 0.08f * abs(sin(t * 4)) else 1f)
+        p.shader = RadialGradient(cx, cy, core, intArrayOf(0xFFFFFFFF.toInt(), col, Hud.alpha(col, 0f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, core, p); p.shader = null
+        if (mode == MUTED) { p.style = Paint.Style.STROKE; p.color = Hud.AMBER; p.strokeWidth = d * 2; c.drawLine(cx - r * 0.45f, cy + r * 0.45f, cx + r * 0.45f, cy - r * 0.45f, p) }
+    }
+
+    companion object { const val OFF = 0; const val LIVE = 1; const val MUTED = 2 }
 }

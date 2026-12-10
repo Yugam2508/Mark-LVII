@@ -26,12 +26,19 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 62                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXII"
+MARK_NUMBER = 63                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-11-27"
+DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXIII", "date": "2026-12-10", "items": [
+        "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "
+        "readouts of your PC, and four screens (Core, Comms, Systems, Protocols) in angled glass panels. Anything "
+        "that needs your OK is now press-and-hold, so it can't happen by an accidental tap",
+        "The phone app updates itself: every change is built on GitHub and the app offers it under Protocols, "
+        "System update. No more USB debugging or cable. One-time setup: android/README.md, \"Updates\"",
+    ]},
     {"version": "LXII", "date": "2026-11-27", "items": [
         "\"What's the cheapest cab to Changi?\" — Jarvis checks Grab, Gojek, TADA and Zig on your phone one after another "
         "(it opens each app, enters the destination and reads the fare it quotes), shows them side by side with the "

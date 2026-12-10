@@ -1,0 +1,230 @@
+package app.jarvis.assistant
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.os.BatteryManager
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * SYSTEMS: everything Jarvis runs on, live. The workstation's gauges and CPU history, the link from this
+ * phone through Tailscale to the PC with packets moving along it, this phone's own state, the home hub
+ * slot (waiting for the Raspberry Pi), and the running event log.
+ */
+class SystemsPanel(context: Context, private val shell: HudShell? = null) : ScrollView(context), Hub.Listener {
+    private val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val pcTitle = Hud.label(context, "Workstation")
+    private val pcState = Hud.label(context, "", Hud.GREEN)
+    private val gauges = Gauges(context)
+    private val bars = CpuBars(context)
+    private val topo = Topology(context)
+    private val cells = BatteryCells(context)
+    private val phoneState = Hud.label(context, "", Hud.DIM, 8f).apply { setLineSpacing(0f, 1.7f) }
+    private val log = Hud.label(context, "", Hud.DIM, 8.5f).apply { letterSpacing = 0.04f; setLineSpacing(0f, 1.55f) }
+    private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    init {
+        isVerticalScrollBarEnabled = false
+        val side = Hud.dpi(context, 16)
+        col.setPadding(side, Hud.dpi(context, 4), side, Hud.dpi(context, 12))
+        addView(col)
+        val lp = { top: Int -> LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, top) } }
+
+        val pc = HudPanel(context)
+        pc.addView(hrow(context, pcTitle, spacer(context), pcState))
+        pc.addView(gauges, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 112)).apply { topMargin = Hud.dpi(context, 6) })
+        pc.addView(Hud.label(context, "CPU · last minutes", Hud.FAINT, 7f))
+        pc.addView(bars, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 34)).apply { topMargin = Hud.dpi(context, 4) })
+        col.addView(pc, lp(4))
+
+        val link = HudPanel(context)
+        link.addView(hrow(context, Hud.label(context, "Link topology"), spacer(context), Hud.label(context, "Tailscale · WireGuard", Hud.FAINT, 8f)))
+        link.addView(topo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 86)))
+        col.addView(link, lp(10))
+
+        val phone = HudPanel(context)
+        phone.addView(Hud.label(context, "This phone"))
+        phone.addView(cells, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 30)).apply { topMargin = Hud.dpi(context, 8) })
+        phone.addView(phoneState, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 6) })
+        val hub = HudPanel(context, Hud.AMBER).apply { alpha = 0.85f }
+        hub.addView(Hud.label(context, "Home hub · Pi", Hud.AMBER))
+        hub.addView(Hud.text(context, "Awaiting\nhardware", 18f, Hud.AMBER_SOFT, Hud.thin).apply { setPadding(0, Hud.dpi(context, 8), 0, 0) })
+        hub.addView(Hud.label(context, "Slot reserved · 0/1", Hud.AMBER_DIM, 8f).apply { setPadding(0, Hud.dpi(context, 8), 0, 0) })
+        val pair = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        pair.addView(phone, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = Hud.dpi(context, 10) })
+        pair.addView(hub, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        col.addView(pair, lp(10))
+
+        val events = HudPanel(context)
+        events.addView(hrow(context, Hud.label(context, "Event log"), spacer(context), Hud.label(context, "Live", Hud.FAINT, 8f)))
+        events.addView(log, lp(6))
+        col.addView(events, lp(10))
+
+        listOf(pc, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
+        refresh()
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Hub.add(this); tick() }
+    override fun onDetachedFromWindow() { Hub.remove(this); super.onDetachedFromWindow() }
+
+    private fun tick() { refresh(); postDelayed({ if (isAttachedToWindow) tick() }, 2000) }
+
+    override fun onConnection(connected: Boolean, detail: String) { shell?.setLink(connected); refresh() }
+    override fun onEvent(event: Protocol.Event) { if (event !is Protocol.Event.PhoneAction) refresh() }
+
+    private fun refresh() {
+        val pc = Telemetry.pc
+        val linked = Hub.connected
+        pcTitle.text = "WORKSTATION · ${(pc?.mark?.ifBlank { null } ?: "JARVIS").uppercase()}"
+        pcState.text = if (linked) "◉ LINKED" else "○ OFFLINE"; pcState.setTextColor(if (linked) Hud.GREEN else Hud.AMBER)
+        val bm = context.getSystemService(BatteryManager::class.java)
+        val phonePct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        gauges.set(listOf(
+            Gauges.G("CPU", (pc?.cpu ?: 0) / 100f, "${pc?.cpu ?: "--"}%", Hud.CYAN),
+            Gauges.G("MEMORY", (pc?.mem ?: 0) / 100f, "${pc?.mem ?: "--"}%", Hud.CYAN),
+            if (pc != null && pc.battery >= 0) Gauges.G(if (pc.charging) "PC ⚡" else "PC BATT", pc.battery / 100f, "${pc.battery}%",
+                if (pc.battery <= 15 && !pc.charging) Hud.RED else Hud.AMBER)
+            else Gauges.G("PC POWER", 1f, "AC", Hud.AMBER),
+            Gauges.G("PHONE", phonePct / 100f, if (phonePct >= 0) "$phonePct%" else "--", Hud.GREEN),
+        ))
+        bars.values = Telemetry.cpu.toList()
+        topo.linked = linked
+        cells.level = phonePct / 100f
+        val assistant = SetupPanel.isAssistant(context)
+        phoneState.text = "MIC ${if (LiveAudio.running && !LiveAudio.muted) "LIVE" else "OFF"} · WAKE ${if (Prefs(context).wakeWord) "ARMED" else "OFF"}\n" +
+            "ASSIST ${if (assistant) "SET" else "UNSET"} · ${android.os.Build.MODEL.uppercase().take(12)}"
+        val lines = Telemetry.log.toList().takeLast(7)
+        log.text = if (lines.isEmpty()) "AWAITING EVENTS" else android.text.SpannableStringBuilder().apply {
+            lines.forEachIndexed { i, l ->
+                val start = length
+                append(fmt.format(Date(l.time))).append("  ").append(l.tag.padEnd(5)).append("  ").append(l.text)
+                setSpan(android.text.style.ForegroundColorSpan(when { l.warn -> Hud.AMBER; i == lines.size - 1 -> Hud.ICE; else -> Hud.DIM }), start, length, 0)
+                if (i < lines.size - 1) append("\n")
+            }
+        }
+        shell?.setSubtitle(if (linked) "All links nominal · ${Telemetry.log.size} events logged" else "PC unreachable · check Tailscale")
+    }
+
+    /** Four arc gauges in a row. */
+    class Gauges(context: Context) : View(context) {
+        data class G(val name: String, val v: Float, val text: String, val color: Int)
+        private var items = emptyList<G>()
+        private val shown = FloatArray(4)
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val ticker = object : Runnable { override fun run() {
+            var moving = false
+            items.forEachIndexed { i, g -> val d = g.v.coerceIn(0f, 1f) - shown[i]; if (kotlin.math.abs(d) > 0.002f) { shown[i] += d * 0.12f; moving = true } }
+            invalidate(); if (moving) postOnAnimation(this) } }
+
+        fun set(list: List<G>) { items = list.take(4); removeCallbacks(ticker); postOnAnimation(ticker) }
+
+        override fun onDraw(c: Canvas) {
+            val n = 4; val cw = width / n.toFloat(); val r = min(cw * 0.36f, height * 0.34f); val d = Hud.dp(context, 1f)
+            items.forEachIndexed { i, g ->
+                val x = cw * i + cw / 2; val y = height * 0.44f
+                p.style = Paint.Style.STROKE; p.strokeWidth = d * 4.5f; p.strokeCap = Paint.Cap.BUTT
+                p.color = Hud.alpha(g.color, 0.12f); c.drawArc(x - r, y - r, x + r, y + r, 135f, 270f, false, p)
+                p.color = Hud.alpha(g.color, 0.3f); p.strokeWidth = d * 9f; c.drawArc(x - r, y - r, x + r, y + r, 135f, 270f * shown[i], false, p)
+                p.color = g.color; p.strokeWidth = d * 4f; c.drawArc(x - r, y - r, x + r, y + r, 135f, 270f * shown[i], false, p)
+                p.strokeWidth = d; p.color = Hud.alpha(g.color, 0.4f)
+                for (j in 0..10) {
+                    val a = (135 + j * 27) * PI.toFloat() / 180
+                    c.drawLine(x + cos(a) * (r + 5 * d), y + sin(a) * (r + 5 * d), x + cos(a) * (r + 8 * d), y + sin(a) * (r + 8 * d), p)
+                }
+                p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
+                p.typeface = Hud.thin; p.textSize = Hud.dp(context, 17f); p.color = Hud.TEXT; p.letterSpacing = 0f
+                c.drawText(g.text, x, y + Hud.dp(context, 6f), p)
+                p.typeface = Hud.mono; p.textSize = Hud.dp(context, 7.5f); p.color = Hud.alpha(g.color, 0.85f); p.letterSpacing = 0.2f
+                c.drawText(g.name, x, y + r + Hud.dp(context, 15f), p)
+            }
+        }
+    }
+
+    /** CPU history as a field of thin bars, newest in amber. */
+    class CpuBars(context: Context) : View(context) {
+        var values: List<Int> = emptyList()
+            set(v) { field = v; invalidate() }
+        private val p = Paint()
+        override fun onDraw(c: Canvas) {
+            val d = Hud.dp(context, 1f); val step = 4 * d; val n = (width / step).toInt()
+            val v = values.takeLast(n)
+            for (i in 0 until n) {
+                val k = i - (n - v.size)
+                val value = if (k >= 0) v[k] / 100f else 0f
+                val h = d * 2 + value * (height - 2 * d)
+                p.color = Hud.alpha(if (k == v.size - 1) Hud.AMBER else Hud.CYAN, if (k >= 0) 0.3f + 0.6f * (i / n.toFloat()) else 0.08f)
+                c.drawRect(i * step, height - h, i * step + 2.5f * d, height.toFloat(), p)
+            }
+        }
+    }
+
+    /** PHONE ⬡ — TAILNET ⬡ — PC ⬡, with packets running along the line while linked. */
+    class Topology(context: Context) : View(context) {
+        var linked = false
+        private var t = 0f
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val hex = Path()
+        private val dash = android.graphics.DashPathEffect(floatArrayOf(6f, 8f), 0f)
+        private val ticker = object : Runnable { override fun run() { t += 0.016f; invalidate(); postOnAnimation(this) } }
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
+        override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+
+        override fun onDraw(c: Canvas) {
+            val d = Hud.dp(context, 1f); val y = height * 0.4f; val r = 15 * d
+            val xs = floatArrayOf(width * 0.12f, width * 0.5f, width * 0.88f)
+            val names = arrayOf("PHONE", "TAILNET", "PC"); val subs = arrayOf(android.os.Build.MODEL.take(10), "100.x.x.x", Telemetry.pc?.mark?.take(10) ?: "Jarvis")
+            p.style = Paint.Style.STROKE; p.strokeWidth = d; p.pathEffect = dash
+            p.color = Hud.alpha(if (linked) Hud.CYAN else Hud.RED, if (linked) 0.45f else 0.35f)
+            c.drawLine(xs[0] + r, y, xs[2] - r, y, p); p.pathEffect = null
+            if (linked) for (k in 0 until 4) {
+                val f = (t * 0.5f + k / 4f) % 1f
+                val x = xs[0] + r + f * (xs[2] - xs[0] - 2 * r)
+                p.style = Paint.Style.FILL; p.color = if (k % 2 == 1) Hud.AMBER else Hud.ICE
+                c.drawRect(x - 2 * d, y - 2 * d, x + 2 * d, y + 2 * d, p)
+            } else {
+                p.style = Paint.Style.STROKE; p.color = Hud.RED; p.strokeWidth = d * 1.5f
+                val mx = (xs[1] + xs[2]) / 2
+                c.drawLine(mx - 5 * d, y - 5 * d, mx + 5 * d, y + 5 * d, p); c.drawLine(mx - 5 * d, y + 5 * d, mx + 5 * d, y - 5 * d, p)
+            }
+            for (i in 0..2) {
+                val col = if (i == 1) Hud.AMBER else Hud.CYAN
+                hex.reset()
+                for (k in 0..5) { val a = (k / 6f * 2 * PI + PI / 6).toFloat(); val x = xs[i] + cos(a) * r; val yy = y + sin(a) * r; if (k == 0) hex.moveTo(x, yy) else hex.lineTo(x, yy) }
+                hex.close()
+                p.style = Paint.Style.FILL; p.color = Hud.alpha(col, 0.12f + 0.08f * sin(t * 3 + i)); c.drawPath(hex, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.2f; p.color = Hud.alpha(col, 0.9f); c.drawPath(hex, p)
+                p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.typeface = Hud.mono; p.letterSpacing = 0.15f
+                p.textSize = 7.5f * d; p.color = Hud.ICE; c.drawText(names[i], xs[i], y + r + 13 * d, p)
+                p.color = Hud.FAINT; c.drawText(subs[i].uppercase(), xs[i], y + r + 23 * d, p)
+            }
+            if (linked) { p.color = Hud.GREEN; p.textSize = 7 * d; c.drawText("E2E ENCRYPTED", (xs[1] + xs[2]) / 2, y - 9 * d, p) }
+        }
+    }
+
+    /** The phone's battery as ten cells. */
+    class BatteryCells(context: Context) : View(context) {
+        var level = 0f
+            set(v) { field = v; invalidate() }
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: Canvas) {
+            val d = Hud.dp(context, 1f); val h = height - 6 * d; val cw = 6 * d; val gap = 3 * d
+            val col = if (level in 0f..0.15f) Hud.RED else Hud.GREEN
+            for (i in 0 until 10) { p.style = Paint.Style.FILL; p.color = if (i / 10f < level) Hud.alpha(col, 0.85f) else Hud.alpha(col, 0.12f); c.drawRect(2 * d + i * (cw + gap), 3 * d, 2 * d + i * (cw + gap) + cw, 3 * d + h, p) }
+            val w = 4 * d + 10 * (cw + gap) - gap
+            p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = Hud.alpha(col, 0.5f); c.drawRect(0f, d, w, height - d, p)
+            p.style = Paint.Style.FILL; c.drawRect(w + d, height * 0.35f, w + 3 * d, height * 0.65f, p)
+            p.typeface = Hud.thin; p.textSize = 15 * d; p.color = Hud.TEXT
+            if (level >= 0) c.drawText("${(level * 100).toInt()}%", w + 8 * d, height * 0.72f, p)
+        }
+    }
+}

@@ -21,12 +21,12 @@ class JarvisWidget : AppWidgetProvider() {
         fun refresh(context: Context?) {
             val c = context?.applicationContext ?: return
             val state = when {
-                !LiveAudio.running -> "Off — tap to talk"
-                LiveAudio.muted -> "Muted"
-                LiveAudio.state == LiveAudio.State.SPEAKING -> "Speaking…"
-                LiveAudio.state == LiveAudio.State.CONNECTING -> "Connecting to your PC…"
-                LiveAudio.wakeMode && LiveAudio.wakeAvailable && !LiveAudio.awake -> "Say “Hey Jarvis”"
-                else -> "Listening"
+                !LiveAudio.running -> "OFFLINE · TAP TO TALK"
+                LiveAudio.muted -> "MUTED"
+                LiveAudio.state == LiveAudio.State.SPEAKING -> "◂ SPEAKING ▸"
+                LiveAudio.state == LiveAudio.State.CONNECTING -> "LINKING TO PC…"
+                LiveAudio.wakeMode && LiveAudio.wakeAvailable && !LiveAudio.awake -> "STANDBY · “HEY JARVIS”"
+                else -> "◂ LISTENING ▸"
             }
             if (state == last) return                     // only when something changed
             last = state

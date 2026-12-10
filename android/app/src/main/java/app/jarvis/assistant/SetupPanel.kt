@@ -6,37 +6,66 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
-import android.widget.Button
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 
 /**
- * "Permissions & setup": everything Jarvis can be allowed to do on this phone, each with a tick or a cross
- * and one tap to fix it. The phone has no menu key, so this screen is where every switch lives (opened from
- * the ⋮ button on the main screen). Rows refresh when you come back from a settings page.
+ * PROTOCOLS: every permission Jarvis can be given on this phone (a "clearance", green when granted, amber
+ * with AUTHORISE when not, one tap to fix), the voice switches, over-the-air updates, and — behind a
+ * press-and-hold — forgetting the PC. Rows refresh when you come back from a settings page.
  */
-class SetupPanel(private val activity: Activity, private val onClose: () -> Unit) : ScrollView(activity) {
-    private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+class SetupPanel(private val activity: Activity, private val shell: HudShell? = null, private val onForget: () -> Unit) :
+    ScrollView(activity), Updater.Listener {
+    private val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val clearances = HudPanel(activity)
+    private val voice = HudPanel(activity)
+    private val update = HudPanel(activity)
+    private val updateLine = Hud.text(activity, "", 13f, Hud.SOFT)
+    private val updateBtn = HudButton(activity, "Check now")
+    private var booted = false
 
     init {
-        setBackgroundColor(Color.rgb(2, 8, 12))
-        val pad = dp(16)
-        list.setPadding(pad, pad, pad, pad)
-        addView(list)
+        isVerticalScrollBarEnabled = false
+        val side = Hud.dpi(activity, 16)
+        col.setPadding(side, Hud.dpi(activity, 4), side, Hud.dpi(activity, 16))
+        addView(col)
+        val lp = { top: Int -> LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, top) } }
+        col.addView(clearances, lp(4))
+        col.addView(voice, lp(10))
+
+        update.addView(hrow(activity, Hud.label(activity, "System update"), spacer(activity), Hud.label(activity, "${Mark.short} · build ${Mark.build}", Hud.FAINT, 8f)))
+        update.addView(updateLine, lp(6))
+        update.addView(updateBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, 10) })
+        col.addView(update, lp(10))
+
+        // forgetting the PC is press-and-hold, on hazard stripes
+        val sever = Hazard(activity)
+        val hold = HoldButton(activity, Hud.RED, 1400L) { Hub.disconnect(); Prefs(activity).forget(); onForget() }
+        sever.addView(hold, LinearLayout.LayoutParams(Hud.dpi(activity, 52), Hud.dpi(activity, 52)).apply { marginEnd = Hud.dpi(activity, 12) })
+        sever.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Hud.label(activity, "⚠ Hold to sever link with PC", Hud.RED, 9f))
+            addView(Hud.label(activity, "Forgets this PC · you'll need its key again", Hud.alpha(Hud.RED, 0.6f), 7f).apply { setPadding(0, Hud.dpi(activity, 4), 0, 0) })
+        })
+        col.addView(sever, lp(14))
         refresh()
+        listOf(clearances, voice, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
+        booted = true
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Updater.add(this); Updater.check(activity) }
+    override fun onDetachedFromWindow() { Updater.remove(this); super.onDetachedFromWindow() }
 
-    private class Row(val title: String, val ok: Boolean, val fix: String, val action: () -> Unit)
+    private class Row(val title: String, val detail: String, val ok: Boolean, val action: () -> Unit)
 
     private fun granted(p: String) = activity.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
@@ -63,91 +92,146 @@ class SetupPanel(private val activity: Activity, private val onClose: () -> Unit
 
     private fun rows(): List<Row> {
         val pm = activity.getSystemService(PowerManager::class.java)
-        val prefs = Prefs(activity)
         val list = mutableListOf(
-            Row("Microphone (talk to Jarvis)", granted(Manifest.permission.RECORD_AUDIO), "allow") { askOrSettings(Manifest.permission.RECORD_AUDIO) },
-            Row("Contacts (call or text people by name)", granted(Manifest.permission.READ_CONTACTS), "allow") { askOrSettings(Manifest.permission.READ_CONTACTS) },
-            Row("Phone calls", granted(Manifest.permission.CALL_PHONE), "allow") { askOrSettings(Manifest.permission.CALL_PHONE) },
-            Row("Send texts", granted(Manifest.permission.SEND_SMS), "allow") { askOrSettings(Manifest.permission.SEND_SMS) },
-            Row("Read texts (\"what did Mum text me?\")", granted(Manifest.permission.READ_SMS), "allow") { askOrSettings(Manifest.permission.READ_SMS) },
-            Row("Call history (\"did anyone call?\")", granted(Manifest.permission.READ_CALL_LOG), "allow") { askOrSettings(Manifest.permission.READ_CALL_LOG) },
-            Row("Location (\"where's my phone?\")", granted(Manifest.permission.ACCESS_FINE_LOCATION), "allow") { askOrSettings(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION) },
+            Row("Microphone", "Talk to Jarvis", granted(Manifest.permission.RECORD_AUDIO)) { askOrSettings(Manifest.permission.RECORD_AUDIO) },
+            Row("Contacts", "Call or text people by name", granted(Manifest.permission.READ_CONTACTS)) { askOrSettings(Manifest.permission.READ_CONTACTS) },
+            Row("Phone calls", "Place calls you ask for", granted(Manifest.permission.CALL_PHONE)) { askOrSettings(Manifest.permission.CALL_PHONE) },
+            Row("Send texts", "Texts you confirm", granted(Manifest.permission.SEND_SMS)) { askOrSettings(Manifest.permission.SEND_SMS) },
+            Row("Read texts", "\"What did Mum text me?\"", granted(Manifest.permission.READ_SMS)) { askOrSettings(Manifest.permission.READ_SMS) },
+            Row("Call history", "\"Did anyone call?\"", granted(Manifest.permission.READ_CALL_LOG)) { askOrSettings(Manifest.permission.READ_CALL_LOG) },
+            Row("Location", "\"Where's my phone?\"", granted(Manifest.permission.ACCESS_FINE_LOCATION)) { askOrSettings(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION) },
         )
-        if (Build.VERSION.SDK_INT >= 33) list += Row("Notifications from Jarvis", granted(Manifest.permission.POST_NOTIFICATIONS), "allow") { askOrSettings(Manifest.permission.POST_NOTIFICATIONS) }
+        if (Build.VERSION.SDK_INT >= 33) list += Row("Notifications", "Alerts and confirmations from Jarvis", granted(Manifest.permission.POST_NOTIFICATIONS)) { askOrSettings(Manifest.permission.POST_NOTIFICATIONS) }
         list += listOf(
-            Row("Open apps and sites when asked", Settings.canDrawOverlays(activity), "switch on") {
+            Row("Open apps and sites", "Display over other apps", Settings.canDrawOverlays(activity)) {
                 open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}"))) },
-            Row("Read and reply to notifications (WhatsApp etc.)", NotifyService.enabled(activity), "switch on") {
+            Row("Notification access", "Read and reply to WhatsApp and others", NotifyService.enabled(activity)) {
                 open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            Row("Accessibility (optional): operate apps for you — read the screen, tap, scroll, type; WhatsApp Send; screenshots; lock", sendTapEnabled(activity), "switch on") {
+            Row("Accessibility (optional)", "Operate apps: read, tap, type, Send, fares, lock", sendTapEnabled(activity)) {
                 Toast.makeText(activity, "Find Jarvis under Installed apps / Downloaded apps and switch it on", Toast.LENGTH_LONG).show()
                 open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-            Row("Jarvis is the phone's assistant (long-press power)", isAssistant(activity), "choose Jarvis") {
-                open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) },
-            Row("Battery: not restricted (keeps the link alive)", pm?.isIgnoringBatteryOptimizations(activity.packageName) == true, "allow") {
+            Row("Default assistant", "Long-press power opens Jarvis", isAssistant(activity)) { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) },
+            Row("Battery unrestricted", "Keeps the link alive", pm?.isIgnoringBatteryOptimizations(activity.packageName) == true) {
                 try {
                     activity.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${activity.packageName}")))
                 } catch (e: Exception) { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
-        )
-        list += listOf(
-            Row("Always listening: ${if (prefs.openMic) "ON" else "OFF"}", true, "") {
-                prefs.openMic = !prefs.openMic
-                if (prefs.openMic) LinkService.start(activity, listen = true) else LiveAudio.stop()
-                Toast.makeText(activity, if (prefs.openMic) "Listening all the time" else "Stopped listening", Toast.LENGTH_SHORT).show()
-            },
-            Row("Wake word “Hey Jarvis”: ${if (prefs.wakeWord) "ON" else "OFF (everything heard goes to Jarvis)"}", true, "") {
-                prefs.wakeWord = !prefs.wakeWord
-                LiveAudio.stop(); if (prefs.openMic) LinkService.start(activity, listen = true)
-                Toast.makeText(activity, if (prefs.wakeWord) "Say “Hey Jarvis” to start; tap the orb to skip it" else "Jarvis hears everything while listening", Toast.LENGTH_LONG).show()
-            },
-            Row("Chime and buzz when Jarvis wakes: ${if (prefs.chime) "ON" else "OFF"}", true, "") {
-                prefs.chime = !prefs.chime
-            },
-            Row("Save mobile data (send the mic only while you talk): ${if (prefs.saveData) "ON" else "OFF"}", true, "") {
-                prefs.saveData = !prefs.saveData
-                LiveAudio.stop(); if (prefs.openMic) LinkService.start(activity, listen = true)
-                Toast.makeText(activity, if (prefs.saveData) "Only speech is sent" else "The mic streams all the time (more data, never misses a quiet word)", Toast.LENGTH_LONG).show()
-            },
-            Row("Talk over Jarvis while it speaks: ${if (prefs.duplex) "ON" else "OFF"}", true, "") {
-                prefs.duplex = !prefs.duplex
-                LiveAudio.stop(); if (prefs.openMic) LinkService.start(activity, listen = true)
-                Toast.makeText(activity, if (prefs.duplex) "You can interrupt Jarvis by talking" else "Jarvis won't listen while it speaks (use this if it hears itself)", Toast.LENGTH_LONG).show()
-            },
+            Row("Install updates", "Lets Jarvis update itself", activity.packageManager.canRequestPackageInstalls()) {
+                open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))) },
         )
         return list
     }
 
     fun refresh() {
-        list.removeAllViews()
-        val head = TextView(activity).apply {
-            text = "PERMISSIONS & SETUP"; textSize = 20f; setTextColor(Color.rgb(0, 212, 255)); setPadding(0, 0, 0, dp(6))
-        }
-        list.addView(head)
-        list.addView(TextView(activity).apply {
-            text = "Tap a line with ✗ to fix it. Ticks show what Jarvis can already do."
-            textSize = 13f; setTextColor(Color.rgb(140, 170, 185)); setPadding(0, 0, 0, dp(12))
-        })
-        for (r in rows()) {
-            val t = TextView(activity).apply {
-                text = when {
-                    r.fix.isEmpty() -> "•  ${r.title}"
-                    r.ok -> "✓  ${r.title}"
-                    else -> "✗  ${r.title}  —  tap to ${r.fix}"
-                }
-                textSize = 15f
-                setTextColor(when { r.fix.isEmpty() -> Color.rgb(200, 220, 230); r.ok -> Color.rgb(0, 230, 130); else -> Color.rgb(255, 170, 70) })
-                setPadding(0, dp(10), 0, dp(10))
-                setOnClickListener { r.action(); postDelayed({ refresh() }, 400) }
+        val rows = rows()
+        val granted = rows.count { it.ok }
+        clearances.removeAllViews()
+        clearances.addView(hrow(activity, Hud.label(activity, "Clearances"), spacer(activity),
+            Hud.label(activity, "$granted/${rows.size} granted", if (granted == rows.size) Hud.GREEN else Hud.DIM)))
+        clearances.addView(Integrity(activity, granted / rows.size.toFloat()),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(activity, 10)).apply { topMargin = Hud.dpi(activity, 8); bottomMargin = Hud.dpi(activity, 4) })
+        rows.forEachIndexed { i, r ->
+            val led = View(activity).apply {
+                rotation = 45f
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(if (r.ok) Hud.GREEN else Hud.AMBER) }
             }
-            list.addView(t)
+            val text = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(Hud.text(activity, r.title, 14f, Hud.TEXT))
+                addView(Hud.label(activity, r.detail, Hud.FAINT, 7f).apply { setPadding(0, Hud.dpi(activity, 3), 0, 0) })
+            }
+            val status: View = if (r.ok) Hud.label(activity, "Granted", Hud.GREEN, 8f)
+                else HudButton(activity, "Authorise", Hud.AMBER, filled = true).apply { textSize = 8.5f; setPadding(Hud.dpi(activity, 10), Hud.dpi(activity, 7), Hud.dpi(activity, 10), Hud.dpi(activity, 7)); setOnClickListener { r.action(); postDelayed({ refresh() }, 400) } }
+            val row = hrow(activity, led, text, spacer(activity), status)
+            led.layoutParams = LinearLayout.LayoutParams(Hud.dpi(activity, 7), Hud.dpi(activity, 7)).apply { marginEnd = Hud.dpi(activity, 12) }
+            text.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 4f)
+            row.setPadding(0, Hud.dpi(activity, 8), 0, Hud.dpi(activity, 8))
+            row.setOnClickListener { if (!r.ok) { r.action(); postDelayed({ refresh() }, 400) } }
+            clearances.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            if (!booted) Hud.bootIn(row, 2 + i, dx = -Hud.dp(activity, 10f))
         }
-        val bar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, dp(16), 0, 0) }
-        bar.addView(Button(activity).apply {
-            text = "FORGET THIS PC"
-            setOnClickListener { Hub.disconnect(); Prefs(activity).forget(); onClose() }
-        })
-        bar.addView(Button(activity).apply { text = "DONE"; setOnClickListener { onClose() } })
-        list.addView(bar)
+
+        val prefs = Prefs(activity)
+        voice.removeAllViews()
+        voice.addView(Hud.label(activity, "Voice protocols"))
+        fun toggle(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit) {
+            val text = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(Hud.text(activity, title, 14f, Hud.TEXT))
+                addView(Hud.label(activity, detail, Hud.FAINT, 7f).apply { setPadding(0, Hud.dpi(activity, 3), 0, 0) })
+            }
+            val sw = HudToggle(activity, on, change)
+            val row = hrow(activity, text, sw)
+            text.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            row.setPadding(0, Hud.dpi(activity, 8), 0, Hud.dpi(activity, 8))
+            row.setOnClickListener { sw.performClick() }
+            voice.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        fun restart() { LiveAudio.stop(); if (prefs.openMic) LinkService.start(activity, listen = true) }
+        toggle("Always listening", "Open mic, also in the background", prefs.openMic) {
+            prefs.openMic = it
+            if (it) LinkService.start(activity, listen = true) else LiveAudio.stop()
+        }
+        toggle("Wake phrase · “Hey Jarvis”", if (prefs.wakeWord) "Say it first · tap the core to skip" else "Everything heard goes to Jarvis", prefs.wakeWord) { prefs.wakeWord = it; restart(); refresh() }
+        toggle("Talk over Jarvis", "Interrupt by speaking · off if it hears itself", prefs.duplex) { prefs.duplex = it; restart() }
+        toggle("Chime on wake", "A chime and a buzz when Jarvis wakes", prefs.chime) { prefs.chime = it }
+        toggle("Save mobile data", "Send the mic only while you talk", prefs.saveData) { prefs.saveData = it; restart() }
+
+        onUpdate(Updater.state)
+        shell?.setSubtitle("System integrity ${granted * 100 / rows.size}% · ${rows.size - granted} clearance${if (rows.size - granted == 1) "" else "s"} pending")
+    }
+
+    override fun onUpdate(state: Updater.State) {
+        updateBtn.isEnabled = true
+        when (state) {
+            is Updater.State.Idle, is Updater.State.UpToDate -> {
+                updateLine.text = "You're on the latest build." + if (state is Updater.State.UpToDate && state.checkedAt > 0)
+                    " Checked ${android.text.format.DateUtils.getRelativeTimeSpanString(state.checkedAt)}." else ""
+                updateLine.setTextColor(Hud.SOFT)
+                updateBtn.text = "CHECK NOW"; updateBtn.setOnClickListener { Updater.check(activity, force = true) }
+            }
+            is Updater.State.Checking -> { updateLine.text = "Checking GitHub for a newer build…"; updateBtn.isEnabled = false }
+            is Updater.State.Available -> {
+                updateLine.text = "Build ${state.release.code} is ready" + (if (state.release.size > 0) " · ${state.release.size / 1_000_000} MB" else "") +
+                    (if (state.release.notes.isNotBlank()) "\n${state.release.notes.take(240)}" else "")
+                updateLine.setTextColor(Hud.AMBER_SOFT)
+                updateBtn.text = "INSTALL BUILD ${state.release.code}"; updateBtn.setOnClickListener { Updater.install(activity, state.release) }
+            }
+            is Updater.State.Downloading -> { updateLine.text = "Downloading build ${state.release.code}… ${state.percent}%"; updateBtn.isEnabled = false }
+            is Updater.State.Installing -> { updateLine.text = "Installing. Jarvis restarts by itself when it's done."; updateBtn.isEnabled = false }
+            is Updater.State.Failed -> {
+                updateLine.text = state.message; updateLine.setTextColor(Hud.AMBER)
+                val r = state.release
+                updateBtn.text = if (r != null) "INSTALL AGAIN" else "TRY AGAIN"
+                updateBtn.setOnClickListener { if (r != null) Updater.install(activity, r) else Updater.check(activity, force = true) }
+            }
+        }
+        updateBtn.invalidate()
+    }
+
+    /** The integrity bar: one segment per percent of clearances granted. */
+    private class Integrity(context: Context, private val k: Float) : View(context) {
+        private val p = Paint()
+        override fun onDraw(c: Canvas) {
+            val step = Hud.dp(context, 6f); val n = (width / step).toInt()
+            for (i in 0 until n) { p.color = if (i / n.toFloat() < k) Hud.alpha(Hud.GREEN, 0.85f) else Hud.alpha(Hud.CYAN, 0.12f); c.drawRect(i * step, 0f, i * step + step * 0.66f, height.toFloat(), p) }
+        }
+    }
+
+    /** A red, hazard-striped strip. */
+    private class Hazard(context: Context) : LinearLayout(context) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val path = android.graphics.Path()
+        private val r = android.graphics.RectF()
+        init { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setWillNotDraw(false); val d = Hud.dpi(context, 12); setPadding(d, d, d, d) }
+        override fun onDraw(c: Canvas) {
+            val d = Hud.dp(context, 1f)
+            r.set(d / 2, d / 2, width - d / 2, height - d / 2); Hud.chamfer(path, r, Hud.dp(context, 10f))
+            c.save(); c.clipPath(path)
+            p.color = Hud.alpha(Hud.RED, 0.12f); p.strokeWidth = 8 * d; p.style = Paint.Style.STROKE
+            var x = -height.toFloat(); while (x < width) { c.drawLine(x, height.toFloat(), x + height, 0f, p); x += 16 * d }
+            c.restore()
+            p.strokeWidth = d; p.color = Hud.alpha(Hud.RED, 0.5f); c.drawPath(path, p)
+        }
     }
 
     companion object {
