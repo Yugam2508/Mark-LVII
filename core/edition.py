@@ -26,12 +26,26 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 63                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXIII"
+MARK_NUMBER = 65                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXV"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXV", "date": "2026-12-10", "items": [
+        "Ctrl+K opens the command palette: every button, switch and setting in one search box, plus everything "
+        "you can say to Jarvis. Type a few letters and press Enter. Anything that doesn't match is sent to Jarvis "
+        "as a question. \"/\" in an empty command box does the same, and the things you use most come first",
+        "F1 is \"what can you do?\": the keyboard shortcuts and every phrase Jarvis understands, by topic. A phrase "
+        "with a blank (\"text Aarav…\") goes into the command box for you to finish",
+        "Setup checklist (Ctrl+K → Setup checklist, or python setup.py --check): Python, packages, the Gemini key, "
+        "mic and speakers, self-update, device sync and the desktop shortcut, each with the one command or click "
+        "that fixes it. setup.py now ends with it",
+        "Self-update can't leave Jarvis broken any more: if the new version won't start, the previous one is put "
+        "back and started by itself. \"Roll back the update\" (or Ctrl+K → Undo last update) does it by hand",
+        "An UPDATE READY badge appears in the header when there's an update; one click installs it and restarts. "
+        "New option: install updates by itself overnight (⚙ → PLUGIN SETTINGS → UPDATES)",
+    ]},
     {"version": "LXIII", "date": "2026-12-10", "items": [
         "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "
         "readouts of your PC, and four screens (Core, Comms, Systems, Protocols) in angled glass panels. Anything "
