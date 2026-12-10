@@ -129,13 +129,13 @@ def test_pipeline_hook():
     e = Eng()
     orig = A.judge
     try:
-        A.judge = lambda t: A.Decision(False, 0.1, "test")
+        A.judge = lambda t, speaker=None: A.Decision(False, 0.1, "test")
         check("hook drops a not-addressed turn", asyncio.run(e._for_someone_else("blah")) is True)
-        A.judge = lambda t: A.Decision(True, 0.9, "test")
+        A.judge = lambda t, speaker=None: A.Decision(True, 0.9, "test")
         check("hook keeps an addressed turn", asyncio.run(e._for_someone_else("blah")) is False)
-        A.judge = lambda t: (_ for _ in ()).throw(RuntimeError("boom"))
+        A.judge = lambda t, speaker=None: (_ for _ in ()).throw(RuntimeError("boom"))
         check("hook errors answer the turn", asyncio.run(e._for_someone_else("blah")) is False)
-        A.judge = lambda t: A.Decision(True, 0.45, "meh", ambiguous=True)
+        A.judge = lambda t, speaker=None: A.Decision(True, 0.45, "meh", ambiguous=True)
         orig_ask = A.ask_model
         A.ask_model = lambda *a, **k: False
         check("ambiguous + model says no -> dropped", asyncio.run(e._for_someone_else("x")) is True)

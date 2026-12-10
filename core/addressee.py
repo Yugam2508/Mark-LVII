@@ -287,9 +287,8 @@ def _speaker() -> str:
     try:
         if _provider_speaker is not None:
             return str(_provider_speaker() or "unknown")
-        from core import speaker_id            # written by another track; may be absent
-        v = getattr(speaker_id, "last_speaker", None)
-        v = v() if callable(v) else v
+        from core import speaker_id            # absent or not enrolled -> "unknown"
+        v = speaker_id.recent_label()          # "owner" | "other" | "unknown", fresh only
         return v if v in ("owner", "other", "unknown") else "unknown"
     except Exception:
         return "unknown"
@@ -360,10 +359,17 @@ def gather(cfg: Optional[dict] = None) -> Context:
         in_call=in_call, call_app=app, window_s=cfg["window_s"], wake_s=cfg["wake_s"])
 
 
-def judge(text: str) -> Decision:
-    """`decide` on the live app, and remember a name so the next sentence carries."""
+def judge(text: str, speaker: Optional[str] = None) -> Decision:
+    """`decide` on the live app, and remember a name so the next sentence carries.
+
+    `speaker` overrides the live monitor's verdict when the caller judged the
+    whole turn itself (the pipeline engine's `turn_speaker`), which is more
+    reliable than the last rolling window."""
     try:
-        d = decide(text, gather())
+        ctx = gather()
+        if speaker in ("owner", "other"):
+            ctx.speaker = speaker
+        d = decide(text, ctx)
         if d.named:
             note_named()
         return d

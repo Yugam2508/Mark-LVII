@@ -1162,7 +1162,7 @@ class PipelineEngine:
         reply and no tokens. Any failure answers the turn - never lose a request."""
         try:
             from core import addressee
-            d = addressee.judge(text)
+            d = addressee.judge(text, (getattr(self, "turn_speaker", None) or {}).get("label"))
             if not d.addressed:
                 self._log(f"SYS: ignored (not for me): {d.reason}")
                 self._not_addressed()
