@@ -301,6 +301,9 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
 - [ ] "WhatsApp <someone you've messaged before> in 2 minutes: test" → a confirm card with EDIT; confirm → it is
       sent two minutes later and Jarvis says so. "What messages are scheduled?" / "cancel the one to …" work.
 - [ ] Schedule one, close Jarvis until 40 minutes after it was due, reopen → it is NOT sent and Jarvis tells you.
+- [ ] Phone (after the app updates to Mark LXIV): CORE has a row of chips under the status line; tap FOCUS 60 →
+      Jarvis starts a focus session. SYSTEMS → ACTIVE MISSIONS shows "Focus · … min left", the next trip within
+      30 days, your best streak and scheduled messages (updates every ~30 s).
 
 ## 8. Things from earlier versions still worth a run
 

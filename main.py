@@ -3543,6 +3543,11 @@ def pc_status() -> dict:
             out["charging"] = bool(b.power_plugged)
     except Exception:
         pass
+    try:
+        from core import missions
+        out["missions"] = missions.lines()
+    except Exception:
+        pass
     return out
 
 

@@ -89,6 +89,9 @@ class ProtocolTest {
         assertEquals(Protocol.Event.PcStatus("MARK LXI", 23, 61, 84, true),
             Protocol.parseEvent("""{"type":"pc_status","mark":"MARK LXI","cpu":23,"mem":61,"battery":84,"charging":true}"""))
         assertEquals(-1, (Protocol.parseEvent("""{"type":"pc_status","cpu":5,"mem":9}""") as Protocol.Event.PcStatus).battery)
+        assertEquals(emptyList<String>(), (Protocol.parseEvent("""{"type":"pc_status","cpu":5,"mem":9}""") as Protocol.Event.PcStatus).missions)
+        val m = Protocol.parseEvent("""{"type":"pc_status","cpu":5,"mem":9,"missions":["Focus · physics · 20 min left"," ","a","b","c","d"]}""") as Protocol.Event.PcStatus
+        assertEquals(listOf("Focus · physics · 20 min left", "a", "b", "c"), m.missions)
         assertEquals(0f, Protocol.rms(ByteArray(640)), 0f)
         val loud = ByteArray(640) { if (it % 2 == 1) 0x40 else 0 }        // samples of 0x4000 = half scale
         assertEquals(0.5f, Protocol.rms(loud), 0.01f)

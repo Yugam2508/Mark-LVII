@@ -48,6 +48,9 @@ CHANGELOG = [
         "Send later: \"WhatsApp Mum at 6pm: on my way\", \"message Aarav in 2 hours saying happy birthday\". You confirm "
         "or edit it now, it goes at the time, and Jarvis says whether it went. If the PC was off at that time it is not "
         "sent late; Jarvis tells you instead",
+        "Phone app: quick-protocol chips under the core (Focus 60, My day, Training, Trips, Night review, "
+        "Distractions) send that command to the PC in one tap, and SYSTEMS has an Active missions panel: the focus "
+        "session's time left, the next trip, your best streak and messages waiting to send",
     ]},
     {"version": "LXIII", "date": "2026-12-10", "items": [
         "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "
