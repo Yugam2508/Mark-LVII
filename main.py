@@ -818,6 +818,8 @@ class JarvisLive:
         self._wake_enabled     = get_wake_word_enabled()
         self._awake            = not self._wake_enabled
         self._wake_detector: WakeWordDetector | None = None
+        self._addr_gate = False     # core/addressee: mic held back from the model
+        self._addr_next = 0.0
         self._wake_sleep_timeout = WAKE_SLEEP_TIMEOUT
 
         # Restore the saved push-to-talk preference. Doing it here rather than
@@ -857,6 +859,11 @@ class JarvisLive:
 
     def _on_wake_detected(self) -> None:
         """Called from the detector thread when 'Hey Jarvis' is heard."""
+        try:
+            from core import addressee as _addr
+            _addr.note_wake()      # the next speech is for JARVIS, even mid-call
+        except Exception:
+            pass
         self.wake(reason="wake word")
 
     def wake(self, reason: str = "wake word") -> None:
@@ -1358,6 +1365,11 @@ class JarvisLive:
         wake_note_speaking(value)   # so "Jarvis" said by JARVIS doesn't wake it
         if not value and getattr(self, "_stopspot", None) is not None:
             self._stopspot.reset()
+        try:
+            from core import addressee as _addr
+            _addr.note_speaking(value)     # opens the conversation window when it stops
+        except Exception:
+            pass
         if not value and getattr(self, "_aec", None) is not None:
             self._aec.speaking_stopped()
         if value:
@@ -1409,6 +1421,11 @@ class JarvisLive:
         """Chord pressed or released — may arrive on the hotkey thread."""
         self._ptt_held = held
         if held:
+            try:
+                from core import addressee as _addr
+                _addr.note_wake()
+            except Exception:
+                pass
             # Holding the key is also a way to wake it, so push-to-talk works
             # without having to say the wake word first.
             if self._wake_enabled and not self._awake:
@@ -2117,6 +2134,24 @@ class JarvisLive:
                 if det is not None:
                     det.feed(indata)
                 return
+            # ── Not talking to JARVIS (core/addressee.py) ────────────────────
+            # Only on strong evidence (you said you're talking to someone, or
+            # opted in to call gating) and only when a local wake-word detector
+            # can still hear its name: frames go there instead of the model.
+            if time.monotonic() >= self._addr_next:
+                self._addr_next = time.monotonic() + 1.0
+                try:
+                    from core import addressee as _addr
+                    _det = self._wake_detector
+                    self._addr_gate = bool(_det is not None and _det.ready
+                                           and _addr.should_gate_mic()[0])
+                except Exception:
+                    self._addr_gate = False
+            if self._addr_gate and not self._ptt_held:
+                det = self._wake_detector
+                if det is not None:
+                    det.feed(indata)
+                return
             with self._speaking_lock:
                 jarvis_speaking = self._is_speaking
 
@@ -2511,6 +2546,11 @@ class JarvisLive:
                             in_buf = []
 
                             full_out = " ".join(out_buf).strip()
+                            try:
+                                from core import addressee as _addr
+                                _addr.note_said(full_out)   # a question keeps the window open
+                            except Exception:
+                                pass
                             # The user spoke, and the model chose not to answer or
                             # act (proactive audio): it judged the speech was meant
                             # for someone else. Stay quiet for a while — anything
