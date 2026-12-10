@@ -278,6 +278,20 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
 - [ ] Reboot the PC → Jarvis comes back in the tray by itself and the phone relinks without touching anything.
 - [ ] Unplug it → the log/status says it can sleep again (it only stays awake on mains power).
 
+## 7i. Life tools (Mark LXIV)
+
+- [ ] "Log 30 minutes of guitar, worked on fingerstyle" → PRACTICE LOG panel with this week's total and the streak.
+- [ ] "I swam 2 km yesterday" → logged on yesterday's date. "How's my training going?" → every activity, streaks,
+      sessions per week for the last 4 weeks.
+- [ ] "I want to practise guitar 4 times a week" → the target shows in the status. "Delete the last session" works.
+- [ ] Open `JARVIS Life/Practice Log.json` in the knowledge folder: the sessions are there; the Music / Fitness area
+      files have a log line for each session (only when those areas exist).
+- [ ] "I'm going to Tokyo from 3 to 10 March" → TRIPS panel with a countdown. "Make me a packing list for Tokyo" →
+      a list for the place and season. "I've packed the passport and the charger" → ticked. "What's left to pack?"
+- [ ] "My passport expires on …" (a date within 6 months of the trip's end) → a warning, and it's in the briefing.
+- [ ] "Night review" → NIGHT REVIEW panel with today and tomorrow; Jarvis asks the three questions one at a time and
+      saves them. `JARVIS Life/Journal.md` has the entry. Next morning the briefing starts with that focus.
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.

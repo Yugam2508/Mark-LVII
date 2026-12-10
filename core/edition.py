@@ -26,12 +26,23 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 63                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXIII"
+MARK_NUMBER = 64                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXIV"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXIV", "date": "2026-12-10", "items": [
+        "Practice and training log: \"log 30 minutes of guitar\", \"I swam 2 km today\", \"how's my training going this "
+        "week?\" Streaks, weekly totals and a four-week trend; set a target (\"guitar 4 times a week\") and the morning "
+        "briefing says when a streak is about to break or a target is falling behind. Sessions also go into your life "
+        "profile's log",
+        "Trips: \"I'm going to Tokyo from 3 to 10 March\" gives a countdown, \"make me a packing list\" builds one for "
+        "the place and season, \"I've packed the charger\" ticks it off, \"what's left to pack?\". Tell Jarvis your "
+        "passport's expiry date and it warns when it's under six months on a trip's return",
+        "Night review: say \"night review\" for a two-minute check-in (what got done, tomorrow's one thing, anything to "
+        "remember). It's kept as a journal you can read, and tomorrow's focus opens the next morning briefing",
+    ]},
     {"version": "LXIII", "date": "2026-12-10", "items": [
         "The phone app is rebuilt as a HUD: a particle-sphere core that ripples with Jarvis's voice, wired to live "
         "readouts of your PC, and four screens (Core, Comms, Systems, Protocols) in angled glass panels. Anything "

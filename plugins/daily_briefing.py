@@ -79,11 +79,17 @@ def weather() -> str:
 
 
 def calendar_today() -> list[str]:
+    return calendar_day(0)
+
+
+def calendar_day(offset: int = 0) -> list[str]:
+    """Events on today + offset days, as 'HH:MM title @ place' lines."""
     from plugins import _google_auth as gauth
     svc = gauth.service("calendar", "v3") if gauth.libraries_installed() else None
     if svc is None:
         return []
-    start = dt.datetime.combine(dt.date.today(), dt.time.min).astimezone()
+    day = dt.date.today() + dt.timedelta(days=offset)
+    start = dt.datetime.combine(day, dt.time.min).astimezone()
     items = svc.events().list(calendarId="primary", singleEvents=True, orderBy="startTime",
                               timeMin=start.isoformat(),
                               timeMax=(start + dt.timedelta(days=1)).isoformat(),
@@ -136,6 +142,11 @@ def _extras() -> list[str]:
             out.append(f"{goal} ({area}) — {'today' if days == 0 else f'in {days} days'}")
     except Exception:
         pass
+    for mod in ("night_review", "trips", "practice_log"):
+        try:  # tomorrow's focus from last night's review, trip countdowns, streaks
+            out += __import__(f"plugins.{mod}", fromlist=["briefing_lines"]).briefing_lines()
+        except Exception as e:
+            print(f"[Briefing] {mod}: {e}")
     try:
         from plugins import agent_watch
         for w in agent_watch._load().get("prices", []):
