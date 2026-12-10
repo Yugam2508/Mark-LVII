@@ -1036,11 +1036,12 @@ class NoticeStack(QWidget):
         self._lay.setSpacing(6)
         self.hide()
 
-    def add(self, title: str, text: str, kind: str = "info") -> None:
+    def add(self, title: str, text: str, kind: str = "info", action=None) -> None:
+        """action: optional (label, callback), a button on the card that fixes the problem."""
         # The same notice again replaces the old one (moved to the top), so a repeating failure is one card.
         self._items = [i for i in self._items if not (i["title"] == title and i["kind"] == kind)]
         self._items.insert(0, {"title": title, "text": text, "kind": kind,
-                               "at": time.strftime("%H:%M")})
+                               "at": time.strftime("%H:%M"), "action": action})
         del self._items[30:]
         self._rebuild()
 
@@ -1092,6 +1093,15 @@ class NoticeStack(QWidget):
             b.setToolTip(body_text[:1500])
             b.setStyleSheet(f"color: {C.TEXT}; background: transparent; border: none;")
             lay.addWidget(b)
+        act = item.get("action")
+        if act:
+            row = QHBoxLayout()
+            row.addStretch(1)
+            fix = _hud_button(str(act[0]), primary=True, colour=col)
+            fix.setFixedHeight(24)
+            fix.clicked.connect(lambda _=False, it=item, fn=act[1]: (fn(), self._dismiss(it)))
+            row.addWidget(fix)
+            lay.addLayout(row)
         return card
 
     def _rebuild(self) -> None:
