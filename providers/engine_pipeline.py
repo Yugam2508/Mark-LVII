@@ -952,7 +952,7 @@ class PipelineEngine:
             self._report("speech recognition", self._stt, e)
             return ""
         self._timing["stt"] = time.monotonic() - t0
-        if text and not await self._for_someone_else(text):
+        if text and await self._for_someone_else(text):
             return ""
         if text:
             # THIS is what the user said, and the only thing that should reach
