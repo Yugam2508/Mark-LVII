@@ -41,6 +41,19 @@ try:
 except Exception as _e:
     print(f"[tls] not installed: {type(_e).__name__}")
 
+# ── A bad self-update takes itself back ──────────────────────────────────────
+# Counts starts after an update until the app has run long enough to trust it;
+# the third start that never got there puts the previous version back and
+# starts that instead (core/update_guard.py). Standard library only, and first,
+# so a broken import further down can't stop it.
+try:
+    from core import update_guard as _update_guard
+    if _update_guard.on_boot():
+        import os as _os
+        _os.execv(_sys.executable, [_sys.executable, *_sys.argv])
+except Exception as _e:
+    print(f"[update_guard] skipped: {type(_e).__name__}: {_e}")
+
 # ─────────────────────────────────────────────────────────────────────────────
 
 import asyncio
@@ -2698,12 +2711,31 @@ class JarvisLive:
     # ── Session memory ──────────────────────────────────────────────────────────
 
     async def _save_session_summary(self) -> None:
-        """Summarise the current session in 1-2 sentences and save to long_term.json."""
+        """Summarise the current session in 1-2 sentences and save to long_term.json,
+        and (at the same time) learn the lasting facts said in it — memory/extract.py."""
         log = self._session_log
         if len(log) < 3:          # need at least one exchange to be worth saving
             return
         self._session_log = []    # reset immediately so the next session starts clean
+        # Both run together: on exit _wrap_up allows 12 seconds for the pair.
+        await asyncio.gather(self._summarise_session(log), self._learn_from_session(log),
+                             return_exceptions=True)
 
+    async def _learn_from_session(self, log: list[str]) -> None:
+        """Save the lasting facts the user mentioned but nobody saved."""
+        try:
+            from memory import extract
+            learned = await asyncio.to_thread(
+                extract.learn_from_conversation, log[-60:], self._asst_name)
+            if learned:
+                self.ui.write_log(f"SYS: Remembered {len(learned)} new thing"
+                                  f"{'s' if len(learned) != 1 else ''} from our chat: "
+                                  + "; ".join(x.split(': ', 1)[-1] for x in learned[:3])
+                                  + ("…" if len(learned) > 3 else ""))
+        except Exception as e:
+            print(f"[Memory] ⚠️ Fact extraction failed: {e}")
+
+    async def _summarise_session(self, log: list[str]) -> None:
         memory = load_memory()
         lang_entry = memory.get("identity", {}).get("language", {})
         lang = (lang_entry.get("value", "") if isinstance(lang_entry, dict) else str(lang_entry)).strip()
@@ -3124,8 +3156,17 @@ class JarvisLive:
             cfg["log"] = self.ui.write_log
             return registry.build(pid, cfg)
 
+        # The backup answers when the main model cannot (Ollama not running,
+        # a cloud quota gone). A backup that will not build is reported and
+        # left out — it must never stop the main model from starting.
+        try:
+            backup = part("llm_backup")
+        except Exception as e:
+            backup = None
+            self.ui.write_log(f"SYS: backup model unavailable ({e}).")
         engine = PipelineEngine(part("llm"), part("stt"), part("tts"),
-                                config=config, log=self.ui.write_log)
+                                config=config, log=self.ui.write_log,
+                                backup=backup)
         # Without push-to-talk nothing else knows when a sentence ended, so the
         # engine finds it in the audio. With push-to-talk the key release is the
         # signal and the detector stays out of the way.
@@ -3596,7 +3637,16 @@ def main():
             print("\n🔴 Shutting down...")
 
     threading.Thread(target=runner, daemon=True).start()
+    started = time.time()
     ui.root.mainloop()
+
+    # Closed normally after a real run: a fresh update counts as working
+    # (core/update_guard.py), so closing it early a few times never rolls back.
+    if time.time() - started > 20:
+        try:
+            _update_guard.mark_healthy()
+        except Exception:
+            pass
 
     # The window is closed: write the session summary, stop the engines, go.
     jarvis = holder.get("jarvis")

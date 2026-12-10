@@ -8,6 +8,7 @@ import math
 import os
 import platform
 import random
+import re
 import subprocess
 import sys
 import threading
@@ -133,6 +134,7 @@ class MainWindow(QMainWindow):
     _caption_sig    = pyqtSignal(str, str)        # who ('you'/'ai'), words — live captions
     _wake_dl_sig    = pyqtSignal(bool, str)  # wake-word install finished (ok, message)
     _quiz_sig       = pyqtSignal(str, object, object)  # (topic, questions, grader)
+    _checklist_sig  = pyqtSignal(object, str)    # setup checklist results, summary
     _quiz_hide_sig  = pyqtSignal()
     _review_sig     = pyqtSignal(str, str, object, object)  # document review payload
     _display_sig    = pyqtSignal(str, str, object)          # (action, target, reply box) — voice control of the HUD
@@ -399,6 +401,7 @@ class MainWindow(QMainWindow):
         self._cmd_bar.mute.connect(self._toggle_mute)
         self._cmd_bar.stop.connect(self._do_interrupt)
         self._cmd_bar.panels.connect(self._toggle_layout)
+        self._cmd_bar.palette.connect(lambda: self._open_palette())
         self._cmd_wrap = QWidget()
         _cw = QHBoxLayout(self._cmd_wrap)
         _cw.setContentsMargins(0, 0, 0, 8)
@@ -481,7 +484,7 @@ class MainWindow(QMainWindow):
         sc_full = QShortcut(QKeySequence("F11"), self)
         sc_full.activated.connect(self._toggle_fullscreen)
         sc_intr = QShortcut(QKeySequence("Escape"), self)
-        sc_intr.activated.connect(self._do_interrupt)
+        sc_intr.activated.connect(self._escape)
         # In the notification area, and summonable from any window (gui/tray.py, core/summon.py).
         self._tray = TrayIntegration(self, _display)
         try:
@@ -500,6 +503,22 @@ class MainWindow(QMainWindow):
             print(f"[Summon] not started: {e}")
         sc_lay = QShortcut(QKeySequence("F2"), self)
         sc_lay.activated.connect(self._toggle_layout)
+        # Everything in one searchable list (gui/palette.py).
+        for seq in ("Ctrl+K", "Ctrl+Shift+P"):
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.activated.connect(lambda: self._open_palette())
+        sc_help = QShortcut(QKeySequence("F1"), self)
+        sc_help.activated.connect(lambda: self._open_palette(help_mode=True))
+        sc_input = QShortcut(QKeySequence("Ctrl+L"), self)
+        sc_input.activated.connect(self._focus_input)
+        self._checklist_sig.connect(self._show_checklist)
+        # Self-update: the header badge, and proving a fresh update healthy.
+        self._update_timer = QTimer(self)
+        self._update_timer.timeout.connect(self._refresh_update_badge)
+        self._update_timer.start(20_000)
+        QTimer.singleShot(5_000, self._refresh_update_badge)
+        QTimer.singleShot(120_000, self._mark_update_healthy)
+        QTimer.singleShot(4_000, self._show_rollback_notice)
         self._caption_sig.connect(lambda who, text: self._flow.caption(who, text))
         self._apply_layout(self._saved_layout())
 
@@ -1354,6 +1373,23 @@ class MainWindow(QMainWindow):
         self._layout_btn.setToolTip("Switch layout: immersive / panels  [F2]")
         self._layout_btn.clicked.connect(self._toggle_layout)
         lay.addWidget(self._layout_btn)
+        self._palette_btn = QPushButton("⌘  COMMANDS  ·  CTRL+K")
+        self._palette_btn.setFixedHeight(30)
+        self._palette_btn.setFont(px_font(10, QFont.Weight.DemiBold, spacing=1.2))
+        self._palette_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._palette_btn.setToolTip("Search every command and everything Jarvis can do  [Ctrl+K]\n"
+                                     "What can you do?  [F1]")
+        self._palette_btn.setStyleSheet(btn_css("dim", align="center"))
+        self._palette_btn.clicked.connect(lambda: self._open_palette())
+        lay.addWidget(self._palette_btn)
+        self._update_btn = QPushButton("⬆  UPDATE READY")
+        self._update_btn.setFixedHeight(30)
+        self._update_btn.setFont(px_font(10, QFont.Weight.Bold, spacing=1.2))
+        self._update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._update_btn.setStyleSheet(btn_css("primary", align="center"))
+        self._update_btn.clicked.connect(self._update_now)
+        self._update_btn.hide()
+        lay.addWidget(self._update_btn)
         lay.addStretch()
 
         self._state_chip = StateChip()
@@ -1889,7 +1925,7 @@ class MainWindow(QMainWindow):
         row.addWidget(prompt)
 
         self._input = QLineEdit()
-        self._input.setPlaceholderText("Type a command or question…")
+        self._input.setPlaceholderText("Type a command or question…   ( / or Ctrl+K: every command · F1: what I can do )")
         self._input.setFont(px_font(13))
         self._input.setStyleSheet(f"""
             QLineEdit {{
@@ -1899,6 +1935,9 @@ class MainWindow(QMainWindow):
             }}
         """)
         self._input.returnPressed.connect(self._send)
+        # "/" in an empty box opens the command palette.
+        self._input.textEdited.connect(
+            lambda t: (self._input.clear(), self._open_palette()) if t == "/" else None)
         row.addWidget(self._input, stretch=1)
 
         send = IconButton("send", 32)
@@ -3077,6 +3116,245 @@ class MainWindow(QMainWindow):
             edition.mark_seen()
         except Exception:
             pass
+
+    # ── Command palette (Ctrl+K / F1 / "/") ──────────────────────────────────
+
+    _SHORTCUTS = [("Ctrl+K", "commands"), ("F1", "this list"), ("Ctrl+L", "type"),
+                  ("F4", "mute mic"), ("Esc", "stop talking"), ("F2", "layout"),
+                  ("F11", "fullscreen"), ("Ctrl+Alt+J", "summon Jarvis"),
+                  ("Ctrl+Alt+S", "stop (any app)"), ("Ctrl+Alt+M", "mute (any app)")]
+
+    def _escape(self):
+        """Esc closes the palette or checklist when one is open; otherwise it stops Jarvis talking."""
+        for name in ("_palette", "_checklist_overlay"):
+            ov = getattr(self, name, None)
+            if ov is not None and ov.isVisible():
+                ov.close()
+                setattr(self, name, None)
+                return
+        self._do_interrupt()
+
+    def _active_input(self):
+        if getattr(self, "_layout", "") == "immersive" and getattr(self, "_cmd_bar", None) is not None:
+            return self._cmd_bar.input
+        return self._input
+
+    def _focus_input(self):
+        box = self._active_input()
+        self.raise_()
+        self.activateWindow()
+        box.setFocus()
+        box.selectAll()
+
+    def _palette_say(self, phrase: str) -> None:
+        """Send a phrase as if typed — or, when it has a blank, put it in the box."""
+        from gui.palette import needs_filling
+        if needs_filling(phrase):
+            text = phrase.replace("…", "").replace("...", "")
+            text = re.sub(r"<[^>]*>", "", text).rstrip(" :") + " "
+            box = self._active_input()
+            box.setText(text)
+            box.setFocus()
+            box.end(False)
+            return
+        if getattr(self, "_layout", "") == "immersive":
+            self._send_from_bar(phrase)
+        else:
+            self._input.setText(phrase)
+            self._send()
+
+    def _palette_entries(self) -> list:
+        from gui.palette import Entry, phrases_from_capabilities
+        E = Entry
+        acts = []
+
+        def act(title, fn, hint="", kw="", group="ACTIONS"):
+            if fn is not None:
+                acts.append(E(title, "action", fn, hint=hint, keywords=kw, group=group))
+
+        g = lambda name: getattr(self, name, None)   # noqa: E731 — tolerate a renamed slot
+        act("Mute / unmute the microphone", g("_toggle_mute"), "F4", "mic listen")
+        act("Stop talking", g("_do_interrupt"), "Esc", "interrupt quiet shut up")
+        act("Switch layout: immersive / panels", g("_toggle_layout"), "F2", "view mode")
+        act("Fullscreen", g("_toggle_fullscreen"), "F11", "maximise")
+        act("Type to Jarvis", self._focus_input, "Ctrl+L", "input text box")
+        act("What can you do?", lambda: self._open_palette(help_mode=True), "F1", "help phrases")
+        act("What's new in this Mark", g("_open_whats_new"), "", "changelog version", "UPDATES")
+        act("Update Jarvis now", self._update_now, "", "upgrade latest pull install", "UPDATES")
+        act("Check for updates", self._check_updates, "", "upgrade latest", "UPDATES")
+        act("Undo last update (roll back)", self._roll_back_update, "", "revert previous downgrade",
+            "UPDATES")
+        act("Setup checklist", self._run_checklist, "", "doctor install ready fix problems check",
+            "SETUP")
+        act("Wake word on / off", g("_toggle_wake_word"), "", "hey jarvis listen", "SETTINGS")
+        act("Push-to-talk on / off", g("_toggle_ptt"), "", "ptt hold key", "SETTINGS")
+        act("Morning briefing on / off", g("_toggle_brief"), "", "brief start", "SETTINGS")
+        act("HUD style", g("_toggle_hud_style"), "", "look avatar reactor", "SETTINGS")
+        act("Customise assistant (name, voice, colour)", g("_open_customize"), "",
+            "name voice colour color accent theme personality", "SETTINGS")
+        act("Audio devices (mic & speakers)", g("_open_audio_devices"), "",
+            "microphone speaker headset output input sound", "SETTINGS")
+        act("Memory", g("_open_memory_panel"), "", "remember forget facts", "SETTINGS")
+        act("Plugins", g("_open_plugin_manager"), "", "enable disable tools", "SETTINGS")
+        act("Plugin settings", g("_open_plugin_settings"), "", "keys accounts connect", "SETTINGS")
+        act("Engine & providers", g("_open_providers"), "", "gemini model local ollama openai claude",
+            "SETTINGS")
+        act("Remote control (phone & other devices)", g("_open_remote"), "",
+            "phone pair dashboard link key", "SETUP")
+        act("Create desktop shortcut", g("_create_desktop_shortcut"), "", "icon launch", "SETUP")
+        act("Start with Windows on / off", g("_toggle_autostart"), "", "autostart boot login", "SETUP")
+
+        says = []
+        try:
+            from plugins import about_jarvis
+            for cat, phrase in phrases_from_capabilities(about_jarvis.CAPABILITIES):
+                if phrase.lower() == "hey jarvis":
+                    continue
+                says.append(E(phrase, "say", lambda p=phrase: self._palette_say(p),
+                              keywords=cat, group="SAY · " + cat))
+        except Exception as e:
+            print(f"[Palette] capability list unavailable: {e}")
+        return acts + says
+
+    def _open_palette(self, help_mode: bool = False, text: str = "") -> None:
+        from gui.palette import CommandPalette
+        old = getattr(self, "_palette", None)
+        if old is not None:
+            old.close()
+            if not help_mode and not text and getattr(self, "_palette_mode", None) == "all":
+                self._palette = None       # Ctrl+K again closes it
+                return
+        self._close_setup()
+        self._close_controls()
+        ov = CommandPalette(self._palette_entries(), ask=self._palette_say, help_mode=help_mode,
+                            shortcuts=self._SHORTCUTS, parent=self.centralWidget())
+        ov.closed.connect(lambda: setattr(self, "_palette", None))
+        cw = self.centralWidget()
+        ov.adjustSize()
+        ov.setGeometry(max(0, (cw.width() - ov.width()) // 2),
+                       max(0, min(110, (cw.height() - ov.height()) // 2)),
+                       ov.width(), ov.height())
+        ov.show()
+        ov.raise_()
+        ov.focus(text)
+        self._palette = ov
+        self._palette_mode = "help" if help_mode else "all"
+
+    # ── Setup checklist ──────────────────────────────────────────────────────
+
+    def _run_checklist(self) -> None:
+        self._log.append_log("SYS: Running the setup checklist…")
+
+        def work():
+            try:
+                from core import doctor
+                res = doctor.run_checks(network=True)
+                self._checklist_sig.emit(res, doctor.summary(res))
+            except Exception as e:
+                self._log_sig.emit(f"SYS: Setup checklist failed: {e}")
+        threading.Thread(target=work, daemon=True, name="setup-checklist").start()
+
+    def _show_checklist(self, results, summary: str) -> None:
+        from gui.palette import ChecklistOverlay
+        old = getattr(self, "_checklist_overlay", None)
+        if old is not None:
+            old.close()
+        ov = ChecklistOverlay(results, summary, parent=self.centralWidget())
+        self._centre_overlay(ov)
+        ov.setFocus()
+        self._checklist_overlay = ov
+        self._log.append_log(f"SYS: Setup checklist — {summary}")
+
+    # ── Self-update, from the window ─────────────────────────────────────────
+
+    @staticmethod
+    def _updater():
+        return sys.modules.get("plugins.updater")
+
+    def _refresh_update_badge(self) -> None:
+        up = self._updater()
+        btn = getattr(self, "_update_btn", None)
+        if btn is None:
+            return
+        try:
+            st = up.status() if up is not None and hasattr(up, "status") else {}
+        except Exception:
+            st = {}
+        behind = int(st.get("behind") or 0)
+        if st.get("busy"):
+            btn.setText("⬆  UPDATING…")
+            btn.setEnabled(False)
+            btn.show()
+        elif behind:
+            btn.setText(f"⬆  UPDATE READY · {behind}")
+            btn.setToolTip(f"{behind} new change(s) on GitHub. Click to update and restart "
+                           "(a bad update rolls itself back).")
+            btn.setEnabled(True)
+            btn.show()
+        else:
+            btn.hide()
+
+    def _in_background(self, label: str, fn) -> None:
+        def work():
+            try:
+                ok, msg = fn()
+            except Exception as e:
+                ok, msg = False, str(e)
+            self._log_sig.emit(f"SYS: {msg}")
+            if not ok:
+                self._notice_sig.emit(label, msg, "error")
+        threading.Thread(target=work, daemon=True, name=label.lower().replace(" ", "-")).start()
+        QTimer.singleShot(300, self._refresh_update_badge)
+
+    def _update_now(self) -> None:
+        up = self._updater()
+        if up is None:
+            self._log.append_log("SYS: The updater plugin is switched off (⚙ → PLUGINS).")
+            return
+        self._log.append_log("SYS: Updating Jarvis — it restarts by itself when done.")
+        self._in_background("Update", lambda: up.update(restart=True))
+
+    def _check_updates(self) -> None:
+        up = self._updater()
+        if up is None:
+            self._log.append_log("SYS: The updater plugin is switched off (⚙ → PLUGINS).")
+            return
+
+        def check():
+            n, summary = up.check()
+            return True, (f"{n} update(s) ready: {summary[:160]}. Click UPDATE READY in the header."
+                          if n else "Jarvis is up to date.")
+        self._in_background("Update check", check)
+
+    def _roll_back_update(self) -> None:
+        up = self._updater()
+        if up is not None and hasattr(up, "roll_back"):
+            self._log.append_log("SYS: Rolling back the last update…")
+            self._in_background("Roll back", lambda: up.roll_back(restart=True))
+            return
+        try:
+            from core import update_guard
+            ok, msg = update_guard.roll_back("by request")
+            self._log.append_log("SYS: " + msg + (" Restart Jarvis to use it." if ok else ""))
+        except Exception as e:
+            self._log.append_log(f"SYS: Roll back failed: {e}")
+
+    def _mark_update_healthy(self) -> None:
+        try:
+            from core import update_guard
+            update_guard.mark_healthy()
+        except Exception as e:
+            print(f"[update_guard] mark_healthy: {e}")
+
+    def _show_rollback_notice(self) -> None:
+        try:
+            from core import update_guard
+            msg = update_guard.take_notice()
+        except Exception:
+            msg = None
+        if msg:
+            self._log.append_log("SYS: " + msg)
+            self._notice_sig.emit("Update rolled back", msg, "error")
 
     def _maybe_show_whats_new(self):
         try:

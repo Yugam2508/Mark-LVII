@@ -106,7 +106,7 @@ alarms, media keys, navigation, where the phone is, Do Not Disturb, and — with
 switch — press WhatsApp's Send, take a screenshot, lock the phone. Each needs the matching clearance in
 PROTOCOLS to show GRANTED.
 
-## Outside the app (Mark LXVII)
+## Outside the app (Mark LXIX)
 - **HUD widget**: long-press the home screen → Widgets → *Jarvis HUD*. Link and voice state, the PC's Mark and battery,
   missions, the last answer (tap it for the digest), and TALK / FOCUS 60 / MY DAY / AC.
 - **Quick Settings tiles**: pencil in the pull-down panel → drag in *Jarvis*, *Focus 60*, *AC* and *Desk mic*.

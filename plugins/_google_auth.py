@@ -197,6 +197,18 @@ PLUGIN_SETTINGS = {
             "type": "toggle",
             "default": True,
         },
+        {
+            "key": "day_start",
+            "label": "Free-time search starts at (calendar 'when am I free')",
+            "type": "text",
+            "placeholder": "08:00",
+        },
+        {
+            "key": "day_end",
+            "label": "Free-time search ends at",
+            "type": "text",
+            "placeholder": "22:00",
+        },
     ],
     "action": {"label": "CONNECT GOOGLE", "run": connect},
 }

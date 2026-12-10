@@ -36,6 +36,17 @@ email or deleting an event always needs a confirmation the owner presses on scre
   server the owner chose (ntfy.sh by default, or their own), on private topics.
 - What the owner tells it about their life (the life profile) is kept in files in the
   owner's own OneDrive knowledge folder and in Jarvis's memory on their computers.
+- Jarvis's long-term memory (`memory/long_term.json`) and the word-for-word
+  conversation log (`memory/conversations/`) stay on the owner's computers. Facts it
+  learns from conversations by itself are marked as such and can be listed and
+  forgotten by voice; "forget X" also removes X from the conversation log and stops
+  it being learned again. Memory search runs locally (no text is sent to a search or
+  embedding service; Ollama, if used, runs on the same computer).
+- If the owner turns on device sync, memory travels between their computers through
+  a folder or git repository they choose. With a sync passphrase, memory, small memory
+  files, conversation handoffs and keys are encrypted with it before they leave the
+  computer; only general settings stay readable. Without a passphrase, memory is
+  copied in plain text.
 - Nothing is sold, shared with anyone else, or used for advertising.
 - Google user data is used only to provide these features to the owner, in line
   with the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),

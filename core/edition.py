@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 67                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXVII"
+MARK_NUMBER = 69                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXIX"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
-    {"version": "LXVII", "date": "2026-12-10", "items": [
+    {"version": "LXIX", "date": "2026-12-10", "items": [
         "Phone HUD widget: a big Jarvis widget for the home screen with the link and voice state, the PC's Mark and "
         "battery, active missions, Jarvis's last answer and four buttons: Talk, Focus 60, My day and AC",
         "Quick Settings tiles: Focus 60, AC on/off (through the IR blaster) and Desk mic join the Jarvis tile in the "
@@ -49,6 +49,51 @@ CHANGELOG = [
         "leave a place (\"arrive home → turn the AC on\"), Jarvis runs a command. Set them in Protocols (with presets) "
         "or just say \"when I get home, turn on the AC\" to Jarvis",
         "Long-press the Jarvis app icon for Talk, Focus 60, My day and the digest",
+    ]},
+    {"version": "LXVIII", "date": "2026-12-10", "items": [
+        "Jarvis now learns from what you say: after each chat it saves the lasting facts you mentioned (your "
+        "sister's new job, your gym days, how you take your coffee) without being told to. \"What have you picked "
+        "up about me?\" lists them, and you can correct or forget any",
+        "Memory search understands meaning, not just words, and runs on your PC: \"what did I say about the "
+        "graphics card?\" finds the day you talked about the 5090, in your facts, past sessions and the full "
+        "conversation log. For the best results: pip install fastembed (or Ollama with nomic-embed-text)",
+        "\"What do you know about Ayse?\" builds one profile of a person from everything you've said; \"what do I "
+        "like?\" does the same for your preferences",
+        "\"Forget everything about X\" shows what it would remove, then really removes it: the facts, the session "
+        "notes, the lines in the conversation log, and it won't quietly learn it again",
+        "With a sync passphrase, your memory and the conversation handoff between computers are now encrypted on "
+        "GitHub, not just your keys. Run python jarvis_sync.py scrub-history once to drop the old plain-text copies",
+    ]},
+    {"version": "LXVII", "date": "2026-12-10", "items": [
+        "Local models work properly: on Ollama, Jarvis gives your model a 16k context window by itself (Ollama's "
+        "default of 4k silently cut off Jarvis's instructions and tools), loads it before you speak and keeps it "
+        "loaded. Setup steps are in LOCAL_MODELS.md",
+        "New backup model (providers panel → IF THINKING FAILS): if Ollama isn't running or a cloud quota runs out, "
+        "Gemini or any other model answers instead, and Jarvis goes back to the main one by itself",
+        "Small local models no longer read tool code out loud. A tool call written as text (<tool_call>, JSON and "
+        "others) is run instead, and models with no tool support get the tools as text",
+    ]},
+    {"version": "LXVI", "date": "2026-12-10", "items": [
+        "When an update is ready, a card shows what's new (the new Mark's list, like this one) with an UPDATE NOW "
+        "button. It appears once per update, not on every check, and an update that was rolled back isn't offered "
+        "again until a newer one arrives. \"Any updates?\" shows the same list",
+        "Jarvis looks for updates every 6 hours instead of once a day (⚙ → PLUGIN SETTINGS → UPDATES, 1 to 24)",
+        "Updates are safer: only from main, never over the device-sync branch or a branch you checked out, never "
+        "over commits of your own, and a new version with a broken file is put back before Jarvis even restarts",
+    ]},
+    {"version": "LXV", "date": "2026-12-10", "items": [
+        "Ctrl+K opens the command palette: every button, switch and setting in one search box, plus everything "
+        "you can say to Jarvis. Type a few letters and press Enter. Anything that doesn't match is sent to Jarvis "
+        "as a question. \"/\" in an empty command box does the same, and the things you use most come first",
+        "F1 is \"what can you do?\": the keyboard shortcuts and every phrase Jarvis understands, by topic. A phrase "
+        "with a blank (\"text Aarav…\") goes into the command box for you to finish",
+        "Setup checklist (Ctrl+K → Setup checklist, or python setup.py --check): Python, packages, the Gemini key, "
+        "mic and speakers, self-update, device sync and the desktop shortcut, each with the one command or click "
+        "that fixes it. setup.py now ends with it",
+        "Self-update can't leave Jarvis broken any more: if the new version won't start, the previous one is put "
+        "back and started by itself. \"Roll back the update\" (or Ctrl+K → Undo last update) does it by hand",
+        "An UPDATE READY badge appears in the header when there's an update; one click installs it and restarts. "
+        "New option: install updates by itself overnight (⚙ → PLUGIN SETTINGS → UPDATES)",
     ]},
     {"version": "LXIV", "date": "2026-12-10", "items": [
         "Practice and training log: \"log 30 minutes of guitar\", \"I swam 2 km today\", \"how's my training going this "
