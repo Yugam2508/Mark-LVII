@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 66                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXVI"
+MARK_NUMBER = 68                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
-    {"version": "LXVI", "date": "2026-12-10", "items": [
+    {"version": "LXVIII", "date": "2026-12-10", "items": [
         "Jarvis now learns from what you say: after each chat it saves the lasting facts you mentioned (your "
         "sister's new job, your gym days, how you take your coffee) without being told to. \"What have you picked "
         "up about me?\" lists them, and you can correct or forget any",
@@ -45,6 +45,23 @@ CHANGELOG = [
         "notes, the lines in the conversation log, and it won't quietly learn it again",
         "With a sync passphrase, your memory and the conversation handoff between computers are now encrypted on "
         "GitHub, not just your keys. Run python jarvis_sync.py scrub-history once to drop the old plain-text copies",
+    ]},
+    {"version": "LXVII", "date": "2026-12-10", "items": [
+        "Local models work properly: on Ollama, Jarvis gives your model a 16k context window by itself (Ollama's "
+        "default of 4k silently cut off Jarvis's instructions and tools), loads it before you speak and keeps it "
+        "loaded. Setup steps are in LOCAL_MODELS.md",
+        "New backup model (providers panel → IF THINKING FAILS): if Ollama isn't running or a cloud quota runs out, "
+        "Gemini or any other model answers instead, and Jarvis goes back to the main one by itself",
+        "Small local models no longer read tool code out loud. A tool call written as text (<tool_call>, JSON and "
+        "others) is run instead, and models with no tool support get the tools as text",
+    ]},
+    {"version": "LXVI", "date": "2026-12-10", "items": [
+        "When an update is ready, a card shows what's new (the new Mark's list, like this one) with an UPDATE NOW "
+        "button. It appears once per update, not on every check, and an update that was rolled back isn't offered "
+        "again until a newer one arrives. \"Any updates?\" shows the same list",
+        "Jarvis looks for updates every 6 hours instead of once a day (⚙ → PLUGIN SETTINGS → UPDATES, 1 to 24)",
+        "Updates are safer: only from main, never over the device-sync branch or a branch you checked out, never "
+        "over commits of your own, and a new version with a broken file is put back before Jarvis even restarts",
     ]},
     {"version": "LXV", "date": "2026-12-10", "items": [
         "Ctrl+K opens the command palette: every button, switch and setting in one search box, plus everything "
