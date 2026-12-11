@@ -229,6 +229,58 @@ def test_scenes():
     check("apply runs all", len(calls) == 3 and SENT == ["temp_24"] and "status=done" in r, r)
 
 
+def test_energy():
+    from plugins import home_energy as E
+    st = [{"entity_id": "sensor.pc_power", "state": "120", "attributes": {"device_class": "power",
+                                                                          "friendly_name": "PC plug power"}},
+          {"entity_id": "sensor.pc_energy", "state": "10.5", "attributes": {"device_class": "energy",
+                                                                            "unit_of_measurement": "kWh",
+                                                                            "friendly_name": "PC plug energy"}},
+          {"entity_id": "sensor.tv_power", "state": "0.4", "attributes": {"device_class": "power",
+                                                                          "unit_of_measurement": "kW"}},
+          {"entity_id": "sensor.temp", "state": "26", "attributes": {"device_class": "temperature"}}]
+    ms = E.meters(st)
+    check("meters", len(ms) == 3 and next(m for m in ms if m["entity_id"] == "sensor.tv_power")["value"] == 400)
+    t0 = dt.datetime(2026, 12, 1, 0, 0)
+    pts = [(t0, 100.0), (t0 + dt.timedelta(hours=2), 0.0), (t0 + dt.timedelta(hours=3), 1000.0)]
+    k = E.integrate_power(pts, t0, t0 + dt.timedelta(hours=4))
+    check("integrate power", abs(k - 1.2) < 1e-9, str(k))
+    check("meter rise with reset", abs(E.meter_rise([10, 11, 12.5, 0.2, 1.0]) - 3.5) < 1e-9)
+    check("pick prefers meter", E._pick(ms, "pc plug")[0]["entity_id"] == "sensor.pc_energy")
+    fake = lambda e, s, en: {"sensor.pc_energy": [(t0, 10.0), (t0 + dt.timedelta(hours=5), 12.0)]}
+    check("usage", E.usage([ms[1]], t0, t0 + dt.timedelta(days=1), history=fake) == {"sensor.pc_energy": 2.0})
+
+
+def test_watch():
+    from plugins import home_watch as W
+    W.PATH = _tmp / "home_watch.json"
+    since = dt.datetime(2026, 12, 11, 9, 0, tzinfo=dt.timezone.utc)
+    st = [{"entity_id": "binary_sensor.front_door", "state": "on", "last_changed": "2026-12-11T09:05:00+00:00",
+           "attributes": {"device_class": "door", "friendly_name": "Front door"}},
+          {"entity_id": "binary_sensor.hall_motion", "state": "on", "last_changed": "2026-12-11T08:55:00+00:00",
+           "attributes": {"device_class": "motion"}},
+          {"entity_id": "binary_sensor.kettle", "state": "on", "last_changed": "2026-12-11T09:05:00+00:00",
+           "attributes": {"device_class": "power"}}]
+    check("tripped only new watch sensors", [t["entity_id"] for t in W.tripped(st, since)] == ["binary_sensor.front_door"])
+    check("armed rules", W.armed("auto", True) and not W.armed("auto", False) and W.armed("on", False)
+          and not W.armed("off", True))
+    check("vacation window", W.in_window(dt.datetime(2026, 1, 1, 19, 0)) and not W.in_window(dt.datetime(2026, 1, 1, 23, 45)))
+    n = dt.datetime(2026, 12, 11, 12, 0)
+    pts = [(n - dt.timedelta(hours=4), 75.0), (n - dt.timedelta(hours=2), 78.0), (n, 72.0)]
+    check("damp", W.damp(pts, n))
+    check("not damp if a dip", not W.damp(pts[:2] + [(n - dt.timedelta(hours=1), 65.0), (n, 72.0)], n))
+    check("not damp without 3h of data", not W.damp([(n - dt.timedelta(hours=1), 80.0), (n, 80.0)], n))
+    pushed = []
+    W._push = lambda t, x: pushed.append(t)
+    W.setting = lambda k, d=None: {"mode": "on"}.get(k, d)
+    W.away = lambda: True
+    W.save({"watch_since": "2026-12-11T09:00:00+00:00"})
+    did = W.tick(dt.datetime(2026, 12, 11, 9, 6, tzinfo=dt.timezone.utc), st)
+    check("alert sent", pushed == ["Home: Front door"], str(did))
+    W.tick(dt.datetime(2026, 12, 11, 9, 7, tzinfo=dt.timezone.utc), st)
+    check("not twice", len(pushed) == 1)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
