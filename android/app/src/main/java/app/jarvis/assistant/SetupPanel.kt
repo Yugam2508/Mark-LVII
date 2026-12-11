@@ -129,6 +129,12 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
                 if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) askOrSettings(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
                 else askOrSettings(Manifest.permission.ACCESS_BACKGROUND_LOCATION) },
         )
+        list += Row("Screen time", "\"How long was I on Instagram today?\"", PhoneVitals.usageAllowed(activity)) {
+            open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        if (Build.VERSION.SDK_INT >= 29) list += Row("Step counter", "\"How many steps today?\"", PhoneVitals.stepsAllowed(activity)) {
+            askOrSettings(Manifest.permission.ACTIVITY_RECOGNITION) }
+        list += Row("Photos", "\"Send me the last photo I took\"", PhoneVitals.photosAllowed(activity)) {
+            askOrSettings(*PhoneVitals.photoPermissions()) }
         if (Build.VERSION.SDK_INT >= 31) list += Row("Alarms on the minute", "Time triggers fire exactly on time", TriggerEngine.exactAlarms(activity)) {
             open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${activity.packageName}"))) }
         return list

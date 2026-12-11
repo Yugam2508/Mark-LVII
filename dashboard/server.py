@@ -1531,7 +1531,7 @@ class DashboardServer:
                     data = await websocket.receive_json()
                     if data.get("type") == "hello":
                         self._phones[websocket] = {"name": str(data.get("name") or "phone")[:40],
-                                                   "abilities": [str(a)[:30] for a in (data.get("abilities") or [])][:30]}
+                                                   "abilities": [str(a)[:30] for a in (data.get("abilities") or [])][:120]}
                         await self.broadcast({"type": "sys", "text": f"Phone linked: {self._phones[websocket]['name']}."})
                     elif data.get("type") == "result":
                         fut = self._pending_calls.get(str(data.get("id") or ""))
