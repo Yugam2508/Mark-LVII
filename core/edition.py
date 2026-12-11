@@ -26,12 +26,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 78                      # <- the only number to change at each update
+MARK_NUMBER = 79                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXIX", "date": "2026-12-11", "items": [
+        "Where did I put it: \"I put my passport in the top desk drawer\", then \"where's my passport?\". He also "
+        "remembers the place before that, and \"what's in the top drawer?\" works",
+        "When did I last: \"I got a haircut today\", \"when did I last clean the bike?\" (with your usual gap). "
+        "\"Remind me if I haven't cleaned the bike in 3 weeks\" puts it in the briefing when it's overdue",
+        "Promises: \"I told Riya I'd send the lab notes by Friday\", \"Dev said he'd return the slides "
+        "tomorrow\". The briefing lists what you promised for today and who is late on theirs",
+    ]},
     {"version": "LXXVIII", "date": "2026-12-11", "items": [
         "AC on autopilot: \"every weeknight at 22:30 set the AC to 25\", \"AC on at 6pm only if it's above 30\", "
         "\"cool the room before I'm home at 7\", and a sleep curve that warms a degree an hour and turns off in "
