@@ -221,6 +221,58 @@ def test_knowledge_base_hybrid_search():
     assert kb.search("pasta water")[0][1] == "cooking.md"
 
 
+def test_extract_learns_relations_for_the_graph():
+    _reset()
+    from memory import extract
+    items = [{"category": "relations", "key": "x", "value": "Wei | is in | lab group", "confidence": 0.9},
+             {"category": "relations", "key": "y", "value": "not a relation", "confidence": 0.9}]
+    out = extract.validate(items, mm.load_memory())
+    assert len(out) == 1 and out[0]["key"] == graph.relation_key("Wei", "is in", "lab group")
+    mm.update_memory({"relations": {out[0]["key"]: {"value": out[0]["value"], "source": "auto"}}})
+    assert graph.neighbors("wei")["links"][0]["name"].lower() == "lab group"
+
+
+def test_checkup_duplicates_conflicts_stale_and_answers():
+    _reset()
+    from memory import checkup
+    old = (TODAY - dt.timedelta(days=400)).isoformat()
+    mem = mm.load_memory()
+    mem["identity"] = {"city": {"value": "Delft", "updated": old},
+                       "lives_in": {"value": "Singapore", "updated": TODAY.isoformat()}}
+    mem["preferences"] = {"coffee": {"value": "likes oat flat white", "updated": old},
+                          "coffee_order": {"value": "likes an oat flat white", "updated": TODAY.isoformat()}}
+    mem["projects"] = {"gre_prep": {"value": "preparing for the GRE", "updated": old}}
+    mem["wishes"] = {"japan": {"value": "visit Japan in March 2025", "updated": TODAY.isoformat()}}
+    mm.save_memory(mem)
+    r = checkup.checkup()
+    assert r["conflicts"] and r["duplicates"]
+    stale_keys = [k for _c, k, _v, _w in r["stale"]]
+    assert "japan" in stale_keys and "gre_prep" in stale_keys
+    q = checkup.question_of_the_day()
+    assert q and "Japan" in q
+    assert checkup.question_of_the_day() is None            # one a day
+    assert checkup.outdated("") == "wishes/japan: visit Japan in March 2025"
+    q2 = checkup.question_of_the_day(TODAY + dt.timedelta(days=1))
+    assert q2 and "GRE" in q2
+    assert checkup.confirm("") == "projects/gre_prep"
+    assert "gre_prep" not in [k for _c, k, _v, _w in checkup.stale()]
+    assert checkup.merge_duplicates() == 1
+    assert list(mm.load_memory()["preferences"]) == ["coffee_order"]
+    assert not any(c == "checkup" for c, _k, _v in mm._fact_rows(mm.load_memory()))
+
+
+def test_knowledge_base_extra_folders():
+    from plugins import knowledge_base as kb
+    extra = TMP / "vault"
+    extra.mkdir(exist_ok=True)
+    (extra / "ideas.md").write_text("Drone gesture control with an IMU glove for the hackathon.", encoding="utf-8")
+    kb._extra_folders = lambda: [extra]
+    kb.build_index()
+    hit = kb.search("IMU glove drone")[0]
+    assert hit[1] == "vault/ideas.md"
+    kb._extra_folders = lambda: []
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

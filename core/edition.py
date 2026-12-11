@@ -26,12 +26,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 83                      # <- the only number to change at each update
+MARK_NUMBER = 84                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXIV", "date": "2026-12-11", "items": [
+        "The knowledge graph now grows from your chats too: say \"Wei's in my lab group\" in passing and the link is "
+        "learned after the session, like other facts",
+        "Memory check-up: \"is my memory up to date?\" finds duplicates, facts that disagree (two different cities) "
+        "and ones that went quiet. Each morning at most one \"you told me X, still true?\"; say yes or that it's "
+        "outdated. \"Merge the duplicates\" tidies up",
+        "Search more folders: add an Obsidian vault or a uni folder in KNOWLEDGE FOLDER settings (per computer). "
+        "They are searched by words and meaning with your knowledge folder",
+    ]},
     {"version": "LXXXIII", "date": "2026-12-11", "items": [
         "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",
         "\"Is the AC costing more than last month?\" compares this month so far with the same days last month",
