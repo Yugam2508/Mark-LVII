@@ -13,6 +13,9 @@ and what you said you'd do.
     done / drop  "I did the Prof Lim email" / "forget the gym one"
     add_followup "Follow up with me about the visa form on Friday"
     everything   "Search everything for 'GPU'": memory, past conversations, and your documents
+    checkup      "Is my memory up to date?"  duplicates, conflicts, stale facts
+    still_true / outdated   answer to "you told me X, still true?" (or name the fact)
+    tidy         "Merge the duplicates"
 
 Logic: memory/graph.py, memory/episodes.py, memory/mentions.py, plugins/knowledge_base.py.
 """
@@ -32,14 +35,17 @@ PLUGIN = {
         "day=...); 'what did I say I'd do', open follow-ups (followups), marking one done or "
         "dropping it (done/drop, query=words of it or its number), adding one (add_followup, "
         "query=task, day=when); and one search across memory, past conversations and their "
-        "documents at once (everything). Single facts still go to save_memory/long_term_memory."
+        "documents at once (everything); a memory check-up for duplicates, conflicts and stale facts "
+        "(checkup); the user's answer to 'still true?' (still_true, or outdated to remove it; query empty "
+        "means the fact last asked about); removing duplicate facts (tidy). Single facts still go to save_memory/long_term_memory."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING", "enum": ["related", "connect", "relate", "unrelate", "map",
                                                   "when", "recap", "followups", "done", "drop",
-                                                  "add_followup", "everything"]},
+                                                  "add_followup", "everything", "checkup",
+                                                  "still_true", "outdated", "tidy"]},
             "query": {"type": "STRING", "description": "The person/thing/topic, or the follow-up"},
             "other": {"type": "STRING", "description": "connect/relate/unrelate: the second thing"},
             "relation": {"type": "STRING",
@@ -209,6 +215,30 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             _show(player, f"EVERYTHING · {q.upper()}", body)
             return outcome.done("search_everything", query=q, sections=len(parts)) + "\n" + \
                 outcome.untrusted("memory, conversations and documents", body)
+
+        if action in ("checkup", "still_true", "outdated", "tidy"):
+            from memory import checkup
+            if action == "still_true":
+                ref = checkup.confirm(q)
+                return outcome.done("memory_confirm", fact=ref) if ref else \
+                    outcome.ask("memory_confirm", "Which fact?")
+            if action == "outdated":
+                gone = checkup.outdated(q)
+                return outcome.done("memory_outdated", removed=gone,
+                                    note="ask if there is a new value to save") if gone else \
+                    outcome.ask("memory_outdated", "Which fact is out of date?")
+            if action == "tidy":
+                return outcome.done("memory_tidy", removed_duplicates=checkup.merge_duplicates())
+            r = checkup.checkup()
+            lines = [f"Duplicate: {a[0]}/{a[1]} = {a[2]}  ~  {b[1]} = {b[2]}" for a, b in r["duplicates"][:8]]
+            lines += [f"Conflict: {a[0]}/{a[1]} = {a[2]}  vs  {b[1]} = {b[2]}" for a, b in r["conflicts"][:8]]
+            lines += [f"Maybe outdated ({why}): {c}/{k} = {v}" for c, k, v, why in r["stale"][:12]]
+            body = "\n".join(lines)
+            _show(player, "MEMORY CHECK-UP", body or "All good.")
+            return outcome.done("memory_checkup", facts=r["facts"], duplicates=len(r["duplicates"]),
+                                conflicts=len(r["conflicts"]), stale=len(r["stale"]),
+                                note="offer to tidy duplicates; ask about conflicts/stale one at a time"
+                                if lines else None) + ("\n" + outcome.untrusted("memory", body) if body else "")
 
         return outcome.failed("personal_knowledge", f"unknown action {action}")
     except Exception as e:
