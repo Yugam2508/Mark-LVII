@@ -26,12 +26,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 83                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXXII"
+MARK_NUMBER = 84                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXIV"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXIV", "date": "2026-12-12", "items": [
+        "Phone as desk mic now works like a real PC mic: Jarvis's own voice from the PC speakers is cancelled out of "
+        "what the phone hears, background noise is reduced, and talking over him stops him (only your voice, once "
+        "you've taught him it). Wake word, \"wait\"/\"stop\" and who-are-you-talking-to all use the cleaned sound",
+    ]},
     {"version": "LXXXIII", "date": "2026-12-11", "items": [
         "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",
         "\"Is the AC costing more than last month?\" compares this month so far with the same days last month",
