@@ -25,6 +25,7 @@ THE PHONE  "call Mum" · "text Aarav…" · "WhatsApp Riya…" · "any messages?
 MUSIC  "play my liked songs" · "play <a playlist> on the desktop" · "next" · "pause"
 GOOGLE & NOTES  email, calendar, to-dos, Drive, Notion ("add this to my Jarvis ideas page"), notes, your knowledge folder
 THINKING  "think harder about that" / "second opinion" (OpenAI or Claude) · background research: "look into… and report back"
+RESEARCH  "do a literature review on squeezed light" · "read paper 2" · "in those papers, how do they…?" · "watch arXiv for dark matter" · "any new papers?" · "cite it in APA"
 STUDY  "start a 25 minute study session on chemistry" (nudges you off YouTube) · quizzes from your notes · study stats
 PAPERS  "find papers on topological qubits since 2020" · "get 1, 3 and 5 for my thesis" · "who cites number 2?" · "make a lit review matrix for thesis" · "map the field of…" · "check the references in my draft"
 LIFE  morning briefing · money tracker · reading & watch list · modes (work, study, gaming) · smart home
