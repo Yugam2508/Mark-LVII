@@ -152,6 +152,11 @@ pynvml                       # system_monitor + the HUD's GPU meter (NVIDIA)
 # the tiny model) with one click from ⚙ → WAKE WORD in the app, or install it
 # yourself with:  pip install openwakeword
 #
+# ── Optional: recognise the owner's voice ─────────────────────────────────────
+# Opt-in: pip install sherpa-onnx, then say "Jarvis, learn my voice" (or ⚙ →
+# VOICE PROFILE). Downloads a ~30 MB model once. No PyTorch. Without it the
+# app behaves exactly as before.
+#
 # macOS / Linux OS actions (volume, brightness, reminders) shell out to native
 # tools (pactl / brightnessctl / osascript / systemd), so no extra Python
 # packages are needed there — nothing Windows-specific is ever pulled in.
