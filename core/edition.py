@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 77                      # <- the only number to change at each update
+MARK_NUMBER = 78                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXVIII", "date": "2026-12-11", "items": [
+        "AC on autopilot: \"every weeknight at 22:30 set the AC to 25\", \"AC on at 6pm only if it's above 30\", "
+        "\"cool the room before I'm home at 7\", and a sleep curve that warms a degree an hour and turns off in "
+        "the morning",
+        "\"Keep the room at 25\": with a Home Assistant thermometer Jarvis nudges the AC's setpoint every 10 minutes",
+        "What the AC costs: \"how much has the AC cost this month?\" in hours, kWh and S$, and a heads-up when "
+        "it has been on 8 hours",
+        "Scenes from the room as it is: \"save this as movie night\", then \"movie night\" brings the lights "
+        "(and the AC) back",
+        "Home health: \"is everything OK at home?\" finds offline devices, low batteries, stuck sensors and AC "
+        "remote problems, and a daily check tells you only what's new",
+    ]},
     {"version": "LXXVII", "date": "2026-12-11", "items": [
         "Goals with key results: \"goal for this quarter: race-ready for the 70.3\", \"key result: swim 40 km\". "
         "Key results named after something in your practice log or habits count by themselves; \"how are my goals "
