@@ -304,6 +304,38 @@ def test_batch3():
     check("briefing yesterday", any("AC yesterday: 3.0 h" in x for x in lines), str(lines))
 
 
+def test_ir_remote():
+    from plugins import ir_remote as R
+    import plugins.home_assistant as HA
+    store = {"tv": {"power": "0000 1", "volume_up": "0000 2"}, "bedroom_fan": {"on": "0000 3", "off": "0000 4",
+                                                                            "speed_up": "0000 5"}}
+    R.devices = lambda: {k: dict(v) for k, v in store.items()}
+    sent = []
+    import plugins.phone_control as PC
+    PC.phone = lambda a, args, t=0: (sent.append(args["code"]), {"ok": True})[1]
+    check("find fuzzy", R.find_device("the bedroom fan") == "bedroom_fan" and R.find_device("fan") == "bedroom_fan")
+    check("resolve toggle", R.resolve("off", store["tv"]) == ("power", True))
+    check("resolve alias", R.resolve("louder", store["tv"]) == ("volume_up", False))
+    r = R.press("tv", "louder", 3)
+    check("press repeat", sent == ["0000 2"] * 3 and "unverified" in r, r)
+    sent.clear()
+    r = R.press("tv", "off")
+    check("toggle note", sent == ["0000 1"] and "toggle" in r, r)
+    def no_ha(*a, **k):
+        raise RuntimeError("Home Assistant is not set up")
+    HA._entities = no_ha
+    sent.clear()
+    r = HA.run({"action": "turn_off", "target": "bedroom fan"})
+    check("HA falls back to IR", sent == ["0000 4"], r)
+    st = S.parse("TV volume up 3 times")
+    check("step ir", st.get("tool") == "ir_remote" and st["args"] == {"action": "press", "device": "tv",
+                                                                       "button": "volume up", "repeat": 3}, str(st))
+    check("tv off stays HA", S.parse("tv off").get("tool") == "home_assistant")
+    check("fan scene not IR", S.parse("scene movie").get("tool") == "home_assistant")
+    r = HA.run({"action": "turn_off", "target": "kitchen light"})
+    check("no IR -> HA error kept", "not set up" in r, r)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
