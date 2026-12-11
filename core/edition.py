@@ -26,12 +26,45 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 72                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXII"
+MARK_NUMBER = 75                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXV"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-10"
+DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXV", "date": "2026-12-11", "items": [
+        "Decision journal: \"log a decision: research internship over the job, 70% sure I'll be glad by September\". "
+        "Jarvis asks how it turned out when the date comes and keeps your reasons from the time. \"How calibrated am "
+        "I?\" compares your confidence with how often you were right",
+        "Keep in touch: \"keep in touch with Aarav every two weeks\", \"I called Aarav, he got into the band\". "
+        "\"Who should I catch up with?\" and one suggestion a morning, with what they told you last time",
+        "Renewals: warranties (with the receipt), passport and visa, insurance and subscriptions. \"Is my laptop "
+        "still under warranty?\", \"what do my subscriptions cost?\", and a warning the day before a subscription "
+        "renews so you can cancel it",
+        "On this day: \"what was I doing a year ago?\" pulls from your journal, practice log, trips, gigs and "
+        "catch-ups, and \"compare this month with last year\" for your practice",
+    ]},
+    {"version": "LXXIV", "date": "2026-12-11", "items": [
+        "Jarvis knows your voice: say \"Jarvis, learn my voice\" (or ⚙ → VOICE PROFILE) once. After that only you "
+        "can interrupt him, and other people talking nearby don't",
+        "He calls you by your name, keeps answers short unless you ask for more (\"be briefer\", \"more detail\"), "
+        "and keeps one voice instead of switching when the language wobbles",
+        "He waits until you have finished: Gemini listens for a longer pause before answering (\"wait longer\" makes "
+        "it more patient), and alerts and reminders hold until you have been quiet for a couple of seconds",
+        "Say anything while he talks, \"wait\" or \"stop\" included, and he stops and listens; the old answer "
+        "no longer comes back afterwards",
+        "He can tell when you are talking to him and when you are talking to someone else or on a call: he answers "
+        "when named, during a back-and-forth or after the wake word, and stays quiet otherwise. "
+        "\"Only answer when I say your name\" makes that strict (⚙ → WHO I'M TALKING TO)",
+    ]},
+    {"version": "LXXIII", "date": "2026-12-10", "items": [
+        "Flashcards with spaced repetition: \"make flashcards on quantum spin from my notes\", \"add a card to Physics\", "
+        "\"quiz me\". Cards come back on the right day and the morning briefing says how many are due",
+        "Habits: \"track a habit: stretch every day at 9 pm\", \"I did my stretches\", \"how are my habits?\". "
+        "Streaks, targets like 2 litres of water, and a reminder if a habit is still open near its time",
+        "Race plan: \"plan my IRONMAN 70.3 on 14 June, about 8 hours a week\" builds base, build, peak and taper "
+        "weeks; \"what's my training today?\", \"I missed this week\" adjusts the plan, and the briefing says today's session",
+    ]},
     {"version": "LXXII", "date": "2026-12-10", "items": [
         "arXiv watch: \"watch arXiv for quantum error correction\" checks every morning and the briefing says what's "
         "new; \"search arXiv for …\", \"summarise the second one\", \"save it to my reading list\"",
