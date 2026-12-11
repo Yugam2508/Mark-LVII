@@ -8,7 +8,7 @@ TWO THINGS A GOOD ASSISTANT NOTICES
    lines are read for plans and promises (I'll / I need to / I'm going to …), with the
    time they gave ("tomorrow", "by Friday", "next week"; none means in three days). Each is
    kept in long-term memory under the hidden category "followups", so it syncs to every
-   computer. The morning briefing brings up the ones that are due ("On Tuesday you said
+   computer (promises made TO someone stay with plugins/promises.py). The morning briefing brings up the ones that are due ("On Tuesday you said
    you'd email Prof Lim. Done?"), at most twice each, and saying you did it ("I emailed
    Prof Lim") closes it on its own. Lines that sound like a reminder request ("remind me
    to …") are left to the reminder tool.
@@ -42,9 +42,12 @@ HINT_MIN_REL = 0.55
 
 _COMMIT = re.compile(
     r"\b(?:i'?ll|i will|i'?m going to|i am going to|i'?m gonna|i need to|i have to|i'?ve got to|"
-    r"i got to|i must|i plan to|i'?m planning to|i am planning to|i promised to|i want to|i should)\s+"
+    r"i got to|i must|i plan to|i'?m planning to|i am planning to|i want to|i should)\s+"
     r"(.{6,160}?)(?=[.!?;]|,\s*(?:but|and then|so)\b|$)", re.I)
-_SKIP = re.compile(r"\b(remind me|set a reminder|you'?ll|can you|could you|would you)\b", re.I)
+# Reminder requests go to the reminder tool, and promises to a person ("I told Riya I'd send the
+# notes") to plugins/promises.py, so neither is counted twice.
+_SKIP = re.compile(r"\b(remind me|set a reminder|you'?ll|can you|could you|would you|promised?|"
+                   r"told \w+(?: that)? i'?d|said i'?d)\b", re.I)
 _VAGUE = re.compile(r"^(go|sleep|be|do (it|that|this)|try|check|see|think|have|get going|leave|"
                     r"head out|stop|eat|rest|pee|shower)\b(\s+(now|soon|later|then|it|that|off|out|back|"
                     r"to (bed|sleep)|a nap|in a bit|for a (bit|while)))*\s*$", re.I)

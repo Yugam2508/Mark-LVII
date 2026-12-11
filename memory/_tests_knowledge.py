@@ -127,6 +127,7 @@ def test_followups_extract_due_and_close():
     assert mentions.extract("I'll go to sleep now", mon) == []
     assert mentions.extract("remind me to call mum at 6", mon) == []
     assert mentions.extract("should I buy the GPU?", mon) == []
+    assert mentions.extract("I told Riya I'd send her the lab notes by Friday", mon) == []
     said = TODAY - dt.timedelta(days=2)
     saved = mentions.learn_from_lines(["User: I'm going to book the dentist appointment tomorrow",
                                        "Jarvis: Good idea."], said)
