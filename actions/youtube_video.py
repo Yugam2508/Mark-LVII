@@ -12,7 +12,7 @@ from urllib.parse import quote_plus
 try:
     import pyautogui
     _PYAUTOGUI = True
-except ImportError:
+except Exception:          # ImportError, or KeyError 'DISPLAY' on a headless Linux/Pi
     _PYAUTOGUI = False
 
 try:

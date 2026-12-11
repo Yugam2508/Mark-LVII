@@ -183,3 +183,21 @@ def test_briefing_email_and_free():
     assert gm._last[0]["id"] == "a"
     day = db.compose()
     assert "Email:" in day["data"], day["data"]
+
+
+if __name__ == "__main__":
+    # Also runs without pytest (python -m plugins._tests_mail_calendar, run_tests.py).
+    import traceback
+    passed = failed = 0
+    for _name, _fn in list(globals().items()):
+        if _name.startswith("test_") and callable(_fn):
+            try:
+                _fn()
+                passed += 1
+                print("  PASS ", _name)
+            except Exception:
+                failed += 1
+                print("  FAIL ", _name)
+                traceback.print_exc()
+    print(f"\n{passed} passed, {failed} failed")
+    sys.exit(1 if failed else 0)

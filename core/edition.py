@@ -26,12 +26,22 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 79                      # <- the only number to change at each update
+MARK_NUMBER = 80                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXX", "date": "2026-12-11", "items": [
+        "Crash reports: everything Jarvis prints now also goes to logs/jarvis.log, and if something crashes a "
+        "report lands in logs/crashes. Next start shows it once with a COPY button, ready to paste into Claude Code",
+        "Self-healing engine: if the voice engine dies, Jarvis restarts it (5 s, 10 s, 20 s …) instead of "
+        "sitting there looking alive; after 5 crashes in 10 minutes it stops and says so",
+        "\"python -m core.crash_guard bundle\" writes one file with the newest crash, the setup checklist and "
+        "the log, and the setup checklist now lists crashes from the last week",
+        "Behind the scenes: every change is now checked automatically on Windows and Linux (python run_tests.py "
+        "runs the same checks on your PC)",
+    ]},
     {"version": "LXXIX", "date": "2026-12-11", "items": [
         "Where did I put it: \"I put my passport in the top desk drawer\", then \"where's my passport?\". He also "
         "remembers the place before that, and \"what's in the top drawer?\" works",

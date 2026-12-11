@@ -168,6 +168,20 @@ def _shortcut():
     return TODO, "no desktop shortcut", "⚙ → CREATE DESKTOP SHORTCUT (or Ctrl+K → Desktop shortcut)"
 
 
+def _crashes():
+    """Crash reports from the last week (core/crash_guard.py)."""
+    try:
+        from core import crash_guard
+        week = __import__("time").time() - 7 * 86400
+        recent = [p for p in crash_guard.reports() if p.stat().st_mtime > week]
+    except Exception:
+        return None
+    if not recent:
+        return OK, "no crashes in the last week", ""
+    return TODO, f"{len(recent)} crash(es) this week; newest: {crash_guard.summary(recent[-1])[:120]}", \
+        "python -m core.crash_guard bundle  → paste the file into Claude Code"
+
+
 CHECKS = [
     ("Python", lambda net: _python()),
     ("Packages", lambda net: _packages()),
@@ -178,6 +192,7 @@ CHECKS = [
     ("Device sync", lambda net: _sync()),
     ("Web automation", lambda net: _playwright()),
     ("Desktop shortcut", lambda net: _shortcut()),
+    ("Crashes", lambda net: _crashes()),
 ]
 
 
