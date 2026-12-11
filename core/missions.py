@@ -36,6 +36,11 @@ def _trip() -> list[str]:
     return [trips._countdown(min(soon, key=lambda x: x[0])[1], today)]
 
 
+def _deadline() -> list[str]:
+    from plugins import deadline_radar
+    return deadline_radar.mission_line()
+
+
 def _streak() -> list[str]:
     from plugins import _life_store as store, practice_log as pl
     data = store.load(pl.FILE, pl.EMPTY)
@@ -54,7 +59,7 @@ def lines() -> list[str]:
     if time.time() - _cache[0] < 30:
         return list(_cache[1])
     out: list[str] = []
-    for fn in (_focus, _trip, _streak, _queued):
+    for fn in (_focus, _deadline, _trip, _streak, _queued):
         try:
             out += fn()
         except Exception as e:
