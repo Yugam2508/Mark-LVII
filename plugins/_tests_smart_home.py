@@ -281,6 +281,29 @@ def test_watch():
     check("not twice", len(pushed) == 1)
 
 
+def test_batch3():
+    have = {22, 24, 25, 26}
+    check("nudge cooler skips gap", C.nudge_target(25, -1, have) == 24 and C.nudge_target(24, -1, have) == 22)
+    check("nudge warmer", C.nudge_target(24, 1, have) == 25)
+    check("nudge unknown", C.nudge_target(None, -1, have) is None)
+    for txt, d in (("make it a bit cooler", -1), ("AC warmer", 1), ("colder", -1)):
+        st = S.parse(txt)
+        check(f"step {txt!r}", st.get("tool") == "ac_comfort" and st["args"] == {"action": "nudge", "delta": d}, str(st))
+    C.save({"plans": [], "hold": None, "paused": False, "warned_since": None})
+    now = dt.datetime(2026, 12, 20, 10, 0)
+    h = C.filter_hours(now)
+    check("filter hours from log", h > 9, str(h))
+    d = C.load()
+    d["filter_cleaned"] = "2026-12-19T00:00"
+    C.save(d)
+    check("filter hours since clean", C.filter_hours(now) < h)
+    ac_state.record("off", dt.datetime(2026, 12, 19, 0, 0))
+    ac_state.record("on", dt.datetime(2026, 12, 19, 20, 0))
+    ac_state.record("off", dt.datetime(2026, 12, 19, 23, 0))
+    lines = C.briefing_lines(now)
+    check("briefing yesterday", any("AC yesterday: 3.0 h" in x for x in lines), str(lines))
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -152,6 +152,9 @@ the Funnel above with `--set-path /api/home/run` as well.
 | "Keep the room at 25 until 7" | holds the room temperature with a thermometer (below) |
 | "Pause the AC plans" / "what are my AC plans?" / "delete plan 2" | manage them |
 | "The AC is actually off" | corrects what Jarvis thinks, sends nothing |
+| "Make it a bit cooler" / "warmer" | one degree from the last setpoint, to the next saved code |
+| "Is the AC costing more than last month?" | this month so far vs the same days last month |
+| "When did I clean the AC filter?" / "I cleaned the AC filter" | reminder after 250 running hours |
 
 An IR AC never answers, so "on" means "the last code Jarvis sent". Every send through `aircon` is
 recorded in `memory/ac_state.json`, which is also the energy log.

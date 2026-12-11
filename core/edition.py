@@ -26,12 +26,19 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 82                      # <- the only number to change at each update
+MARK_NUMBER = 83                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXIII", "date": "2026-12-11", "items": [
+        "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",
+        "\"Is the AC costing more than last month?\" compares this month so far with the same days last month",
+        "AC filter reminder after 250 running hours; say \"I cleaned the AC filter\" to reset it",
+        "The morning briefing mentions yesterday's AC hours and cost",
+        "AC notices can also be said on the Echo while you're home (⚙ → AC COMFORT)",
+    ]},
     {"version": "LXXXII", "date": "2026-12-12", "items": [
         "Voice check: \"Jarvis, test my voice setup\" (or ⚙ → TEST MY VOICE SETUP) checks your mic and speakers, "
         "plays a short chirp to measure echo, listens to the room for the wake word, checks your voiceprint and "

@@ -3,6 +3,9 @@ plugins/ac_comfort.py — the AC on autopilot: comfort plans, a sleep curve, hol
 and what it costs to run.
 
     "Is the AC on?"                                     action=status
+    "Make it a bit cooler" / "warmer"                   action=nudge delta=-1 | 1
+    "Is the AC costing more than last month?"           action=compare
+    "When did I last clean the AC filter?" / "I cleaned it"   action=filter / filter_done
     "How much has the AC cost this month?"              action=energy period=month   (today, week, last_month…)
     "Every weeknight at 22:30 set the AC to 25"         action=plan_add days=weekdays at=22:30 temperature=25
     "AC on at 6pm on weekdays if it's above 30 outside" action=plan_add days=weekdays at=18:00 command=on if_above=30
@@ -54,14 +57,16 @@ LATE_LIMIT = dt.timedelta(minutes=15)
 HOLD_EVERY = dt.timedelta(minutes=10)
 DEADBAND = 0.7
 DEFAULTS = {"power_kw": 1.0, "tariff": 0.3116, "currency": "S$", "warn_hours": 8, "auto_off_hours": 0,
-            "min_temp": 20, "max_temp": 30, "room_sensor": "", "latitude": 1.3521, "longitude": 103.8198}
+            "min_temp": 20, "max_temp": 30, "room_sensor": "", "filter_hours": 250, "echo_too": False, "latitude": 1.3521, "longitude": 103.8198}
 DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _lock = threading.RLock()
 
 
 def setting(key: str):
     v = get_plugin_setting(NAMESPACE, key, DEFAULTS.get(key))
-    if isinstance(DEFAULTS.get(key), (int, float)) and not isinstance(DEFAULTS.get(key), bool):
+    if isinstance(DEFAULTS.get(key), bool):
+        return v not in (False, "false", "off", 0, None, "")
+    if isinstance(DEFAULTS.get(key), (int, float)):
         try:
             return float(v)
         except (TypeError, ValueError):
@@ -257,6 +262,19 @@ def _bad(r: str) -> bool:
 def _notify(title: str, text: str, kind: str = "info") -> None:
     addons.notify(title, text, "[SYSTEM] " + outcome.untrusted("ac", f"{title}: {text}") +
                   " Tell the user in one short sentence.", kind=kind)
+    if setting("echo_too"):
+        _echo(f"{title}. {text}")
+
+
+def _echo(text: str) -> None:
+    """Say it on the Echo too (Voice Monkey, set up in HOME ROUTINES), only when the user is home."""
+    try:
+        from core.home import alexa, service
+        if service._presence.state == "away":
+            return
+        alexa.announce(text, service.setting("vm_token", ""), service.setting("vm_device", ""))
+    except Exception as e:
+        print(f"[ac_comfort] echo: {e}")
 
 
 def _condition_ok(plan: dict) -> tuple[bool, str]:
@@ -352,7 +370,54 @@ def tick(now: dt.datetime | None = None) -> list[str]:
                     save(d)
                     did.append("long-run warning")
                     _notify("AC still on", f"On for {hrs:.0f} hours since {str(st.get('since'))[11:16]}")
+    fh = filter_hours(now)
+    lim = setting("filter_hours")
+    if lim and fh >= lim:
+        with _lock:
+            d = load()
+            if d.get("filter_told") != now.date().isoformat() and now.hour >= 9 and \
+                    (not d.get("filter_told") or (now.date() - dt.date.fromisoformat(d["filter_told"])).days >= 3):
+                d["filter_told"] = now.date().isoformat()
+                save(d)
+                did.append("filter reminder")
+                _notify("Clean the AC filter", f"{fh:.0f} running hours since it was last cleaned")
     return did
+
+
+def filter_hours(now: dt.datetime | None = None) -> float:
+    """AC running hours since the filter was last cleaned (or since records began)."""
+    now = now or dt.datetime.now()
+    since = load().get("filter_cleaned")
+    start = dt.datetime.fromisoformat(since) if since else dt.datetime(2000, 1, 1)
+    return ac_state.energy(start, now, 1.0, 0.0, now=now)["hours"]
+
+
+def nudge_target(setpoint: int | None, delta: int, have: set[int], lo: int = 20, hi: int = 30) -> int | None:
+    """'Cooler' / 'warmer': the next saved temperature from the current setpoint."""
+    if setpoint is None or not have:
+        return None
+    t = int(setpoint) + delta
+    while lo <= t <= hi:
+        if t in have:
+            return t
+        t += 1 if delta > 0 else -1
+    return None
+
+
+def briefing_lines(now: dt.datetime | None = None) -> list[str]:
+    now = now or dt.datetime.now()
+    out = []
+    try:
+        s, e, _ = ac_state.period("yesterday", now)
+        y = ac_state.energy(s, e, setting("power_kw"), setting("tariff"), now=now)
+        if y["hours"] >= 0.5:
+            out.append(f"AC yesterday: {y['hours']:.1f} h, about {_money(y['cost'])}")
+        lim = setting("filter_hours")
+        if lim and filter_hours(now) >= lim:
+            out.append("The AC filter is due a clean (say 'I cleaned the AC filter' after)")
+    except Exception:
+        pass
+    return out
 
 
 def _loop() -> None:
@@ -580,6 +645,56 @@ def _mark(p, player) -> str:
     return outcome.done("AC state corrected", power=st.get("power"), setpoint=st.get("setpoint"), sent="nothing")
 
 
+def _nudge(p, player) -> str:
+    try:
+        delta = int(float(p.get("delta") or -1))
+    except (TypeError, ValueError):
+        delta = -1
+    st = ac_state.state()
+    if st.get("power") == "off":
+        return outcome.ask("AC nudge", "The AC is off as far as I know. Turn it on, and to what temperature?")
+    nxt = nudge_target(st.get("setpoint"), delta, saved_temps(), int(setting("min_temp")), int(setting("max_temp")))
+    if nxt is None:
+        if st.get("setpoint") is None:
+            return outcome.ask("AC nudge", "I don't know its current temperature. What should I set it to?")
+        return outcome.failed("AC nudge", f"no saved code {'below' if delta < 0 else 'above'} {st['setpoint']}°")
+    r = send(f"temp_{nxt}")
+    if _bad(r):
+        return r
+    return outcome.unverified("AC nudge", "an AC doesn't report back", setpoint=nxt, was=st.get("setpoint"))
+
+
+def _compare(p, player) -> str:
+    now = dt.datetime.now()
+    kw, tar = setting("power_kw"), setting("tariff")
+    this_start = dt.datetime.combine(now.date().replace(day=1), dt.time())
+    last_start = (this_start - dt.timedelta(days=1)).replace(day=1)
+    same_point = last_start + (now - this_start)
+    a = ac_state.energy(this_start, now, kw, tar, now=now)
+    b = ac_state.energy(last_start, min(same_point, this_start), kw, tar, now=now)
+    full = ac_state.energy(last_start, this_start, kw, tar, now=now)
+    change = (f"{(a['cost'] - b['cost']) / b['cost'] * 100:+.0f}%" if b["cost"] else "no data last month")
+    return outcome.done("AC month comparison", this_month=_money(a["cost"]), hours=a["hours"],
+                        last_month_same_days=_money(b["cost"]), change=change,
+                        last_month_total=_money(full["cost"]))
+
+
+def _filter_done(p, player) -> str:
+    with _lock:
+        d = load()
+        d["filter_cleaned"] = dt.datetime.now().isoformat(timespec="minutes")
+        d["filter_told"] = None
+        save(d)
+    return outcome.done("AC filter cleaned", next_reminder_after_hours=int(setting("filter_hours")))
+
+
+def _filter(p, player) -> str:
+    d = load()
+    return outcome.done("AC filter", hours_since_clean=round(filter_hours(), 1),
+                        clean_every=int(setting("filter_hours")),
+                        last_cleaned=(d.get("filter_cleaned") or "not recorded")[:10])
+
+
 def _test(values: dict) -> tuple[bool, str]:
     ent = str(values.get("room_sensor") or "").strip()
     if not ent:
@@ -600,7 +715,8 @@ PLUGIN = {
         "today/week/month), repeating plans ('every weeknight at 22:30 set the AC to 25', optional 'only if "
         "above 30°'), pre-cooling before the user gets home, a sleep curve (warmer each hour, off in the "
         "morning), holding a room temperature with a Home Assistant thermometer, room/outdoor temperature, and "
-        "correcting what Jarvis thinks the AC is doing. For a single on/off/temperature or a one-off timer use "
+        "correcting what Jarvis thinks the AC is doing, 'a bit cooler/warmer' (nudge), this month's AC cost vs last "
+        "month (compare), and the AC filter (hours since cleaned, 'I cleaned the filter'). For a single on/off/temperature or a one-off timer use "
         "aircon instead."
     ),
     "parameters": {
@@ -608,7 +724,8 @@ PLUGIN = {
         "properties": {
             "action": {"type": "STRING", "enum": ["status", "energy", "plan_add", "plans", "plan_remove", "plan_pause",
                                                   "plan_resume", "precool", "sleep", "hold", "hold_stop", "temps",
-                                                  "mark"]},
+                                                  "mark", "nudge", "compare", "filter", "filter_done"]},
+            "delta": {"type": "NUMBER", "description": "nudge: -1 cooler (default), +1 warmer, -2…"},
             "period": {"type": "STRING", "description": "energy: today, yesterday, week, last_week, month, last_month, year"},
             "days": {"type": "STRING", "description": "plan_add: daily, weekdays, weekends, or day names"},
             "at": {"type": "STRING", "description": "plan_add/precool: time, 'HH:MM' or '6pm' (precool: arrival time)"},
@@ -642,6 +759,10 @@ PLUGIN_SETTINGS = {
          "type": "text", "placeholder": "8"},
         {"key": "auto_off_hours", "label": "Turn it off after this many hours (0 = never)", "type": "text",
          "placeholder": "0"},
+        {"key": "filter_hours", "label": "Remind me to clean the AC filter every … running hours (0 = never)",
+         "type": "text", "placeholder": "250"},
+        {"key": "echo_too", "label": "Also say AC notices on the Echo when I'm home (Voice Monkey)", "type": "toggle",
+         "default": False},
         {"key": "latitude", "label": "Latitude for outdoor temperature", "type": "text", "placeholder": "1.3521"},
         {"key": "longitude", "label": "Longitude", "type": "text", "placeholder": "103.8198"},
     ],
@@ -651,7 +772,8 @@ PLUGIN_SETTINGS = {
 _ACTIONS = {"status": _status, "energy": _energy, "plan_add": _plan_add, "plans": _plans,
             "plan_remove": _plan_remove, "plan_pause": lambda p, pl: _pause(True),
             "plan_resume": lambda p, pl: _pause(False), "precool": _precool, "sleep": _sleep, "hold": _hold,
-            "hold_stop": _hold_stop, "temps": _temps, "mark": _mark}
+            "hold_stop": _hold_stop, "temps": _temps, "mark": _mark, "nudge": _nudge,
+            "compare": _compare, "filter": _filter, "filter_done": _filter_done}
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
