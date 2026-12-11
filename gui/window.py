@@ -162,6 +162,7 @@ class MainWindow(QMainWindow):
             (screen.width()  - _DEFAULT_W) // 2,
             (screen.height() - _DEFAULT_H) // 2,
         )
+        self._restore_geometry()
 
         self.on_text_command   = None
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
@@ -509,6 +510,8 @@ class MainWindow(QMainWindow):
             sc.activated.connect(lambda: self._open_palette())
         sc_help = QShortcut(QKeySequence("F1"), self)
         sc_help.activated.connect(lambda: self._open_palette(help_mode=True))
+        sc_mini = QShortcut(QKeySequence("Ctrl+Shift+M"), self)
+        sc_mini.activated.connect(self._enter_mini)
         sc_input = QShortcut(QKeySequence("Ctrl+L"), self)
         sc_input.activated.connect(self._focus_input)
         self._checklist_sig.connect(self._show_checklist)
@@ -521,6 +524,8 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(4_000, self._show_rollback_notice)
         QTimer.singleShot(8_000, lambda: self._open_welcome(auto=True))
         self._caption_sig.connect(lambda who, text: self._flow.caption(who, text))
+        self._caption_sig.connect(lambda who, text: self._mini.caption(who, text)
+                                  if getattr(self, "_mini", None) is not None else None)
         self._apply_layout(self._saved_layout())
 
     def _show_camera_frame(self, img_bytes: bytes):
@@ -1211,6 +1216,69 @@ class MainWindow(QMainWindow):
         except Exception as e:
             self._log.append_log(f"ERR: Shortcut failed — {e}")
 
+    # ── Window size and place, remembered (config/window.json) ───────────────
+
+    def _restore_geometry(self) -> None:
+        from gui.mini import load_state, on_some_screen
+        g = load_state().get("geom")
+        if isinstance(g, list) and len(g) == 4:
+            x, y, w, h = (int(v) for v in g)
+            if w >= _MIN_W and h >= _MIN_H and on_some_screen(x, y, w, h):
+                self.resize(w, h)
+                self.move(x, y)
+        self._start_maximized = bool(load_state().get("max"))
+        self._geom_timer = QTimer(self)
+        self._geom_timer.setSingleShot(True)
+        self._geom_timer.timeout.connect(self._save_geometry)
+
+    def _save_geometry(self) -> None:
+        if self.isFullScreen() or self.isMinimized() or not self.isVisible():
+            return
+        from gui.mini import save_state
+        if self.isMaximized():
+            save_state(max=True)
+        else:
+            save_state(max=False, geom=[self.x(), self.y(), self.width(), self.height()])
+
+    def _queue_geometry_save(self) -> None:
+        t = getattr(self, "_geom_timer", None)
+        if t is not None:
+            t.start(800)
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        self._queue_geometry_save()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == event.Type.WindowStateChange:
+            self._queue_geometry_save()
+
+    # ── Mini mode (gui/mini.py) ──────────────────────────────────────────────
+
+    def _enter_mini(self) -> None:
+        if getattr(self, "_mini", None) is None:
+            from gui.mini import MiniHud
+            self._mini = MiniHud(getattr(self, "_assistant_name", "JARVIS") or "JARVIS")
+            self._mini.expand.connect(self._leave_mini)
+            self._mini.mute.connect(self._toggle_mute)
+            self._mini.stop.connect(self._do_interrupt)
+        self._mini.set_state(getattr(self.hud, "state", "LISTENING"))
+        self._mini.set_muted(self._muted)
+        self._mini.show_at_saved_place()
+        self.hide()
+
+    def _leave_mini(self) -> None:
+        if getattr(self, "_mini", None) is not None:
+            self._mini.hide()
+        tray = getattr(self, "_tray", None)
+        if tray is not None:
+            tray.show_window()
+        else:
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+
     def _toggle_fullscreen(self):
         if self.isFullScreen():
             self.showNormal()
@@ -1241,6 +1309,7 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._queue_geometry_save()
         self._fit_side_columns()
         if getattr(self, "_flow", None) is not None:
             QTimer.singleShot(0, self._flow.resized)
@@ -2050,6 +2119,13 @@ class MainWindow(QMainWindow):
         self._flow.set_enabled(immersive)
         if immersive:
             self._content_panel.hide()
+        stack = getattr(self, "_notice_stack", None)   # immersive shows notices as cards instead
+        if stack is not None:
+            if immersive:
+                stack.hide()
+            elif stack.count():
+                stack.show()
+                stack.place()
         QTimer.singleShot(0, self._flow.resized)
 
     def _toggle_layout(self) -> None:
@@ -3069,6 +3145,8 @@ class MainWindow(QMainWindow):
         self._hide_confirm_banner()
         if getattr(self, "_cmd_panel", None) is not None:
             self._cmd_panel.set_alert(True)     # amber while something waits for your OK
+        if getattr(self, "_mini", None) is not None and self._mini.isVisible():
+            self._mini.set_alert(title)
         try:
             from core.confirm import pending_fields
             fields = pending_fields()
@@ -3147,6 +3225,7 @@ class MainWindow(QMainWindow):
     # ── Command palette (Ctrl+K / F1 / "/") ──────────────────────────────────
 
     _SHORTCUTS = [("Ctrl+K", "commands"), ("F1", "this list"), ("Ctrl+L", "type"),
+                  ("Ctrl+Shift+M", "mini mode"),
                   ("F4", "mute mic"), ("Esc", "stop talking"), ("F2", "layout"),
                   ("F11", "fullscreen"), ("Ctrl+Alt+J", "summon Jarvis"),
                   ("Ctrl+Alt+S", "stop (any app)"), ("Ctrl+Alt+M", "mute (any app)")]
@@ -3205,6 +3284,8 @@ class MainWindow(QMainWindow):
         act("Switch layout: immersive / panels", g("_toggle_layout"), "F2", "view mode")
         act("Fullscreen", g("_toggle_fullscreen"), "F11", "maximise")
         act("Type to Jarvis", self._focus_input, "Ctrl+L", "input text box")
+        act("Mini mode (small bar, always on top)", self._enter_mini, "Ctrl+Shift+M",
+            "compact floating small overlay minimise corner")
         act("What can you do?", lambda: self._open_palette(help_mode=True), "F1", "help phrases")
         act("What's new in this Mark", g("_open_whats_new"), "", "changelog version", "UPDATES")
         act("Update Jarvis now", self._update_now, "", "upgrade latest pull install", "UPDATES")
@@ -3447,6 +3528,8 @@ class MainWindow(QMainWindow):
     def _hide_confirm_banner(self):
         if getattr(self, "_cmd_panel", None) is not None:
             self._cmd_panel.set_alert(False)
+        if getattr(self, "_mini", None) is not None:
+            self._mini.set_alert("")
         ov = getattr(self, "_confirm_overlay", None)
         if ov is not None:
             ov.hide()
@@ -3558,6 +3641,8 @@ class MainWindow(QMainWindow):
             self._mute_btn.set_look("mic", "MIC ACTIVE", "GREEN")
         if getattr(self, "_cmd_bar", None) is not None:
             self._cmd_bar.set_muted(self._muted)
+        if getattr(self, "_mini", None) is not None:
+            self._mini.set_muted(self._muted)
         self._refresh_status_strip()
 
     def _send(self):
@@ -3573,6 +3658,8 @@ class MainWindow(QMainWindow):
         self.hud.speaking = (state == "SPEAKING")
         if hasattr(self, "_state_chip"):
             self._state_chip.set_state(state)
+        if getattr(self, "_mini", None) is not None:
+            self._mini.set_state(state)
 
     def _check_config(self) -> bool:
         d = _read_full_config()
