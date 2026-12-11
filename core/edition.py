@@ -26,12 +26,16 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 83                      # <- the only number to change at each update
+MARK_NUMBER = 84                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXIV", "date": "2026-12-12", "items": [
+        "Any IR remote through the phone: save codes for the TV, fan, speaker or projector, then \"TV volume up "
+        "3 times\", \"fan speed up\", \"bedroom fan off\". Works in home routines too, without Home Assistant",
+    ]},
     {"version": "LXXXIII", "date": "2026-12-11", "items": [
         "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",
         "\"Is the AC costing more than last month?\" compares this month so far with the same days last month",
