@@ -519,6 +519,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(5_000, self._refresh_update_badge)
         QTimer.singleShot(120_000, self._mark_update_healthy)
         QTimer.singleShot(4_000, self._show_rollback_notice)
+        QTimer.singleShot(8_000, lambda: self._open_welcome(auto=True))
         self._caption_sig.connect(lambda who, text: self._flow.caption(who, text))
         self._apply_layout(self._saved_layout())
 
@@ -1734,6 +1735,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(comm, stretch=1)
 
         cmd = HoloPanel("COMMAND", "INPUT")
+        self._cmd_panel = cmd
         self._drop_zone = FileDropZone()
         self._drop_zone.file_selected.connect(self._on_file_selected)
         cmd.body.addWidget(self._drop_zone)
@@ -1925,7 +1927,7 @@ class MainWindow(QMainWindow):
         row.addWidget(prompt)
 
         self._input = QLineEdit()
-        self._input.setPlaceholderText("Type a command or question…   ( / or Ctrl+K: every command · F1: what I can do )")
+        self._input.setPlaceholderText("Type a command or question  ·  / for commands")
         self._input.setFont(px_font(13))
         self._input.setStyleSheet(f"""
             QLineEdit {{
@@ -2534,7 +2536,7 @@ class MainWindow(QMainWindow):
             first = owner_first_name().upper()
         except Exception:
             first = ""
-        return "F4 MUTE   ·   F11 FULLSCREEN   ·   ESC INTERRUPT" + (f"   ·   BY {first}" if first else "")
+        return "CTRL+K COMMANDS   ·   F1 HELP   ·   F4 MUTE   ·   ESC INTERRUPT" + (f"   ·   BY {first}" if first else "")
 
     def _build_footer(self) -> QWidget:
         self._status_strip = StatusStrip()
@@ -3065,6 +3067,8 @@ class MainWindow(QMainWindow):
 
     def _show_confirm_banner(self, title: str, detail: str):
         self._hide_confirm_banner()
+        if getattr(self, "_cmd_panel", None) is not None:
+            self._cmd_panel.set_alert(True)     # amber while something waits for your OK
         try:
             from core.confirm import pending_fields
             fields = pending_fields()
@@ -3083,10 +3087,33 @@ class MainWindow(QMainWindow):
 
     # ── Notices that stay ────────────────────────────────────────────────────
 
+    # An error card carries the one click that fixes it. First match wins; the
+    # words are the ones core/apihealth.py, the updater and the audio code use.
+    _FIXES = (
+        (("api key", "key was rejected", "key has expired", "refusing this key"), "ENTER NEW KEY",
+         "_show_setup"),
+        (("usage limit", "quota", "rate limit", "billing", "isn't available to your key"),
+         "USE ANOTHER ENGINE", "_open_providers"),
+        (("microphone", " mic ", "audio device", "input device", "portaudio", "speaker"),
+         "AUDIO DEVICES", "_open_audio_devices"),
+        (("internet", "can't reach", "couldn't reach", "network", "offline", "vpn"),
+         "RUN CHECKLIST", "_run_checklist"),
+        (("rolled back", "update failed", "the update"), "WHAT'S NEW", "_open_whats_new"),
+    )
+
+    def _fix_for(self, title: str, text: str):
+        low = f" {title} {text} ".lower()
+        for words, label, slot in self._FIXES:
+            fn = getattr(self, slot, None)
+            if fn is not None and any(w in low for w in words):
+                return (label, fn)
+        return ("SELF-CHECK", lambda: self._palette_say("run a self-check"))
+
     def _add_notice(self, title: str, text: str, kind: str):
+        action = self._fix_for(title, text) if kind == "error" else None
         if self._layout == "immersive":
             col = getattr(C, NoticeStack.KIND_COLOUR.get(kind, "PRI"), C.PRI)
-            self._flow.add_card(title, text, pinned=True, accent=col)
+            self._flow.add_card(title, text, pinned=True, accent=col, action=action)
             try:
                 self.hud.push_context(title, "error" if kind == "error" else "notice")
             except Exception:
@@ -3096,7 +3123,7 @@ class MainWindow(QMainWindow):
         if stack is None:
             stack = NoticeStack(parent=self.centralWidget())
             self._notice_stack = stack
-        stack.add(title, text, kind)
+        stack.add(title, text, kind, action=action)
         try:
             self.hud.push_context(title, "error" if kind == "error" else "notice")
         except Exception:
@@ -3126,7 +3153,7 @@ class MainWindow(QMainWindow):
 
     def _escape(self):
         """Esc closes the palette or checklist when one is open; otherwise it stops Jarvis talking."""
-        for name in ("_palette", "_checklist_overlay"):
+        for name in ("_palette", "_checklist_overlay", "_welcome_overlay"):
             ov = getattr(self, name, None)
             if ov is not None and ov.isVisible():
                 ov.close()
@@ -3186,6 +3213,8 @@ class MainWindow(QMainWindow):
             "UPDATES")
         act("Setup checklist", self._run_checklist, "", "doctor install ready fix problems check",
             "SETUP")
+        act("Get started (first steps)", lambda: self._open_welcome(), "",
+            "welcome tour onboarding intro tutorial", "SETUP")
         act("Wake word on / off", g("_toggle_wake_word"), "", "hey jarvis listen", "SETTINGS")
         act("Push-to-talk on / off", g("_toggle_ptt"), "", "ptt hold key", "SETTINGS")
         act("Morning briefing on / off", g("_toggle_brief"), "", "brief start", "SETTINGS")
@@ -3239,6 +3268,46 @@ class MainWindow(QMainWindow):
         ov.focus(text)
         self._palette = ov
         self._palette_mode = "help" if help_mode else "all"
+
+    # ── Get started (first-run tour) ─────────────────────────────────────────
+
+    def _welcome_steps(self) -> list:
+        g = lambda name: getattr(self, name, None) or (lambda: None)   # noqa: E731
+        return [
+            ("audio", "Pick your mic and speakers",
+             "No mic on this PC? Use a headset, or the phone: phone app → Protocols → Desk mic.",
+             g("_open_audio_devices")),
+            ("wake", "Say \"Hey Jarvis\"", "Turn on the wake word so you don't have to click first.",
+             lambda: self._open_palette(text="wake word")),
+            ("palette", "Press Ctrl+K", "Every button and setting in one search box. Type a few letters.",
+             lambda: self._open_palette()),
+            ("help", "Press F1", "Everything you can say, by topic. Click one to try it.",
+             lambda: self._open_palette(help_mode=True)),
+            ("phone", "Pair your phone", "Messages, calls, the AC and handoff from PC to phone.",
+             g("_open_remote")),
+            ("checklist", "Run the setup checklist", "What's left on this PC, and the fix for each.",
+             self._run_checklist),
+            ("shortcut", "Desktop shortcut", "Start Jarvis with a double-click.",
+             g("_create_desktop_shortcut")),
+        ]
+
+    def _open_welcome(self, auto: bool = False) -> None:
+        if auto and (not getattr(self, "_ready", True)
+                     or any(getattr(getattr(self, n, None), "isVisible", lambda: False)()
+                            for n in ("_whats_new_overlay", "_palette", "_overlay"))):
+            QTimer.singleShot(20_000, lambda: self._open_welcome(auto=True))   # try again when it's clear
+            return
+        from gui.palette import WelcomeOverlay
+        old = getattr(self, "_welcome_overlay", None)
+        if old is not None:
+            old.close()
+        ov = WelcomeOverlay(self._welcome_steps(), parent=self.centralWidget())
+        if auto and not ov.should_auto_open():
+            ov.deleteLater()
+            return
+        ov.closed.connect(lambda: setattr(self, "_welcome_overlay", None))
+        self._centre_overlay(ov)
+        self._welcome_overlay = ov
 
     # ── Setup checklist ──────────────────────────────────────────────────────
 
@@ -3376,6 +3445,8 @@ class MainWindow(QMainWindow):
         self._edit_overlay = ov
 
     def _hide_confirm_banner(self):
+        if getattr(self, "_cmd_panel", None) is not None:
+            self._cmd_panel.set_alert(False)
         ov = getattr(self, "_confirm_overlay", None)
         if ov is not None:
             ov.hide()
@@ -3549,5 +3620,7 @@ class MainWindow(QMainWindow):
         self._apply_state("LISTENING")
         self._assistant_name = _read_full_config().get("assistant_name", "JARVIS") or "JARVIS"
         self._log.append_log(f"SYS: Initialised. OS={os_name.upper()}. {self._assistant_name} online.")
+        if key:
+            QTimer.singleShot(1500, lambda: self._open_welcome(auto=True))   # first steps, right after setup
 
 
