@@ -26,12 +26,25 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 83                      # <- the only number to change at each update
+MARK_NUMBER = 84                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXIV", "date": "2026-12-11", "items": [
+        "Grades: courses with weighted assessments. \"I got 72 on the quantum midterm\", \"how am I doing?\", \"what do "
+        "I need on the final to get 80?\" and your GPA. The briefing warns the day before an assessment",
+        "Meals and shopping: a recipe book, \"plan my week\", and one tap to put the ingredients on the shopping list. "
+        "The list merges duplicates, sorts by aisle, remembers staples and has separate lists (hardware, Amazon)",
+        "Race fuelling for the 70.3: a sweat test, your gels and electrolyte tabs, carbs, fluid and sodium per hour "
+        "for any session (adjusted for Singapore heat), a full race-day plan and carb loading. General guidance, "
+        "not medical advice",
+        "Mock interviews: grad school, research internships, industry, behavioural or physics-panel questions on "
+        "screen, feedback on your answers, and which kinds of question you're weakest at",
+        "Watchlist: films, series, anime and talks; \"something light for 50 minutes\", episode tracking, ratings, "
+        "and who gives the best recommendations",
+    ]},
     {"version": "LXXXIII", "date": "2026-12-11", "items": [
         "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",
         "\"Is the AC costing more than last month?\" compares this month so far with the same days last month",
