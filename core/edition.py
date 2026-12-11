@@ -26,12 +26,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 72                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXII"
+MARK_NUMBER = 73                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-10"
 
 CHANGELOG = [
+    {"version": "LXXIII", "date": "2026-12-10", "items": [
+        "Flashcards with spaced repetition: \"make flashcards on quantum spin from my notes\", \"add a card to Physics\", "
+        "\"quiz me\". Cards come back on the right day and the morning briefing says how many are due",
+        "Habits: \"track a habit: stretch every day at 9 pm\", \"I did my stretches\", \"how are my habits?\". "
+        "Streaks, targets like 2 litres of water, and a reminder if a habit is still open near its time",
+        "Race plan: \"plan my IRONMAN 70.3 on 14 June, about 8 hours a week\" builds base, build, peak and taper "
+        "weeks; \"what's my training today?\", \"I missed this week\" adjusts the plan, and the briefing says today's session",
+    ]},
     {"version": "LXXII", "date": "2026-12-10", "items": [
         "arXiv watch: \"watch arXiv for quantum error correction\" checks every morning and the briefing says what's "
         "new; \"search arXiv for …\", \"summarise the second one\", \"save it to my reading list\"",
