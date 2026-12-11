@@ -187,7 +187,57 @@ def build_index() -> tuple[int, int, list[str]]:
         _building.clear()
 
 
+SEMANTIC_MAX_NEW = 300      # passages one search may embed; the rest fill in the background
+_RRF_K = 60
+
+
 def search(question: str, k: int = 5) -> list[tuple[float, str, str]]:
+    """(score, file name, passage), best first: words AND meaning.
+
+    BM25 finds the passage with your exact words; memory/semantic.py finds the one that says
+    the same thing differently ("how fast things fall" -> "acceleration due to gravity").
+    The two rankings are fused by reciprocal rank, so a passage that is high on either list
+    comes up. Semantic search is local (fastembed or Ollama when installed, a built-in
+    fallback otherwise); a passage with no cached vector yet is embedded in the background."""
+    lexical = search_words(question, k=max(40, k))
+    passages = [(name, p) for path, info in _index["files"].items()
+                for name in [_name(path)] for p in info.get("passages", [])]
+    if not passages or not question.strip():
+        return lexical[:k]
+    try:
+        from memory import semantic
+        eng = semantic.engine()
+        todo = semantic.uncached([p for _n, p in passages], eng)
+        if eng is semantic._BUILTIN or len(todo) > SEMANTIC_MAX_NEW:
+            # No real model yet (or a first run): the built-in vectors are not cached and cost a
+            # few ms each, so only re-rank the word matches; a real engine fills in meanwhile.
+            semantic.prefill(todo)
+            passages = [(n, p) for _s, n, p in search_words(question, k=200)]
+            if not passages:
+                return lexical[:k]
+        rel = semantic.similarities(question, [p for _n, p in passages])
+    except Exception as e:
+        print(f"[Knowledge] semantic search unavailable: {e}")
+        return lexical[:k]
+    sem = sorted(((float(r), n, p) for r, (n, p) in zip(rel, passages) if r >= 0.25),
+                 key=lambda t: -t[0])[:40]
+    fused: dict[tuple[str, str], float] = {}
+    for rank, (_s, n, p) in enumerate(lexical):
+        fused[(n, p)] = fused.get((n, p), 0.0) + 1.0 / (_RRF_K + rank)
+    for rank, (_s, n, p) in enumerate(sem):
+        fused[(n, p)] = fused.get((n, p), 0.0) + 1.0 / (_RRF_K + rank)
+    out = sorted(((round(v * 1000, 2), n, p) for (n, p), v in fused.items()), key=lambda t: -t[0])
+    return out[:k]
+
+
+def _name(path: str) -> str:
+    try:
+        return str(Path(path).relative_to(_folder()))
+    except ValueError:
+        return Path(path).name
+
+
+def search_words(question: str, k: int = 5) -> list[tuple[float, str, str]]:
     """(score, file name, passage), best first. BM25 with k1=1.5, b=0.75."""
     q = _tokens(question)
     if not q or not _stats["n"]:

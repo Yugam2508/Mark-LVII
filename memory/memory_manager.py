@@ -61,7 +61,9 @@ CORE_BOXES = (
 # "forgotten" holds no facts: only salted hashes of what the user asked Jarvis to forget, so
 # automatic learning (memory/extract.py) never quietly learns it again. See forget_about().
 FORGOTTEN = "forgotten"
-HIDDEN_CATEGORIES = {FORGOTTEN}
+# "episodes" (memory/episodes.py) and "followups" (memory/mentions.py) are bookkeeping, not facts:
+# they sync like facts but stay out of fact search and the prompt.
+HIDDEN_CATEGORIES = {FORGOTTEN, "episodes", "followups"}
 
 
 def _empty_memory() -> dict:

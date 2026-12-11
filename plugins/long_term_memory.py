@@ -56,6 +56,9 @@ PLUGIN_SETTINGS = {
     "fields": [
         {"key": "auto_learn", "label": "Learn facts from our conversations (after each chat)",
          "type": "toggle", "default": True},
+        {"key": "mention_hints", "label": "\"You mentioned…\": give Jarvis what you said on earlier "
+                                          "days when it comes up again (quiet, never interrupts)",
+         "type": "toggle", "default": True},
         {"key": "engine", "label": "Search engine: auto, fastembed (pip install fastembed), "
                                    "ollama (ollama pull nomic-embed-text) or builtin",
          "type": "choice", "options": ["auto", "fastembed", "ollama", "builtin"],

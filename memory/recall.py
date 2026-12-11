@@ -245,6 +245,21 @@ def forget(topic: str, include_conversations: bool = True) -> dict:
             stones[_hash(term)] = {"value": "1", "updated": today}
         mm.save_memory(memory)
 
+    try:   # day digests and follow-ups that mention it go too
+        from memory import episodes, mentions
+        episodes.forget_matching(found["words"])
+        with mm._rmw_lock:
+            memory = mm.load_memory()
+            fu = memory.get(mentions.CATEGORY) or {}
+            gone = [k for k, e in fu.items() if isinstance(e, dict)
+                    and _mentions(f"{e.get('value', '')} {e.get('line', '')}", found["words"])]
+            for k in gone:
+                del fu[k]
+            if gone:
+                mm.save_memory(memory)
+    except Exception as e:
+        print(f"[Memory] could not clear episodes/follow-ups: {e}")
+
     redacted = 0
     if include_conversations and found["lines"]:
         redacted = _redact_log(found["words"])
