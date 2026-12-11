@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 79                      # <- the only number to change at each update
+MARK_NUMBER = 80                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXX", "date": "2026-12-11", "items": [
+        "Knowledge graph: \"how do I know Wei?\", \"what's connected to my thesis?\", \"remember that Wei is in my "
+        "lab group\". Jarvis links the people, projects and places it knows about and shows the chain between any two",
+        "Conversation timeline on every computer: \"when did we last talk about the internship?\", \"what did we "
+        "talk about last Tuesday?\". Each day becomes a short episode that syncs, encrypted; the full log stays on the PC",
+        "Follow-ups: say \"I'll email Prof Lim tomorrow\" and the morning briefing asks if you did, twice at most. "
+        "\"What did I say I'd do?\" lists them; \"I emailed Prof Lim\" closes it on its own",
+        "\"You mentioned…\": when you bring up something from an earlier day, Jarvis quietly gets what you said then "
+        "and can mention it. It never speaks up on its own for this. Switch off in LONG-TERM MEMORY",
+        "Your documents are searched by meaning as well as words, and \"search everything for GPU\" looks through "
+        "memory, past conversations, other computers' episodes and your documents at once",
+    ]},
     {"version": "LXXIX", "date": "2026-12-11", "items": [
         "Where did I put it: \"I put my passport in the top desk drawer\", then \"where's my passport?\". He also "
         "remembers the place before that, and \"what's in the top drawer?\" works",

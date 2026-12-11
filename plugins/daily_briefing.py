@@ -194,6 +194,11 @@ def _extras() -> list[str]:
             out += __import__(f"plugins.{mod}", fromlist=["briefing_lines"]).briefing_lines()
         except Exception as e:
             print(f"[Briefing] {mod}: {e}")
+    try:  # "you said you'd email Prof Lim" (memory/mentions.py)
+        from memory import mentions
+        out += mentions.briefing_lines()
+    except Exception as e:
+        print(f"[Briefing] followups: {e}")
     try:
         from plugins import agent_watch
         for w in agent_watch._load().get("prices", []):
