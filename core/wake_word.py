@@ -250,6 +250,7 @@ class WakeSettings:
     noise_suppression: bool = False
     self_voice: str = "raise"
     verify: bool = True             # only consulted in strict mode, and only with a verifier
+    verify_always: bool = False     # also confirm in normal/relaxed mode (costs ~0.2 s per wake)
     telemetry: bool = True
 
     def model_key(self) -> tuple:
@@ -312,6 +313,7 @@ def load_settings(raw: Optional[dict] = None) -> WakeSettings:
     sv = str(raw.get("self_voice") or "raise").strip().lower()
     s.self_voice = sv if sv in SELF_VOICE_MODES else "raise"
     s.verify = _as_bool(raw.get("verify"), True)
+    s.verify_always = _as_bool(raw.get("verify_always"), False)
     s.telemetry = _as_bool(raw.get("telemetry"), True)
     return s
 
@@ -708,7 +710,15 @@ def heard_jarvis(text: str) -> bool:
     """Whether a transcript plausibly contains the wake word. Whisper spells a
     clipped or accented "Jarvis" many ways; these are the ones seen in practice."""
     t = "".join(c if c.isalpha() else " " for c in (text or "").lower())
-    return any(w in t.split() or w in t for w in _JARVIS_LIKE)
+    if any(w in t.split() or w in t for w in _JARVIS_LIKE):
+        return True
+    # Whole-word fuzzy match for spellings not listed ("yarvis", "charvis",
+    # "jarvice"). 0.75 keeps "service" (0.46), "harvest" (0.62) and "marvin"
+    # (0.67) out while letting one wrong letter through; short words are never
+    # fuzzy-matched.
+    import difflib
+    return any(5 <= len(w) <= 8 and difflib.SequenceMatcher(None, "jarvis", w).ratio() >= 0.75
+               for w in t.split())
 
 
 def make_whisper_verifier(whisper_model, language: str = "en") -> Callable:
@@ -999,7 +1009,8 @@ class WakeWordDetector:
     def _verify(self) -> Optional[bool]:
         """Strict mode's second check. True/None = go ahead, False = reject."""
         fn = _verifier
-        if fn is None or self._settings.sensitivity != "strict" or not self._settings.verify:
+        st = self._settings
+        if fn is None or not st.verify or (st.sensitivity != "strict" and not st.verify_always):
             return None
         try:
             import numpy as np

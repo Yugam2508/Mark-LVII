@@ -904,6 +904,7 @@ class PipelineEngine:
                 self._tick("llm", time.monotonic() - t0, first_word, text)
                 # Already spoken, sentence by sentence, as it arrived.
                 self._timing["tool_at"] = time.monotonic()
+                self._start_tool_filler(set(self._awaiting))
                 await self._emit(Msg.calls(calls))
                 # No turn_end here: the turn continues once the results arrive.
                 # Emitting one would make main.py log a half-finished answer as
@@ -955,6 +956,36 @@ class PipelineEngine:
 
         return asyncio.create_task(run())
 
+    def _start_tool_filler(self, ids: set) -> None:
+        """One short "Still on it." when a tool round runs past ~2.5 s of silence.
+
+        Why: after "opening it now" a slow tool leaves nothing but quiet, which
+        reads as "it died". Once per tool round, English only (the lines are
+        English), never while something is already being said, and only if the
+        SAME round is still waiting - an interrupt or a result clears
+        `_awaiting`, which is the whole cancellation logic."""
+        try:
+            from core import voicectl
+            delay = voicectl.tool_filler_delay()
+            lang = (getattr(self._stt, "detected_language", "") or "").lower()
+            if delay is None or self._tts is None or (lang and not lang.startswith("en")):
+                return
+        except Exception:
+            return
+
+        async def run():
+            await asyncio.sleep(delay)
+            if (self._closed or not self._awaiting or set(self._awaiting) != ids
+                    or self._speak_lock.locked()):
+                return
+            from . import speech_text
+            phrase = speech_text.pick_filler(voicectl.TOOL_FILLERS, self._filler_last)
+            self._filler_last = phrase
+            self._log(f"SYS: tool slow - saying '{phrase}'")
+            await self._speak(phrase)
+
+        asyncio.create_task(run())
+
     def _tts_language(self, detected: str) -> str:
         """The language to hand the voice - which decides whether it changes voice.
 
@@ -1001,6 +1032,11 @@ class PipelineEngine:
         if not text.strip():
             return
         from . import audio as _a
+        try:
+            from core import voicectl
+            voicectl.apply_speed(self._tts)     # "speak faster / slower"
+        except Exception:
+            pass
 
         t0 = time.monotonic()
         first = None
@@ -1247,8 +1283,30 @@ class PipelineEngine:
             # It also clears main.py's stall watchdog immediately, so a local
             # model taking its time never looks like a dead connection.
             await self._emit(Msg.heard(text))
+            # "Repeat that": replay the last answer's audio, no model call
+            # (core/voicectl.py). Falls through to the model when there is
+            # nothing cached, so the user always gets an answer.
+            try:
+                from core import voicectl
+                if voicectl.try_repeat(text):
+                    self._log("SYS: replayed the last answer")
+                    return text
+            except Exception:
+                pass
+            # Guest privacy (core/guest_guard.py): tell the model a stranger's
+            # voice said this, and let the tool gate know. The log line above
+            # keeps the plain words.
+            _model_text = text
+            try:
+                from core import guest_guard as _gg
+                _lab = (getattr(self, "turn_speaker", None) or {}).get("label")
+                _gg.note_turn(_lab)
+                if _lab == "other" and _gg.enabled():
+                    _model_text = "[GUEST] " + text
+            except Exception:
+                pass
             await self.send_client_content(
-                turns={"role": "user", "parts": [{"text": text}]})
+                turns={"role": "user", "parts": [{"text": _model_text}]})
         return text
 
 

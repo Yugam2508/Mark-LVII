@@ -26,12 +26,25 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 75                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXV"
+MARK_NUMBER = 76                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXVI"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXVI", "date": "2026-12-11", "items": [
+        "Voice controls: \"speak faster\", \"slower\", \"louder\", \"quieter\" or \"normal\". Volume is kept per "
+        "computer; pace follows you (⚙ → VOICE CONTROLS)",
+        "Quiet hours, 11 pm to 7 am by default: softer and briefer, and non-urgent check-ins and alerts wait until "
+        "morning. \"Quiet mode on\" or \"off\" any time",
+        "\"Repeat that\" or \"what did you say?\" replays the last answer at once, without asking the model again",
+        "On your own setup, a slow tool gets one \"Still on it.\" instead of silence",
+        "Guest mode: when a voice that isn't yours asks, Jarvis still answers general questions but won't read out "
+        "your messages, email, calendar, money or notes, or send anything for them. \"Who am I talking to?\" "
+        "says whose voice he hears",
+        "Fewer false wake-ups: in strict mode (or always, if ticked) a quick local check confirms you said "
+        "\"Jarvis\" before he wakes",
+    ]},
     {"version": "LXXV", "date": "2026-12-11", "items": [
         "Decision journal: \"log a decision: research internship over the job, 70% sure I'll be glad by September\". "
         "Jarvis asks how it turned out when the date comes and keeps your reasons from the time. \"How calibrated am "
