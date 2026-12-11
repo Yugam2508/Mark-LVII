@@ -1206,8 +1206,25 @@ class DashboardServer:
             asyncio.create_task(self.broadcast({"type": "sys", "text": f"Paired: {name}."}))
             return JSONResponse({"ok": True, "token": tok, "device_token": dev_tok})
 
+        @app.get("/holo", response_class=HTMLResponse)
+        async def holo_page():
+            # The holographic situation display. Like "/", auth is the bearer token the
+            # page reads from sessionStorage; /api/holo below checks it.
+            return HTMLResponse(_read("holo.html"))
+
+        @app.get("/api/holo")
+        async def holo_data(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            try:
+                from plugins import holo_display
+                data = await asyncio.to_thread(holo_display.snapshot)
+            except Exception as e:
+                return JSONResponse({"error": f"holo: {e}"}, status_code=500)
+            return JSONResponse(data)
+
         @app.get("/auto-login")
-        async def auto_login(key: str = ""):
+        async def auto_login(key: str = "", next: str = ""):
             """QR code target — validates one-time key, creates session, redirects phone."""
             now = time.time()
             if not key or key not in self._pending_keys or self._pending_keys[key] <= now:
@@ -1249,7 +1266,7 @@ class DashboardServer:
   sessionStorage.setItem('jarvis_token','{tok}');
   sessionStorage.setItem('jarvis_key','{key}');
   localStorage.setItem('jarvis_device_token','{dev_tok}');
-  setTimeout(function(){{location.replace('/')}},400);
+  setTimeout(function(){{location.replace('{"/holo" if next == "holo" else "/"}')}},400);
 </script>
 <p>Connecting to JARVIS…</p>
 </body></html>""")
