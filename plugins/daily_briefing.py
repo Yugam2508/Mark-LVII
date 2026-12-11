@@ -186,7 +186,8 @@ def _extras() -> list[str]:
             out.append(f"{goal} ({area}) — {'today' if days == 0 else f'in {days} days'}")
     except Exception:
         pass
-    for mod in ("night_review", "important_dates", "trips", "comedy_notebook", "practice_log"):
+    for mod in ("deadline_radar", "night_review", "important_dates", "trips", "comedy_notebook", "practice_log",
+                "arxiv_watch", "flashcards", "habits", "race_plan"):
         try:  # tomorrow's focus from last night's review, trip countdowns, streaks
             out += __import__(f"plugins.{mod}", fromlist=["briefing_lines"]).briefing_lines()
         except Exception as e:
