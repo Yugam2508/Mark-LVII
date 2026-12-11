@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 74                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXIV"
+MARK_NUMBER = 75                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXV"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
-    {"version": "LXXIV", "date": "2026-12-11", "items": [
+    {"version": "LXXV", "date": "2026-12-11", "items": [
         "Decision journal: \"log a decision: research internship over the job, 70% sure I'll be glad by September\". "
         "Jarvis asks how it turned out when the date comes and keeps your reasons from the time. \"How calibrated am "
         "I?\" compares your confidence with how often you were right",
@@ -43,6 +43,19 @@ CHANGELOG = [
         "renews so you can cancel it",
         "On this day: \"what was I doing a year ago?\" pulls from your journal, practice log, trips, gigs and "
         "catch-ups, and \"compare this month with last year\" for your practice",
+    ]},
+    {"version": "LXXIV", "date": "2026-12-11", "items": [
+        "Jarvis knows your voice: say \"Jarvis, learn my voice\" (or ⚙ → VOICE PROFILE) once. After that only you "
+        "can interrupt him, and other people talking nearby don't",
+        "He calls you by your name, keeps answers short unless you ask for more (\"be briefer\", \"more detail\"), "
+        "and keeps one voice instead of switching when the language wobbles",
+        "He waits until you have finished: Gemini listens for a longer pause before answering (\"wait longer\" makes "
+        "it more patient), and alerts and reminders hold until you have been quiet for a couple of seconds",
+        "Say anything while he talks, \"wait\" or \"stop\" included, and he stops and listens; the old answer "
+        "no longer comes back afterwards",
+        "He can tell when you are talking to him and when you are talking to someone else or on a call: he answers "
+        "when named, during a back-and-forth or after the wake word, and stays quiet otherwise. "
+        "\"Only answer when I say your name\" makes that strict (⚙ → WHO I'M TALKING TO)",
     ]},
     {"version": "LXXIII", "date": "2026-12-10", "items": [
         "Flashcards with spaced repetition: \"make flashcards on quantum spin from my notes\", \"add a card to Physics\", "

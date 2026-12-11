@@ -721,7 +721,7 @@ PLUGIN = {
         "arXiv link/id, or its title (looked up on Crossref). cite: format one saved paper in APA 7, IEEE or "
         "BibTeX and copy it. list/search the library, show one paper's details and abstract, tag/untag, "
         "remove, and export a bibliography for given citekeys or a tag. Everything is also kept as a .bib "
-        "file for LaTeX. For finding papers to read use web search; for 'read later' links use reading_list."
+        "file for LaTeX. For finding papers use paper_finder; for 'read later' links use reading_list."
     ),
     "parameters": {
         "type": "OBJECT",

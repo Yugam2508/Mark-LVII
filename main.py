@@ -635,6 +635,7 @@ class JarvisLive:
         self._vision_last_time     = 0.0     # monotonic time of last screen_process call (cooldown guard)
         self._vision_busy          = False   # True while a vision capture/inject cycle is in flight
         self._interrupted          = False   # True while draining audio after user interrupt
+        self._turn_open            = False   # the model is mid-answer (audio seen, no turn_complete yet)
         # Which engine is holding the conversation, and what it can do.
         # None means Gemini Live — the default and, unless somebody has gone to
         # the providers settings and chosen otherwise, always the case. Every
@@ -664,11 +665,21 @@ class JarvisLive:
         self._barge_extra          = 0       # extra blocks required on "careful"
         self._barge_run            = 0       # consecutive blocks judged to be the user
         self._barge_next_check     = 0.0
+        self._stopspot             = None    # core/stop_words.StopSpotter, when enabled
         self._send_cleaned         = True    # core/aec: send the echo-cancelled mic upstream
         self._out_kind             = "speakers"   # "headset" | "speakerphone" | "speakers"
         self._out_dev_name         = ""      # name of the device actually playing
         self._spk_stream           = None    # the open speaker stream, for a fast stop
         self._flush_req            = False   # set by interrupt(); see _write_out
+        # Who is talking (core/speaker_id.py). The monitor costs one boolean
+        # check per audio block until a voice print exists; None if the module
+        # cannot even be imported.
+        self._voice_id = None
+        try:
+            from core import speaker_id as _sid
+            self._voice_id = _sid.monitor()
+        except Exception:
+            pass
         # Real echo cancellation for talking over JARVIS (core/aec.py); None
         # falls back to the EchoGuard heuristic below.
         self._aec = None
@@ -726,6 +737,7 @@ class JarvisLive:
 
         self._enhanced_live = True  # proactive audio; auto-disabled if the server rejects it
         self._tuned_live    = True  # turn-taking / media / thinking knobs; same fallback
+        self._patient_live  = True  # core/manners.py patience (end-of-speech); own fallback
 
         _base_dir = Path(__file__).resolve().parent
         _inline_names = {t["name"] for t in TOOL_DECLARATIONS}
@@ -806,6 +818,8 @@ class JarvisLive:
         self._wake_enabled     = get_wake_word_enabled()
         self._awake            = not self._wake_enabled
         self._wake_detector: WakeWordDetector | None = None
+        self._addr_gate = False     # core/addressee: mic held back from the model
+        self._addr_next = 0.0
         self._wake_sleep_timeout = WAKE_SLEEP_TIMEOUT
 
         # Restore the saved push-to-talk preference. Doing it here rather than
@@ -845,6 +859,11 @@ class JarvisLive:
 
     def _on_wake_detected(self) -> None:
         """Called from the detector thread when 'Hey Jarvis' is heard."""
+        try:
+            from core import addressee as _addr
+            _addr.note_wake()      # the next speech is for JARVIS, even mid-call
+        except Exception:
+            pass
         self.wake(reason="wake word")
 
     def wake(self, reason: str = "wake word") -> None:
@@ -1073,6 +1092,9 @@ class JarvisLive:
                 recent_turns = recent_turns or None,
                 focuses      = [str(f) for f in (options.get("focuses") or []) if str(f).strip()] or None,
             )
+            await self._wait_quiet()
+            if not self.session:
+                return
             await self.session.send_client_content(
                 turns={"role": "user", "parts": [{"text": prompt}]},
                 turn_complete=True,
@@ -1098,6 +1120,9 @@ class JarvisLive:
                     f"Inform the user about this development naturally in {lang}. "
                     "One brief sentence only."
                 )
+                await self._wait_quiet()
+                if not self.session:
+                    return
                 await self.session.send_client_content(
                     turns={"role": "user", "parts": [{"text": msg}]},
                     turn_complete=True,
@@ -1106,6 +1131,28 @@ class JarvisLive:
                 await asyncio.sleep(6)   # gap between consecutive alerts
         except Exception as e:
             print(f"[Monitor] ⚠️ Background check error: {e}")
+
+    async def _wait_quiet(self, max_wait_s: float = 90.0) -> bool:
+        """Hold an UNPROMPTED announcement until the user is silent for ~2 s.
+
+        Alerts, reminders and briefings are injected with send_client_content,
+        which on Live makes the model speak at once — right over the end of the
+        user's sentence if that is what is happening. This is the one place the
+        rule "never interrupt me" is applied to them (core/manners.py)."""
+        try:
+            from core import manners as _m
+            quiet_s = _m.settings()["announce_quiet_s"]
+        except Exception:
+            return True
+
+        def state():
+            with self._speaking_lock:
+                speaking = self._is_speaking
+            eng = getattr(self, "_engine", None)
+            mid = bool(getattr(eng, "user_speaking", False))
+            return self._last_user_speech, speaking, mid
+
+        return await _m.wait_until_quiet(state, quiet_s, max_wait_s)
 
     def plugin_say(self, instruction: str) -> None:
         """
@@ -1123,6 +1170,7 @@ class JarvisLive:
 
         async def _say():
             try:
+                await self._wait_quiet(30.0)
                 await self.session.send_client_content(
                     turns={"role": "user", "parts": [{"text": instruction}]},
                     turn_complete=True,
@@ -1315,6 +1363,13 @@ class JarvisLive:
         with self._speaking_lock:
             self._is_speaking = value
         wake_note_speaking(value)   # so "Jarvis" said by JARVIS doesn't wake it
+        if not value and getattr(self, "_stopspot", None) is not None:
+            self._stopspot.reset()
+        try:
+            from core import addressee as _addr
+            _addr.note_speaking(value)     # opens the conversation window when it stops
+        except Exception:
+            pass
         if not value and getattr(self, "_aec", None) is not None:
             self._aec.speaking_stopped()
         if value:
@@ -1366,6 +1421,11 @@ class JarvisLive:
         """Chord pressed or released — may arrive on the hotkey thread."""
         self._ptt_held = held
         if held:
+            try:
+                from core import addressee as _addr
+                _addr.note_wake()
+            except Exception:
+                pass
             # Holding the key is also a way to wake it, so push-to-talk works
             # without having to say the wake word first.
             if self._wake_enabled and not self._awake:
@@ -1422,6 +1482,27 @@ class JarvisLive:
                     print(f"[JARVIS] 🔊 Output treated as: {kind}")
         except Exception:
             self._barge_enabled = False
+        self._stop_word_settings()
+
+    def _stop_word_settings(self) -> None:
+        """Create or drop the local "stop"/"wait" spotter (core/stop_words.py)
+        to match the manners setting. Cheap when off; never raises."""
+        try:
+            from core import manners, stop_words
+            cfg = manners.settings()
+            if not cfg["stop_word_check"]:
+                self._stopspot = None
+                return
+            if self._stopspot is None:
+                tr = stop_words.local_transcriber()
+                if tr is None:
+                    return
+                self._stopspot = stop_words.StopSpotter(
+                    tr, lambda: threading.Thread(target=self.interrupt, daemon=True).start(),
+                    extra_words=cfg["stop_words"])
+        except Exception as e:
+            print(f"[StopWords] {e}")
+            self._stopspot = None
 
     def _phone_mic_live(self) -> bool:
         """True while a phone is connected as the microphone, including desk-mic mode (the phone listens,
@@ -1443,7 +1524,11 @@ class JarvisLive:
 
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
-        self._interrupted = True
+        # Discard the rest of the old answer only if the server/engine is STILL
+        # producing it. If its turn already completed (only playback was left),
+        # nothing will ever clear this flag - the next, real answer would be
+        # thrown away as "interrupted" and JARVIS would go silent after "wait".
+        self._interrupted = bool(getattr(self, "_turn_open", True))
         try:
             if self._dashboard is not None:
                 self._dashboard.phone_flush_threadsafe()      # the phone drops what it had queued
@@ -1526,7 +1611,12 @@ class JarvisLive:
     def speak_error(self, tool_name: str, error: str):
         short = str(error)[:120]
         self.ui.write_log(f"ERR: {tool_name} — {short}")
-        self.speak(f"Sir, {tool_name} encountered an error. {short}")
+        try:
+            from core import manners as _m
+            _lead = _m.error_lead(_m.current_name())
+        except Exception:
+            _lead = "Sir, "
+        self.speak(f"{_lead}{tool_name} encountered an error. {short}")
 
     def _build_config(self) -> types.LiveConnectConfig:
         from datetime import datetime
@@ -1556,19 +1646,26 @@ class JarvisLive:
         # Address form is a property of the language being spoken, so it is
         # stated as a principle rather than a two-language lookup — the model
         # already knows the respectful register of whatever language it is in.
-        _addr = (f"ADDRESS: Always call the user '{_user_name}'."
-                 if _user_name
-                 else 'ADDRESS: Address the user with the ordinary respectful form '
-                      'for a superior in the language you are currently speaking — '
-                      '"sir" in English, its everyday equivalent in any other '
-                      'language. Never an archaic or aristocratic form, and never '
-                      'the form from a different language than the one you are '
-                      'speaking in this sentence.')
+        # The name is resolved in core/manners.py: spoken request, then
+        # Settings, then memory — never a hardcoded name. "sir" only if nobody
+        # has ever said a name.
+        try:
+            from core import manners as _manners
+            _mset = _manners.settings()
+            _mem_name = _manners._stored_names()[1]
+            _user_name = _manners.user_name(_user_name, _mem_name, _mset)
+            _addr = _manners.address_line(_user_name)
+            _manners_block = _manners.instructions_block(_mset) + "\n\n"
+        except Exception:
+            _manners_block = ""
+            _addr = (f"ADDRESS: Always call the user '{_user_name}'." if _user_name
+                     else 'ADDRESS: Address the user with the ordinary respectful form.')
         identity_ctx = (
             f"[IDENTITY]\n"
             f"Your name is {self._asst_name}. "
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n\n"
+            f"{_manners_block}"
         )
 
         # Everything the model is told about *itself* is derived here, not
@@ -1705,6 +1802,23 @@ class JarvisLive:
 
         if self._tuned_live:
             cfg.update(self._tuning_config())
+
+        # Patience: never answer half a sentence. Set apart from the tuning
+        # knobs (which are off by default and dropped wholesale on an API
+        # error) so a server that rejects some media/thinking field cannot
+        # silently take the user's patience with it. An explicit, enabled
+        # "turn_tuning" in config still wins: it is the user's own numbers.
+        if self._patient_live and "realtime_input_config" not in cfg:
+            try:
+                from core import manners as _m
+                p = _m.live_patience(_m.settings()["patience"])
+                cfg["realtime_input_config"] = types.RealtimeInputConfig(
+                    automatic_activity_detection=types.AutomaticActivityDetection(
+                        silence_duration_ms=p["silence_ms"],
+                        prefix_padding_ms=p["prefix_ms"],
+                        end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW))
+            except Exception as e:
+                print(f"[JARVIS] patience config skipped: {e}")
 
         return types.LiveConnectConfig(**cfg)
 
@@ -2020,6 +2134,24 @@ class JarvisLive:
                 if det is not None:
                     det.feed(indata)
                 return
+            # ── Not talking to JARVIS (core/addressee.py) ────────────────────
+            # Only on strong evidence (you said you're talking to someone, or
+            # opted in to call gating) and only when a local wake-word detector
+            # can still hear its name: frames go there instead of the model.
+            if time.monotonic() >= self._addr_next:
+                self._addr_next = time.monotonic() + 1.0
+                try:
+                    from core import addressee as _addr
+                    _det = self._wake_detector
+                    self._addr_gate = bool(_det is not None and _det.ready
+                                           and _addr.should_gate_mic()[0])
+                except Exception:
+                    self._addr_gate = False
+            if self._addr_gate and not self._ptt_held:
+                det = self._wake_detector
+                if det is not None:
+                    det.feed(indata)
+                return
             with self._speaking_lock:
                 jarvis_speaking = self._is_speaking
 
@@ -2051,28 +2183,58 @@ class JarvisLive:
                     return
                 if self._aec is not None:
                     try:
-                        if self._aec.barge(indata, self._barge_extra):
-                            print(f"[JARVIS] 🗣 Voice interrupt (echo-cancelled; room floor "
-                                  f"{self._aec.floor:.4f})")
+                        _fire = bool(self._aec.barge(indata, self._barge_extra))
+                        # Who is talking? Feeds the speaker monitor with the
+                        # echo-cancelled block (JARVIS's own voice removed).
+                        _vid = self._voice_id
+                        if _vid is not None and _vid.wants_audio:
+                            _c = self._aec.last_clean
+                            _vid.feed(_c if len(_c) else indata, speaking=True)
+                        if _fire:
                             # The ~0.3 s of you that it took to decide was never
                             # sent. Send it first, so the model hears the whole
                             # sentence and not "...ke it Tuesday".
                             pre = self._aec.take_preroll()
-                            if pre and self._send_cleaned and not self.ui.muted:
-                                loop.call_soon_threadsafe(
-                                    self.out_queue.put_nowait,
-                                    {"data": pre, "mime_type": "audio/pcm"})
-                            threading.Thread(target=self.interrupt, daemon=True).start()
+
+                            def _barge_now(pre=pre, floor=self._aec.floor):
+                                print(f"[JARVIS] 🗣 Voice interrupt (echo-cancelled; room floor "
+                                      f"{floor:.4f})")
+                                if pre and self._send_cleaned and not self.ui.muted:
+                                    loop.call_soon_threadsafe(
+                                        self.out_queue.put_nowait,
+                                        {"data": pre, "mime_type": "audio/pcm"})
+                                threading.Thread(target=self.interrupt, daemon=True).start()
+
+                            # Voice print enrolled: only the owner's voice may
+                            # interrupt; the monitor calls _barge_now later (from
+                            # its own thread) if it was the owner. Not enrolled:
+                            # gate_barge returns True and it fires right now.
+                            if _vid is None or _vid.gate_barge(_barge_now):
+                                _barge_now()
+                        elif self._stopspot is not None:
+                            # Not sure enough to cut in, but if it was a word
+                            # like "wait", the local recogniser will know.
+                            self._stopspot.feed(
+                                self._aec.last_clean.tobytes(),
+                                getattr(self._aec, "_score", 0.0) >= 0.5)
                     except Exception:
                         pass
                     return
                 try:
+                    _vid = self._voice_id
+                    if _vid is not None and _vid.wants_audio:
+                        _vid.feed(indata, speaking=True)
                     if self._echo.is_user_speech(indata, SEND_SAMPLE_RATE, _pcm_level(indata)):
                         self._barge_run += 1
                         if self._barge_run >= self._echo.required_blocks + self._barge_extra:
                             self._barge_run = 0
-                            print("[JARVIS] 🗣 Voice interrupt")
-                            threading.Thread(target=self.interrupt, daemon=True).start()
+
+                            def _barge_now():
+                                print("[JARVIS] 🗣 Voice interrupt")
+                                threading.Thread(target=self.interrupt, daemon=True).start()
+
+                            if _vid is None or _vid.gate_barge(_barge_now):
+                                _barge_now()
                     else:
                         # a pause between syllables lowers the count, it doesn't reset it
                         self._barge_run = max(0, self._barge_run - 1)
@@ -2085,6 +2247,14 @@ class JarvisLive:
                     self._aec.observe_idle(indata)   # learns the room; keeps the canceller warm
                 except Exception:
                     pass
+            # Who is talking: the same cleaned block the model will hear.
+            try:
+                _vid = self._voice_id
+                if _vid is not None and _vid.wants_audio:
+                    _c = self._aec.last_clean if self._aec is not None else ()
+                    _vid.feed(_c if len(_c) else indata)
+            except Exception:
+                pass
 
             # ── Echo tail ────────────────────────────────────────────────────
             # The speaking flag has dropped but the speakers have not finished.
@@ -2252,6 +2422,7 @@ class JarvisLive:
                             self._resume_handle = _sru.new_handle
 
                     if response.data:
+                        self._turn_open = True      # the server is mid-answer
                         try:
                             from core import dictation as _dict
                             _dictating = _dict.active()
@@ -2320,6 +2491,7 @@ class JarvisLive:
                         # stop discarding — otherwise the new answer was dropped
                         # too, and JARVIS went silent after being interrupted.
                         if getattr(sc, "interrupted", False):
+                            self._turn_open = False
                             try:
                                 self._dashboard.phone_flush_threadsafe()
                             except Exception:
@@ -2335,6 +2507,7 @@ class JarvisLive:
                             out_buf = []
 
                         if sc.turn_complete:
+                            self._turn_open = False
                             if self._turn_done_event:
                                 self._turn_done_event.set()
 
@@ -2373,6 +2546,11 @@ class JarvisLive:
                             in_buf = []
 
                             full_out = " ".join(out_buf).strip()
+                            try:
+                                from core import addressee as _addr
+                                _addr.note_said(full_out)   # a question keeps the window open
+                            except Exception:
+                                pass
                             # The user spoke, and the model chose not to answer or
                             # act (proactive audio): it judged the speech was meant
                             # for someone else. Stay quiet for a while — anything
@@ -2856,6 +3034,9 @@ class JarvisLive:
             if speaking or (time.monotonic() - self._last_user_speech) < 10:
                 continue
             try:
+                await self._wait_quiet()
+                if not self.session:
+                    continue
                 await self.session.send_client_content(
                     turns={"role": "user", "parts": [{"text": alert}]},
                     turn_complete=True,
@@ -2886,6 +3067,9 @@ class JarvisLive:
                                 f"Inform the user about this development naturally in {lang}. "
                                 "One brief sentence only."
                             )
+                            await self._wait_quiet()
+                            if not self.session:
+                                break
                             await self.session.send_client_content(
                                 turns={"role": "user", "parts": [{"text": msg}]},
                                 turn_complete=True,
@@ -2929,6 +3113,9 @@ class JarvisLive:
                     monitors     = monitors or None,
                     recent_turns = recent_turns or None,
                 )
+                await self._wait_quiet()
+                if not self.session:
+                    continue
                 await self.session.send_client_content(
                     turns={"role": "user", "parts": [{"text": prompt}]},
                     turn_complete=True,
@@ -3417,6 +3604,7 @@ class JarvisLive:
                     self._vision_busy          = False
                     self._vision_last_time     = 0.0
                     self._interrupted          = False
+                    self._turn_open            = False
 
                     print("[JARVIS] Connected.")
                     try:
@@ -3593,6 +3781,14 @@ class JarvisLive:
                 # (preview API drift) — drop them first, because they are the
                 # newest fields and the cheapest to lose. Proactive audio is
                 # tried again on the next pass if the error persists.
+                if self._patient_live and (
+                    "realtime_input" in err_str.lower()
+                    or "silence_duration" in err_str.lower()
+                    or "activity_detection" in err_str.lower()
+                ):
+                    self._patient_live = False
+                    print("[JARVIS] Patience setting rejected — reconnecting without it.")
+                    continue
                 if self._tuned_live and (
                     "INVALID_ARGUMENT" in err_str
                     or "Unknown name" in err_str

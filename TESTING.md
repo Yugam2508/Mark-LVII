@@ -367,7 +367,7 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "Plan my IRONMAN 70.3 on <date>, 8 hours a week, rest day Monday" → "what's my training today?", "show this
       week", "I was sick this week" adjusts the plan; the briefing names today's session.
 
-## 7p. Decisions, keeping in touch, renewals and on this day (Mark LXXIV)
+## 7p. Decisions, keeping in touch, renewals and on this day (Mark LXXV)
 
 - [ ] "Log a decision: take the research internship, 70% sure I'll be glad, review in 2 weeks"; "I predict it rains
       tomorrow, 30 percent, check tomorrow" → next morning the briefing asks; "it didn't rain" → resolved;
