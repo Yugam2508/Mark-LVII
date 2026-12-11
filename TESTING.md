@@ -389,6 +389,15 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "I lent Aarav my Kindle", "Riya owes me 25 dollars", "I owe Riya 10" → "who owes me?" says Riya owes 15;
       "Riya paid me 5"; "Aarav gave the Kindle back".
 
+## 7r. Where things are, when I last did it, promises (Mark LXXIX)
+
+- [ ] "I put my passport in the top desk drawer" → "where's my passport?"; move it → the old place is mentioned
+      too; "what's in the top drawer?".
+- [ ] "I got a haircut today", "when did I last get a haircut?"; "remind me if I haven't cleaned the bike in
+      3 weeks" with a last clean over 3 weeks ago → next briefing mentions it.
+- [ ] "I told Riya I'd send her the notes today" → in the briefing; "Dev said he'd return the slides on Monday"
+      → listed as waiting; "sent Riya the notes" closes it.
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.
