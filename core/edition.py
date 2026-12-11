@@ -26,12 +26,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 81                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXVII"
+MARK_NUMBER = 82                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-11"
+DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXII", "date": "2026-12-12", "items": [
+        "Voice check: \"Jarvis, test my voice setup\" (or ⚙ → TEST MY VOICE SETUP) checks your mic and speakers, "
+        "plays a short chirp to measure echo, listens to the room for the wake word, checks your voiceprint and "
+        "says exactly what to pip install for anything missing",
+        "Guided setup: \"Jarvis, set up my voice\" walks through mic, echo, wake word, learning your voice and a "
+        "test interruption, one step at a time; say \"skip\" to move on",
+        "VOICE.md: every voice command in one place, Windows setup and fixes for \"he interrupts me\", "
+        "\"he can't hear me\" and \"he wakes by himself\"",
+    ]},
     {"version": "LXXXI", "date": "2026-12-11", "items": [
         "What's using electricity: \"what's using power right now?\", \"how much did the PC plug use this week?\", "
         "\"what used the most this month?\" and \"what's on standby?\", from smart plugs in Home Assistant",
