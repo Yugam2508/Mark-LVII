@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 73                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXIII"
+MARK_NUMBER = 74                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXIV"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-10"
+DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXIV", "date": "2026-12-11", "items": [
+        "Decision journal: \"log a decision: research internship over the job, 70% sure I'll be glad by September\". "
+        "Jarvis asks how it turned out when the date comes and keeps your reasons from the time. \"How calibrated am "
+        "I?\" compares your confidence with how often you were right",
+        "Keep in touch: \"keep in touch with Aarav every two weeks\", \"I called Aarav, he got into the band\". "
+        "\"Who should I catch up with?\" and one suggestion a morning, with what they told you last time",
+        "Renewals: warranties (with the receipt), passport and visa, insurance and subscriptions. \"Is my laptop "
+        "still under warranty?\", \"what do my subscriptions cost?\", and a warning the day before a subscription "
+        "renews so you can cancel it",
+        "On this day: \"what was I doing a year ago?\" pulls from your journal, practice log, trips, gigs and "
+        "catch-ups, and \"compare this month with last year\" for your practice",
+    ]},
     {"version": "LXXIII", "date": "2026-12-10", "items": [
         "Flashcards with spaced repetition: \"make flashcards on quantum spin from my notes\", \"add a card to Physics\", "
         "\"quiz me\". Cards come back on the right day and the morning briefing says how many are due",
