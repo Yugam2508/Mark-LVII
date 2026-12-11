@@ -83,7 +83,7 @@ INTERVAL_SECONDS = 60
 MAX_ROUNDS = 3
 
 # Small memory files shared whole (merged as one entry each).
-SHARED_FILES = ("places.json", "protocols.json")
+SHARED_FILES = ("places.json", "protocols.json", "home_scenes.json")
 
 # Settings that belong to the machine, not to you. Paths into api_keys.json; a prefix covers
 # everything under it.

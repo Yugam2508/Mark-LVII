@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 77                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXVI"
+MARK_NUMBER = 80                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
-    {"version": "LXXVII", "date": "2026-12-11", "items": [
+    {"version": "LXXX", "date": "2026-12-11", "items": [
         "Phone screen time: \"how long was I on my phone today?\", \"how long on Instagram?\" — by app, with how "
         "many times you unlocked it. Also live on the phone's SYSTEMS screen (new Biometrics panel)",
         "Steps: \"how many steps today?\" from the phone's own step counter, kept right across midnight and restarts",
@@ -41,6 +41,37 @@ CHANGELOG = [
         "and opens it; \"what were my last photos?\" lists them",
         "Charge alert: \"tell me when the phone is at 80%\" and Jarvis says so when it gets there",
         "Fix: phones with more than 30 abilities had the rest ignored by the PC (the cheapest-cab check was one)",
+    ]},
+    {"version": "LXXIX", "date": "2026-12-11", "items": [
+        "Where did I put it: \"I put my passport in the top desk drawer\", then \"where's my passport?\". He also "
+        "remembers the place before that, and \"what's in the top drawer?\" works",
+        "When did I last: \"I got a haircut today\", \"when did I last clean the bike?\" (with your usual gap). "
+        "\"Remind me if I haven't cleaned the bike in 3 weeks\" puts it in the briefing when it's overdue",
+        "Promises: \"I told Riya I'd send the lab notes by Friday\", \"Dev said he'd return the slides "
+        "tomorrow\". The briefing lists what you promised for today and who is late on theirs",
+    ]},
+    {"version": "LXXVIII", "date": "2026-12-11", "items": [
+        "AC on autopilot: \"every weeknight at 22:30 set the AC to 25\", \"AC on at 6pm only if it's above 30\", "
+        "\"cool the room before I'm home at 7\", and a sleep curve that warms a degree an hour and turns off in "
+        "the morning",
+        "\"Keep the room at 25\": with a Home Assistant thermometer Jarvis nudges the AC's setpoint every 10 minutes",
+        "What the AC costs: \"how much has the AC cost this month?\" in hours, kWh and S$, and a heads-up when "
+        "it has been on 8 hours",
+        "Scenes from the room as it is: \"save this as movie night\", then \"movie night\" brings the lights "
+        "(and the AC) back",
+        "Home health: \"is everything OK at home?\" finds offline devices, low batteries, stuck sensors and AC "
+        "remote problems, and a daily check tells you only what's new",
+    ]},
+    {"version": "LXXVII", "date": "2026-12-11", "items": [
+        "Goals with key results: \"goal for this quarter: race-ready for the 70.3\", \"key result: swim 40 km\". "
+        "Key results named after something in your practice log or habits count by themselves; \"how are my goals "
+        "going?\" says whether you're on pace, and Monday's briefing names the one falling behind",
+        "Sleep: \"I slept from 11:30 to 7\". Average, sleep debt, how regular your bedtime is, and whether you train "
+        "more after a full night. \"In bed by 11\" gives a wind-down reminder 30 minutes before",
+        "Gear wear: running shoes, bike chain, tyres and wetsuit counted from your logged km and hours, with a "
+        "warning at 90% of their life so nothing fails on race day",
+        "Lent and owed: \"I lent Aarav my Kindle\", \"Riya owes me 25 for the concert\", \"who has my stuff?\". "
+        "Money is netted per person, and the briefing reminds you of things lent out for over a month",
     ]},
     {"version": "LXXVI", "date": "2026-12-11", "items": [
         "Voice controls: \"speak faster\", \"slower\", \"louder\", \"quieter\" or \"normal\". Volume is kept per "
