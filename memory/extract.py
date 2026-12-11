@@ -31,7 +31,7 @@ from memory import memory_manager as mm
 NAMESPACE = "long_term_memory"
 MAX_FACTS = 8
 MIN_CONFIDENCE = 0.75
-CATEGORIES = ("identity", "preferences", "projects", "relationships", "wishes", "notes")
+CATEGORIES = ("identity", "preferences", "projects", "relationships", "wishes", "notes", "relations")
 _KEY = re.compile(r"^[a-z0-9_]{2,48}$")
 
 PROMPT = """You maintain the long-term memory of a personal assistant called {name}.
@@ -49,6 +49,10 @@ Rules:
 - If a fact updates one already stored, reuse its exact category and key.
 - relationships keys are <name>_<what>, e.g. ayse_relation ("older sister"),
   ayse_birthday. Other keys: short snake_case (favorite_food, city, gym_schedule).
+- relations: a LINK between two people, places, groups or projects in the user's life that
+  the user stated ("Wei is in my lab group", "Ayse works at ASML", "Prof Lim supervises my
+  thesis"). Value exactly "A | relation | B", e.g. "Ayse | works at | ASML". Key: any short
+  snake_case. Only links, never single facts (those go in the other categories).
 - Values: short, in English, self-contained (understandable without the conversation).
 - confidence: 0..1, how sure you are the user really stated it as a lasting fact.
 - At most {max_facts} facts. If there is nothing worth keeping, return [].
@@ -99,10 +103,19 @@ def validate(items, memory: dict) -> list[dict]:
             conf = float(it.get("confidence", 0))
         except (TypeError, ValueError):
             conf = 0.0
+        if cat == "relations":                        # its key is derived from the value
+            key = "rel"
         if cat not in CATEGORIES or not _KEY.match(key) or not val or conf < MIN_CONFIDENCE:
             continue
         if len(val) > mm.MAX_VALUE_LENGTH:
             continue
+        if cat == "relations":                        # the knowledge graph (memory/graph.py)
+            from memory import graph
+            t = graph.parse_relation(val)
+            if not t or any(len(p) > 60 for p in t):
+                continue
+            key = graph.relation_key(*t)
+            val = graph._SEP.join(t)
         cur = (memory.get(cat) or {}).get(key)
         if mm._entry_value(cur).lower() == val.lower():
             continue                                  # already known, word for word

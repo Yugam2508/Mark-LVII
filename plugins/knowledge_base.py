@@ -71,6 +71,25 @@ def _folder() -> Path:
     return Path(raw or _default_folder()).expanduser()
 
 
+def _extra_folders() -> list[Path]:
+    """More folders to search, e.g. an Obsidian vault or Documents\\Uni (setting, ; separated).
+    Per computer: a setting named like a folder never syncs (plugins/device_sync.py)."""
+    raw = str(get_plugin_setting(NAMESPACE, "extra_folders", "") or "")
+    out = []
+    for part in re.split(r"[;\n]+", raw):
+        part = part.strip().strip('"')
+        if part:
+            p = Path(os.path.expandvars(part)).expanduser()
+            if p.is_dir() and p not in out:
+                out.append(p)
+    return out
+
+
+def _roots() -> list[Path]:
+    main = _folder()
+    return [main] + [p for p in _extra_folders() if p != main]
+
+
 def _tokens(text: str) -> list[str]:
     return [w for w in _WORD.findall(text.lower()) if w not in _STOP and len(w) > 1]
 
@@ -136,7 +155,7 @@ def _recompute_stats() -> None:
             df.update(toks)
             n += 1
             total += len(p.split())
-    _stats.update(df=df, n=n, avgdl=(total / n) if n else 1.0, built_for=str(_folder()))
+    _stats.update(df=df, n=n, avgdl=(total / n) if n else 1.0, built_for=_roots_key())
 
 
 def build_index() -> tuple[int, int, list[str]]:
@@ -149,7 +168,7 @@ def build_index() -> tuple[int, int, list[str]]:
             if not _index["files"]:
                 _load_index()
             seen, unreadable = set(), []
-            for path in sorted(folder.rglob("*")):
+            for path in sorted(p for root in _roots() for p in root.rglob("*")):
                 if not path.is_file() or path.name.startswith(("~$", ".")):
                     continue
                 ext = path.suffix.lower()
@@ -231,10 +250,13 @@ def search(question: str, k: int = 5) -> list[tuple[float, str, str]]:
 
 
 def _name(path: str) -> str:
-    try:
-        return str(Path(path).relative_to(_folder()))
-    except ValueError:
-        return Path(path).name
+    for root in _roots():
+        try:
+            rel = str(Path(path).relative_to(root))
+            return rel if root == _folder() else f"{root.name}/{rel}"
+        except ValueError:
+            continue
+    return Path(path).name
 
 
 def search_words(question: str, k: int = 5) -> list[tuple[float, str, str]]:
@@ -244,7 +266,6 @@ def search_words(question: str, k: int = 5) -> list[tuple[float, str, str]]:
         return []
     k1, b, n, avgdl, df = 1.5, 0.75, _stats["n"], _stats["avgdl"], _stats["df"]
     results = []
-    folder = _folder()
     for path, info in _index["files"].items():
         for p in info.get("passages", []):
             tf = Counter(_tokens(p))
@@ -255,18 +276,18 @@ def search_words(question: str, k: int = 5) -> list[tuple[float, str, str]]:
                     idf = math.log(1 + (n - df[term] + 0.5) / (df[term] + 0.5))
                     score += idf * tf[term] * (k1 + 1) / (tf[term] + k1 * (1 - b + b * dl / avgdl))
             if score > 0:
-                try:
-                    name = str(Path(path).relative_to(folder))
-                except ValueError:
-                    name = Path(path).name
-                results.append((score, name, p))
+                results.append((score, _name(path), p))
     results.sort(key=lambda r: r[0], reverse=True)
     return results[:k]
 
 
+def _roots_key() -> str:
+    return ";".join(str(r) for r in _roots())
+
+
 def _ensure_fresh(max_age_s: float = 60.0) -> None:
     """Rebuild when the folder changed or the index is for another folder."""
-    if _stats["built_for"] != str(_folder()) or time.time() - _ensure_fresh.last > max_age_s:
+    if _stats["built_for"] != _roots_key() or time.time() - _ensure_fresh.last > max_age_s:
         build_index()
         _ensure_fresh.last = time.time()
 
@@ -312,6 +333,8 @@ PLUGIN_SETTINGS = {
     "fields": [
         {"key": "folder", "label": "Folder with your documents (same on every computer)",
          "type": "text", "placeholder": _default_folder()},
+        {"key": "extra_folders", "label": "More folders to search on this computer (; between them), "
+                                          "e.g. an Obsidian vault", "type": "text", "placeholder": ""},
     ],
     "action": {"label": "INDEX NOW", "run": _test},
 }
