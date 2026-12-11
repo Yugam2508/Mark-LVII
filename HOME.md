@@ -186,6 +186,23 @@ sensors stuck for 3 days), the phone's IR blaster and AC codes, the room thermom
 Once a day (09:30) it checks by itself and tells you only what is new. "Ignore the hallway sensor" leaves
 one out.
 
+## What's using electricity (`plugins/home_energy.py`)
+
+Smart plugs with energy monitoring (Tapo P110, Shelly Plug…) in Home Assistant. "What's using power right
+now?", "how much did the PC plug use this week?", "what used the most electricity this month?" (the AC's
+estimate is included), and "what's on standby?" with what standby costs a year. Same price per kWh as
+AC COMFORT.
+
+## Watching the house (`plugins/home_watch.py`)
+
+* **Away watch**: "watch the house" (or "whenever I'm out", which follows home routines' presence). A
+  door, window or motion sensor that trips sends an urgent phone notification.
+* **Vacation lights**: lights you pick go on and off at random between 18:45 and 23:30 while you're away.
+* **Damp guard**: with a humidity sensor, a mention when the room has been above 70% for three hours, and
+  optionally the AC's `dry` code by itself while you're home.
+
+Set up in ⚙ → PLUGIN SETTINGS → HOME WATCH.
+
 ## Moving to the Raspberry Pi
 
 `core/home` is standard library (plus `requests` and `cryptography` for the Echo), with no Qt and no
