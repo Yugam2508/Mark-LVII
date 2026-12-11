@@ -139,6 +139,73 @@ X-Home-Key: <the key>
 Wrong keys are throttled like logins. Inside the tailnet this needs nothing else; from the internet use
 the Funnel above with `--set-path /api/home/run` as well.
 
+## AC on autopilot (`plugins/ac_comfort.py`)
+
+| Say | What happens |
+|---|---|
+| "Is the AC on?" | what Jarvis last told it, since when, today's hours and cost |
+| "How much has the AC cost this month?" | hours, kWh and S$ (today, week, last month, year), per day on screen |
+| "Every weeknight at 22:30 set the AC to 25" | a repeating plan |
+| "AC on at 6pm on weekdays, only if it's above 30" | a plan that checks the room (or outside) first |
+| "Cool the room before I'm home at 7" | AC on 20 minutes before, once |
+| "AC sleep curve from 24, off at 7" | 24 now, a degree warmer each hour up to 27, off at 7 |
+| "Keep the room at 25 until 7" | holds the room temperature with a thermometer (below) |
+| "Pause the AC plans" / "what are my AC plans?" / "delete plan 2" | manage them |
+| "The AC is actually off" | corrects what Jarvis thinks, sends nothing |
+| "Make it a bit cooler" / "warmer" | one degree from the last setpoint, to the next saved code |
+| "Is the AC costing more than last month?" | this month so far vs the same days last month |
+| "When did I clean the AC filter?" / "I cleaned the AC filter" | reminder after 250 running hours |
+
+An IR AC never answers, so "on" means "the last code Jarvis sent". Every send through `aircon` is
+recorded in `memory/ac_state.json`, which is also the energy log.
+
+**Energy** is running hours × the AC's power × the tariff. Set the power (kW, from the label; 1.0 if
+unsure) and price in ⚙ → PLUGIN SETTINGS → AC COMFORT. The default price is S$0.3116/kWh, the SP Group
+household rate with GST for Oct–Dec 2026; change it each quarter. Colder setpoints count about 4% more
+per degree below 25 °C. It is an estimate; a smart plug can't measure a hard-wired AC.
+
+**Holding a temperature** needs a room thermometer in Home Assistant (any temperature sensor). Every 10
+minutes Jarvis compares the room with the target and moves the setpoint one degree using your saved
+`temp_<n>` codes. Outdoor temperature comes from Open-Meteo (free, no key) for the latitude/longitude set
+there, Singapore by default.
+
+**Safety nets**: after 8 hours on (`warn_hours`) Jarvis mentions it once; `auto_off_hours` (off by
+default) turns it off. A plan missed by more than 15 minutes is skipped, never run late. Plans stay on
+this computer (`memory/ac_plans.json`), because two PCs would otherwise both fire them.
+
+All of this needs the phone in the room, like any AC command.
+
+## Scenes from how the room looks now (`plugins/home_scenes.py`)
+
+"Save this as movie night" snapshots every light (on/off, brightness, colour). "Save everything and the
+AC as reading" adds switches, fans and the AC's setting. "Movie night" or a routine step "scene movie
+night" brings it back; Home Assistant's own scenes still work the same way, saved scenes are checked
+first. Scenes sync between your PCs.
+
+## Is everything working? (`plugins/home_health.py`)
+
+"Is everything OK at home?" checks Home Assistant (reachable, devices offline, batteries under 20%,
+sensors stuck for 3 days), the phone's IR blaster and AC codes, the room thermometer and the Echo set-up.
+Once a day (09:30) it checks by itself and tells you only what is new. "Ignore the hallway sensor" leaves
+one out.
+
+## What's using electricity (`plugins/home_energy.py`)
+
+Smart plugs with energy monitoring (Tapo P110, Shelly Plug…) in Home Assistant. "What's using power right
+now?", "how much did the PC plug use this week?", "what used the most electricity this month?" (the AC's
+estimate is included), and "what's on standby?" with what standby costs a year. Same price per kWh as
+AC COMFORT.
+
+## Watching the house (`plugins/home_watch.py`)
+
+* **Away watch**: "watch the house" (or "whenever I'm out", which follows home routines' presence). A
+  door, window or motion sensor that trips sends an urgent phone notification.
+* **Vacation lights**: lights you pick go on and off at random between 18:45 and 23:30 while you're away.
+* **Damp guard**: with a humidity sensor, a mention when the room has been above 70% for three hours, and
+  optionally the AC's `dry` code by itself while you're home.
+
+Set up in ⚙ → PLUGIN SETTINGS → HOME WATCH.
+
 ## Moving to the Raspberry Pi
 
 `core/home` is standard library (plus `requests` and `cryptography` for the Echo), with no Qt and no
@@ -150,6 +217,7 @@ skill and the webhook stay as they are, and run 24/7 instead of only while the P
 
 ```
 python -m core.home._tests
+python -m plugins._tests_smart_home
 ```
 
 No phone, Echo or network needed.

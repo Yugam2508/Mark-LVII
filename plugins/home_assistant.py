@@ -149,6 +149,12 @@ def _turn(p: dict, on: bool, player) -> str:
 
 
 def _scene(p: dict, player) -> str:
+    try:                                    # a Jarvis snapshot scene (plugins/home_scenes.py) wins
+        from plugins import home_scenes
+        if home_scenes.find(p.get("target") or ""):
+            return home_scenes.apply(p.get("target") or "")
+    except ImportError:
+        pass
     e, close = _match(p.get("target") or "", ("scene", "script"))
     if e is None:
         return outcome.ask("home_scene", f"Which scene? Close matches: {', '.join(close)}"

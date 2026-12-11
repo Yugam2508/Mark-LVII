@@ -3,6 +3,8 @@ core/home/steps.py — a routine step in plain words, turned into something that
 
     "AC on"                      tool  aircon          {"action": "send", "command": "on"}
     "AC to 24"                   tool  aircon          {"action": "send", "temperature": 24}
+    "keep the room at 25"        tool  ac_comfort      {"action": "hold", "target": 25}
+    "AC sleep curve from 24"     tool  ac_comfort      {"action": "sleep", "start": 24}
     "phone on do not disturb"    tool  phone_control   {"action": "dnd", "on": True}
     "phone silent"               tool  phone_control   {"action": "ringer", "mode": "silent"}
     "alarm 7:15"                 tool  phone_control   {"action": "alarm", "hour": 7, "minute": 15}
@@ -86,6 +88,17 @@ def parse(text: str) -> dict:
         or re.match(rf"^{AC}\s+(\d{{2}})(?:\s*(?:°c?|degrees?|c))?$", t)
     if m:
         return _tool(raw, "aircon", action="send", temperature=int(m.group(1)))
+    m = re.match(rf"^(?:keep|hold)\s+(?:the\s+)?(?:room|bedroom|it)\s+(?:at\s+)?(\d{{2}})(?:\s*(?:°c?|degrees?|c))?$", t) \
+        or re.match(rf"^{AC}\s+(?:hold|keep)\s+(?:at\s+)?(\d{{2}})(?:\s*(?:°c?|degrees?|c))?$", t)
+    if m:
+        return _tool(raw, "ac_comfort", action="hold", target=int(m.group(1)))
+    m = re.match(rf"^(?:make\s+)?(?:the\s+)?(?:ac|aircon|it|room)?\s*(?:a\s+(?:bit|little|degree)\s+)?(cooler|colder|warmer)$", t) \
+        or re.match(rf"^{AC}\s+(?:a\s+(?:bit|little)\s+)?(cooler|colder|warmer)$", t)
+    if m:
+        return _tool(raw, "ac_comfort", action="nudge", delta=1 if m.group(1) == "warmer" else -1)
+    m = re.match(rf"^{AC}\s+sleep\s+curve(?:\s+(?:from\s+)?(\d{{2}}))?$", t)
+    if m:
+        return _tool(raw, "ac_comfort", action="sleep", **({"start": int(m.group(1))} if m.group(1) else {}))
     m = re.match(rf"^{AC}\s+(?:to\s+|on\s+)?(cool|dry|fan|auto|heat|eco|sleep|turbo|quiet)(?:\s+mode)?$", t)
     if m:
         return _tool(raw, "aircon", action="send", command=m.group(1))

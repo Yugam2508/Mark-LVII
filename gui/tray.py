@@ -43,6 +43,8 @@ class TrayIntegration(QObject):
         if hasattr(window, "_toggle_wake_word"):
             self._add(menu, "Wake word on / off", window._toggle_wake_word)
         self._add(menu, "Immersive / panels", window._toggle_layout)
+        if hasattr(window, "_enter_mini"):
+            self._add(menu, "Mini mode (small bar on top)", window._enter_mini)
         menu.addSeparator()
         # One click for the things people ask most, without opening the window: they go to Jarvis as if typed.
         quick = menu.addMenu("Quick")
@@ -96,7 +98,13 @@ class TrayIntegration(QObject):
 
     def show_window(self) -> None:
         w = self.win
-        w.showNormal()
+        mini = getattr(w, "_mini", None)
+        if mini is not None and mini.isVisible():
+            mini.hide()
+        if getattr(w, "_start_maximized", False) and not w.isVisible():
+            w.showMaximized()
+        else:
+            w.showNormal()
         w.raise_()
         w.activateWindow()
 

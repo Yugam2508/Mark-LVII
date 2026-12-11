@@ -26,12 +26,101 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 75                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXV"
+MARK_NUMBER = 84                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-11"
+DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXIV", "date": "2026-12-11", "items": [
+        "The knowledge graph now grows from your chats too: say \"Wei's in my lab group\" in passing and the link is "
+        "learned after the session, like other facts",
+        "Memory check-up: \"is my memory up to date?\" finds duplicates, facts that disagree (two different cities) "
+        "and ones that went quiet. Each morning at most one \"you told me X, still true?\"; say yes or that it's "
+        "outdated. \"Merge the duplicates\" tidies up",
+        "Search more folders: add an Obsidian vault or a uni folder in KNOWLEDGE FOLDER settings (per computer). "
+        "They are searched by words and meaning with your knowledge folder",
+    ]},
+    {"version": "LXXXIII", "date": "2026-12-11", "items": [
+        "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",
+        "\"Is the AC costing more than last month?\" compares this month so far with the same days last month",
+        "AC filter reminder after 250 running hours; say \"I cleaned the AC filter\" to reset it",
+        "The morning briefing mentions yesterday's AC hours and cost",
+        "AC notices can also be said on the Echo while you're home (⚙ → AC COMFORT)",
+    ]},
+    {"version": "LXXXII", "date": "2026-12-12", "items": [
+        "Voice check: \"Jarvis, test my voice setup\" (or ⚙ → TEST MY VOICE SETUP) checks your mic and speakers, "
+        "plays a short chirp to measure echo, listens to the room for the wake word, checks your voiceprint and "
+        "says exactly what to pip install for anything missing",
+        "Guided setup: \"Jarvis, set up my voice\" walks through mic, echo, wake word, learning your voice and a "
+        "test interruption, one step at a time; say \"skip\" to move on",
+        "VOICE.md: every voice command in one place, Windows setup and fixes for \"he interrupts me\", "
+        "\"he can't hear me\" and \"he wakes by himself\"",
+    ]},
+    {"version": "LXXXI", "date": "2026-12-11", "items": [
+        "What's using electricity: \"what's using power right now?\", \"how much did the PC plug use this week?\", "
+        "\"what used the most this month?\" and \"what's on standby?\", from smart plugs in Home Assistant",
+        "Away watch: \"watch the house whenever I'm out\" sends an urgent phone alert when a door, window or "
+        "motion sensor trips",
+        "Vacation lights: lights go on and off at random in the evening while you're away",
+        "Damp guard: a mention when the room has been above 70% humidity for three hours, with the AC's dry mode",
+    ]},
+    {"version": "LXXX", "date": "2026-12-11", "items": [
+        "Knowledge graph: \"how do I know Wei?\", \"what's connected to my thesis?\", \"remember that Wei is in my "
+        "lab group\". Jarvis links the people, projects and places it knows about and shows the chain between any two",
+        "Conversation timeline on every computer: \"when did we last talk about the internship?\", \"what did we "
+        "talk about last Tuesday?\". Each day becomes a short episode that syncs, encrypted; the full log stays on the PC",
+        "Follow-ups: say \"I'll email Prof Lim tomorrow\" and the morning briefing asks if you did, twice at most. "
+        "\"What did I say I'd do?\" lists them; \"I emailed Prof Lim\" closes it on its own",
+        "\"You mentioned…\": when you bring up something from an earlier day, Jarvis quietly gets what you said then "
+        "and can mention it. It never speaks up on its own for this. Switch off in LONG-TERM MEMORY",
+        "Your documents are searched by meaning as well as words, and \"search everything for GPU\" looks through "
+        "memory, past conversations, other computers' episodes and your documents at once",
+    ]},
+    {"version": "LXXIX", "date": "2026-12-11", "items": [
+        "Where did I put it: \"I put my passport in the top desk drawer\", then \"where's my passport?\". He also "
+        "remembers the place before that, and \"what's in the top drawer?\" works",
+        "When did I last: \"I got a haircut today\", \"when did I last clean the bike?\" (with your usual gap). "
+        "\"Remind me if I haven't cleaned the bike in 3 weeks\" puts it in the briefing when it's overdue",
+        "Promises: \"I told Riya I'd send the lab notes by Friday\", \"Dev said he'd return the slides "
+        "tomorrow\". The briefing lists what you promised for today and who is late on theirs",
+    ]},
+    {"version": "LXXVIII", "date": "2026-12-11", "items": [
+        "AC on autopilot: \"every weeknight at 22:30 set the AC to 25\", \"AC on at 6pm only if it's above 30\", "
+        "\"cool the room before I'm home at 7\", and a sleep curve that warms a degree an hour and turns off in "
+        "the morning",
+        "\"Keep the room at 25\": with a Home Assistant thermometer Jarvis nudges the AC's setpoint every 10 minutes",
+        "What the AC costs: \"how much has the AC cost this month?\" in hours, kWh and S$, and a heads-up when "
+        "it has been on 8 hours",
+        "Scenes from the room as it is: \"save this as movie night\", then \"movie night\" brings the lights "
+        "(and the AC) back",
+        "Home health: \"is everything OK at home?\" finds offline devices, low batteries, stuck sensors and AC "
+        "remote problems, and a daily check tells you only what's new",
+    ]},
+    {"version": "LXXVII", "date": "2026-12-11", "items": [
+        "Goals with key results: \"goal for this quarter: race-ready for the 70.3\", \"key result: swim 40 km\". "
+        "Key results named after something in your practice log or habits count by themselves; \"how are my goals "
+        "going?\" says whether you're on pace, and Monday's briefing names the one falling behind",
+        "Sleep: \"I slept from 11:30 to 7\". Average, sleep debt, how regular your bedtime is, and whether you train "
+        "more after a full night. \"In bed by 11\" gives a wind-down reminder 30 minutes before",
+        "Gear wear: running shoes, bike chain, tyres and wetsuit counted from your logged km and hours, with a "
+        "warning at 90% of their life so nothing fails on race day",
+        "Lent and owed: \"I lent Aarav my Kindle\", \"Riya owes me 25 for the concert\", \"who has my stuff?\". "
+        "Money is netted per person, and the briefing reminds you of things lent out for over a month",
+    ]},
+    {"version": "LXXVI", "date": "2026-12-11", "items": [
+        "Voice controls: \"speak faster\", \"slower\", \"louder\", \"quieter\" or \"normal\". Volume is kept per "
+        "computer; pace follows you (⚙ → VOICE CONTROLS)",
+        "Quiet hours, 11 pm to 7 am by default: softer and briefer, and non-urgent check-ins and alerts wait until "
+        "morning. \"Quiet mode on\" or \"off\" any time",
+        "\"Repeat that\" or \"what did you say?\" replays the last answer at once, without asking the model again",
+        "On your own setup, a slow tool gets one \"Still on it.\" instead of silence",
+        "Guest mode: when a voice that isn't yours asks, Jarvis still answers general questions but won't read out "
+        "your messages, email, calendar, money or notes, or send anything for them. \"Who am I talking to?\" "
+        "says whose voice he hears",
+        "Fewer false wake-ups: in strict mode (or always, if ticked) a quick local check confirms you said "
+        "\"Jarvis\" before he wakes",
+    ]},
     {"version": "LXXV", "date": "2026-12-11", "items": [
         "Decision journal: \"log a decision: research internship over the job, 70% sure I'll be glad by September\". "
         "Jarvis asks how it turned out when the date comes and keeps your reasons from the time. \"How calibrated am "
