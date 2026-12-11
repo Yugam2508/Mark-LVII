@@ -26,12 +26,56 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 75                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXV"
+MARK_NUMBER = 79                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXIX", "date": "2026-12-11", "items": [
+        "Where did I put it: \"I put my passport in the top desk drawer\", then \"where's my passport?\". He also "
+        "remembers the place before that, and \"what's in the top drawer?\" works",
+        "When did I last: \"I got a haircut today\", \"when did I last clean the bike?\" (with your usual gap). "
+        "\"Remind me if I haven't cleaned the bike in 3 weeks\" puts it in the briefing when it's overdue",
+        "Promises: \"I told Riya I'd send the lab notes by Friday\", \"Dev said he'd return the slides "
+        "tomorrow\". The briefing lists what you promised for today and who is late on theirs",
+    ]},
+    {"version": "LXXVIII", "date": "2026-12-11", "items": [
+        "AC on autopilot: \"every weeknight at 22:30 set the AC to 25\", \"AC on at 6pm only if it's above 30\", "
+        "\"cool the room before I'm home at 7\", and a sleep curve that warms a degree an hour and turns off in "
+        "the morning",
+        "\"Keep the room at 25\": with a Home Assistant thermometer Jarvis nudges the AC's setpoint every 10 minutes",
+        "What the AC costs: \"how much has the AC cost this month?\" in hours, kWh and S$, and a heads-up when "
+        "it has been on 8 hours",
+        "Scenes from the room as it is: \"save this as movie night\", then \"movie night\" brings the lights "
+        "(and the AC) back",
+        "Home health: \"is everything OK at home?\" finds offline devices, low batteries, stuck sensors and AC "
+        "remote problems, and a daily check tells you only what's new",
+    ]},
+    {"version": "LXXVII", "date": "2026-12-11", "items": [
+        "Goals with key results: \"goal for this quarter: race-ready for the 70.3\", \"key result: swim 40 km\". "
+        "Key results named after something in your practice log or habits count by themselves; \"how are my goals "
+        "going?\" says whether you're on pace, and Monday's briefing names the one falling behind",
+        "Sleep: \"I slept from 11:30 to 7\". Average, sleep debt, how regular your bedtime is, and whether you train "
+        "more after a full night. \"In bed by 11\" gives a wind-down reminder 30 minutes before",
+        "Gear wear: running shoes, bike chain, tyres and wetsuit counted from your logged km and hours, with a "
+        "warning at 90% of their life so nothing fails on race day",
+        "Lent and owed: \"I lent Aarav my Kindle\", \"Riya owes me 25 for the concert\", \"who has my stuff?\". "
+        "Money is netted per person, and the briefing reminds you of things lent out for over a month",
+    ]},
+    {"version": "LXXVI", "date": "2026-12-11", "items": [
+        "Voice controls: \"speak faster\", \"slower\", \"louder\", \"quieter\" or \"normal\". Volume is kept per "
+        "computer; pace follows you (⚙ → VOICE CONTROLS)",
+        "Quiet hours, 11 pm to 7 am by default: softer and briefer, and non-urgent check-ins and alerts wait until "
+        "morning. \"Quiet mode on\" or \"off\" any time",
+        "\"Repeat that\" or \"what did you say?\" replays the last answer at once, without asking the model again",
+        "On your own setup, a slow tool gets one \"Still on it.\" instead of silence",
+        "Guest mode: when a voice that isn't yours asks, Jarvis still answers general questions but won't read out "
+        "your messages, email, calendar, money or notes, or send anything for them. \"Who am I talking to?\" "
+        "says whose voice he hears",
+        "Fewer false wake-ups: in strict mode (or always, if ticked) a quick local check confirms you said "
+        "\"Jarvis\" before he wakes",
+    ]},
     {"version": "LXXV", "date": "2026-12-11", "items": [
         "Decision journal: \"log a decision: research internship over the job, 70% sure I'll be glad by September\". "
         "Jarvis asks how it turned out when the date comes and keeps your reasons from the time. \"How calibrated am "

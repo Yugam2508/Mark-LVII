@@ -104,7 +104,10 @@ class JarvisUI:
         self._app.setStyle("Fusion")
         self._win = MainWindow(face_path)
         self.root = _RootShim(self._app)
-        self._win.show()
+        if getattr(self._win, "_start_maximized", False):   # as it was last time (config/window.json)
+            self._win.showMaximized()
+        else:
+            self._win.show()
 
     @property
     def muted(self) -> bool:

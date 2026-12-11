@@ -5,6 +5,7 @@ don't interrupt it (and, with the addressed-to-me track, don't give it orders).
     "Jarvis, learn my voice"          action=enroll   (about 25 s of you talking)
     "Forget my voice"                 action=delete
     "Do you know my voice?"           action=status
+    "Who am I talking to?" / "Is that me?"   action=who  (current speaker verdict + score)
     "Be stricter about my voice"      action=set sensitivity=strict
 
 The work is in core/speaker_id.py (local sherpa-onnx speaker model, ~30 MB,
@@ -29,12 +30,13 @@ PLUGIN = {
         "Learns the owner's voice so JARVIS can tell the owner from other people. "
         "Use when the user says 'learn my voice', 'recognise my voice', 'forget my "
         "voice', asks if you know their voice, or wants voice recognition stricter "
-        "or more relaxed."
+        "or more relaxed. Also for 'who am I talking to', 'is that me', 'do you know "
+        "who's speaking' (action=who)."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["enroll", "status", "delete", "set"]},
+            "action": {"type": "STRING", "enum": ["enroll", "status", "delete", "set", "who"]},
             "sensitivity": {"type": "STRING", "enum": list(sid.PRESETS),
                             "description": "strict = fewest strangers pass, relaxed = fewest misses"},
             "enabled": {"type": "BOOLEAN"},
@@ -83,6 +85,25 @@ def _background_enroll(player) -> None:
         pass
 
 
+def who_text(now: float | None = None) -> str:
+    """The latest speaker verdict in words, for 'is that me?'. Reports the score
+    so the owner can tune sensitivity while testing; says plainly when nothing
+    can be judged (not enrolled, nobody spoke lately) rather than guessing."""
+    import time as _t
+    if not sid.is_enrolled():
+        return outcome.done("voice_profile", verdict="cannot_tell",
+                            detail="no voice print yet, so I can't tell voices apart; say 'learn my voice'")
+    label, ts, score = sid.last_speaker()
+    age = (now if now is not None else _t.time()) - ts
+    if label == "unknown" or ts <= 0 or age > 60:
+        return outcome.done("voice_profile", verdict="nobody_recent",
+                            detail="I haven't judged anyone's voice in the last minute; say something and ask again")
+    who = "the owner (you)" if label == "owner" else "someone else, not the owner"
+    return outcome.done("voice_profile", verdict=label, score=f"{score:.2f}",
+                        threshold=f"{sid.threshold():.2f}", seconds_ago=int(age),
+                        detail=f"The last voice I heard sounded like {who}.")
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         action = str((parameters or {}).get("action") or "status")
@@ -98,6 +119,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 instruction=("Tell the user in one short sentence to just talk normally, for example by "
                              "reading these aloud: " + " / ".join(sid.ENROL_PHRASES[:3])
                              + ". Say nothing else until they finish; the result is logged on screen."))
+        if action == "who":
+            return who_text()
         if action == "delete":
             return (outcome.done("voice_profile", deleted=True) if sid.delete_voiceprint()
                     else outcome.failed("voice_profile", "could not delete the voice print"))

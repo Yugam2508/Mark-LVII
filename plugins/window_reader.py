@@ -104,7 +104,7 @@ def flatten(elements, max_chars: int = _MAX_CHARS) -> str:
     return "\n".join(lines)
 
 
-def _read_window(hwnd: int) -> tuple[str, str]:
+def _read_window(hwnd: int, budget_s: float = 5.0) -> tuple[str, str]:
     """(text, source). Reads the window without focusing it."""
     from core import screenview
     if not getattr(screenview, "_HAS_PYWINAUTO", False):
@@ -113,7 +113,7 @@ def _read_window(hwnd: int) -> tuple[str, str]:
     # what was read so far: a long document read in part beats no answer at all.
     from pywinauto.uia_element_info import UIAElementInfo
     scale = screenview._physical_to_logical()
-    deadline = time.monotonic() + 5.0
+    deadline = time.monotonic() + budget_s
     out, frontier = [], [(UIAElementInfo(hwnd), 0)]
     while frontier and len(out) < 2500 and time.monotonic() < deadline:
         node, depth = frontier.pop(0)
