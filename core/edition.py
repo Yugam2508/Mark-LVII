@@ -26,12 +26,23 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 76                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXVI"
+MARK_NUMBER = 77                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-11"
 
 CHANGELOG = [
+    {"version": "LXXVII", "date": "2026-12-11", "items": [
+        "Goals with key results: \"goal for this quarter: race-ready for the 70.3\", \"key result: swim 40 km\". "
+        "Key results named after something in your practice log or habits count by themselves; \"how are my goals "
+        "going?\" says whether you're on pace, and Monday's briefing names the one falling behind",
+        "Sleep: \"I slept from 11:30 to 7\". Average, sleep debt, how regular your bedtime is, and whether you train "
+        "more after a full night. \"In bed by 11\" gives a wind-down reminder 30 minutes before",
+        "Gear wear: running shoes, bike chain, tyres and wetsuit counted from your logged km and hours, with a "
+        "warning at 90% of their life so nothing fails on race day",
+        "Lent and owed: \"I lent Aarav my Kindle\", \"Riya owes me 25 for the concert\", \"who has my stuff?\". "
+        "Money is netted per person, and the briefing reminds you of things lent out for over a month",
+    ]},
     {"version": "LXXVI", "date": "2026-12-11", "items": [
         "Voice controls: \"speak faster\", \"slower\", \"louder\", \"quieter\" or \"normal\". Volume is kept per "
         "computer; pace follows you (⚙ → VOICE CONTROLS)",

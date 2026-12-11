@@ -379,6 +379,16 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] After a few weeks of journal/practice entries: "what was I doing a month ago?"; "compare this month with
       last year". Nothing breaks when there's no data yet.
 
+## 7q. Goals, sleep, gear wear, lent and owed (Mark LXXVII)
+
+- [ ] "Goal for this quarter: race-ready"; "key result: swim 40 km", "key result: meditation 80%", "key result:
+      submit 2 papers"; log a swim in km with the practice log → "how are my goals going?" counts it.
+- [ ] "I slept from 11:30 to 7" for a few mornings → "how's my sleep?". "I want 8 hours, in bed by 11" → a
+      wind-down nudge at 22:30 (once).
+- [ ] "Track my new running shoes"; log runs in km → "how worn is my gear?"; "I replaced the chain".
+- [ ] "I lent Aarav my Kindle", "Riya owes me 25 dollars", "I owe Riya 10" → "who owes me?" says Riya owes 15;
+      "Riya paid me 5"; "Aarav gave the Kindle back".
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.
