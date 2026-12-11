@@ -75,6 +75,11 @@ def send(command: str) -> str:
         return outcome.failed("aircon", str(e)[:160])
     if not r.get("ok"):
         return outcome.failed("aircon", r.get("text") or "the phone didn't answer")
+    try:                                    # remember it: comfort holds and the energy report read this
+        from core.home import ac_state
+        ac_state.record(command)
+    except Exception as e:
+        print(f"[aircon] state: {e}")
     return outcome.unverified("aircon", "the phone sent the IR code; an AC doesn't report back, so check it beeped",
                               command=command)
 

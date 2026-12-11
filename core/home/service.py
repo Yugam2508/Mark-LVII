@@ -119,7 +119,7 @@ def _steps_for(r: dict, source: str) -> tuple[list[dict], list[str]]:
     if source in ("arrive", "leave") and not setting("ir_in_room", False):
         keep, skipped = [], []
         for s in r.get("steps") or []:
-            if s.get("type") == "tool" and s.get("tool") == "aircon":
+            if s.get("type") == "tool" and s.get("tool") in ("aircon", "ac_comfort"):
                 skipped.append(s.get("text", ""))
             else:
                 keep.append(s)
