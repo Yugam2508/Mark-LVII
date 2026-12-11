@@ -367,6 +367,18 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "Plan my IRONMAN 70.3 on <date>, 8 hours a week, rest day Monday" → "what's my training today?", "show this
       week", "I was sick this week" adjusts the plan; the briefing names today's session.
 
+## 7p. Decisions, keeping in touch, renewals and on this day (Mark LXXV)
+
+- [ ] "Log a decision: take the research internship, 70% sure I'll be glad, review in 2 weeks"; "I predict it rains
+      tomorrow, 30 percent, check tomorrow" → next morning the briefing asks; "it didn't rain" → resolved;
+      "how calibrated am I?" (meaningful after 5+).
+- [ ] "Keep in touch with <friend> every two weeks"; "I called <friend>, they started a new job";
+      "who should I catch up with?"; "what do I know about <friend>?". The briefing suggests one person a day.
+- [ ] "My laptop has a 2 year warranty, bought it <date>, receipt is <path>"; "Spotify renews on the 5th, 12.98";
+      "is my laptop still under warranty?"; "what do my subscriptions cost?"; "what's expiring soon?".
+- [ ] After a few weeks of journal/practice entries: "what was I doing a month ago?"; "compare this month with
+      last year". Nothing breaks when there's no data yet.
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.
