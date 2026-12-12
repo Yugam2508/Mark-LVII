@@ -164,7 +164,7 @@ def word_count(files: list[tuple[Path, str]]) -> int:
         body = re.sub(r"\\begin\{(equation|align|gather|multline|eqnarray|figure|table|tikzpicture|lstlisting|verbatim)\*?\}"
                       r".*?\\end\{\1\*?\}", " ", body, flags=re.S)
         body = re.sub(r"\$\$.*?\$\$|\$[^$]*\$|\\\[.*?\\\]|\\\(.*?\\\)", " x ", body, flags=re.S)
-        body = re.sub(r"\\(?:label|ref|eqref|cite\w*|includegraphics|bibliography\w*|usepackage|input|include)"
+        body = re.sub(r"\\(?:label|ref|eqref|cite\w*|includegraphics|bibliography\w*|usepackage|input|include|begin|end)"
                       r"\*?(?:\[[^\]]*\])?\{[^}]*\}", " ", body)
         body = re.sub(r"\\[a-zA-Z]+\*?", " ", body)
         total += len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'’-]*", body))

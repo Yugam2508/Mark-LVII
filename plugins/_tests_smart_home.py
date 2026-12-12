@@ -229,6 +229,113 @@ def test_scenes():
     check("apply runs all", len(calls) == 3 and SENT == ["temp_24"] and "status=done" in r, r)
 
 
+def test_energy():
+    from plugins import home_energy as E
+    st = [{"entity_id": "sensor.pc_power", "state": "120", "attributes": {"device_class": "power",
+                                                                          "friendly_name": "PC plug power"}},
+          {"entity_id": "sensor.pc_energy", "state": "10.5", "attributes": {"device_class": "energy",
+                                                                            "unit_of_measurement": "kWh",
+                                                                            "friendly_name": "PC plug energy"}},
+          {"entity_id": "sensor.tv_power", "state": "0.4", "attributes": {"device_class": "power",
+                                                                          "unit_of_measurement": "kW"}},
+          {"entity_id": "sensor.temp", "state": "26", "attributes": {"device_class": "temperature"}}]
+    ms = E.meters(st)
+    check("meters", len(ms) == 3 and next(m for m in ms if m["entity_id"] == "sensor.tv_power")["value"] == 400)
+    t0 = dt.datetime(2026, 12, 1, 0, 0)
+    pts = [(t0, 100.0), (t0 + dt.timedelta(hours=2), 0.0), (t0 + dt.timedelta(hours=3), 1000.0)]
+    k = E.integrate_power(pts, t0, t0 + dt.timedelta(hours=4))
+    check("integrate power", abs(k - 1.2) < 1e-9, str(k))
+    check("meter rise with reset", abs(E.meter_rise([10, 11, 12.5, 0.2, 1.0]) - 3.5) < 1e-9)
+    check("pick prefers meter", E._pick(ms, "pc plug")[0]["entity_id"] == "sensor.pc_energy")
+    fake = lambda e, s, en: {"sensor.pc_energy": [(t0, 10.0), (t0 + dt.timedelta(hours=5), 12.0)]}
+    check("usage", E.usage([ms[1]], t0, t0 + dt.timedelta(days=1), history=fake) == {"sensor.pc_energy": 2.0})
+
+
+def test_watch():
+    from plugins import home_watch as W
+    W.PATH = _tmp / "home_watch.json"
+    since = dt.datetime(2026, 12, 11, 9, 0, tzinfo=dt.timezone.utc)
+    st = [{"entity_id": "binary_sensor.front_door", "state": "on", "last_changed": "2026-12-11T09:05:00+00:00",
+           "attributes": {"device_class": "door", "friendly_name": "Front door"}},
+          {"entity_id": "binary_sensor.hall_motion", "state": "on", "last_changed": "2026-12-11T08:55:00+00:00",
+           "attributes": {"device_class": "motion"}},
+          {"entity_id": "binary_sensor.kettle", "state": "on", "last_changed": "2026-12-11T09:05:00+00:00",
+           "attributes": {"device_class": "power"}}]
+    check("tripped only new watch sensors", [t["entity_id"] for t in W.tripped(st, since)] == ["binary_sensor.front_door"])
+    check("armed rules", W.armed("auto", True) and not W.armed("auto", False) and W.armed("on", False)
+          and not W.armed("off", True))
+    check("vacation window", W.in_window(dt.datetime(2026, 1, 1, 19, 0)) and not W.in_window(dt.datetime(2026, 1, 1, 23, 45)))
+    n = dt.datetime(2026, 12, 11, 12, 0)
+    pts = [(n - dt.timedelta(hours=4), 75.0), (n - dt.timedelta(hours=2), 78.0), (n, 72.0)]
+    check("damp", W.damp(pts, n))
+    check("not damp if a dip", not W.damp(pts[:2] + [(n - dt.timedelta(hours=1), 65.0), (n, 72.0)], n))
+    check("not damp without 3h of data", not W.damp([(n - dt.timedelta(hours=1), 80.0), (n, 80.0)], n))
+    pushed = []
+    W._push = lambda t, x: pushed.append(t)
+    W.setting = lambda k, d=None: {"mode": "on"}.get(k, d)
+    W.away = lambda: True
+    W.save({"watch_since": "2026-12-11T09:00:00+00:00"})
+    did = W.tick(dt.datetime(2026, 12, 11, 9, 6, tzinfo=dt.timezone.utc), st)
+    check("alert sent", pushed == ["Home: Front door"], str(did))
+    W.tick(dt.datetime(2026, 12, 11, 9, 7, tzinfo=dt.timezone.utc), st)
+    check("not twice", len(pushed) == 1)
+
+
+def test_batch3():
+    have = {22, 24, 25, 26}
+    check("nudge cooler skips gap", C.nudge_target(25, -1, have) == 24 and C.nudge_target(24, -1, have) == 22)
+    check("nudge warmer", C.nudge_target(24, 1, have) == 25)
+    check("nudge unknown", C.nudge_target(None, -1, have) is None)
+    for txt, d in (("make it a bit cooler", -1), ("AC warmer", 1), ("colder", -1)):
+        st = S.parse(txt)
+        check(f"step {txt!r}", st.get("tool") == "ac_comfort" and st["args"] == {"action": "nudge", "delta": d}, str(st))
+    C.save({"plans": [], "hold": None, "paused": False, "warned_since": None})
+    now = dt.datetime(2026, 12, 20, 10, 0)
+    h = C.filter_hours(now)
+    check("filter hours from log", h > 9, str(h))
+    d = C.load()
+    d["filter_cleaned"] = "2026-12-19T00:00"
+    C.save(d)
+    check("filter hours since clean", C.filter_hours(now) < h)
+    ac_state.record("off", dt.datetime(2026, 12, 19, 0, 0))
+    ac_state.record("on", dt.datetime(2026, 12, 19, 20, 0))
+    ac_state.record("off", dt.datetime(2026, 12, 19, 23, 0))
+    lines = C.briefing_lines(now)
+    check("briefing yesterday", any("AC yesterday: 3.0 h" in x for x in lines), str(lines))
+
+
+def test_ir_remote():
+    from plugins import ir_remote as R
+    import plugins.home_assistant as HA
+    store = {"tv": {"power": "0000 1", "volume_up": "0000 2"}, "bedroom_fan": {"on": "0000 3", "off": "0000 4",
+                                                                            "speed_up": "0000 5"}}
+    R.devices = lambda: {k: dict(v) for k, v in store.items()}
+    sent = []
+    import plugins.phone_control as PC
+    PC.phone = lambda a, args, t=0: (sent.append(args["code"]), {"ok": True})[1]
+    check("find fuzzy", R.find_device("the bedroom fan") == "bedroom_fan" and R.find_device("fan") == "bedroom_fan")
+    check("resolve toggle", R.resolve("off", store["tv"]) == ("power", True))
+    check("resolve alias", R.resolve("louder", store["tv"]) == ("volume_up", False))
+    r = R.press("tv", "louder", 3)
+    check("press repeat", sent == ["0000 2"] * 3 and "unverified" in r, r)
+    sent.clear()
+    r = R.press("tv", "off")
+    check("toggle note", sent == ["0000 1"] and "toggle" in r, r)
+    def no_ha(*a, **k):
+        raise RuntimeError("Home Assistant is not set up")
+    HA._entities = no_ha
+    sent.clear()
+    r = HA.run({"action": "turn_off", "target": "bedroom fan"})
+    check("HA falls back to IR", sent == ["0000 4"], r)
+    st = S.parse("TV volume up 3 times")
+    check("step ir", st.get("tool") == "ir_remote" and st["args"] == {"action": "press", "device": "tv",
+                                                                       "button": "volume up", "repeat": 3}, str(st))
+    check("tv off stays HA", S.parse("tv off").get("tool") == "home_assistant")
+    check("fan scene not IR", S.parse("scene movie").get("tool") == "home_assistant")
+    r = HA.run({"action": "turn_off", "target": "kitchen light"})
+    check("no IR -> HA error kept", "not set up" in r, r)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

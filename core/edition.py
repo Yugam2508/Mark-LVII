@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 80                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXVII"
+MARK_NUMBER = 89                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-11"
+DATE = "2026-12-12"
 
 CHANGELOG = [
-    {"version": "LXXX", "date": "2026-12-11", "items": [
+    {"version": "LXXXIX", "date": "2026-12-12", "items": [
         "Crash reports: everything Jarvis prints now also goes to logs/jarvis.log, and if something crashes a "
         "report lands in logs/crashes. Next start shows it once with a COPY button, ready to paste into Claude Code",
         "Self-healing engine: if the voice engine dies, Jarvis restarts it (5 s, 10 s, 20 s …) instead of "
@@ -41,6 +41,83 @@ CHANGELOG = [
         "the log, and the setup checklist now lists crashes from the last week",
         "Behind the scenes: every change is now checked automatically on Windows and Linux (python run_tests.py "
         "runs the same checks on your PC)",
+    ]},
+    {"version": "LXXXVIII", "date": "2026-12-12", "items": [
+        "Grades: courses with weighted assessments. \"I got 72 on the quantum midterm\", \"how am I doing?\", \"what do "
+        "I need on the final to get 80?\" and your GPA. The briefing warns the day before an assessment",
+        "Meals and shopping: a recipe book, \"plan my week\", and one tap to put the ingredients on the shopping list. "
+        "The list merges duplicates, sorts by aisle, remembers staples and has separate lists (hardware, Amazon)",
+        "Race fuelling for the 70.3: a sweat test, your gels and electrolyte tabs, carbs, fluid and sodium per hour "
+        "for any session (adjusted for Singapore heat), a full race-day plan and carb loading. General guidance, "
+        "not medical advice",
+        "Mock interviews: grad school, research internships, industry, behavioural or physics-panel questions on "
+        "screen, feedback on your answers, and which kinds of question you're weakest at",
+        "Watchlist: films, series, anime and talks; \"something light for 50 minutes\", episode tracking, ratings, "
+        "and who gives the best recommendations",
+    ]},
+    {"version": "LXXXVII", "date": "2026-12-11", "items": [
+        "Phone screen time: \"how long was I on my phone today?\", \"how long on Instagram?\" — by app, with how "
+        "many times you unlocked it. Also live on the phone's SYSTEMS screen (new Biometrics panel)",
+        "Steps: \"how many steps today?\" from the phone's own step counter, kept right across midnight and restarts",
+        "Phone health: battery health, temperature and charge cycles, free storage and RAM, uptime",
+        "Photos to PC: \"send me the last photo I took\" or \"my last screenshot\" saves it to Pictures/From phone "
+        "and opens it; \"what were my last photos?\" lists them",
+        "Charge alert: \"tell me when the phone is at 80%\" and Jarvis says so when it gets there",
+        "Fix: phones with more than 30 abilities had the rest ignored by the PC (the cheapest-cab check was one)",
+    ]},
+    {"version": "LXXXVI", "date": "2026-12-12", "items": [
+        "Phone as desk mic now works like a real PC mic: Jarvis's own voice from the PC speakers is cancelled out of "
+        "what the phone hears, background noise is reduced, and talking over him stops him (only your voice, once "
+        "you've taught him it). Wake word, \"wait\"/\"stop\" and who-are-you-talking-to all use the cleaned sound",
+    ]},
+    {"version": "LXXXV", "date": "2026-12-12", "items": [
+        "Any IR remote through the phone: save codes for the TV, fan, speaker or projector, then \"TV volume up "
+        "3 times\", \"fan speed up\", \"bedroom fan off\". Works in home routines too, without Home Assistant",
+    ]},
+    {"version": "LXXXIV", "date": "2026-12-11", "items": [
+        "The knowledge graph now grows from your chats too: say \"Wei's in my lab group\" in passing and the link is "
+        "learned after the session, like other facts",
+        "Memory check-up: \"is my memory up to date?\" finds duplicates, facts that disagree (two different cities) "
+        "and ones that went quiet. Each morning at most one \"you told me X, still true?\"; say yes or that it's "
+        "outdated. \"Merge the duplicates\" tidies up",
+        "Search more folders: add an Obsidian vault or a uni folder in KNOWLEDGE FOLDER settings (per computer). "
+        "They are searched by words and meaning with your knowledge folder",
+    ]},
+    {"version": "LXXXIII", "date": "2026-12-11", "items": [
+        "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",
+        "\"Is the AC costing more than last month?\" compares this month so far with the same days last month",
+        "AC filter reminder after 250 running hours; say \"I cleaned the AC filter\" to reset it",
+        "The morning briefing mentions yesterday's AC hours and cost",
+        "AC notices can also be said on the Echo while you're home (⚙ → AC COMFORT)",
+    ]},
+    {"version": "LXXXII", "date": "2026-12-12", "items": [
+        "Voice check: \"Jarvis, test my voice setup\" (or ⚙ → TEST MY VOICE SETUP) checks your mic and speakers, "
+        "plays a short chirp to measure echo, listens to the room for the wake word, checks your voiceprint and "
+        "says exactly what to pip install for anything missing",
+        "Guided setup: \"Jarvis, set up my voice\" walks through mic, echo, wake word, learning your voice and a "
+        "test interruption, one step at a time; say \"skip\" to move on",
+        "VOICE.md: every voice command in one place, Windows setup and fixes for \"he interrupts me\", "
+        "\"he can't hear me\" and \"he wakes by himself\"",
+    ]},
+    {"version": "LXXXI", "date": "2026-12-11", "items": [
+        "What's using electricity: \"what's using power right now?\", \"how much did the PC plug use this week?\", "
+        "\"what used the most this month?\" and \"what's on standby?\", from smart plugs in Home Assistant",
+        "Away watch: \"watch the house whenever I'm out\" sends an urgent phone alert when a door, window or "
+        "motion sensor trips",
+        "Vacation lights: lights go on and off at random in the evening while you're away",
+        "Damp guard: a mention when the room has been above 70% humidity for three hours, with the AC's dry mode",
+    ]},
+    {"version": "LXXX", "date": "2026-12-11", "items": [
+        "Knowledge graph: \"how do I know Wei?\", \"what's connected to my thesis?\", \"remember that Wei is in my "
+        "lab group\". Jarvis links the people, projects and places it knows about and shows the chain between any two",
+        "Conversation timeline on every computer: \"when did we last talk about the internship?\", \"what did we "
+        "talk about last Tuesday?\". Each day becomes a short episode that syncs, encrypted; the full log stays on the PC",
+        "Follow-ups: say \"I'll email Prof Lim tomorrow\" and the morning briefing asks if you did, twice at most. "
+        "\"What did I say I'd do?\" lists them; \"I emailed Prof Lim\" closes it on its own",
+        "\"You mentioned…\": when you bring up something from an earlier day, Jarvis quietly gets what you said then "
+        "and can mention it. It never speaks up on its own for this. Switch off in LONG-TERM MEMORY",
+        "Your documents are searched by meaning as well as words, and \"search everything for GPU\" looks through "
+        "memory, past conversations, other computers' episodes and your documents at once",
     ]},
     {"version": "LXXIX", "date": "2026-12-11", "items": [
         "Where did I put it: \"I put my passport in the top desk drawer\", then \"where's my passport?\". He also "

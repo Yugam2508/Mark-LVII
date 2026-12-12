@@ -186,14 +186,25 @@ def _extras() -> list[str]:
             out.append(f"{goal} ({area}) — {'today' if days == 0 else f'in {days} days'}")
     except Exception:
         pass
-    for mod in ("deadline_radar", "night_review", "important_dates", "trips", "comedy_notebook", "practice_log",
-                "arxiv_watch", "flashcards", "habits", "race_plan", "renewals",
+    for mod in ("deadline_radar", "writing_progress", "night_review", "important_dates", "trips",
+                "comedy_notebook", "practice_log", "arxiv_watch", "flashcards", "habits", "race_plan", "renewals",
                 "decision_journal", "keep_in_touch", "on_this_day", "sleep_log", "goals",
-                "gear_wear", "lent_owed", "promises", "last_done"):
+                "gear_wear", "lent_owed", "promises", "last_done", "ac_comfort", "grade_tracker",
+                "meal_planner", "race_fuel", "shopping_list", "watchlist"):
         try:  # tomorrow's focus from last night's review, trip countdowns, streaks
             out += __import__(f"plugins.{mod}", fromlist=["briefing_lines"]).briefing_lines()
         except Exception as e:
             print(f"[Briefing] {mod}: {e}")
+    try:  # "you said you'd email Prof Lim" (memory/mentions.py)
+        from memory import mentions
+        out += mentions.briefing_lines()
+    except Exception as e:
+        print(f"[Briefing] followups: {e}")
+    try:  # one "is this still true?" a day (memory/checkup.py)
+        from memory import checkup
+        out += checkup.briefing_lines()
+    except Exception as e:
+        print(f"[Briefing] memory check: {e}")
     try:
         from plugins import agent_watch
         for w in agent_watch._load().get("prices", []):
