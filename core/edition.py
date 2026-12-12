@@ -26,12 +26,27 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 84                      # <- the only number to change at each update
+MARK_NUMBER = 85                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXV", "date": "2026-12-12", "items": [
+        "\"Sitrep\" / \"anything I should know?\": what matters in the next few hours, ranked GREEN, AMBER or RED: "
+        "when to leave, rain, the next event, deadlines, missions, errands, important mail, what you missed, PC health",
+        "\"When should I leave for the lab meeting?\": travel time by transit, car, bike or foot, with rain at departure. "
+        "Set your home once (\"my home is ...\") and Jarvis says \"time to leave\" before events that have a place",
+        "Errands with a route: \"add buy stamps at the post office before Friday\", then \"plan my errands\" orders the stops "
+        "and warns when a shop will be shut by the time you get there; \"I'm going to Jurong Point, anything there?\"",
+        "Missions: \"new mission: be ready for the Tokyo conference by the 20th\" becomes objectives; Jarvis researches its "
+        "own in the background, tells you when they're done and nudges you about yours. Shown on the phone's missions panel",
+        "Jarvis now speaks up on its own at the right moment, with a dry line: rain coming, a long stretch without a break, "
+        "late nights, low battery, a deadline today, welcome back. Never while you're typing, talking or busy, at most twice "
+        "an hour; \"be quieter\" / \"why did you say that?\"",
+        "Holo display: \"open the holo display\" shows a full-screen situation board (glowing globe, sitrep, missions, "
+        "vitals) in the browser, for a second monitor or a tablet",
+    ]},
     {"version": "LXXXIV", "date": "2026-12-11", "items": [
         "The knowledge graph now grows from your chats too: say \"Wei's in my lab group\" in passing and the link is "
         "learned after the session, like other facts",

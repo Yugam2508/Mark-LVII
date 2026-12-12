@@ -54,12 +54,22 @@ def _queued() -> list[str]:
     return [f"{n} message{'s' if n != 1 else ''} scheduled"] if n else []
 
 
+def _missions() -> list[str]:
+    from plugins import mission_control
+    return mission_control.mission_line()
+
+
+def _errands() -> list[str]:
+    from plugins import errands
+    return errands.mission_line()
+
+
 def lines() -> list[str]:
     global _cache
     if time.time() - _cache[0] < 30:
         return list(_cache[1])
     out: list[str] = []
-    for fn in (_focus, _deadline, _trip, _streak, _queued):
+    for fn in (_focus, _deadline, _missions, _trip, _errands, _streak, _queued):
         try:
             out += fn()
         except Exception as e:
