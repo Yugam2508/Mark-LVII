@@ -286,6 +286,15 @@ class Canceller:
         with self._lock:
             self._pending = []
 
+    def prune_far(self, now: float, keep_s: float = 6.0) -> None:
+        """Drop queued far-end audio that ended more than `keep_s` before `now`.
+        A canceller whose microphone is only sometimes there (the phone sends
+        sound only while someone talks) would otherwise collect everything JARVIS
+        ever said, waiting for a microphone block that releases it."""
+        with self._lock:
+            self._pending = [(t, x) for t, x in self._pending
+                             if t + len(x) / _SR >= now - keep_s]
+
     def _release_far(self, now: float) -> np.ndarray:
         """Hand the canceller what has become audible by `now` (lock held).
         Returns what was handed over, for the delay measurement."""
@@ -425,11 +434,12 @@ class Canceller:
             return True
         return False
 
-    def observe_idle(self, block) -> None:
+    def observe_idle(self, block, now: float | None = None) -> None:
         """Every mic block while JARVIS is silent: keeps the canceller's state
         running and learns this room's background noise after cleaning, so a
-        loud fan raises the bar instead of interrupting."""
-        clean, _ = self.process(block)
+        loud fan raises the bar instead of interrupting. `now` is for a mic
+        whose blocks do not arrive in real time (core/deskmic.py)."""
+        clean, _ = self.process(block, now)
         self._idle_hist.append(clean)
         if len(self._idle_hist) > 150:
             del self._idle_hist[:-150]
