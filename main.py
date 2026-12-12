@@ -691,6 +691,11 @@ class JarvisLive:
                 print("[JARVIS] 🗣 Echo cancellation on — talk over me to interrupt")
         except Exception as _e:
             print(f"[JARVIS] Echo cancellation unavailable ({_e}) — using the echo guard")
+        # The phone as the desk microphone gets its own canceller (core/deskmic.py),
+        # created on its first audio; None = feature off, the old relay is used.
+        self._deskmic = None
+        self._desk_gated = False
+        self._desk_next_gate = 0.0
         # `stream.write()` returns when the buffer accepts the audio, not when the
         # speaker has finished with it, so sound is still in the room after the
         # speaking flag drops. Streaming the microphone during that gap is how an
@@ -1500,6 +1505,10 @@ class JarvisLive:
                     self._out_kind = kind
                     self._aec.set_mode(kind)
                     print(f"[JARVIS] 🔊 Output treated as: {kind}")
+            _dm = self._deskmic
+            if _dm is not None:
+                _dm.set_noise_suppression(bool(cfg.get("noise_suppression", True)))
+                _dm.set_mode(self._out_kind)    # a headset leaks nothing into the phone either
         except Exception:
             self._barge_enabled = False
         self._stop_word_settings()
@@ -1568,6 +1577,8 @@ class JarvisLive:
         self.set_speaking(False)
         if self._aec is not None:
             self._aec.flush_far()       # the canceller must not subtract speech nobody heard
+        if self._deskmic is not None:
+            self._deskmic.flush_far()
         self._flush_req = True
         threading.Thread(target=self._abort_playback, daemon=True).start()
         # The words we were about to mouth are never going to be spoken now.
@@ -2822,6 +2833,13 @@ class JarvisLive:
 
                 if self._aec is not None:
                     self._aec.feed_far(bytes(batch), RECEIVE_SAMPLE_RATE)
+                _dm = self._deskmic
+                if _dm is not None:
+                    try:
+                        # The phone hears these speakers: it needs the same far-end reference.
+                        _dm.feed_far(bytes(batch), RECEIVE_SAMPLE_RATE)
+                    except Exception:
+                        pass
                 self._spk_write_started = time.monotonic()   # core/audio_watch
                 try:
                     if self._phone_audio_routed():
@@ -3273,6 +3291,10 @@ class JarvisLive:
         self._phone_active = True   # phone is streaming — silence PC mic
         with self._speaking_lock:
             speaking = self._is_speaking
+        dm = self._desk_mic()
+        if dm is not None:
+            self._relay_desk_chunk(dm, chunk["data"], speaking)
+            return
         pieces = [chunk["data"]]
         try:
             wake_wanted = self._dashboard.phone_wake_wanted()
@@ -3303,6 +3325,116 @@ class JarvisLive:
         if (not speaking or duplex) and not self.ui.muted:
             for piece in pieces:
                 self._forward_phone_audio(piece)
+
+    def _desk_mic(self):
+        """The phone-as-desk-mic pipeline (core/deskmic.py), or None to use the plain relay.
+
+        Only when this PC's speakers are what the phone hears (phone not receiving the voice: then
+        the phone cancels its own echo, "duplex") and echo cancellation (livekit) is installed.
+        Made on first use so a PC without a phone pays nothing."""
+        try:
+            if self._phone_audio_routed():
+                return None
+            if self._deskmic is None:
+                from core import deskmic
+                self._deskmic = deskmic.make()
+                if self._deskmic is None:
+                    self._deskmic = False          # not available: don't try again every frame
+                else:
+                    print("[JARVIS] 🎙 Desk mic: phone audio goes through echo cancellation")
+                    threading.Thread(target=self._barge_in_settings, daemon=True).start()
+            return self._deskmic or None
+        except Exception as e:
+            print(f"[DeskMic] {e}")
+            self._deskmic = False
+            return None
+
+    def _relay_desk_chunk(self, dm, data: bytes, speaking: bool) -> None:
+        """One phone frame, handled like a PC microphone block (see _listen_audio): echo-cancelled
+        against what the PC speakers play, voice interrupt, speaker recognition, stop words,
+        wake word and addressee gating all see the CLEANED audio, never JARVIS's own voice."""
+        now = time.monotonic()
+        if now >= self._barge_next_check:
+            self._barge_next_check = now + 3.0
+            threading.Thread(target=self._barge_in_settings, daemon=True).start()
+        barge = bool(self._barge_enabled)
+        res = dm.process(data, speaking, barge=barge, barge_extra=self._barge_extra)
+        vid = self._voice_id
+        if vid is not None and res.heard and vid.wants_audio:
+            vid.feed(res.heard, speaking=speaking)
+        loop = asyncio.get_event_loop()
+        pw = None
+        try:
+            if self._dashboard.phone_wake_wanted() or self._desk_gate_now(now):
+                pw = self._get_phone_wake()
+        except Exception:
+            pw = None
+        if speaking:
+            if pw is not None:
+                pw.keep_awake()
+            if not barge:
+                return
+            if res.fired:
+                pre = res.preroll + res.clean
+
+                def _barge_now(pre=pre, floor=dm.floor):
+                    print(f"[JARVIS] 🗣 Voice interrupt (phone mic, echo-cancelled; room floor "
+                          f"{floor:.4f})")
+                    if pre and self._send_cleaned and not self.ui.muted:
+                        loop.call_soon_threadsafe(self._forward_phone_audio, pre)
+                    threading.Thread(target=self.interrupt, daemon=True).start()
+
+                # Voice print enrolled: only the owner's voice may interrupt (the monitor calls
+                # _barge_now from its own thread if it was the owner).
+                if vid is None or vid.gate_barge(_barge_now):
+                    _barge_now()
+            elif self._stopspot is not None and res.heard:
+                self._stopspot.feed(res.heard, res.score >= 0.5)    # "wait" / "stop"
+            return
+        # Not speaking. The speakers may still be finishing the last sentence: only a real voice
+        # after cleaning counts (the canceller's verdict, as for the PC mic).
+        if self._tail_active() and not res.voiced:
+            return
+        pieces = [res.clean] if res.clean else []
+        if pw is not None:
+            pieces = pw.check_detected() + (pw.process(res.clean) if res.clean else [])
+            if pw.available is False and not getattr(self, "_phone_wake_na_said", False):
+                self._phone_wake_na_said = True
+                asyncio.create_task(self._dashboard.broadcast(
+                    {"type": "phone_wake", "awake": False, "available": False}))
+            elif pw.available and getattr(self, "_phone_wake_na_said", False):
+                self._phone_wake_na_said = False
+                asyncio.create_task(self._dashboard.broadcast(
+                    {"type": "phone_wake", "awake": pw.awake, "available": True}))
+        if not self.ui.muted:
+            for piece in pieces:
+                self._forward_phone_audio(piece)
+
+    def _desk_gate_now(self, now: float) -> bool:
+        """core/addressee: "not talking to JARVIS" (you said you're on a call or talking to
+        someone). For the phone the wake-word gate stands in for the PC's: frames go to the
+        "Hey Jarvis" detector instead of the model until it hears the name. True while gated."""
+        if now >= self._desk_next_gate:
+            self._desk_next_gate = now + 1.0
+            gated = False
+            try:
+                from core import addressee as _addr
+                gated = bool(_addr.should_gate_mic()[0])
+                if gated:
+                    pw = self._get_phone_wake()
+                    gated = bool(pw._ensure())       # only if the name can still be heard
+            except Exception:
+                gated = False
+            if gated and not self._desk_gated:
+                self._get_phone_wake().sleep_now()
+            elif self._desk_gated and not gated:
+                try:
+                    if not self._dashboard.phone_wake_wanted():
+                        self._get_phone_wake().wake_now()   # wake word isn't wanted: back to open mic
+                except Exception:
+                    pass
+            self._desk_gated = gated
+        return self._desk_gated
 
     async def _pc_status_to_phones(self, period: float = 10.0) -> None:
         """While a phone is linked, tell it how this PC is doing (shown as a line in the phone app)."""

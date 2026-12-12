@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 85                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXXII"
+MARK_NUMBER = 89                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
-    {"version": "LXXXV", "date": "2026-12-12", "items": [
+    {"version": "LXXXIX", "date": "2026-12-12", "items": [
         "\"Sitrep\" / \"anything I should know?\": what matters in the next few hours, ranked GREEN, AMBER or RED: "
         "when to leave, rain, the next event, deadlines, missions, errands, important mail, what you missed, PC health",
         "\"When should I leave for the lab meeting?\": travel time by transit, car, bike or foot, with rain at departure. "
@@ -46,6 +46,38 @@ CHANGELOG = [
         "an hour; \"be quieter\" / \"why did you say that?\"",
         "Holo display: \"open the holo display\" shows a full-screen situation board (glowing globe, sitrep, missions, "
         "vitals) in the browser, for a second monitor or a tablet",
+    ]},
+    {"version": "LXXXVIII", "date": "2026-12-12", "items": [
+        "Grades: courses with weighted assessments. \"I got 72 on the quantum midterm\", \"how am I doing?\", \"what do "
+        "I need on the final to get 80?\" and your GPA. The briefing warns the day before an assessment",
+        "Meals and shopping: a recipe book, \"plan my week\", and one tap to put the ingredients on the shopping list. "
+        "The list merges duplicates, sorts by aisle, remembers staples and has separate lists (hardware, Amazon)",
+        "Race fuelling for the 70.3: a sweat test, your gels and electrolyte tabs, carbs, fluid and sodium per hour "
+        "for any session (adjusted for Singapore heat), a full race-day plan and carb loading. General guidance, "
+        "not medical advice",
+        "Mock interviews: grad school, research internships, industry, behavioural or physics-panel questions on "
+        "screen, feedback on your answers, and which kinds of question you're weakest at",
+        "Watchlist: films, series, anime and talks; \"something light for 50 minutes\", episode tracking, ratings, "
+        "and who gives the best recommendations",
+    ]},
+    {"version": "LXXXVII", "date": "2026-12-11", "items": [
+        "Phone screen time: \"how long was I on my phone today?\", \"how long on Instagram?\" — by app, with how "
+        "many times you unlocked it. Also live on the phone's SYSTEMS screen (new Biometrics panel)",
+        "Steps: \"how many steps today?\" from the phone's own step counter, kept right across midnight and restarts",
+        "Phone health: battery health, temperature and charge cycles, free storage and RAM, uptime",
+        "Photos to PC: \"send me the last photo I took\" or \"my last screenshot\" saves it to Pictures/From phone "
+        "and opens it; \"what were my last photos?\" lists them",
+        "Charge alert: \"tell me when the phone is at 80%\" and Jarvis says so when it gets there",
+        "Fix: phones with more than 30 abilities had the rest ignored by the PC (the cheapest-cab check was one)",
+    ]},
+    {"version": "LXXXVI", "date": "2026-12-12", "items": [
+        "Phone as desk mic now works like a real PC mic: Jarvis's own voice from the PC speakers is cancelled out of "
+        "what the phone hears, background noise is reduced, and talking over him stops him (only your voice, once "
+        "you've taught him it). Wake word, \"wait\"/\"stop\" and who-are-you-talking-to all use the cleaned sound",
+    ]},
+    {"version": "LXXXV", "date": "2026-12-12", "items": [
+        "Any IR remote through the phone: save codes for the TV, fan, speaker or projector, then \"TV volume up "
+        "3 times\", \"fan speed up\", \"bedroom fan off\". Works in home routines too, without Home Assistant",
     ]},
     {"version": "LXXXIV", "date": "2026-12-11", "items": [
         "The knowledge graph now grows from your chats too: say \"Wei's in my lab group\" in passing and the link is "

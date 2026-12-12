@@ -112,10 +112,30 @@ def _state_line(e: dict) -> str:
     return f"{_name(e)}: {e.get('state')}{extra}"
 
 
+def _ir_fallback(target: str, on: bool) -> str | None:
+    """A device Home Assistant doesn't know (or HA not set up) that has a saved IR remote (plugins/ir_remote.py)."""
+    try:
+        from plugins import ir_remote
+        if ir_remote.find_device(target):
+            return ir_remote.press(target, "on" if on else "off")
+    except ImportError:
+        pass
+    return None
+
+
 def _turn(p: dict, on: bool, player) -> str:
     target = p.get("target") or ""
-    e, close = _match(target)
+    try:
+        e, close = _match(target)
+    except RuntimeError:                    # Home Assistant not set up / unreachable
+        r = _ir_fallback(target, on)
+        if r is not None:
+            return r
+        raise
     if e is None:
+        r = _ir_fallback(target, on)
+        if r is not None:
+            return r
         return outcome.ask("home_turn", f"Which device? Close matches: {', '.join(close)}"
                            if close else "I couldn't find that device. What is it called?")
     domain = e["entity_id"].split(".")[0]
