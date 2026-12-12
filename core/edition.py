@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 86                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXXVI"
+MARK_NUMBER = 87                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXVII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
-    {"version": "LXXXVI", "date": "2026-12-12", "items": [
+    {"version": "LXXXVII", "date": "2026-12-12", "items": [
         "Grades: courses with weighted assessments. \"I got 72 on the quantum midterm\", \"how am I doing?\", \"what do "
         "I need on the final to get 80?\" and your GPA. The briefing warns the day before an assessment",
         "Meals and shopping: a recipe book, \"plan my week\", and one tap to put the ingredients on the shopping list. "
@@ -44,6 +44,11 @@ CHANGELOG = [
         "screen, feedback on your answers, and which kinds of question you're weakest at",
         "Watchlist: films, series, anime and talks; \"something light for 50 minutes\", episode tracking, ratings, "
         "and who gives the best recommendations",
+    ]},
+    {"version": "LXXXVI", "date": "2026-12-12", "items": [
+        "Phone as desk mic now works like a real PC mic: Jarvis's own voice from the PC speakers is cancelled out of "
+        "what the phone hears, background noise is reduced, and talking over him stops him (only your voice, once "
+        "you've taught him it). Wake word, \"wait\"/\"stop\" and who-are-you-talking-to all use the cleaned sound",
     ]},
     {"version": "LXXXV", "date": "2026-12-12", "items": [
         "Any IR remote through the phone: save codes for the TV, fan, speaker or projector, then \"TV volume up "
