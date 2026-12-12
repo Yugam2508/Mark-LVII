@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS · HOLO</title>
+<style>
+:root{--c:#5ee7ff;--c2:#1b9ec4;--dim:#0d3a4a;--bg:#02070c;--amber:#ffb547;--red:#ff4d5e;--green:#4dffa6;--txt:#cfefff}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+font-family:"Consolas","SF Mono","Menlo",monospace;overflow:hidden}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:5;
+background:repeating-linear-gradient(0deg,rgba(94,231,255,.035) 0 1px,transparent 1px 3px)}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.col{position:fixed;top:70px;bottom:70px;width:min(30vw,430px);display:flex;flex-direction:column;gap:10px;z-index:2}
+#left{left:24px}#right{right:24px}
+.h{font-size:11px;letter-spacing:.35em;color:var(--c2);border-bottom:1px solid var(--dim);padding-bottom:6px}
+.item{border-left:2px solid var(--c2);padding:6px 10px;background:linear-gradient(90deg,rgba(94,231,255,.07),transparent);
+font-size:14px;line-height:1.35;animation:in .6s ease both}
+.item small{display:block;font-size:10px;letter-spacing:.25em;color:var(--c2)}
+.l3{border-color:var(--red)}.l3 small{color:var(--red)}.l2{border-color:var(--amber)}.l2 small{color:var(--amber)}
+.mis{padding:8px 10px;border:1px solid var(--dim);background:rgba(94,231,255,.04);animation:in .6s ease both}
+.mis b{color:var(--c);letter-spacing:.12em}.mis .g{font-size:12px;opacity:.75;margin:3px 0 6px}
+.bar{height:4px;background:var(--dim);position:relative}.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--c);box-shadow:0 0 8px var(--c)}
+.obj{font-size:12px;opacity:.85;margin-top:3px}.obj.done{opacity:.4;text-decoration:line-through}
+.obj .w{color:var(--c2);font-size:10px;margin-right:6px}
+#top{position:fixed;top:18px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:baseline;z-index:2;
+letter-spacing:.3em;font-size:12px;color:var(--c2)}
+#clock{font-size:28px;color:var(--c);letter-spacing:.15em;text-shadow:0 0 12px var(--c)}
+#cond{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;text-align:center;pointer-events:none}
+#cond .k{font-size:11px;letter-spacing:.5em;color:var(--c2)}#cond .v{font-size:34px;letter-spacing:.3em;text-shadow:0 0 18px currentColor}
+#bottom{position:fixed;bottom:18px;left:24px;right:24px;display:flex;gap:28px;z-index:2;font-size:12px;letter-spacing:.15em;color:var(--c2);align-items:center}
+#bottom b{color:var(--c)}#note{margin-left:auto;opacity:.8}
+#gate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:9;text-align:center;background:var(--bg)}
+#gate a{color:var(--c)}
+@keyframes in{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+@media(max-width:820px){.col{position:static;width:auto;margin:10px}#left{margin-top:80px}body{overflow:auto}#cond{display:none}canvas{opacity:.35}}
+</style></head>
+<body>
+<canvas id="g"></canvas>
+<div id="top"><span id="mark">JARVIS · SITUATION DISPLAY</span><span id="clock">--:--</span><span id="sync">SYNC …</span></div>
+<div id="cond"><div class="k">CONDITION</div><div class="v" id="condv">—</div></div>
+<div class="col" id="left"><div class="h">SITREP</div><div id="items"></div></div>
+<div class="col" id="right"><div class="h">ACTIVE MISSIONS</div><div id="missions"></div></div>
+<div id="bottom"><span>CPU <b id="cpu">–</b></span><span>MEM <b id="mem">–</b></span><span>DRIVE <b id="disk">–</b></span>
+<span id="batw" style="display:none">BATTERY <b id="bat">–</b></span><span id="note"></span></div>
+<div id="gate"><div><p>Not signed in on this device.</p>
+<p>Open <a href="/login">JARVIS</a> here once (or scan the Remote Control QR code), then come back to <b>/holo</b>.<br>
+On the PC, just say "open the holo display".</p></div></div>
+<script>
+const tok = sessionStorage.getItem('jarvis_token');
+const COL = {GREEN:'#4dffa6', AMBER:'#ffb547', RED:'#ff4d5e'};
+let cond = 'GREEN';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ── Globe ───────────────────────────────────────────────────────────────────
+const cv = document.getElementById('g'), cx = cv.getContext('2d');
+let W, H, R, dpr;
+function size(){dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+  cv.width = W*dpr; cv.height = H*dpr; cx.setTransform(dpr,0,0,dpr,0,0); R = Math.min(W,H)*0.26;}
+addEventListener('resize', size); size();
+const pts = []; for (let i = 0; i < 900; i++) { const y = 1 - 2*(i+.5)/900, r = Math.sqrt(1-y*y), t = i*2.39996;
+  pts.push([Math.cos(t)*r, y, Math.sin(t)*r]); }
+function proj(x,y,z,a,tilt){const ca=Math.cos(a),sa=Math.sin(a);let X=x*ca+z*sa,Z=-x*sa+z*ca;
+  const ct=Math.cos(tilt),st=Math.sin(tilt);let Y=y*ct-Z*st;Z=y*st+Z*ct;return [W/2+X*R,H/2+Y*R,Z];}
+function frame(t){
+  const a = t/9000, tilt = 0.38, c = COL[cond] || COL.GREEN;
+  cx.clearRect(0,0,W,H);
+  const grd = cx.createRadialGradient(W/2,H/2,R*.2,W/2,H/2,R*1.6); grd.addColorStop(0,'rgba(94,231,255,.10)'); grd.addColorStop(1,'transparent');
+  cx.fillStyle = grd; cx.fillRect(0,0,W,H);
+  cx.lineWidth = 1;
+  for (let lat = -60; lat <= 60; lat += 30) { cx.beginPath(); const y = Math.sin(lat*Math.PI/180), r = Math.cos(lat*Math.PI/180);
+    for (let k = 0; k <= 64; k++) { const th = k/64*Math.PI*2, p = proj(Math.cos(th)*r, y, Math.sin(th)*r, a, tilt);
+      k ? cx.lineTo(p[0],p[1]) : cx.moveTo(p[0],p[1]); } cx.strokeStyle = 'rgba(94,231,255,.16)'; cx.stroke(); }
+  for (let lon = 0; lon < 180; lon += 30) { cx.beginPath(); const l = lon*Math.PI/180;
+    for (let k = 0; k <= 64; k++) { const th = k/64*Math.PI*2, p = proj(Math.cos(th)*Math.cos(l), Math.sin(th), Math.cos(th)*Math.sin(l), a, tilt);
+      k ? cx.lineTo(p[0],p[1]) : cx.moveTo(p[0],p[1]); } cx.strokeStyle = 'rgba(94,231,255,.12)'; cx.stroke(); }
+  for (const q of pts) { const p = proj(q[0],q[1],q[2],a,tilt); if (p[2] < 0) continue;
+    cx.fillStyle = `rgba(94,231,255,${.15+.6*p[2]})`; cx.fillRect(p[0],p[1],1.4,1.4); }
+  // condition rings
+  const pulse = cond === 'RED' ? (Math.sin(t/220)+1)/2 : cond === 'AMBER' ? (Math.sin(t/600)+1)/2 : .5;
+  cx.save(); cx.translate(W/2,H/2); cx.shadowColor = c; cx.shadowBlur = 18;
+  cx.strokeStyle = c; cx.globalAlpha = .35+.4*pulse; cx.lineWidth = 2;
+  cx.beginPath(); cx.arc(0,0,R*1.18,0,Math.PI*2); cx.stroke();
+  cx.globalAlpha = .8; cx.lineWidth = 3;
+  for (let s = 0; s < 3; s++) { const o = t/(1400+s*700)*(s%2?-1:1); cx.beginPath(); cx.arc(0,0,R*(1.28+s*.07),o,o+Math.PI*(.35+.2*s)); cx.stroke(); }
+  cx.globalAlpha = .5; cx.lineWidth = 1; cx.shadowBlur = 0;
+  for (let k = 0; k < 72; k++) { const th = k/72*Math.PI*2, r1 = R*1.5, r2 = r1 + (k%6 ? 5 : 12);
+    cx.beginPath(); cx.moveTo(Math.cos(th)*r1, Math.sin(th)*r1); cx.lineTo(Math.cos(th)*r2, Math.sin(th)*r2); cx.stroke(); }
+  // sweep
+  const sw = t/2500; cx.globalAlpha = .25; cx.fillStyle = c; cx.beginPath(); cx.moveTo(0,0); cx.arc(0,0,R*1.5,sw,sw+.25); cx.fill();
+  cx.restore();
+  document.getElementById('clock').textContent = new Date().toTimeString().slice(0,8);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ── Data ────────────────────────────────────────────────────────────────────
+function render(d){
+  cond = d.condition || 'GREEN';
+  const cv2 = document.getElementById('condv'); cv2.textContent = cond; cv2.style.color = COL[cond];
+  if (d.mark) document.getElementById('mark').textContent = 'JARVIS · ' + d.mark + ' · SITUATION DISPLAY';
+  document.getElementById('items').innerHTML = (d.items || []).map((it,i) =>
+    `<div class="item l${it.level}" style="animation-delay:${i*60}ms"><small>${esc(it.category)}</small>${esc(it.text)}</div>`).join('')
+    || '<div class="item"><small>ALL QUIET</small>Nothing needs your attention.</div>';
+  document.getElementById('missions').innerHTML = (d.missions || []).map((m,i) =>
+    `<div class="mis" style="animation-delay:${i*80}ms"><b>${esc(m.codename.toUpperCase())}</b> <span style="float:right">${m.done}/${m.total}${m.left ? ' · ' + esc(m.left) : ''}</span>
+     <div class="g">${esc(m.goal)}</div><div class="bar"><i style="width:${m.total ? 100*m.done/m.total : 0}%"></i></div>
+     ${(m.objectives || []).map(o => `<div class="obj ${o.status === 'done' ? 'done' : ''}"><span class="w">${o.who === 'jarvis' ? 'JARVIS' : 'YOU'}</span>${o.status === 'active' ? '✱ ' : ''}${esc(o.text)}</div>`).join('')}</div>`).join('')
+    || '<div class="item"><small>NONE</small>Say "new mission" and a goal.</div>';
+  const v = d.vitals || {};
+  for (const k of ['cpu','mem']) document.getElementById(k).textContent = v[k] == null ? '–' : v[k] + '%';
+  document.getElementById('disk').textContent = v.disk_free == null ? '–' : v.disk_free + '% free';
+  if (v.battery != null) { document.getElementById('batw').style.display = '';
+    document.getElementById('bat').textContent = v.battery + '%' + (v.plugged ? ' ⚡' : ''); }
+  document.getElementById('note').textContent = d.note || '';
+}
+async function poll(){
+  try {
+    const r = await fetch('/api/holo', {headers: {Authorization: 'Bearer ' + tok}});
+    if (r.status === 401) { document.getElementById('gate').style.display = 'flex'; return; }
+    render(await r.json());
+    document.getElementById('sync').textContent = 'SYNC ' + new Date().toTimeString().slice(0,5);
+  } catch (e) { document.getElementById('sync').textContent = 'LINK LOST'; }
+  setTimeout(poll, 30000);
+}
+if (!tok) document.getElementById('gate').style.display = 'flex'; else poll();
+if (location.hash === '#demo') { document.getElementById('gate').style.display = 'none';
+  render({condition:'AMBER', mark:'MARK LXXVIII', note:'Interjections: 2 today · last 14:05 rain warning',
+    items:[{level:3,category:'TRAVEL',text:'Leave in 12 min for Lab meeting (transit ~32 min est.) · rain likely — umbrella'},
+           {level:2,category:'WEATHER',text:'Rain likely from 15:00 until about 17:00 (up to 80%)'},
+           {level:2,category:'DEADLINE',text:'ICML camera-ready — 20 h left'},
+           {level:1,category:'MISSION',text:'Op Kestrel · 2/5 · 9 d left · next: Book flights'},
+           {level:1,category:'SYSTEMS',text:'CPU 14% · memory 48% · drive 31% free'}],
+    missions:[{codename:'Operation Kestrel',goal:'Be ready for the Tokyo conference',done:2,total:5,left:'9 d left',
+      objectives:[{text:'Research visa rules',who:'jarvis',status:'done'},{text:'Compare hotels near the venue',who:'jarvis',status:'done'},
+                  {text:'Find train from Narita',who:'jarvis',status:'active'},{text:'Book flights',who:'you',status:'pending'},{text:'Pack',who:'you',status:'pending'}]}],
+    vitals:{cpu:14,mem:48,disk_free:31,battery:76,plugged:true}}); }
+</script>
+</body></html>
