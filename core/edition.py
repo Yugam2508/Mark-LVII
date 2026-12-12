@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 80                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXVII"
+MARK_NUMBER = 84                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-11"
+DATE = "2026-12-12"
 
 CHANGELOG = [
-    {"version": "LXXX", "date": "2026-12-11", "items": [
+    {"version": "LXXXIV", "date": "2026-12-11", "items": [
         "Phone screen time: \"how long was I on my phone today?\", \"how long on Instagram?\" — by app, with how "
         "many times you unlocked it. Also live on the phone's SYSTEMS screen (new Biometrics panel)",
         "Steps: \"how many steps today?\" from the phone's own step counter, kept right across midnight and restarts",
@@ -41,6 +41,42 @@ CHANGELOG = [
         "and opens it; \"what were my last photos?\" lists them",
         "Charge alert: \"tell me when the phone is at 80%\" and Jarvis says so when it gets there",
         "Fix: phones with more than 30 abilities had the rest ignored by the PC (the cheapest-cab check was one)",
+    ]},
+    {"version": "LXXXIII", "date": "2026-12-11", "items": [
+        "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",
+        "\"Is the AC costing more than last month?\" compares this month so far with the same days last month",
+        "AC filter reminder after 250 running hours; say \"I cleaned the AC filter\" to reset it",
+        "The morning briefing mentions yesterday's AC hours and cost",
+        "AC notices can also be said on the Echo while you're home (⚙ → AC COMFORT)",
+    ]},
+    {"version": "LXXXII", "date": "2026-12-12", "items": [
+        "Voice check: \"Jarvis, test my voice setup\" (or ⚙ → TEST MY VOICE SETUP) checks your mic and speakers, "
+        "plays a short chirp to measure echo, listens to the room for the wake word, checks your voiceprint and "
+        "says exactly what to pip install for anything missing",
+        "Guided setup: \"Jarvis, set up my voice\" walks through mic, echo, wake word, learning your voice and a "
+        "test interruption, one step at a time; say \"skip\" to move on",
+        "VOICE.md: every voice command in one place, Windows setup and fixes for \"he interrupts me\", "
+        "\"he can't hear me\" and \"he wakes by himself\"",
+    ]},
+    {"version": "LXXXI", "date": "2026-12-11", "items": [
+        "What's using electricity: \"what's using power right now?\", \"how much did the PC plug use this week?\", "
+        "\"what used the most this month?\" and \"what's on standby?\", from smart plugs in Home Assistant",
+        "Away watch: \"watch the house whenever I'm out\" sends an urgent phone alert when a door, window or "
+        "motion sensor trips",
+        "Vacation lights: lights go on and off at random in the evening while you're away",
+        "Damp guard: a mention when the room has been above 70% humidity for three hours, with the AC's dry mode",
+    ]},
+    {"version": "LXXX", "date": "2026-12-11", "items": [
+        "Knowledge graph: \"how do I know Wei?\", \"what's connected to my thesis?\", \"remember that Wei is in my "
+        "lab group\". Jarvis links the people, projects and places it knows about and shows the chain between any two",
+        "Conversation timeline on every computer: \"when did we last talk about the internship?\", \"what did we "
+        "talk about last Tuesday?\". Each day becomes a short episode that syncs, encrypted; the full log stays on the PC",
+        "Follow-ups: say \"I'll email Prof Lim tomorrow\" and the morning briefing asks if you did, twice at most. "
+        "\"What did I say I'd do?\" lists them; \"I emailed Prof Lim\" closes it on its own",
+        "\"You mentioned…\": when you bring up something from an earlier day, Jarvis quietly gets what you said then "
+        "and can mention it. It never speaks up on its own for this. Switch off in LONG-TERM MEMORY",
+        "Your documents are searched by meaning as well as words, and \"search everything for GPU\" looks through "
+        "memory, past conversations, other computers' episodes and your documents at once",
     ]},
     {"version": "LXXIX", "date": "2026-12-11", "items": [
         "Where did I put it: \"I put my passport in the top desk drawer\", then \"where's my passport?\". He also "

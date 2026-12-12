@@ -92,6 +92,10 @@ def parse(text: str) -> dict:
         or re.match(rf"^{AC}\s+(?:hold|keep)\s+(?:at\s+)?(\d{{2}})(?:\s*(?:°c?|degrees?|c))?$", t)
     if m:
         return _tool(raw, "ac_comfort", action="hold", target=int(m.group(1)))
+    m = re.match(rf"^(?:make\s+)?(?:the\s+)?(?:ac|aircon|it|room)?\s*(?:a\s+(?:bit|little|degree)\s+)?(cooler|colder|warmer)$", t) \
+        or re.match(rf"^{AC}\s+(?:a\s+(?:bit|little)\s+)?(cooler|colder|warmer)$", t)
+    if m:
+        return _tool(raw, "ac_comfort", action="nudge", delta=1 if m.group(1) == "warmer" else -1)
     m = re.match(rf"^{AC}\s+sleep\s+curve(?:\s+(?:from\s+)?(\d{{2}}))?$", t)
     if m:
         return _tool(raw, "ac_comfort", action="sleep", **({"start": int(m.group(1))} if m.group(1) else {}))

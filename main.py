@@ -2577,6 +2577,7 @@ class JarvisLive:
                                     pass
                                 self._log_last_at = time.time()
                                 self._publish_handoff()
+                                self._keep_task(asyncio.create_task(self._memory_hint(full_in)))
                                 if self._dashboard:
                                     asyncio.create_task(self._dashboard.broadcast({
                                         "type": "log", "speaker": "user",
@@ -3043,7 +3044,37 @@ class JarvisLive:
         self._session_log = []    # reset immediately so the next session starts clean
         # Both run together: on exit _wrap_up allows 12 seconds for the pair.
         await asyncio.gather(self._summarise_session(log), self._learn_from_session(log),
-                             return_exceptions=True)
+                             self._remember_episode(log), return_exceptions=True)
+
+    async def _remember_episode(self, log: list[str]) -> None:
+        """Today's conversations as a synced episode, and any "I'll do X tomorrow" as a
+        follow-up (memory/episodes.py, memory/mentions.py). Local work, no model call."""
+        try:
+            from memory import episodes, mentions
+
+            def _work():
+                episodes.backfill()          # today, plus any logged day not digested yet
+                return mentions.learn_from_lines(log)
+            saved = await asyncio.to_thread(_work)
+            if saved:
+                self.ui.write_log("SYS: Noted to follow up: " + "; ".join(saved[:3])
+                                  + ("…" if len(saved) > 3 else ""))
+        except Exception as e:
+            print(f"[Memory] episode/follow-ups: {e}")
+
+    async def _memory_hint(self, text: str) -> None:
+        """When the user brings up something from an earlier day, give the live model a quiet
+        note of what they said then (memory/mentions.py). Context only: turn_complete=False,
+        so it never makes Jarvis speak or interrupt."""
+        try:
+            from memory import mentions
+            note = await asyncio.to_thread(mentions.hint, text)
+            if note and self.session:
+                await self.session.send_client_content(
+                    turns={"role": "user", "parts": [{"text": note}]}, turn_complete=False)
+                print("[Memory] related past mention offered as context")
+        except Exception as e:
+            print(f"[Memory] hint: {e}")
 
     async def _learn_from_session(self, log: list[str]) -> None:
         """Save the lasting facts the user mentioned but nobody saved."""
