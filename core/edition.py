@@ -26,12 +26,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 85                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXXII"
+MARK_NUMBER = 86                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXVI"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXVI", "date": "2026-12-12", "items": [
+        "Phone as desk mic now works like a real PC mic: Jarvis's own voice from the PC speakers is cancelled out of "
+        "what the phone hears, background noise is reduced, and talking over him stops him (only your voice, once "
+        "you've taught him it). Wake word, \"wait\"/\"stop\" and who-are-you-talking-to all use the cleaned sound",
+    ]},
     {"version": "LXXXV", "date": "2026-12-12", "items": [
         "Any IR remote through the phone: save codes for the TV, fan, speaker or projector, then \"TV volume up "
         "3 times\", \"fan speed up\", \"bedroom fan off\". Works in home routines too, without Home Assistant",
