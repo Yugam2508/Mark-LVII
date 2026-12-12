@@ -12,6 +12,7 @@ core/home/steps.py — a routine step in plain words, turned into something that
     "pc volume 30"               tool  computer_settings {"action": "volume_set", "value": "30"}
     "bedroom light off"          tool  home_assistant  {"action": "turn_off", "target": "bedroom light"}
     "scene movie"                tool  home_assistant  {"action": "scene", "target": "movie"}
+    "tv volume up 3 times"       tool  ir_remote       {"action": "press", "device": "tv", "button": "volume up", "repeat": 3}
     "study mode"                 tool  modes           {"action": "set", "mode": "study"}
     "pause music"                tool  spotify_control {"action": "pause"}
     "play lofi on spotify"       tool  spotify_control {"action": "play", "query": "lofi"}
@@ -158,6 +159,15 @@ def parse(text: str) -> dict:
         q = raw[-len(m.group(1)) - (len(" on spotify") if t.endswith(" on spotify") else 0):]
         q = re.sub(r"\s+on\s+spotify$", "", q, flags=re.I)
         return _tool(raw, "spotify_control", action="play", query=q)
+
+    # ── IR remotes other than the AC (plugins/ir_remote.py): "tv volume up", "fan speed up 3 times" ──
+    m = re.match(r"^(?:press\s+)?(?:the\s+)?(tv|television|fan|speaker|soundbar|projector|strip|led strip)\s+"
+                 r"(?!on$|off$)([a-z0-9 _+]+?)(?:\s+(\d{1,2})\s+times?)?$", t)
+    if m:
+        args = {"action": "press", "device": m.group(1).replace("television", "tv"), "button": m.group(2).strip()}
+        if m.group(3):
+            args["repeat"] = int(m.group(3))
+        return _tool(raw, "ir_remote", **args)
 
     # ── lights, plugs and scenes (plugins/home_assistant.py) ──
     m = re.match(r"^(?:activate\s+|run\s+)?(?:the\s+)?scene:?\s+(.+)$", t) or re.match(r"^(?:activate\s+)?(.+?)\s+scene$", t)

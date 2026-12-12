@@ -200,6 +200,11 @@ def _extras() -> list[str]:
         out += mentions.briefing_lines()
     except Exception as e:
         print(f"[Briefing] followups: {e}")
+    try:  # one "is this still true?" a day (memory/checkup.py)
+        from memory import checkup
+        out += checkup.briefing_lines()
+    except Exception as e:
+        print(f"[Briefing] memory check: {e}")
     try:
         from plugins import agent_watch
         for w in agent_watch._load().get("prices", []):

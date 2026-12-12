@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 84                      # <- the only number to change at each update
-MARK = roman(MARK_NUMBER)             # "LXXXII"
+MARK_NUMBER = 86                      # <- the only number to change at each update
+MARK = roman(MARK_NUMBER)             # "LXXXVI"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
-    {"version": "LXXXIV", "date": "2026-12-11", "items": [
+    {"version": "LXXXVI", "date": "2026-12-12", "items": [
         "Grades: courses with weighted assessments. \"I got 72 on the quantum midterm\", \"how am I doing?\", \"what do "
         "I need on the final to get 80?\" and your GPA. The briefing warns the day before an assessment",
         "Meals and shopping: a recipe book, \"plan my week\", and one tap to put the ingredients on the shopping list. "
@@ -44,6 +44,19 @@ CHANGELOG = [
         "screen, feedback on your answers, and which kinds of question you're weakest at",
         "Watchlist: films, series, anime and talks; \"something light for 50 minutes\", episode tracking, ratings, "
         "and who gives the best recommendations",
+    ]},
+    {"version": "LXXXV", "date": "2026-12-12", "items": [
+        "Any IR remote through the phone: save codes for the TV, fan, speaker or projector, then \"TV volume up "
+        "3 times\", \"fan speed up\", \"bedroom fan off\". Works in home routines too, without Home Assistant",
+    ]},
+    {"version": "LXXXIV", "date": "2026-12-11", "items": [
+        "The knowledge graph now grows from your chats too: say \"Wei's in my lab group\" in passing and the link is "
+        "learned after the session, like other facts",
+        "Memory check-up: \"is my memory up to date?\" finds duplicates, facts that disagree (two different cities) "
+        "and ones that went quiet. Each morning at most one \"you told me X, still true?\"; say yes or that it's "
+        "outdated. \"Merge the duplicates\" tidies up",
+        "Search more folders: add an Obsidian vault or a uni folder in KNOWLEDGE FOLDER settings (per computer). "
+        "They are searched by words and meaning with your knowledge folder",
     ]},
     {"version": "LXXXIII", "date": "2026-12-11", "items": [
         "\"Make it a bit cooler\" / \"warmer\": the AC moves one degree from where Jarvis last set it",

@@ -398,7 +398,7 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "I told Riya I'd send her the notes today" → in the briefing; "Dev said he'd return the slides on Monday"
       → listed as waiting; "sent Riya the notes" closes it.
 
-## 7s. Grades, meals and shopping, race fuel, mock interviews, watchlist (Mark LXXXIV)
+## 7s. Grades, meals and shopping, race fuel, mock interviews, watchlist (Mark LXXXVI)
 
 - [ ] "Add Quantum mechanics, 4 credits, target 80"; add midterm 30%, problem sets 20%, final 50%; "I got 72/100 on
       the midterm" → "what do I need on the final to get 80?"; "what's my GPA?".

@@ -206,6 +206,13 @@ AC COMFORT.
 
 Set up in ⚙ → PLUGIN SETTINGS → HOME WATCH.
 
+## Other IR remotes: TV, fan, speaker (`plugins/ir_remote.py`)
+
+The phone's IR blaster can be any remote. Save a code per button ("save this as the TV power button:
+0000 006D …"), then "TV power", "TV volume up 3 times", "fan speed up". "Bedroom fan off" and "tv off"
+in a routine go to Home Assistant first and fall back to a saved IR remote of that name. Many TVs and fans
+have only a power toggle; then "off" presses power and says so.
+
 ## Moving to the Raspberry Pi
 
 `core/home` is standard library (plus `requests` and `cryptography` for the Echo), with no Qt and no
