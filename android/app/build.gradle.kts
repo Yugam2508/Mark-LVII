@@ -5,8 +5,8 @@ plugins {
 
 // The app follows the PC's Mark (core/edition.py). Each CI build adds its run number, so every build that
 // GitHub Actions publishes is newer than the last and the app's self-updater can tell (Updater.kt).
-val mark = 84
-val markName = "Mark LXXXIV"
+val mark = 86
+val markName = "Mark LXXXVI"
 val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 0
 
 // One signing key for every build, so an update always installs over the app already on the phone.
