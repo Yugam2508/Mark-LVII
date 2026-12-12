@@ -26,12 +26,22 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 86                      # <- the only number to change at each update
+MARK_NUMBER = 87                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVI"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-12"
 
 CHANGELOG = [
+    {"version": "LXXXVII", "date": "2026-12-11", "items": [
+        "Phone screen time: \"how long was I on my phone today?\", \"how long on Instagram?\" — by app, with how "
+        "many times you unlocked it. Also live on the phone's SYSTEMS screen (new Biometrics panel)",
+        "Steps: \"how many steps today?\" from the phone's own step counter, kept right across midnight and restarts",
+        "Phone health: battery health, temperature and charge cycles, free storage and RAM, uptime",
+        "Photos to PC: \"send me the last photo I took\" or \"my last screenshot\" saves it to Pictures/From phone "
+        "and opens it; \"what were my last photos?\" lists them",
+        "Charge alert: \"tell me when the phone is at 80%\" and Jarvis says so when it gets there",
+        "Fix: phones with more than 30 abilities had the rest ignored by the PC (the cheapest-cab check was one)",
+    ]},
     {"version": "LXXXVI", "date": "2026-12-12", "items": [
         "Phone as desk mic now works like a real PC mic: Jarvis's own voice from the PC speakers is cancelled out of "
         "what the phone hears, background noise is reduced, and talking over him stops him (only your voice, once "

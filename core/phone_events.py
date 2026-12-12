@@ -33,6 +33,8 @@ def handle(data: dict) -> str:
         return _share(str(data.get("text") or "")[:20000])
     if kind == "phone_event" and str(data.get("event")) == "battery_low":
         return _battery_low(data.get("level"))
+    if kind == "phone_event" and str(data.get("event")) == "charged":
+        return _charged(data.get("level"))
     if kind == "phone_event" and str(data.get("event")) == "network":
         try:
             from core.home import service
@@ -86,6 +88,23 @@ def _battery_low(level) -> str:
         addons.notify("PHONE BATTERY LOW", f"Your phone is at {where}.",
                       f"The user's phone battery is {where}. Mention it briefly (one short sentence), "
                       "suggesting they charge it.", kind="warning")
+    except Exception:
+        pass
+    return "told"
+
+
+def _charged(level) -> str:
+    """The phone reached the charge level asked for with phone_vitals charge_alert."""
+    try:
+        pct = int(level)
+    except (TypeError, ValueError):
+        pct = -1
+    try:
+        from core import addons
+        where = f"{pct}%" if pct >= 0 else "the level you asked for"
+        addons.notify("PHONE CHARGED", f"Your phone is at {where}.",
+                      f"The user's phone has charged to {where}, as they asked to be told. Say so in one short "
+                      "sentence, so they can unplug it.", kind="info")
     except Exception:
         pass
     return "told"

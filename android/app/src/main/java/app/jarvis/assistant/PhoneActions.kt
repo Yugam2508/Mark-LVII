@@ -31,7 +31,7 @@ object PhoneActions {
         "notifications", "reply_notification", "dismiss_notification", "recent_calls",
         "send_to_phone", "location", "dnd", "texts", "alarm", "screenshot", "lock", "answer_call", "decline_call",
         "screen_read", "tap", "scroll", "type_text", "nav", "ringer", "cab_fare", "ir_info", "ir_send",
-        "notification_digest", "triggers", "trigger_add", "trigger_remove")
+        "notification_digest", "triggers", "trigger_add", "trigger_remove") + PhoneVitals.abilities
 
     class Result(val ok: Boolean, val text: String, val data: JSONObject? = null)
 
@@ -92,6 +92,7 @@ object PhoneActions {
             "trigger_add" -> TriggerEngine.pcAdd(context, args.optString("when"), args.optString("do"))
             "trigger_remove" -> TriggerEngine.pcRemove(context, args.optString("id"))
             "ir_send" -> IrBlaster.send(context, args.optString("code"), args.optInt("repeat", 1))
+            in PhoneVitals.abilities -> PhoneVitals.run(context, action, args)
             "cab_fare" -> FareCheck.run(context, args.optString("app"), args.optString("destination"), args.optBoolean("leave_open", false))
             else -> Result(false, "This phone doesn't know how to $action yet")
         }
