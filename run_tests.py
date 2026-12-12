@@ -102,7 +102,11 @@ for m in sys.argv[1].split(","):
         else:
             out[m] = ["fail", "".join(traceback.format_exception_only(type(e), e)).strip()]
     except BaseException as e:
-        out[m] = ["fail", traceback.format_exc()[-1500:]]
+        if type(e).__name__ == "PortAudioError":
+            # No sound server on this machine (a CI runner, a headless box).
+            out[m] = ["missing", "a sound device (PortAudio: " + str(e)[:60] + ")"]
+        else:
+            out[m] = ["fail", traceback.format_exc()[-1500:]]
 print("@@RESULT@@" + json.dumps(out))
 """
 
@@ -218,6 +222,10 @@ try:
         core_decls = list(main.TOOL_DECLARATIONS)
     except ModuleNotFoundError as e:
         out["error"] = f"main.py not importable here ({e.name} missing); checking actions and plugins only"
+    except Exception as e:
+        if type(e).__name__ != "PortAudioError":
+            raise
+        out["error"] = "main.py not importable here (no sound device); checking actions and plugins only"
     from core.action_loader import discover_actions, strip_meta
     from core.plugin_loader import discover_plugins
     core_names = {d["name"] for d in core_decls}
