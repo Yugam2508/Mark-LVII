@@ -32,6 +32,17 @@ for _stream in ("stdout", "stderr"):
     except Exception:
         pass          # pythonw / redirected pipes / anything exotic — never fatal
 
+# ── Leave evidence when something goes wrong ─────────────────────────────────
+# Console output is also written to logs/jarvis.log, and any uncaught exception
+# (main thread or worker) leaves a report in logs/crashes/ that the next start
+# offers to copy (core/crash_guard.py). Standard library only.
+try:
+    from core import crash_guard as _crash_guard
+    _crash_guard.install()
+except Exception as _e:
+    _crash_guard = None
+    print(f"[crash_guard] not installed: {type(_e).__name__}: {_e}")
+
 # ── HTTPS trusts the system's roots AND certifi's ────────────────────────────
 # A Windows store that never fetched a root failed every urllib call to that
 # site with an "SSL problem" (CERTIFICATE_VERIFY_FAILED). core/tls.py.
@@ -4133,16 +4144,35 @@ def main():
     ui = JarvisUI("face.png")
     holder: dict = {}
 
-    def runner():
-        ui.wait_for_api_key()
+    def engine():
         jarvis = JarvisLive(ui)
         holder["jarvis"] = jarvis
-        try:
-            asyncio.run(jarvis.run())
-        except KeyboardInterrupt:
-            print("\n🔴 Shutting down...")
+        asyncio.run(jarvis.run())
 
-    threading.Thread(target=runner, daemon=True).start()
+    def on_crash(path, text, will_retry):
+        # The window stays up either way; say what happened instead of
+        # sitting there looking alive with nothing behind it.
+        try:
+            ui.show_notice("Jarvis's engine crashed",
+                           f"{text}\n\n" + ("Restarting it now." if will_retry else
+                           "It kept crashing, so it was stopped. Restart Jarvis; "
+                           "the report is in logs/crashes.")
+                           + (f"\nReport: {path}" if path else ""), "warn")
+        except Exception:
+            pass
+
+    def runner():
+        ui.wait_for_api_key()
+        if _crash_guard is not None:
+            _crash_guard.announce(ui)
+            _crash_guard.supervise(engine, name="engine", on_crash=on_crash)
+        else:
+            try:
+                engine()
+            except KeyboardInterrupt:
+                print("\n🔴 Shutting down...")
+
+    threading.Thread(target=runner, daemon=True, name="jarvis-engine").start()
     started = time.time()
     ui.root.mainloop()
 
@@ -4161,6 +4191,8 @@ def main():
             jarvis.finish()
         except Exception as e:
             print(f"[JARVIS] finish: {e!r}")
+    if _crash_guard is not None:
+        _crash_guard.clean_exit()
     _exit_process(0)
 
 if __name__ == "__main__":

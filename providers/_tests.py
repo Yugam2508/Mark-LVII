@@ -1163,6 +1163,10 @@ async def test_new_voices():
     undo = _install_stub("edge_tts", {"Communicate": Comm})
     real_decode = tts_edge.decode_mp3
     tts_edge.decode_mp3 = lambda data, rate=24000: tone if data == b"mp3-1mp3-2" else b""
+    # decode_mp3 is stubbed, so which MP3 decoder this machine has (miniaudio,
+    # ffmpeg or none, as on a bare CI runner) must not decide the result.
+    real_decoder_name = tts_edge.decoder_name
+    tts_edge.decoder_name = lambda: "stub"
     try:
         e = tts_edge.EdgeTTS({"rate": "10", "pitch": "-5"})
         got = [c async for c in e.speak("One. Two three. Four!", language="en")]
@@ -1192,6 +1196,7 @@ async def test_new_voices():
         check("edge: probe reports speed", ok and "s of speech" in msg, msg)
     finally:
         tts_edge.decode_mp3 = real_decode
+        tts_edge.decoder_name = real_decoder_name
         undo()
 
     # -- a real MP3 through the real decoder, if miniaudio is here ---------

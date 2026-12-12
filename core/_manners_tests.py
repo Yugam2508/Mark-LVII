@@ -177,14 +177,18 @@ class TTS:
     """Each sentence yields several chunks with a pause, so an interrupt can land mid-speech."""
     caps = {}
 
-    def __init__(self):
+    def __init__(self, delay: float = 0.01):
         self.said, self.langs = [], []
+        # Windows' event-loop clock ticks every ~15.6 ms, so 10 ms sleeps can
+        # finish almost at once there; tests that must land an interrupt
+        # mid-answer pass a longer delay.
+        self.delay = delay
 
     async def speak(self, text, voice="", language=""):
         self.said.append(text)
         self.langs.append(language)
         for _ in range(3):
-            await asyncio.sleep(0.01)
+            await asyncio.sleep(self.delay)
             yield b"\x00\x01" * 16
 
 
@@ -240,7 +244,7 @@ async def test_interrupt_flush():
     from providers.base import FunctionCall
 
     # 1. user cuts in mid-answer from ANOTHER THREAD (as main.py does)
-    tts = TTS()
+    tts = TTS(delay=0.06)          # one sentence ≈ 180 ms: the cut-in lands inside the first
     eng = PipelineEngine(LLM([[{"text": "First sentence here. Second sentence here. Third sentence here."}],
                               [{"text": "New answer."}]]), stt=STT(), tts=tts, config=Cfg())
     m = Main(eng)
