@@ -398,6 +398,19 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "I told Riya I'd send her the notes today" → in the briefing; "Dev said he'd return the slides on Monday"
       → listed as waiting; "sent Riya the notes" closes it.
 
+## 7s. Grades, meals and shopping, race fuel, mock interviews, watchlist (Mark LXXXVIII)
+
+- [ ] "Add Quantum mechanics, 4 credits, target 80"; add midterm 30%, problem sets 20%, final 50%; "I got 72/100 on
+      the midterm" → "what do I need on the final to get 80?"; "what's my GPA?".
+- [ ] Add two recipes with ingredients → "plan my week" → "what do I need to buy?" → "put it on my shopping list";
+      "add milk and eggs", "got the milk", "milk is a staple", "restock the staples".
+- [ ] "I weigh 68 kg", a sweat test (weight before/after, fluid, minutes), "add Maurten gel 100: 25 g carbs" →
+      "how should I fuel a 3 hour ride at 31 degrees?", "race-day fuel plan", "how do I carb load?".
+- [ ] "Give me a mock grad school interview" → questions on screen, answer them; "how was my answer…?";
+      "which interview questions am I worst at?".
+- [ ] "Add Frieren, anime, from Sam" → "something light for tonight, 50 minutes"; "I'm on S2E5 of Severance";
+      "finished Dune, 9 out of 10"; "watchlist stats".
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.
