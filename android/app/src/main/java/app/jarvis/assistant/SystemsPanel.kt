@@ -33,6 +33,9 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
     private val missions = Hud.label(context, "", Hud.AMBER_SOFT, 9f).apply { setLineSpacing(0f, 1.6f) }
     private val intercepts = Hud.label(context, "", Hud.SOFT, 8.5f).apply { setLineSpacing(0f, 1.6f) }
     private val interceptHead = Hud.label(context, "", Hud.AMBER_DIM, 8f)
+    private val vitals = Hud.label(context, "", Hud.SOFT, 8.5f).apply { setLineSpacing(0f, 1.6f) }
+    private val vitalsHead = Hud.label(context, "", Hud.GREEN, 8f)
+    private var vitalsAt = 0L
     private val log = Hud.label(context, "", Hud.DIM, 8.5f).apply { letterSpacing = 0.04f; setLineSpacing(0f, 1.55f) }
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
@@ -70,6 +73,12 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         sig.addView(hrow(context, brief, View(context).apply { layoutParams = LinearLayout.LayoutParams(Hud.dpi(context, 8), 1) }, clear), lp(8))
         col.addView(sig, lp(10))
 
+        // this phone's day: steps, screen time, unlocks, top apps (PhoneVitals)
+        val vit = HudPanel(context, Hud.GREEN)
+        vit.addView(hrow(context, Hud.label(context, "Biometrics · today", Hud.GREEN), spacer(context), vitalsHead))
+        vit.addView(vitals, lp(6))
+        col.addView(vit, lp(10))
+
         val link = HudPanel(context)
         link.addView(hrow(context, Hud.label(context, "Link topology"), spacer(context), Hud.label(context, "Tailscale · WireGuard", Hud.FAINT, 8f)))
         link.addView(topo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 86)))
@@ -93,7 +102,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         events.addView(log, lp(6))
         col.addView(events, lp(10))
 
-        listOf(pc, ops, sig, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
+        listOf(pc, ops, sig, vit, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
         refresh()
     }
 
@@ -128,6 +137,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
             interceptHead.text = "OFFLINE"
             intercepts.text = "GRANT NOTIFICATION ACCESS IN PROTOCOLS"
         }
+        if (System.currentTimeMillis() - vitalsAt > 60_000) { vitalsAt = System.currentTimeMillis(); refreshVitals() }
         val m = pc?.missions.orEmpty()
         missions.text = if (m.isEmpty()) "NO ACTIVE MISSIONS" else m.joinToString("\n") { "▸ ${it.uppercase()}" }
         missions.setTextColor(if (m.isEmpty()) Hud.AMBER_DIM else Hud.AMBER_SOFT)
@@ -147,6 +157,25 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
             }
         }
         shell?.setSubtitle(if (linked) "All links nominal · ${Telemetry.log.size} events logged" else "PC unreachable · check Tailscale")
+    }
+
+    /** Steps and screen time change slowly and cost a query each: refreshed once a minute, off the main thread. */
+    private fun refreshVitals() {
+        val c = context
+        Thread {
+            val steps = PhoneVitals.stepsCached(c)
+            val u = try { PhoneVitals.usageToday(c, 55_000) } catch (_: Exception) { null }
+            val head = buildList {
+                if (steps >= 0) add("${"%,d".format(steps)} STEPS")
+                if (u != null) add(VitalsMath.duration(u.total).uppercase())
+            }.joinToString(" · ").ifEmpty { "STANDBY" }
+            val body = when {
+                u == null && steps < 0 -> "GRANT SCREEN TIME + STEP COUNTER IN PROTOCOLS"
+                u == null -> "SCREEN TIME OFFLINE · GRANT IN PROTOCOLS"
+                else -> (listOf("UNLOCKS ${u.unlocks}") + u.apps.take(4).map { "▸ ${it.first.uppercase().take(18)}  ${VitalsMath.duration(it.second)}" }).joinToString("\n")
+            }
+            post { vitalsHead.text = head; vitals.text = body }
+        }.start()
     }
 
     /** Four arc gauges in a row. */
