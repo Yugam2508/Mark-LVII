@@ -368,6 +368,21 @@ to draft a nudge. An automatic "I'm away" doesn't count as an answer.
 **"Put my errands in the calendar"** books the whole errand run in the first free stretch
 of the next four days when every stop is open. Say it again and the old booking is replaced.
 
+## 12c. Before and after a meeting or class
+
+**"Brief me on my next meeting"** (or by itself 10 minutes before) shows who is coming, recent
+email about it, passages from your notes and papers, and **what was agreed last time**, with
+which of your to-dos from it are still open. A class without guests is matched by its course code
+or name.
+
+Afterwards, say what came out of it: **"we agreed to ship in May, and I have to send Riya the draft
+by Friday"**. Jarvis shows one card with your to-dos, what others owe you and the next date. Say
+**"confirm"** or fix a line with **EDIT**; **"undo"** takes it all back. If Jarvis took notes ("take
+notes of this lecture"), say **"put the action items on my list"**.
+
+When a meeting with other people ends, Jarvis asks once whether anything came out of it, only at a
+quiet moment. Turn that off in **⚙ → PLUGIN SETTINGS → MEETING BRIEFS**.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:

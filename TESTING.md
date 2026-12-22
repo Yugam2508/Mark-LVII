@@ -377,6 +377,11 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       "which run had the lowest period?"; "amend run 2 period 1.73 s, re-timed" (history kept); "export it".
 - [ ] With Google connected, put a meeting with someone in the calendar 12 minutes from now → about 10 minutes
       before, a BRIEFING card or spoken brief. "Brief me on my next meeting" works any time.
+- [ ] After a meeting in your calendar with another person: "we agreed to X, I have to send them Y by
+      Friday" → one card; "confirm" → the to-do is there. "Undo" → gone. Without saying anything, Jarvis
+      asks once within 20 minutes of the end.
+- [ ] The brief before the next one of that meeting has a LAST TIME part with X, and Y marked still open.
+- [ ] "Take notes of this lecture" … "stop taking notes" … "put the action items on my list" → the card.
 
 ## 7o. Flashcards, habits and race plan (Mark LXXIII)
 

@@ -1,0 +1,3 @@
+- The brief before a meeting or class says what was agreed last time and which of your to-dos from it are still open; classes now find their emails by course code
+- Tell Jarvis what came out of a meeting, or say "put the action items on my list" after he took notes: your to-dos, what others owe you and the next date come up on one card and are added after one yes
+- When a meeting with other people ends he asks once, at a quiet moment, whether anything came out of it. Off switch: PLUGIN SETTINGS, MEETING BRIEFS
