@@ -49,14 +49,17 @@ object TextTalk {
         return "That took too many steps, so I stopped."
     }
 
-    fun search(c: Context, query: String): JSONObject {
-        if (query.isBlank()) return JSONObject().put("status", "failed").put("text", "What should I look for?")
-        return try {
-            val r = ask(SecretStore(c).get(SecretStore.GEMINI), Gemini.SEARCH_MODELS, Gemini.searchBody(query))
-            JSONObject().put("status", if (r.text.isBlank()) "failed" else "done").put("text", r.text.ifBlank { "Nothing found" }).put("sources", JSONArray(r.sources))
-        } catch (e: Failed) {
-            JSONObject().put("status", "failed").put("text", e.message)
-        }
+    fun search(c: Context, query: String): JSONObject = if (query.isBlank()) JSONObject().put("status", "failed").put("text", "What should I look for?")
+        else once(c, Gemini.searchBody(query), "Nothing found")
+
+    /** Answers [question] about a picture. */
+    fun look(c: Context, question: String, jpeg: String): JSONObject = once(c, Gemini.lookBody(question, jpeg), "Nothing could be made out")
+
+    private fun once(c: Context, body: String, empty: String): JSONObject = try {
+        val r = ask(SecretStore(c).get(SecretStore.GEMINI), Gemini.SEARCH_MODELS, body)
+        JSONObject().put("status", if (r.text.isBlank()) "failed" else "done").put("text", r.text.ifBlank { empty }).apply { if (r.sources.isNotEmpty()) put("sources", JSONArray(r.sources)) }
+    } catch (e: Failed) {
+        JSONObject().put("status", "failed").put("text", e.message)
     }
 
     /** Down the list of models until one answers; a model that is out of quota or missing rests a while. */
