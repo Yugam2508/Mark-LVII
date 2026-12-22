@@ -409,7 +409,10 @@ def main() -> None:
         return connect(uri.replace("wss://", "ws://", 1), **kw)
     live.ws_connect = ws_connect
 
-    from core import gitsync, hub_role
+    import psutil                                # how busy the test machine is isn't part of the day
+    psutil.cpu_percent = lambda interval=None, percpu=False: [5.0] * (psutil.cpu_count() or 1) if percpu else 5.0
+    from core import gitsync, hub_role, offline
+    offline._behind_proxy = lambda: False       # world.py names a dead one, for what goes past Net
     git = gitsync._run
 
     def run_git(args, *a, **kw):
