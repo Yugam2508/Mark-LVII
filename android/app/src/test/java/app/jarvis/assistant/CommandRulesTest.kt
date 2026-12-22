@@ -37,6 +37,11 @@ class CommandRulesTest {
         assertEquals("timer label= seconds=600", shown("set a timer for ten minutes"))
         assertEquals("timer label=check the oven seconds=1200", shown("remind me in 20 minutes to check the oven"))
         assertEquals("alarm hour=7 label= minute=0", shown("wake me up at 7am"))
+        assertEquals("reminder_add date=2026-12-23 time=17:00 what=stretch", shown("remind me to stretch tomorrow at 5pm"))
+        assertEquals("shopping action=add items=milk and eggs", shown("add milk and eggs to the shopping list"))
+        assertEquals("weather date=tomorrow", shown("will it rain tomorrow?")); assertEquals("weather date=", shown("what's the weather like"))
+        assertEquals("my_day", shown("Show me my day")); assertEquals("my_day date=tomorrow", shown("what's on my calendar tomorrow"))
+        assertEquals("shopping action=show", shown("what's on my shopping list?")); assertEquals("reminders", shown("what are my reminders"))
         assertEquals("volume level=30", shown("volume 30%"))
         assertEquals("volume direction=up", shown("turn the volume up"))
         assertEquals("media key=pause", shown("pause the music"))
@@ -49,8 +54,8 @@ class CommandRulesTest {
     }
 
     @Test fun leavesTheRestToGemini() {
-        for (t in listOf("mute the pc", "lock my laptop", "turn off the bedroom lights", "add milk to the shopping list", "turn the AC off in 2 hours", "close Spotify",
-            "remind me to stretch tomorrow at 5pm", "raise the volume by 20", "is the torch on", "brightness 40", "text Asha I'm late", "call mum", "[SYSTEM] torch on"))
+        for (t in listOf("mute the pc", "lock my laptop", "turn off the bedroom lights", "turn the AC off in 2 hours", "close Spotify",
+            "what's the weather in Paris", "what's my day job", "wake me up tomorrow at 5pm", "raise the volume by 20", "is the torch on", "brightness 40", "text Asha I'm late", "call mum", "[SYSTEM] torch on"))
             assertNull(t, hit(t))
         assertNotNull(hit("remind me to stretch tomorrow at 7:15 am"))
     }
