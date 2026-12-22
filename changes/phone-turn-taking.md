@@ -1,3 +1,0 @@
-- The phone on its own now takes turns like the PC: a finished sentence is passed on about 0.7 s after you stop (it was 1.4 s), and "open Spotify and..." gets 2.4 s
-- Speak over Jarvis on the phone and he falls silent at once. A cough lets him go on from the same place, and a plain "stop" or "wait" gets no "okay" back
-- On the phone a reply that is ready while you are still talking waits for you

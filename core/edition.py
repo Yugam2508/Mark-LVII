@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 127                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 128                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXVIII", "date": "2026-12-23", "items": [
+        "The phone on its own now takes turns like the PC: a finished sentence is passed on about 0.7 s after you stop (it was 1.4 s), and \"open Spotify and...\" gets 2.4 s",
+        "Speak over Jarvis on the phone and he falls silent at once. A cough lets him go on from the same place, and a plain \"stop\" or \"wait\" gets no \"okay\" back",
+        "On the phone a reply that is ready while you are still talking waits for you",
+    ]},
     {"version": "CXXVII", "date": "2026-12-23", "items": [
         "A locked phone asks for an unlock before Jarvis does anything personal from its buttons, tiles, widget or Ask box. Timers, music, sound, torch, lights and the AC still work at once. Loosen it under PROTOCOLS, \"Ask for an unlock\"",
         "\"How much battery do you use on my phone?\": Jarvis measures how fast it drops with the screen off, with and without him listening",
