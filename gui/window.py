@@ -3354,6 +3354,19 @@ class MainWindow(QMainWindow):
 
     def _welcome_steps(self) -> list:
         g = lambda name: getattr(self, name, None) or (lambda: None)   # noqa: E731
+        steps = self._welcome_base_steps(g)
+        try:
+            from core import doctor
+            if doctor.memory_is_fresh():          # a new PC (or a lost memory): offer to bring "you" over first
+                steps.insert(0, ("memory", "Bring over what Jarvis knows",
+                                 "New PC? Your memory, settings and keys can come from your other PC (sync) "
+                                 "or a backup. The checklist shows which copy is visible here.",
+                                 self._run_checklist))
+        except Exception as e:
+            print(f"[GetStarted] memory step: {e!r}")
+        return steps
+
+    def _welcome_base_steps(self, g) -> list:
         return [
             ("audio", "Pick your mic and speakers",
              "No mic on this PC? Use a headset, or the phone: phone app → Protocols → Desk mic.",

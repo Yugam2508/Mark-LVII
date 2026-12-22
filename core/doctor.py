@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -123,12 +124,76 @@ def _updates(network: bool):
     return OK, "up to date", ""
 
 
+def _onedrive_roots() -> list[Path]:
+    seen, out = set(), []
+    for var in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        v = os.environ.get(var)
+        if v and v not in seen:
+            seen.add(v)
+            out.append(Path(v))
+    return out
+
+
+def memory_is_fresh() -> bool:
+    """True when Jarvis knows next to nothing yet: a new install, or one that lost its memory."""
+    try:
+        from memory import memory_manager
+        mem = memory_manager.load_memory()
+    except Exception:
+        return False
+    return sum(len(v) for v in mem.values() if isinstance(v, dict)) < 3
+
+
+def data_sources() -> dict:
+    """Copies of Jarvis's memory this PC can see: daily backups (plugins/backup.py) and the
+    OneDrive sync folder (plugins/device_sync.py). Looks only; creates and changes nothing."""
+    cfg = _config()
+    plug = cfg.get("plugin_config") if isinstance(cfg.get("plugin_config"), dict) else {}
+    own = plug.get("backup") if isinstance(plug.get("backup"), dict) else {}
+    folders = []
+    if str(own.get("folder") or "").strip():
+        folders.append(Path(os.path.expandvars(str(own["folder"]).strip())).expanduser())
+    folders += [r / "JARVIS Backups" for r in _onedrive_roots()]
+    folders.append(Path.home() / "JARVIS Backups")
+    zips = {}
+    for f in folders:
+        try:
+            for z in f.glob("jarvis-backup-*.zip"):
+                zips[str(z)] = z.stat().st_mtime
+        except OSError:
+            continue
+    newest_first = sorted(zips, key=zips.get, reverse=True)
+    sync_folder = None
+    for r in _onedrive_roots():
+        try:
+            d = r / "JARVIS Sync"
+            if d.is_dir() and any(d.iterdir()):
+                sync_folder = d
+                break
+        except OSError:
+            continue
+    return {"backups": [Path(p) for p in newest_first], "sync_folder": sync_folder}
+
+
 def _sync():
     d = _config()
     plug = d.get("plugin_config") if isinstance(d.get("plugin_config"), dict) else {}
     cfg = plug.get("device_sync") if isinstance(plug.get("device_sync"), dict) else {}
     if cfg.get("enabled"):
         return OK, "memory & settings sync is on", ""
+    if memory_is_fresh():                       # a new PC: say which copy of "you" it can already see
+        src = data_sources()
+        if src["sync_folder"]:
+            return TODO, "Jarvis doesn't know you yet, but your other PC's sync folder is here", \
+                "Ctrl+K → Plugin settings → Device sync: choose folder, switch on, TEST & SYNC NOW"
+        if src["backups"]:
+            newest = src["backups"][0]
+            return TODO, f"Jarvis doesn't know you yet, but {len(src['backups'])} backup(s) are here " \
+                         f"(newest {newest.name})", \
+                'Say "restore Jarvis from the backup" (it asks first; keys and passwords are not in backups)'
+        return TODO, "Jarvis doesn't know you yet and no copy from another PC is visible here", \
+            "On the PC that knows you run: python jarvis_sync.py connect <your private data repo>, " \
+            "then the same on this one (needs that PC to be on once)"
     return TODO, "this computer doesn't share memory with your other PC", \
         "python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git --allow-public"
 
