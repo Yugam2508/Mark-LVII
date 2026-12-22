@@ -44,7 +44,8 @@ object PhoneMemory {
         val turns = JSONArray()
         val fresh = Solo.unsentTurns()
         fresh.forEach { (who, text) -> turns.put(JSONObject().put("who", who).put("text", text.take(500))) }
-        JSONObject().put("type", "phone_memory").put("changes", b.outbox).put("last", b.nextId - 1).put("turns", turns).toString()
+        JSONObject().put("type", "phone_memory").put("changes", b.outbox).put("last", b.nextId - 1).put("turns", turns)
+            .also { o -> PhoneLists.use(c) { l -> o.put("list_changes", l.outbox).put("list_last", l.nextId - 1) } }.toString()
     }
 
     /** The PC's answer: its memory now, and how far it has heard ours. */
@@ -55,7 +56,11 @@ object PhoneMemory {
         val p = Prefs(c)
         o.optString("voice").takeIf { it in Gemini.VOICES }?.let { p.voice = it }
         o.optJSONObject("ir")?.let { mergeIr(p, it) }
+        // A PC from before Mark CVII says nothing about lists: the changes wait here until one does.
+        o.optJSONObject("lists")?.let { l -> PhoneLists.use(c, change = true) { it.acknowledged(o.optInt("list_ack", 0)); it.replace(l) } }
+        o.optString("city").takeIf { it.isNotBlank() }?.let { p.homeCity = it }
         p.memorySyncedAt = System.currentTimeMillis()
+        p.pcHeardAt = p.memorySyncedAt
         syncNote = "from the PC"
     }
 
@@ -79,6 +84,28 @@ object PhoneMemory {
         }
     }
 
+    private fun api(path: String): String? = Hub.client.newCall(Request.Builder().url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/$path").build())
+        .execute().use { if (it.isSuccessful) it.body?.string() else null }
+
+    /** When [name] last changed in the sync copy (epoch ms), or null when GitHub won't say. */
+    private fun changedAt(name: String): Long? = try {
+        api("commits?sha=jarvis-data&path=$name&per_page=1")?.let { java.time.Instant.parse(JSONArray(it).getJSONObject(0).getJSONObject("commit").getJSONObject("committer").getString("date")).toEpochMilli() }
+    } catch (e: Exception) { null }
+
+    /** What was said on another device in the last half hour, for "where were we?" while the PC is off. */
+    fun pcConversation(c: Context): PhoneActions.Result {
+        val pass = SecretStore(c).get(SecretStore.SYNC)
+        if (pass.isEmpty()) return PhoneActions.Result(false, "The phone can only read that with the sync passphrase: PROTOCOLS, Phone brain.")
+        return try {
+            val names = JSONArray(api("contents/?ref=jarvis-data") ?: throw java.io.IOException("GitHub"))
+                .let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("name") } }.filter { it.startsWith("handoff_") && it.endsWith(".json") }
+            val found = names.mapNotNull { n -> try { raw(n)?.let { SyncVault.turns(it, pass) } } catch (e: org.json.JSONException) { null } }
+            SyncVault.latest(found, System.currentTimeMillis() / 1000)?.let { PhoneActions.Result(true, it) }
+                ?: PhoneActions.Result(false, "No conversation from the PC in the last half hour.")
+        } catch (e: SyncVault.WrongPassphrase) { PhoneActions.Result(false, "The sync passphrase doesn't open it.")
+        } catch (e: java.io.IOException) { PhoneActions.Result(false, "Couldn't reach GitHub for the sync copy.") }
+    }
+
     /**
      * Reads the sync copy with [passphrase] and says what came of it. With [useKey], a Gemini key found in it goes into
      * this phone's secure storage. Call off the main thread.
@@ -95,9 +122,13 @@ object PhoneMemory {
             if (f.voice in Gemini.VOICES) p.voice = f.voice
             if (f.name.isNotBlank() && p.userName.isBlank()) p.userName = f.name.trim()
             if (f.ir.length() > 0) { mergeIr(p, f.ir); got += "IR codes" }
-            val mem = raw("long_term.enc")?.let { SyncVault.open(it, passphrase) } ?: raw("long_term.json")
+            if (f.city.isNotBlank()) p.homeCity = f.city.trim()
+            // A copy from before the last talk with the PC has nothing the phone doesn't know already.
+            val old = p.pcHeardAt > 0 && (changedAt("long_term.enc") ?: Long.MAX_VALUE) < p.pcHeardAt
+            if (old) p.memorySyncedAt = System.currentTimeMillis()
+            val mem = if (old) null else raw("long_term.enc")?.let { SyncVault.open(it, passphrase) } ?: if (old) null else raw("long_term.json")
             val facts = try { mem?.let { JSONObject(it) } } catch (e: org.json.JSONException) { null }   // a stub, not memory
-            if (facts != null) { use(c, change = true) { it.replace(facts) }; got += "memory"; p.memorySyncedAt = System.currentTimeMillis() }
+            if (facts != null) { use(c, change = true) { it.replaceFromCopy(facts) }; got += "memory"; p.memorySyncedAt = System.currentTimeMillis() }
         } catch (e: SyncVault.WrongPassphrase) {
             return Pulled(false, "That passphrase doesn't open the sync copy.")
         } catch (e: java.io.IOException) {
