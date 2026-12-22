@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 108                     # <- the only number to change at each update
+MARK_NUMBER = 109                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CVIII", "date": "2026-12-22", "items": [
+    {"version": "CIX", "date": "2026-12-22", "items": [
         "\"Sort out the email from Sarah\": Jarvis lists the meeting, to-dos and errands in it on one card. Say \"confirm\" once "
         "(or press EDIT first) and they go on your calendar and lists with reminders, and a reply draft opens. Nothing is sent. "
         "\"Undo\" takes it all back",
@@ -42,6 +42,14 @@ CHANGELOG = [
         "Two reminders for the same minute both arrive (the second used to replace the first), and \"undo\" cancels a reminder",
         "Dates in new mail count from the day it was sent, and a suggested reply saved as a draft stays in its conversation",
         "Confirmation cards show all of what you're agreeing to (long ones were cut off) and scroll when the window is small",
+    ]},
+    {"version": "CVIII", "date": "2026-12-22", "items": [
+        "Everything Jarvis brings up by itself now goes through one judge: it waits for a pause instead of cutting "
+        "in, says what piled up together and once, and leaves out what is no longer true",
+        "Quiet hours now hold for every feature: silent cards at night and one summary in the morning",
+        "You're told on the device you're using: the other PC if you're at that one, otherwise the phone, and never twice",
+        "Ask \"why did you tell me that?\", \"what did I miss?\", or say \"stop telling me about X\" and \"speak up less\"",
+        "Remarks you keep cutting off turn into silent cards by themselves",
     ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
         "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "

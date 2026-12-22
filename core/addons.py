@@ -19,7 +19,6 @@ _lock = threading.Lock()
 _player: Any = None
 _say: Optional[Callable[[str], None]] = None
 _assistant: Any = None
-_missed: list = []          # notices delivered as cards while busy/away
 
 # Set by plugins/modes.py; read by core/routines/engine.py and the proactive
 # plugin. A function rather than a value so the routines engine never imports
@@ -125,43 +124,50 @@ def notice(title: str, text: str, kind: str = "info") -> bool:
         return False
 
 
-def notify(title: str, text: str, instruction: str, *, urgent: bool = False,
-           kind: str = "info", phone: bool = True) -> str:
-    """Tell the user something JARVIS decided to bring up on its own.
+def say_unprompted(instruction: str, plain: str, lost: Callable[[], None]) -> bool:
+    """For core/attention.py: say something nobody asked for, never over the user. `plain` is read out
+    when no model can phrase it; `lost` is called when no pause came, so nothing vanishes."""
+    fn = getattr(_assistant, "say_unprompted", None)
+    if callable(fn):
+        return bool(fn(instruction, plain, lost))
+    return say(instruction)
 
-        free  -> said out loud (instruction goes to the model) + shown briefly
-        busy  -> a card that stays on screen; no speech
-        away  -> the card, and a phone notification
-    Returns 'said', 'card' or 'card+phone'. `instruction` should already wrap any
-    outside text with core.outcome.untrusted()."""
-    try:
-        from core import presence
-        where, why = presence.state()
-    except Exception:
-        where, why = "free", ""
-    if where == "free" and say(instruction):
-        show(title, text)
-        return "said"
-    notice(title, text, kind)
-    with _lock:
-        _missed.append(title if not text else f"{title}: {text.splitlines()[0][:120]}")
-        del _missed[:-20]
-    if where == "away" and phone:
-        try:
-            from plugins import phone_alerts
-            if phone_alerts.should_push(urgent):
-                phone_alerts.push(kind, title, text[:500], urgent=urgent)
-                return "card+phone"
-        except Exception:
-            pass
-    return "card"
+
+def notify(title: str, text: str, instruction: str, *, urgent: bool = False,
+           kind: str = "info", phone: bool = True, key: str = "", asked: Optional[bool] = None,
+           level: str = "", expires_min: Optional[float] = None, summary: str = "",
+           phone_text: str = "", show: Optional[Callable[[], None]] = None,
+           on_told: Optional[Callable[[], None]] = None) -> str:
+    """Tell the user something JARVIS decided to bring up on its own. core/attention.py decides
+    whether it is said now, at the next pause, shown as a card, sent to another device, or dropped
+    as a repeat. `instruction` should already wrap any outside text with core.outcome.untrusted().
+
+        asked        True for the result of something the user requested
+        key          a stable id, "deadline:ab12#24h": never told twice in a day; the part before
+                     '#' is the subject, so two features don't both bring it up
+        level        "low" for nice-to-know (dropped when there is no good moment)
+        expires_min  after this many minutes it is no longer worth saying
+        summary      one line for "while you were away" (default: title and first line)
+        phone_text   what another device may show, when that is less than `text`
+        show         how to show it, instead of the plain panel
+        on_told      called once it was really said or sent
+    Returns 'said', 'waiting', 'card', 'card+phone', 'forwarded' or 'dropped'."""
+    from core import attention
+    return attention.submit(title, text, instruction, urgent=urgent, kind=kind, phone=phone, key=key,
+                            asked=asked, level=level, expires_min=expires_min, summary=summary,
+                            phone_text=phone_text, show=show, on_told=on_told)
+
+
+def missed() -> list:
+    """What was carded while busy, away or in quiet hours, and is still true. Reads only."""
+    from core import attention
+    return attention.missed()
 
 
 def take_missed() -> list:
-    """What was carded while busy/away — once, for the 'welcome back' summary."""
-    with _lock:
-        out, _missed[:] = list(_missed), []
-    return out
+    """The same, once, for whoever tells the user."""
+    from core import attention
+    return attention.take_missed()
 
 
 def set_mode_policy(fn: Callable[[], dict]) -> None:

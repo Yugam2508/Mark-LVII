@@ -372,8 +372,7 @@ doesn't read out your old mail. Settings are in **⚙ → PLUGIN SETTINGS → PR
 ALERTS**: how often it checks, reminder time, VIP senders, and on/off switches. Say "check
 my mail now" any time.
 
-If both PCs are on, both will announce new mail. Turn proactive alerts off on the one you
-use less, or keep the laptop in study or gaming mode while the desktop is on.
+With both PCs on, the one you're using tells you and the other stays silent (§35).
 
 ## 14. Modes
 
@@ -689,8 +688,27 @@ Jarvis works out whether you're **free**, **busy** or **away**:
 | You are | Because | What Jarvis does with news |
 |---|---|---|
 | free | at the PC, not busy | says it, and after finishing something suggests a next step |
-| busy | you said so; you just spoke but not to it; another app (Discord, Zoom, Teams) is using the mic; gaming or watching mode | a **card that stays** on screen, top right, until you ✕ it |
-| away | no keyboard or mouse for 10 minutes | the card **and** a phone notification |
+| busy | you said so; you just spoke but not to it; another app (Discord, Zoom, Teams) is using the mic; gaming or watching mode; a presentation or full-screen program | a **card that stays** on screen, top right, until you ✕ it |
+| away | no keyboard, mouse or talking to Jarvis for 10 minutes | the card **and** your other PC if you're using that one, else a phone notification |
+| resting | quiet hours (23:00–07:00 unless you change them) | a silent card, and one summary in the morning; only urgent things reach the phone |
+
+**One judge for everything.** Email, reminders, leave-by alerts, deadlines, habits, weather, prices,
+finished jobs and Jarvis's own remarks all ask the same place (`core/attention.py`) before speaking:
+
+- It never starts while you're talking, and waits about 20 seconds after a conversation. Something
+  urgent (time to leave, a call, an event about to start) waits only for the first pause.
+- Things that pile up are said **together, once**. At most eight unprompted remarks an hour.
+- You're told once: not again by another feature, and not again on the other PC or the phone.
+- What is no longer true by the time you're free is left out.
+
+You can say:
+
+- **"What did I miss?"**, **"Why did you tell me that?"**, **"Why didn't you tell me about the rain?"**
+- **"Stop telling me about habits"**, **"Just show me the weather, don't say it"**, **"Tell me about habits again"**
+- **"Speak up less"** / **"Speak up more"**
+
+If you cut the same kind of remark off three times out of four, it becomes a silent card by itself for
+two weeks.
 
 Say **"I'm talking to someone"**, **"I'm on a call"** or **"give me ten minutes"** and it goes
 quiet (with the wake word on it sleeps until "Hey Jarvis"). **"I'm back"** — or just being
