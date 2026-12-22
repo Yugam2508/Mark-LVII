@@ -76,12 +76,17 @@ _lock = threading.Lock()
 # confirm anything. Only speech that arrives after the banner went up counts.
 _YES = re.compile(r"\b(confirm(?:ed)?|yes,? (?:send|do|go|confirm|please)|send it|go ahead|do it|"
                   r"approved?|that'?s fine|ship it)\b", re.I)
-_NO = re.compile(r"\b(cancel|don'?t|do not|no,? (?:don'?t|stop|cancel|wait)|stop|abort|never ?mind)\b", re.I)
+_NO = re.compile(r"\b(cancel|don'?t|do not|no,? (?:don'?t|stop|cancel|wait)|stop|abort|wait|never ?mind)\b", re.I)
 # "I'll confirm with her first" and "why would you do it" are not a yes.
 _NOT_YET = re.compile(r"\b(?:i'?ll|i will|let me|need to|have to|going to|gonna|did (?:you|i)|should i|why would (?:you|i))\s+"
                       r"(?:just |also )?(?:confirm|send it|do it|go ahead|approve)\b", re.I)
 _SHORT_YES = re.compile(r"^\W*(yes|yeah|yep|yup|sure|ok(?:ay)?)\W*(?:please\W*)?$", re.I)
 _SHORT_NO = re.compile(r"^\W*(no|nope|nah)\W*$", re.I)
+# "No, send it to Mum instead"
+_NO_FIRST = re.compile(r"^\W*(?:no|nope|nah)\b(?!\s*(?:problem|worries|objection|issue))", re.I)
+# "Send it to Mum instead" or "go ahead, but tomorrow" asks for something other than what is on screen.
+_CHANGED = re.compile(r"\b(?:instead|but|rather|later|tomorrow|tonight|after|before|until|unless|once|when|if|first|change|"
+                      r"(?:send|do) it (?:at|in|on))\b", re.I)
 _heard: list = []
 
 # Set once at startup by main.py. Signature: (title, detail) -> None for show,
@@ -167,8 +172,10 @@ def verdict(text: str) -> Optional[bool]:
     t = (text or "").strip()
     if not t:
         return None
-    if _NO.search(t) or _SHORT_NO.match(t):
+    if _NO.search(t) or _SHORT_NO.match(t) or _NO_FIRST.match(t):
         return False
+    if _CHANGED.search(t):
+        return None
     t = _NOT_YET.sub(" ", t)
     if _YES.search(t) or _SHORT_YES.match(t):
         return True
