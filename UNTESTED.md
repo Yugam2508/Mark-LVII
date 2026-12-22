@@ -50,7 +50,7 @@ didn't and it goes into the next Mark.
 - [ ] Notification access on, Accessibility on, Jarvis set as assistant, battery set to unrestricted.
 - [ ] "Hey Jarvis" with the app open, then the whole conversation by voice. Tapping the orb wakes it; long-press sleeps it.
 - [ ] Talking over Jarvis stops it (interrupt). With "talk over Jarvis" off it must not hear itself.
-- [ ] Mark CXIX, phone without the PC, with the loudspeaker and again with earphones: "What's the time?" is answered quickly;
+- [ ] Taking turns on the phone without the PC, with the loudspeaker and again with earphones: "What's the time?" is answered quickly;
       "Open Spotify and..." waits for the rest; "stop" while he speaks silences him at once with no "okay"; a cough only pauses him.
       If he keeps pausing himself, that is his own echo: turn *Talk over Jarvis* off and say so. Only tried with synthetic voices.
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
@@ -123,3 +123,9 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] "Forget <a topic>" names what will go before it does. Something with a similar word (car / career) must not be on the list.
 - [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
 - [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".
+
+## The MEMORY panel
+
+- [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
+- [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
+- [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.
