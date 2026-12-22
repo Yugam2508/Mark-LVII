@@ -63,6 +63,9 @@ didn't and it goes into the next Mark.
 - [ ] Accessibility control: "read my screen", "scroll down", "tap Send", "type hello", "go back", "go home", screenshot, lock. Risky taps (pay, delete, send) must ask first.
 - [ ] Remember and find places ("this is my gym", "navigate to my gym").
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
+- [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
+- [ ] Mark CXV, moving: "carry on on my phone" with the app open and closed (closed needs one tap), then "carry on on my PC", with and without a microphone on the PC.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
 
 ## 5. Mark CVI: a new PC finds your other copies
@@ -80,11 +83,32 @@ didn't and it goes into the next Mark.
 - [ ] With both PCs on, sit at the laptop: the desktop's news is told on the laptop, and the phone stays silent.
 - [ ] "Why did you tell me that?", "stop telling me about X", "what did I miss?".
 
+## 7. The home page and one home on every device
+
+- [ ] Laptop and hub both updated and synced. "Open the home dashboard" on each shows the same AC; the laptop's says "Through the hub".
+- [ ] Home page → Add AC codes with your model's file. Try a few in the room, untick what the AC ignores, save.
+- [ ] "AC to 24" said to the laptop makes the AC beep through the phone, and the page shows 24° on both.
+- [ ] Phone app: SYSTEMS → Home hub → Open shows the page signed in. An AC press there updates the widget.
+- [ ] With the hub off, "AC off" said to the laptop still works while the phone is linked to the laptop.
+
 ## 4. Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
 - Screen recording and a few Windows settings are "unverified": Jarvis presses the key and says so rather than claiming success.
 - The Android app is checked for compile errors but has never been installed from here.
 - Marks LXII to CV were built in other sessions and are not listed here.
+- Economic releases were tried live against FRED for dates and results. Release dates for 2027 are built in from the official schedules (read 22 Dec 2026) and change by themselves only once FRED lists that year. Fed meeting dates are built in up to January 2028.
 - The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
+
+## Memory: facts that change
+
+Checked with a temporary memory and scripted conversations only, never with a real Gemini key or two real PCs.
+
+- [ ] Say "I've moved to <another city>", then "where do I live?" and "where did I live before?". Both should be right.
+- [ ] Mention somebody you told Jarvis about long ago ("I need a present for <name>"), then ask for an idea. The answer after
+      that should use what it knows about them.
+- [ ] "What do you remember about me?" starts with who you are, not with a random fact.
+- [ ] "Forget <a topic>" names what will go before it does. Something with a similar word (car / career) must not be on the list.
+- [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
+- [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".

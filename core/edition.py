@@ -26,19 +26,63 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 111                     # <- the only number to change at each update
+MARK_NUMBER = 118                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CXI", "date": "2026-12-22", "items": [
+    {"version": "CXVIII", "date": "2026-12-22", "items": [
         "The phone app uses less battery: nothing animates while nobody is looking, the PC stops messaging a phone that is asleep, "
         "and the wake phrase rests while the room is silent",
         "Home Screen widgets show what's next and your own choice of eight buttons, with more lines the taller you make them",
+        "The widget shows what is playing on the phone or the PC, with play and pause, and the lock screen can pause the PC",
         "New \"Ask Jarvis\" tile: type a command over any app",
         "Add the widgets and tiles from inside the app, under PROTOCOLS",
         "Bigger, clearer text and buttons on the phone, with three text sizes and an optional private lock screen",
+    ]},
+    {"version": "CXV", "date": "2026-12-22", "items": [
+        "Files between the phone and the PC, both ways: \"send that PDF to my phone\" saves it in the phone's Download/Jarvis folder, "
+        "and Share, then Jarvis, on the phone sends photos, documents and anything else to the PC. A file waits when the other one is away",
+        "Files put in Downloads / JARVIS To Phone go to the phone by themselves, and \"get my last three photos off my phone\" "
+        "fetches the originals",
+        "The phone's SYSTEMS page shows what is playing on the PC and on the phone, with previous, pause and next for each. "
+        "\"Pause\" said to Jarvis reaches the phone's music when nothing plays on the PC",
+        "Move a conversation: \"carry on on my phone\" and \"carry on on my PC\", or the button on SYSTEMS. A PC without a "
+        "microphone keeps using the phone's",
+        "What you told Jarvis on the phone while the PC was away joins the conversation on the PC",
+        "Linking again no longer repeats old lines in the phone's conversation",
+    ]},
+    {"version": "CXIV", "date": "2026-12-22", "items": [
+        "Security: an alert one PC passes to the other can no longer be taken for a command from your phone, whatever the email "
+        "or event in it says",
+    ]},
+    {"version": "CXIII", "date": "2026-12-22", "items": [
+        "The research brief has an Economy part: Fed decisions, US inflation, jobs and GDP, with what came out and what is coming, in your own time",
+        "Ask \"when's the next CPI?\" or \"what did the Fed do?\", or say \"remind me before the next jobs report\": Jarvis knows the dates",
+    ]},
+    {"version": "CXII", "date": "2026-12-22", "items": [
+        "A home page: AC, TV and fan remotes, routines, lights, what needs attention, and how Jarvis itself is doing. Say \"open the "
+        "home dashboard\", press Home on the phone page, or SYSTEMS, Home hub, Open in the phone app",
+        "The AC, IR remotes and routines are one set wherever you ask: the hub keeps them and the laptop uses the hub's, or carries on "
+        "by itself when the hub is off",
+        "AC codes can be loaded whole: a SmartIR or Flipper file, a GitHub link or a pasted list, with a Try button for each code",
+        "When the phone switches the AC by itself, the PC hears of it, so \"is the AC on\" and the energy figures stay right",
+    ]},
+    {"version": "CXI", "date": "2026-12-22", "items": [
+        "When something about you changes, Jarvis updates the fact it had instead of keeping two that disagree, and remembers what it "
+        "was: \"where did I live before?\" has an answer",
+        "If two of your computers, or the phone, changed the same fact, the newer change counts everywhere. An old one arriving late "
+        "used to win",
+        "Mention somebody by name and Jarvis is reminded of what you told him about them, even long ago. Plans with a date coming up "
+        "are kept in mind first, and a trip whose date has passed is no longer talked about as a plan",
+        "Looking something up in memory understands ordinary questions better, no longer mixes up words such as car and career, says "
+        "how old a fact is, and is about ten times faster on a big memory without holding up the voice",
+        "\"Forget X\" removes exactly that, also from earlier values and the backup copy, and no longer stops Jarvis from learning "
+        "unrelated things that share a common word",
+        "Tidying duplicates no longer mistakes two people with the same city or birthday for one fact",
+        "Long conversations are read to the end for things worth remembering, dates are saved in full, and what a guest says is not "
+        "saved as being about you",
     ]},
     {"version": "CX", "date": "2026-12-22", "items": [
         "\"Sort out the email from Sarah\": Jarvis lists the meeting, to-dos and errands in it on one card. Say \"confirm\" once "

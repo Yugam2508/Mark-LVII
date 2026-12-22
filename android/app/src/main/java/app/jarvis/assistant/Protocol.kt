@@ -89,7 +89,8 @@ object Protocol {
 
     /** What the server can send down the socket. */
     sealed class Event {
-        data class Said(val speaker: String, val text: String) : Event()   // speaker: "user" | "jarvis"
+        /** speaker: "user" | "jarvis". [at]: when the PC says it was said (epoch ms), 0 for just now. */
+        data class Said(val speaker: String, val text: String, val at: Long = 0L) : Event()
         data class System(val text: String) : Event()
         data class Status(val state: String) : Event()                     // "active" | "sleeping"
         /** Something Jarvis showed on the PC (a panel, or a notice that stays): shown here too. */
@@ -104,6 +105,21 @@ object Protocol {
                             val missions: List<String> = emptyList()) : Event()
     }
 
+    /** The PC sends its last lines again each time the link comes up; this tells which ones were here already. */
+    class Seen(private val keep: Int = 400) {
+        private val seqs = LinkedHashSet<String>()
+        /** True the first time a message with this "seq" comes by, and always for one that has none. */
+        @Synchronized fun fresh(json: String): Boolean {
+            val at = json.indexOf("\"seq\"")
+            if (at < 0) return true
+            val seq = try { JSONObject(json).optString("seq") } catch (e: Exception) { "" }
+            if (seq.isEmpty()) return true
+            if (!seqs.add(seq)) return false
+            if (seqs.size > keep) seqs.remove(seqs.first())
+            return true
+        }
+    }
+
     /** At most four non-blank lines of at most 80 characters. */
     fun missions(a: org.json.JSONArray?): List<String> {
         if (a == null) return emptyList()
@@ -115,7 +131,7 @@ object Protocol {
         when (o.optString("type")) {
             "log" -> {
                 val text = o.optString("text").trim()
-                if (text.isEmpty()) null else Event.Said(o.optString("speaker", "jarvis"), text)
+                if (text.isEmpty()) null else Event.Said(o.optString("speaker", "jarvis"), text, (o.optDouble("at", 0.0) * 1000).toLong())
             }
             "sys" -> Event.System(o.optString("text"))
             "status" -> Event.Status(o.optString("state"))

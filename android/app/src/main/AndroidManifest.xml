@@ -188,7 +188,7 @@
             android:theme="@style/Theme.Jarvis.Ask"
             android:windowSoftInputMode="stateVisible|adjustResize" />
 
-        <!-- "Share → Jarvis" from any app sends text and links to the PC -->
+        <!-- "Share → Jarvis" from any app sends text, links, photos and files to the PC -->
         <activity
             android:name=".ShareActivity"
             android:exported="true"
@@ -199,6 +199,12 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
 

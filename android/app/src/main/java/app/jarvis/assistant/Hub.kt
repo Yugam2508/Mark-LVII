@@ -57,6 +57,7 @@ object Hub {
 
     private fun emitConnection(ok: Boolean, detail: String) {
         connected = ok
+        if (!ok) NowPlaying.unlinked()
         main.post {
             Telemetry.connection(ok, detail); listeners.forEach { it.onConnection(ok, detail) }
             appContext?.let { HudWidget.refresh(it); LinkService.refresh(it) }
@@ -77,7 +78,7 @@ object Hub {
 
     private fun emit(e: Protocol.Event) {
         if (e is Protocol.Event.Said) synchronized(recentLines) {
-            lastSaidAt = System.currentTimeMillis()
+            lastSaidAt = maxOf(lastSaidAt, if (e.at > 0) minOf(e.at, System.currentTimeMillis()) else System.currentTimeMillis())
             recentLines.addLast(e); while (recentLines.size > 60) recentLines.removeFirst()
         }
         main.post {
@@ -89,7 +90,7 @@ object Hub {
             listeners.forEach { it.onEvent(e) }
             // outside the app: the widget, the lock-screen controls and (for replies) a notification follow along
             appContext?.let { c ->
-                if (e is Protocol.Event.Said) ReplyNote.onSaid(c, e)
+                if (e is Protocol.Event.Said && !old(e)) ReplyNote.onSaid(c, e)
                 // The PC's figures can wait until the display is on ([LinkService] draws them then).
                 if (e is Protocol.Event.Said || e is Protocol.Event.Card || (e is Protocol.Event.PcStatus && Power.displayOn(c))) {
                     HudWidget.refresh(c); LinkService.refresh(c)
@@ -97,6 +98,22 @@ object Hub {
             }
         }
     }
+
+    /** Said while this phone wasn't linked, and only now told: no reason to buzz. */
+    private fun old(e: Protocol.Event.Said) = e.at > 0 && System.currentTimeMillis() - e.at > 120_000
+
+    /** Lines of a conversation held elsewhere, oldest first: they join this one so the phone can carry on from them. */
+    fun adopt(lines: List<Protocol.Event.Said>) {
+        val new = synchronized(recentLines) {
+            lines.filter { l -> recentLines.none { it.speaker == l.speaker && it.text.take(200) == l.text.take(200) } }.onEach {
+                recentLines.addLast(it); while (recentLines.size > 60) recentLines.removeFirst()
+            }
+        }
+        if (lines.isNotEmpty()) lastSaidAt = System.currentTimeMillis()
+        main.post { new.forEach { history.addLast(it) }; while (history.size > 60) history.removeFirst() }
+    }
+
+    private val seen = Protocol.Seen()
 
     /** The shared HTTP client (the audio socket uses it too). */
     val client: OkHttpClient get() = http
@@ -193,10 +210,17 @@ object Hub {
                             toldWatching = null; main.post(tellWatching)
                             shareMemory()
                             flushPcQueue(webSocket)
+                            NowPlaying.linked()
+                            appContext?.let { c -> main.postDelayed({ FileDrop.flush(c) }, 1500) }
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             heardPcAt = System.currentTimeMillis()
+                            if (!seen.fresh(text)) return
+                            if (text.startsWith("{") && text.contains("\"pc_media\"")) {
+                                val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
+                                if (o?.optString("type") == "pc_media") { NowPlaying.fromPc(o); return }
+                            }
                             if (text.startsWith("{") && text.contains("\"phone_memory\"")) {
                                 val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
                                 if (o?.optString("type") == "phone_memory") { appContext?.let { c -> worker.execute { try { PhoneMemory.onPc(c, o) } catch (e: Exception) { } } }; return }

@@ -18,11 +18,11 @@ _tmp = Path(tempfile.mkdtemp())
 store.folder = lambda: _tmp
 
 from core import addons, gemini                                                           # noqa: E402
-from plugins import (_research_brief as rb, arxiv_watch as aw, daily_briefing as db, data_lab, deadline_radar as dr,  # noqa: E402
+from plugins import (_econ_calendar as ec, _research_brief as rb, arxiv_watch as aw, daily_briefing as db, data_lab, deadline_radar as dr,  # noqa: E402
                      lab_notebook as lab, markets as mk)
 
 data_lab.STATE = _tmp / "data_lab.json"
-REAL_FETCH = aw.fetch
+REAL_FETCH, REAL_ECON = aw.fetch, ec.brief
 SETTINGS: dict = {}
 rb._setting = lambda key, default: SETTINGS.get(key, default)
 FAILS: list[str] = []
@@ -148,6 +148,7 @@ def test_regime():
 
 def fakes(topics=True):
     wipe()
+    ec.brief = lambda reported, now=None: {"out": [], "waiting": [], "soon": [], "week": []}
     now = dt.datetime.now(UTC)
     if topics:
         store.save(aw.FILE, {**aw.EMPTY, "topics": [{"name": "rough volatility", "query": "x", "category": ""}]})
@@ -222,6 +223,94 @@ def test_telling():
     check("off means silent", rb.headline() == "")
 
 
+REAL_EC_GET = ec._get
+PAGE = """<span style="font-weight: bold;">Tuesday January 13, 2026</span> <td>7:30 am</td>
+<span style="font-weight: bold;">Friday February 13, 2026</span> <p>Updated Friday nonsense 13, 2026</p>"""
+
+
+def feed(calendar="", **series):
+    """FRED as a function: calendar pages and CSV series."""
+    ec._cache.clear()
+
+    def get(url, params):
+        if "calendar" in url:
+            if calendar is None:
+                raise OSError("down")
+            return calendar
+        return "observation_date,x\n" + "\n".join(f"{d},{v}" for d, v in series.get(params["id"], {}).items())
+    ec._get = get
+
+
+def test_econ_dates():
+    check("FRED's page is read", ec.parse_calendar(PAGE) == [dt.date(2026, 1, 13), dt.date(2026, 2, 13)])
+    check("winter time", ec.new_york(dt.date(2027, 1, 13), 8, 30) == dt.datetime(2027, 1, 13, 13, 30, tzinfo=UTC))
+    check("summer time starts 14 March", ec.new_york(dt.date(2027, 3, 13), 8, 30).hour == 13 and ec.new_york(dt.date(2027, 3, 14), 8, 30).hour == 12)
+    check("and ends 7 November", ec.new_york(dt.date(2027, 11, 5), 8, 30).hour == 12 and ec.new_york(dt.date(2027, 11, 7), 8, 30).hour == 13)
+    feed(None)
+    check("offline: the built-in table", dt.date(2027, 1, 13) in ec.dates("cpi", 2027) and len(ec.dates("jobs", 2027)) == 12)
+    feed("")
+    check("an empty future year: still the table", len(ec.dates("cpi", 2027)) == 12)
+    feed("".join(f"<b>Monday {m} 4, 2027</b>" for m in ec._MONTHS))
+    check("a full FRED year wins", ec.dates("cpi", 2027)[0] == dt.date(2027, 1, 4))
+    check("every table date is a weekday", all(d.weekday() < 5 for k, y in ec.TABLE for d in ec._table(k, y)))
+    check("no Fed decision in October 2027", not any(d.month == 10 for d in ec.dates("fed", 2027)))
+    for said, key in {"next inflation number": "cpi", "PCE inflation": "pce", "the Fed meeting": "fed", "nonfarm payrolls": "jobs",
+                      "federated learning": "", "job application": ""}.items():
+        check(f"match {said}", ec.match(said) == key, ec.match(said))
+
+
+def test_econ_results():
+    day = dt.date(2027, 1, 13)
+    e = {"id": "cpi:x", "key": "cpi", "name": "CPI", "day": day}
+    months = {"2025-12-01": 100, "2026-11-01": 102, "2026-12-01": 103}
+    feed(CPIAUCNS=months, CPIAUCSL=months, CPILFENS=months, CPILFESL=months)
+    check("inflation sums", "in December: +3.0% on the year, +1.0% on the month" in ec.result(e), ec.result(e))
+    late = {k: v for k, v in months.items() if k != "2026-12-01"}
+    feed(CPIAUCNS=late, CPIAUCSL=late)
+    check("last month's figure isn't passed off as new", ec.result(e) == "")
+    gap = {"2026-11-01": 102, "2026-12-01": 103}
+    feed(CPIAUCNS=gap, CPIAUCSL=gap)
+    check("a missing year-ago month leaves the yearly change out", "year" not in ec.result(e) and "month" in ec.result(e))
+    fed = {"key": "fed", "day": dt.date(2027, 1, 27), "id": "f", "name": "Fed"}
+    feed(DFEDTARL={"2027-01-27": 4.0, "2027-01-28": 3.75}, DFEDTARU={"2027-01-27": 4.25, "2027-01-28": 4.0})
+    check("a cut", ec.result(fed) == "The Fed cut by 0.25 points to 3.75–4.00%", ec.result(fed))
+    feed(DFEDTARL={"2027-01-27": 4.0}, DFEDTARU={"2027-01-27": 4.25})
+    check("decision not in yet", ec.result(fed) == "")
+    feed(A191RL1Q225SBEA={"2026-07-01": 4.3, "2026-10-01": -0.4})
+    check("GDP quarter", ec.result({"key": "gdp", "day": dt.date(2027, 1, 28)}) == "US GDP shrank 0.4% annualised in Q4 2026")
+
+
+def test_econ_in_brief():
+    months = {"2025-12-01": 100, "2026-11-01": 102, "2026-12-01": 103}
+    feed(None, CPIAUCNS=months, CPIAUCSL=months)
+    ec.brief = REAL_ECON
+    now = dt.datetime(2027, 1, 13, 23, 0, tzinfo=UTC)
+    b = ec.brief(set(), now)
+    check("result told, next one within a day", b["out"][0][0] == "cpi:2027-01-13" and "PPI" in b["soon"][0], b)
+    check("not told twice", ec.brief({"cpi:2027-01-13"}, now)["out"] == [])
+    fakes()
+    ec.brief = lambda reported, now=None: {"out": [] if "cpi:1" in reported else [("cpi:1", "CPI was 3%")], "waiting": [],
+                                           "soon": ["US GDP, tomorrow 21:30"], "week": []}
+    morning = dt.datetime.now().replace(hour=9)
+    one = rb.build(morning)
+    check("economy section and headline", "Coming up: US GDP" in rb.text(one) and one["headline"].startswith("economy: CPI was 3%"), one["headline"])
+    check("the next day it's gone", "CPI was" not in rb.text(rb.build(morning + dt.timedelta(days=1))))
+
+
+def test_release_reminder():
+    wipe()
+    feed(None)
+    now = dt.datetime(2026, 12, 23, tzinfo=UTC)
+    r = dr.add_release("the next CPI", now)
+    check("reminder on the known date", r["due"].startswith("2027-01-13T13:30") and r["title"] == ec.RELEASES["cpi"][0])
+    check("twice is once", dr.add_release("CPI", now)["id"] == r["id"] and len(dr._load()["deadlines"]) == 1)
+    check("nudges a day and an hour before only", [h for _, h in dr.due_nudges(dr._load(), now + dt.timedelta(days=15))] == []
+          and [h for _, h in dr.due_nudges(dr._load(), now + dt.timedelta(days=21))] == [24])
+    check("over means over, not overdue", dr.upcoming(30, now=dt.datetime(2027, 1, 13, 14, tzinfo=UTC)) == [])
+    check("the user's own paper is left alone", dr.add_release("inflation paper", now) is None and "when is it due" in dr.run(
+        {"action": "add", "title": "inflation paper"}))
+
+
 def test_changed_files():
     wipe()
     f = _tmp / "runs.csv"
@@ -244,7 +333,7 @@ if __name__ == "__main__":
             fn()
     if "--live" in sys.argv:
         wipe()
-        mk.survey = real
+        mk.survey, ec.brief, ec._get = real, REAL_ECON, REAL_EC_GET
         gemini.as_json = lambda *a, **k: None
         b = rb.build()
         print("\nHEADLINE:", b["headline"], "\n\n" + rb.text(b))

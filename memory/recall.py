@@ -23,54 +23,74 @@ FORGETTING, PROPERLY
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
+import itertools
 import re
 
-from memory import memory_manager as mm
+from memory import facts, memory_manager as mm
 
 _WORD = re.compile(r"[a-zA-Z0-9\u00c0-\uffff]+")
 _STOP = {"the", "and", "for", "you", "what", "did", "about", "that", "this", "with", "told",
          "said", "tell", "everything", "anything", "all", "my", "me", "i", "a", "an", "of", "to",
          "know", "remember", "forget", "please", "stuff", "things", "thing"}
-_SALT = "jarvis-forget-v1:"
 FORGET_TAG = "[forgotten at the user's request]"
 
 
 def _content_words(text: str) -> list[str]:
-    return [w.lower() for w in _WORD.findall(text or "") if len(w) > 2 and w.lower() not in _STOP]
+    words = [w.lower() for w in _WORD.findall(text or "") if w.lower() not in _STOP]
+    # "my ex", "PJ": when short words are all there is, they are the topic
+    return [w for w in words if len(w) > 2] or [w for w in words if len(w) == 2]
 
 
-def _hash(term: str) -> str:
-    return hashlib.sha256((_SALT + term.strip().lower()).encode("utf-8")).hexdigest()[:16]
+def _pattern(w: str) -> str:
+    """A word as it may turn up: 'climbing' also finds 'climbed', but 'car' is not in 'career'."""
+    if not w.isascii():
+        return re.escape(w)
+    if len(w) <= 4:
+        return r"(?<![a-z0-9])" + re.escape(w) + r"(?:'?s|es)?(?![a-z0-9])"
+    return r"(?<![a-z0-9])" + re.escape(w[:max(4, len(w) - 2)])
 
 
 def _mentions(text: str, words: list[str]) -> bool:
-    """All topic words appear (as words or word starts) in text."""
+    """All topic words appear in text."""
     low = (text or "").lower()
-    return bool(words) and all(re.search(r"(?<![a-z0-9])" + re.escape(w[:max(4, len(w) - 2)]), low)
-                               for w in words)
+    return bool(words) and all(re.search(_pattern(w), low) for w in words)
 
 
 # ── tombstones ────────────────────────────────────────────────────────────────
-def tombstone_terms(topic: str, keys: list[str] = ()) -> list[str]:
-    terms = [" ".join(_content_words(topic))]
-    terms += [w for w in _content_words(topic) if len(w) >= 4]
-    terms += [f"key:{k.lower()}" for k in keys]
-    return [t for t in dict.fromkeys(terms) if t]
+# Common words of a topic are only blocked together. Each used to be blocked by itself, so
+# "forget my coffee order" stopped Jarvis from ever again learning a fact with "order" in it.
+def tombstone_terms(topic: str, gone: list[tuple[str, str]] = ()) -> list[str]:
+    """What to block after forgetting `topic`; `gone` is the (key, value) of each fact removed."""
+    words = list(dict.fromkeys(_content_words(topic)))
+    if not words:
+        return []
+    terms = [" ".join(words)]
+    if len(words) > 1:
+        terms.append(facts.all_of(sorted(words, key=len, reverse=True)[:3]))
+        # a name blocks alone: "my ex Sarah" is also every other sentence about Sarah
+        people_ = set(people())
+        terms += [w for w in words if len(w) > 2 and (
+            w in people_ or re.search(r"(?<![^\W_])" + re.escape(w[0].upper() + w[1:]) + r"(?![^\W_])", topic))]
+    for key, value in gone:
+        # The key itself only when it names the topic. After "forget Delft" a new city may be learnt.
+        if any(re.search(_pattern(w), key.lower().replace("_", " ")) for w in words):
+            terms.append(f"key:{key.lower()}")
+        terms.append(f"fact:{key.lower()}={value.lower()}")
+    return list(dict.fromkeys(terms))
 
 
 def is_forgotten(memory: dict, key: str, value: str) -> bool:
     stones = memory.get(mm.FORGOTTEN) or {}
     if not stones:
         return False
-    if _hash(f"key:{key.lower()}") in stones:
-        return True
-    words = _content_words(f"{key.replace('_', ' ')} {value}")
-    cands = set(words) | {" ".join(words)}
-    # phrases: every run of 2-3 consecutive words, so "ex girlfriend" matches inside a sentence
+    low = f"{key.replace('_', ' ')} {value}".lower()
+    words = [w for w in dict.fromkeys(_WORD.findall(low)) if w not in _STOP and len(w) > 1][:40]
+    cands = {f"key:{key.lower()}", f"fact:{key.lower()}={value.lower()}", *words}
+    run = _content_words(low)
     for n in (2, 3):
-        cands |= {" ".join(words[i:i + n]) for i in range(len(words) - n + 1)}
-    return any(_hash(c) in stones for c in cands)
+        cands |= {" ".join(run[i:i + n]) for i in range(len(run) - n + 1)}
+        cands |= {facts.all_of(c) for c in itertools.combinations(words, n)}
+    return any(facts.tombstone(c) in stones for c in cands)
 
 
 # ── what did I say about X ────────────────────────────────────────────────────
@@ -102,7 +122,7 @@ def _log_lines(days: int, cap: int = 3000) -> list[tuple[str, str]]:
 def about(query: str, days: int = 90, limit: int = 8) -> dict:
     """Facts, session notes and conversation lines about `query`, best first."""
     memory = mm.load_memory()
-    facts = [f"{c}/{mm._pretty(k)}: {v}" for _s, c, k, v in mm.rank_facts(query, memory)[:6]]
+    known = [mm.describe(memory, c, k) for _s, c, k, _v in mm.rank_facts(query, memory)[:6]]
 
     words = _content_words(query)
     sessions = [f"{s.get('date', '')}: {s.get('summary', '')}"
@@ -131,7 +151,7 @@ def about(query: str, days: int = 90, limit: int = 8) -> dict:
                 scored.append((score, day, line))
         scored.sort(key=lambda t: -t[0])
         said = [f"{d} {l}" for _s, d, l in scored[:limit]]
-    return {"facts": facts, "sessions": sessions[:3], "said": said}
+    return {"facts": known, "sessions": sessions[:3], "said": said}
 
 
 # ── people ────────────────────────────────────────────────────────────────────
@@ -142,11 +162,11 @@ def person(name: str, days: int = 180) -> dict:
     if not first:
         return {"name": "", "facts": [], "mentions": 0, "last_mentioned": None, "recent": []}
     pat = re.compile(r"(?<![a-z0-9])" + re.escape(first) + r"(?![a-z0-9])")
-    facts = []
+    rows = []
     for cat, key, val in mm._fact_rows(memory):
         if pat.search(key.lower().replace("_", " ")) or pat.search(val.lower()):
-            facts.append((0 if cat == "relationships" else 1, f"{cat}/{mm._pretty(key)}: {val}"))
-    facts.sort()
+            rows.append((0 if cat == "relationships" else 1, mm.describe(memory, cat, key)))
+    rows.sort()
     mentions, last, recent = 0, None, []
     for day, line in _log_lines(days, cap=20000):
         if pat.search(line.lower()):
@@ -154,7 +174,7 @@ def person(name: str, days: int = 180) -> dict:
             last = last or day
             if len(recent) < 5:
                 recent.append(f"{day} {line}")
-    return {"name": name, "facts": [f for _p, f in facts], "mentions": mentions,
+    return {"name": name, "facts": [f for _p, f in rows], "mentions": mentions,
             "last_mentioned": last, "recent": recent}
 
 
@@ -212,15 +232,23 @@ def find_to_forget(topic: str) -> dict:
     """What forget(topic) would remove. Changes nothing."""
     memory = mm.load_memory()
     words = _content_words(topic)
-    facts = []
-    for score, cat, key, val in mm.rank_facts(topic, memory):
-        # Stricter than recall: every topic word in the fact, or a strong semantic match.
-        if _mentions(f"{key.replace('_', ' ')} {val}", words) or score >= 9:
-            facts.append((cat, key, val))
+    rows = mm._fact_rows(memory)
+    try:      # Stricter than recall: every topic word in the fact, or a strong match in meaning.
+        from memory import semantic
+        near = semantic.similarities(topic, [mm.fact_text(*r) for r in rows], max_new=200)
+    except Exception:
+        near = [0.0] * len(rows)
+    found, earlier = [], []
+    for (cat, key, val), rel in zip(rows, near):
+        if _mentions(f"{key.replace('_', ' ')} {val}", words) or (words and rel >= 0.75):
+            found.append((cat, key, val))
+        else:      # still in the history of a fact that has moved on
+            earlier += [(cat, key, r["value"]) for r in facts.was(memory[cat][key])
+                        if _mentions(f"{key.replace('_', ' ')} {r['value']}", words)]
     sessions = [s for s in (memory.get("sessions") or [])
                 if isinstance(s, dict) and _mentions(str(s.get("summary", "")), words)]
     lines = [(d, l) for d, l in _log_lines(3650, cap=10 ** 7) if _mentions(l, words)]
-    return {"facts": facts, "sessions": sessions, "lines": lines, "words": words}
+    return {"facts": found, "earlier": earlier, "sessions": sessions, "lines": lines, "words": words}
 
 
 def forget(topic: str, include_conversations: bool = True) -> dict:
@@ -235,14 +263,26 @@ def forget(topic: str, include_conversations: bool = True) -> dict:
             if key in (memory.get(cat) or {}):
                 del memory[cat][key]
                 texts.append(mm.fact_text(cat, key, val))
+        for cat, key, val in found["earlier"]:
+            entry = (memory.get(cat) or {}).get(key)
+            left = [r for r in facts.was(entry) if r["value"] != val]
+            if isinstance(entry, dict):
+                entry["was"] = left
+                if not left:
+                    entry.pop("was")
+            texts.append(mm.fact_text(cat, key, val))
+        asked = memory.get("checkup")          # its keys are the names of facts
+        for cat, key, _val in found["facts"]:
+            if isinstance(asked, dict):
+                asked.pop(f"{cat}/{key}", None)
         gone_sessions = [s for s in (memory.get("sessions") or [])
                          if isinstance(s, dict) and _mentions(str(s.get("summary", "")), found["words"])]
         if gone_sessions:
             memory["sessions"] = [s for s in memory["sessions"] if s not in gone_sessions]
         stones = memory.setdefault(mm.FORGOTTEN, {})
         today = dt.date.today().isoformat()
-        for term in tombstone_terms(topic, [k for _c, k, _v in found["facts"]]):
-            stones[_hash(term)] = {"value": "1", "updated": today}
+        for term in tombstone_terms(topic, [(k, v) for _c, k, v in found["facts"] + found["earlier"]]):
+            stones[facts.tombstone(term)] = {"value": "1", "updated": today}
         mm.save_memory(memory)
 
     try:   # day digests and follow-ups that mention it go too
@@ -260,6 +300,7 @@ def forget(topic: str, include_conversations: bool = True) -> dict:
     except Exception as e:
         print(f"[Memory] could not clear episodes/follow-ups: {e}")
 
+    mm.refresh_backup()                        # the hourly copy beside the file still had it
     redacted = 0
     if include_conversations and found["lines"]:
         redacted = _redact_log(found["words"])
@@ -269,7 +310,7 @@ def forget(topic: str, include_conversations: bool = True) -> dict:
         semantic.forget_texts(texts)
     except Exception as e:
         print(f"[Memory] could not clear embedding cache: {e}")
-    return {"facts": len(found["facts"]), "sessions": len(gone_sessions), "lines": redacted}
+    return {"facts": len(found["facts"]) + len(found["earlier"]), "sessions": len(gone_sessions), "lines": redacted}
 
 
 def _redact_log(words: list[str]) -> int:
