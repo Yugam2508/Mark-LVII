@@ -78,10 +78,11 @@ data class Fit(val head: Boolean, val row2: Boolean, val next: Int, val reply: I
             var left = height - 20f - 50f                                // the frame, and the first row of buttons
             if (left < 38f) return Fit(head = false, row2 = false, next = 0, reply = 0, missions = 0, pc = false)
             left -= 38f
-            fun take(need: Float): Boolean = (left >= need).also { if (it) left -= need }
-            val second = left >= 50f + 2 * big + 4f && take(50f)
+            // Strictly in order: once a line doesn't fit, nothing after it does, so a taller widget never shows less.
+            fun take(need: Float): Boolean = (left >= need).also { left = if (it) left - need else 0f }
+            val second = left >= 50f + 2 * big + 3.5f && take(50f)
             var n = 0; var r = 0; var m = 0; var p = false
-            if (next > 0 && take(big + 4f)) n++
+            if (next > 0 && take(big + 3.5f)) n++
             repeat(2) { if (take(big)) r++ }
             if (next > 1 && n == 1 && take(big + 2f)) n++
             if (missions > 0 && take(small + 5f)) m++
