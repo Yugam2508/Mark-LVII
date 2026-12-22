@@ -56,7 +56,7 @@ didn't and it goes into the next Mark.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
 
-## 5. Mark XCVII: a new PC finds your other copies
+## 5. Mark CVI: a new PC finds your other copies
 
 - [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button shows the setup checklist.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
@@ -67,5 +67,5 @@ didn't and it goes into the next Mark.
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
 - Screen recording and a few Windows settings are "unverified": Jarvis presses the key and says so rather than claiming success.
 - The Android app is checked for compile errors but has never been installed from here.
-- Marks LXII to XCVI were built in other sessions and are not listed here.
-- Mark XCVII (new PC finds your other copies) is only tested with fake folders; see section 5.
+- Marks LXII to CV were built in other sessions and are not listed here.
+- Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.

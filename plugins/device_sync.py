@@ -31,9 +31,11 @@ WHAT IS SHARED
       encrypted (secrets.enc). The passphrase stays on each computer and never goes into
       the shared copy. No passphrase: keys stay on the computer they were typed on.
     * Small memory files: memory/places.json and memory/protocols.json.
-    * With a passphrase, ALL of the above except settings.json is written encrypted
-      (long_term.enc, files/*.enc, handoff_*.json sealed; core/vault.py), so a public data
-      branch shows nothing personal. Without one, memory travels in plain text as before.
+    * With a passphrase, ALL of the above is written encrypted (long_term.enc, files/*.enc,
+      handoff_*.json sealed, and every setting inside secrets.enc; core/vault.py), so a public
+      data branch shows nothing personal. If it cannot be encrypted, nothing is written at all.
+    * Without a passphrase, memory and settings travel in plain text, which is refused when
+      GitHub says the repository is public.
 
 WHAT IS NOT SHARED, ON PURPOSE
     * Microphone and speakers, voice sensitivity, window scale — they belong to the machine.
@@ -79,6 +81,9 @@ SETTINGS_NAME = "settings.json"
 SECRETS_NAME = "secrets.enc"
 SEALED_NAME = "long_term.enc"          # long_term.json, encrypted, when a passphrase is set
 MEMORY_STUB = '["Memory is encrypted in long_term.enc. Update Jarvis on this computer to sync."]\n'
+# With a passphrase the settings travel inside secrets.enc, and settings.json is a stub like the
+# one above, for the same reason: names, projects, city and folders are nobody else's business.
+SETTINGS_STUB = '["Settings are encrypted in secrets.enc. Update Jarvis on this computer to sync."]\n'
 FILES_DIR = "files"
 INTERVAL_SECONDS = 60
 MAX_ROUNDS = 3
@@ -340,6 +345,17 @@ def classify(data: dict) -> tuple[dict, dict]:
     return shared, secrets
 
 
+def _classify_for(data: dict, seal: bool) -> tuple[dict, dict]:
+    """classify(), or with a passphrase everything as one encrypted store."""
+    shared, secrets = classify(data)
+    return ({}, {**shared, **secrets}) if seal else (shared, secrets)
+
+
+def _travels(flat: dict) -> dict:
+    """Without what belongs to one machine, whatever an older Jarvis put in the shared copy."""
+    return {k: v for k, v in flat.items() if not _is_per_machine(_unk(k))}
+
+
 # ── secrets: encrypted with the passphrase ───────────────────────────────────
 def _fernet(passphrase: str, salt: bytes):
     from cryptography.fernet import Fernet
@@ -381,8 +397,8 @@ def _crypto_ok() -> bool:
 
 # ── memory and files in the shared copy: plain, or sealed with the passphrase ──
 def _seal_memory(passphrase: str) -> bool:
-    """Memory, small files and handoff turns are encrypted whenever keys are: a passphrase is
-    set and the cryptography package is installed."""
+    """Everything is encrypted whenever a passphrase is set and the cryptography package is
+    installed. With a passphrase and no package, nothing is written (_round refuses)."""
     return bool(passphrase) and vault.available()
 
 
@@ -417,6 +433,52 @@ def _read_shared_memory(folder: Path, passphrase: str) -> dict | None:
             pass
         raise RuntimeError("The shared memory file is being synced right now; trying again later.")
     return data
+
+
+def _is_stub(path: Path) -> bool:
+    """A file left as a JSON list on purpose: its contents are in the encrypted file beside it."""
+    try:
+        return isinstance(json.loads(path.read_text(encoding="utf-8")), list)
+    except (OSError, ValueError):
+        return False
+
+
+def _read_shared_settings(folder: Path, passphrase: str) -> dict:
+    """The readable settings.json: everything without a passphrase, nothing once sealed."""
+    path = folder / SETTINGS_NAME
+    data = _read_json(path)
+    if data is not None or not path.exists():
+        return data or {}
+    if not _is_stub(path):
+        raise RuntimeError("The shared settings are being synced right now; trying again later.")
+    if not passphrase:
+        raise RuntimeError("The shared settings are encrypted; set the same sync passphrase "
+                           "as your other computer to read them. Nothing was changed.")
+    return {}
+
+
+def _read_secrets(folder: Path, passphrase: str) -> tuple[dict, bytes | None]:
+    """What secrets.enc holds. Raises rather than guess: a round that went on without it would
+    have to write what it could not encrypt, or read "can't open" as "deleted"."""
+    path = folder / SECRETS_NAME
+    if not path.exists():
+        return {}, None
+    try:
+        return decrypt_secrets(path.read_text(encoding="utf-8"), passphrase)
+    except WrongPassphrase:
+        raise RuntimeError("The shared keys are encrypted with a different passphrase than "
+                           "this computer's. Nothing was changed.")
+    except (OSError, ValueError, KeyError):
+        raise RuntimeError("secrets.enc could not be read right now; trying again later.")
+
+
+def _seal_handoffs(folder: Path, passphrase: str) -> None:
+    """Conversation turns an older Jarvis left in plain text: encrypt them where they are."""
+    for p in folder.glob("handoff_*.json"):
+        data = _read_json(p)
+        if data and "turns" in data:
+            data["sealed"] = vault.seal(data.pop("turns"), passphrase)
+            _write_atomic(p, json.dumps(data))
 
 
 def _read_shared_files(folder: Path, passphrase: str) -> dict:
@@ -539,6 +601,8 @@ def _forget_losses(folder: Path, base: dict) -> dict:
         base.pop("settings", None)
     if not (folder / SECRETS_NAME).exists():
         base.pop("secrets", None)
+        if _is_stub(folder / SETTINGS_NAME):       # the settings were in it too
+            base.pop("settings", None)
     if not (folder / FILES_DIR).exists():
         base.pop("files", None)
     return base
@@ -549,12 +613,13 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     note = ""
     base = _load_base()
     passphrase = _passphrase()
-    raw_set = _read_json(folder / SETTINGS_NAME)
-    if raw_set is None:
-        if (folder / SETTINGS_NAME).exists():
-            raise RuntimeError("The shared settings are being synced right now; trying again later.")
-        raw_set = {}
-    if _crypto_ok() and _replace_public_topics(raw_set, base.get("settings", {}), passphrase):
+    seal = bool(passphrase)
+    if seal and not (vault.available() and _crypto_ok()):
+        # Going on would put memory and settings in the shared copy in plain text.
+        raise RuntimeError("A sync passphrase is set, but this computer cannot encrypt: install the "
+                           "cryptography package (pip install cryptography). Nothing was changed.")
+    raw_set = _read_shared_settings(folder, passphrase)
+    if seal and _replace_public_topics(raw_set, base.get("settings", {}), passphrase):
         _status["topics_replaced"] = True
 
     # ours
@@ -565,12 +630,11 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     ours_cfg = config_manager.load_api_keys()
     if not ours_cfg and config_manager.CONFIG_FILE.exists():
         raise RuntimeError("This computer's settings can't be read right now; trying again in a minute.")
-    ours_set, ours_sec = classify(ours_cfg)
+    ours_set, ours_sec = _classify_for(ours_cfg, seal)
     base = _forget_losses(folder, base)
     ours_files = _local_files()
 
     # theirs
-    seal = _seal_memory(passphrase)
     shared_mem = folder / SHARED_NAME
     sealed_mem = folder / SEALED_NAME
     theirs_mem = _read_shared_memory(folder, passphrase)
@@ -580,37 +644,23 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
         theirs_mem = {}
         base = dict(base)
         base.pop("memory", None)
-    theirs_set = _readable(raw_set)
     theirs_files = _read_shared_files(folder, passphrase)
-
-    sync_secrets = bool(passphrase) and _crypto_ok()
-    theirs_sec, salt = {}, None
     sec_path = folder / SECRETS_NAME
-    if sync_secrets and sec_path.exists():
-        try:
-            theirs_sec, salt = decrypt_secrets(sec_path.read_text(encoding="utf-8"), passphrase)
-        except WrongPassphrase:
-            sync_secrets = False
-            note = " Keys not synced: the passphrase here differs from the other computer's."
-        except (OSError, ValueError, KeyError):
-            sync_secrets = False
-            note = " Keys not synced: secrets.enc could not be read."
-    elif passphrase and not _crypto_ok():
-        note = " Keys not synced: install the cryptography package (pip install cryptography)."
-    elif not passphrase:
+    base_set, base_sec = _readable(base.get("settings", {})), base.get("secrets", {})
+    if seal:
+        # Everything is one encrypted store. Settings an older Jarvis left readable are taken in.
+        opened, salt = _read_secrets(folder, passphrase)
+        theirs_set, theirs_sec = {}, _travels({**raw_set, **opened})
+        base_set, base_sec = {}, _travels({**base.get("settings", {}), **base_sec})
+    else:
         note = " Keys stay on each computer (no sync passphrase set)."
-
-    if sync_secrets:       # private settings an older Jarvis left readable: take them in as secrets
-        for k, v in raw_set.items():
-            if k not in theirs_set and not _is_per_machine(_unk(k)):
-                theirs_sec.setdefault(k, v)
+        theirs_set, theirs_sec, salt = _readable(raw_set), {}, None
 
     # merge
     mem, i1, o1 = merge(base.get("memory", {}), ours_mem, theirs_mem)
-    st, i2, o2 = merge_flat(_readable(base.get("settings", {})), ours_set, theirs_set)
+    st, i2, o2 = merge_flat(base_set, ours_set, theirs_set)
     fl, i3, o3 = merge_flat(base.get("files", {}), ours_files, theirs_files)
-    sec, i4, o4 = (merge_flat(base.get("secrets", {}), ours_sec, theirs_sec)
-                   if sync_secrets else ({}, 0, 0))
+    sec, i4, o4 = merge_flat(base_sec, ours_sec, theirs_sec) if seal else ({}, 0, 0)
 
     # write the shared copy
     if seal:
@@ -626,7 +676,11 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
             _write_atomic(shared_mem, MEMORY_STUB)
     elif mem != theirs_mem:
         _write_atomic(shared_mem, mem)
-    if st != raw_set:
+    if seal:
+        if not _is_stub(folder / SETTINGS_NAME):
+            _write_atomic(folder / SETTINGS_NAME, SETTINGS_STUB)
+        _seal_handoffs(folder, passphrase)
+    elif st != raw_set:
         _write_atomic(folder / SETTINGS_NAME, st)
     for name in set(fl) | set(theirs_files):
         p = folder / FILES_DIR / name
@@ -643,12 +697,11 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
             for q in (p, enc):
                 if q.exists():
                     q.unlink()
-    if sync_secrets and (sec != theirs_sec or not sec_path.exists()):
+    if seal and (sec != opened or not sec_path.exists()):
         _write_atomic(sec_path, encrypt_secrets(sec, passphrase, salt))
 
     if repo is not None:
-        host = platform.node() or "pc"
-        repo.commit(f"sync from {host}")
+        repo.commit("sync")                    # the history is public: no computer names in it
         if repo.ahead() and not repo.push():
             raise _Retry()
 
@@ -662,10 +715,10 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
             memory_manager.save_memory(copy.deepcopy(final_mem))
         memory_manager.recovery_done()
     with config_manager._lock:
-        now_set, now_sec = classify(config_manager._read_for_write())
+        now_set, now_sec = _classify_for(config_manager._read_for_write(), seal)
         final_set = st if now_set == ours_set else merge_flat(ours_set, now_set, st)[0]
         final_sec = None
-        if sync_secrets:
+        if seal:
             final_sec = sec if now_sec == ours_sec else merge_flat(ours_sec, now_sec, sec)[0]
         if final_set != now_set or (final_sec is not None and final_sec != now_sec):
             _apply_settings(final_set, final_sec)
@@ -674,12 +727,26 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     _write_local_files(now_files, final_fl)
 
     snap = {"v": 2, "where": _where(), "memory": mem, "settings": st, "files": fl}
-    if sync_secrets:
+    if seal:
         snap["secrets"] = sec
     elif base.get("secrets"):
         snap["secrets"] = base["secrets"]
     _write_atomic(SNAPSHOT_FILE, snap)
     return i1 + i2 + i3 + i4, o1 + o2 + o3 + o4, note
+
+
+_public: dict[str, bool] = {}
+
+
+def _is_public(remote: str) -> bool:
+    """True only when GitHub says anyone can read this repository. Asked once per run."""
+    if remote not in _public:
+        from core import gitsync
+        answer = gitsync.is_public_github(remote)
+        if answer is None:
+            return False
+        _public[remote] = answer
+    return _public[remote]
 
 
 def _own_device_files(folder: Path) -> dict[str, str]:
@@ -718,6 +785,11 @@ def sync_once(interactive: bool = False) -> str:
         if _method() == "git":
             from core import gitsync
             repo = gitsync.DataRepo(folder, _remote(), _branch())
+            if not _passphrase() and _is_public(_remote()):
+                _status.update(last_run=time.strftime("%H:%M:%S"), last_result=(
+                    "error: the data repository is public and no sync passphrase is set, so your "
+                    "memory would be readable by anyone. Set a passphrase to sync."))
+                return _status["last_result"]
             try:
                 repo.ensure(interactive=interactive)
             except gitsync.GitError as e:
@@ -839,8 +911,8 @@ PLUGIN_SETTINGS = {
          "type": "text"},
         {"key": "folder", "label": "Local folder (a cloud-drive folder, or where the git copy lives)",
          "type": "text", "placeholder": _default_folder("folder")},
-        {"key": "passphrase", "label": "Sync passphrase (same on every computer; shares your keys "
-                                       "encrypted; blank keeps keys on each computer)",
+        {"key": "passphrase", "label": "Sync passphrase (same on every computer; encrypts everything "
+                                       "shared; blank keeps keys on each computer)",
          "type": "password"},
     ],
     "action": {"label": "TEST & SYNC NOW", "run": _test},

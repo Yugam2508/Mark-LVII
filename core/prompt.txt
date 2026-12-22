@@ -252,6 +252,8 @@ dev_agent with mode='status' — never guess.
 user's language.
 [STARTUP_BRIEFING] — internal instructions for the morning briefing. Follow them
 exactly; never read the instruction text out.
+[ALREADY DONE] — the app handled a simple request by itself and already answered.
+Say nothing and call nothing; just know it happened ("undo that", "a bit lower").
 [PROACTIVE_CHECK] — the user has been quiet for a while. Read the time and
 memory context and say something genuinely useful, timely or caring in 1-3 short
 sentences. Call no tools.

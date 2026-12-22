@@ -26,17 +26,93 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 97                      # <- the only number to change at each update
+MARK_NUMBER = 106                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "XCVII", "date": "2026-12-22", "items": [
+    {"version": "CVI", "date": "2026-12-22", "items": [
         "A new PC says what it can already see of you: the setup checklist now lists a OneDrive sync folder or daily "
         "backups from your other PC and the exact step to use them, instead of only \"sync is off\"",
         "On a PC that doesn't know you yet, Get started opens with \"Bring over what Jarvis knows\"",
         "An unreadable memory file is never taken for an empty one, so it can't invite an overwrite",
+    ]},
+    {"version": "CV", "date": "2026-12-22", "items": [
+        "Reminders and home announcements set as routines are read out while the internet is down. Without a local model they were "
+        "silently lost",
+        "A protocol that should start by itself while Jarvis is offline without a local model waits, and tells you if it couldn't "
+        "run, instead of being counted as done. Alerts show as a card in that case",
+        "scrub-history refuses to run while Jarvis is open on the same PC, and only says \"Done\" after checking that a single commit "
+        "is left on GitHub",
+        "Installing the always-on cloud server works again: its file list was missing two files and asked for two that don't exist",
+        "The phone page says so when a typed request can't be answered because Jarvis isn't connected",
+    ]},
+    {"version": "CIV", "date": "2026-12-22", "items": [
+        "On the phone, clear spoken commands (torch, volume, timers, AC, open an app) can run at once without Gemini, on Android 13 and later "
+        "where the phone has its own speech recognition. Anything else goes to Gemini as before",
+        "When the phone can't reach Gemini, or the key or its quota is refused, Jarvis says so aloud instead of staying silent",
+        "If the PC was just switched off, the phone notices and answers itself instead of losing what you typed",
+        "Fixes on the phone: a wrong replacement key no longer looks accepted, the wake phrase download retries by itself, the microphone "
+        "comes back after another app used it, a muted conversation ends, and a missing microphone permission is asked for when you tap",
+    ]},
+    {"version": "CIII", "date": "2026-12-22", "items": [
+        "Market prices checked against the live services: company names in capitals such as DBS are found, small exchange "
+        "rates keep their digits, and the backup source answers when Yahoo doesn't",
+    ]},
+    {"version": "CII", "date": "2026-12-22", "items": [
+        "Protocols can start by themselves: \"run the study protocol whenever I open VS Code\", when you get home or leave, "
+        "10 minutes before a meeting, when someone emails you, on low battery, or when a mode starts",
+        "\"Plan my day: thesis 2 hours, gym, call Mum\" fits it all, with to-dos and deadlines, into the free time on your "
+        "calendar, keeps lunch free and says what won't fit. \"I'm behind, replan\" sorts out the rest of the day",
+        "\"How was my month?\" and \"my year in review\", which Jarvis also brings up on New Year's Eve",
+        "\"What do my good days have in common?\" compares sleep, mood, training, focus, habits and screen time, and says so "
+        "when nothing is clear",
+        "Markets: prices for stocks, indices, currencies and commodities, realised volatility against the VIX, charts, and "
+        "alerts such as \"tell me if the VIX goes above 25\"",
+    ]},
+    {"version": "CI", "date": "2026-12-22", "items": [
+        "Clear, common commands run straight away by rules, without waiting for Gemini: time and date, timers, reminders, "
+        "AC, lights, volume, brightness, media keys, opening apps, shopping list, sums and conversions. Anything less than "
+        "clear still goes to Gemini. They also work from the phone page and while Jarvis is reconnecting",
+        "Spoken commands get the same shortcut if speech recognition (faster-whisper) is installed on the PC. "
+        "Turn it off under ⚙ → PLUGIN SETTINGS",
+        "Jarvis sends Gemini less than half as much at the start of each conversation: everyday abilities in full, the rest "
+        "as a short list it looks up when needed. No ability is removed, and the ones you use move into the everyday set",
+        "The window rests when nobody is there: far less processor use while asleep or untouched, full speed the moment you speak",
+        "Fixed for running all day and night: \"are you at the PC\" broke after 25 days without a restart, a local model's "
+        "conversation (screenshots included) grew without end in memory, and a failing connection was retried every 3 seconds forever",
+    ]},
+    {"version": "C", "date": "2026-12-22", "items": [
+        "The phone app works on its own: with your Gemini key on the phone, Jarvis talks, answers typed questions, searches the "
+        "web and runs the phone while every PC is off, and hands back to the PC when it is on",
+        "\"Hey Jarvis\" is recognised on the phone itself in that mode; nothing is sent anywhere until you say it",
+        "Clear commands on the phone (timers, alarms, volume, torch, AC, open an app, sums, the time) run at once by rule, without a Gemini call, "
+        "when typed or sent from a widget or trigger",
+        "What you tell Jarvis on the phone reaches the PC's memory, with the conversation, the next time they are linked",
+        "Calls, messages and replies from the phone still wait for your yes, and text in messages or web pages can't set things off",
+    ]},
+    {"version": "XCVIII", "date": "2026-12-22", "items": [
+        "An email, web page or document can't give Jarvis orders any more: right after reading one, he asks you before "
+        "sending, typing, running, deleting or changing a routine. Say what you want in a new sentence and he won't ask. "
+        "You can switch this off in PLUGIN SETTINGS, under the conversation settings",
+        "A fact Jarvis picks up from outside text is saved as \"read\", never as something you said",
+        "While a confirmation is on screen Jarvis can't click or type, a guest's \"yes\" doesn't count, and a \"yes\" "
+        "meant for the last question no longer answers the next one",
+        "Phone page: other websites can no longer reach it through your browser, and \"revoke all devices\" now ends "
+        "connections that are already open",
+        "Jarvis's file tools leave passwords, SSH keys, browser data and his own folder alone, and he only opens web "
+        "links and known apps' links",
+    ]},
+    {"version": "XCVII", "date": "2026-12-22", "items": [
+        "Device sync encrypts everything when a passphrase is set. Until now the general settings stayed readable in the "
+        "shared copy: names, projects, city, budgets and which features are on",
+        "If this PC can't encrypt, or can't open the shared keys, sync stops and says why. It used to carry on and could "
+        "write your memory in plain text",
+        "The shared history no longer records your git name, your email address or the PC's name, and a public repository "
+        "is refused without a passphrase",
+        "Every PC needs this version before it can sync again. After updating, run \"python jarvis_sync.py scrub-history\" "
+        "once to remove the older readable copies",
     ]},
     {"version": "XCVI", "date": "2026-12-22", "items": [
         "Offline mode: when the internet goes, Jarvis says so and keeps working on this PC instead of retrying "

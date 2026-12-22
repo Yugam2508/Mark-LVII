@@ -114,6 +114,10 @@ class HudCanvas(QWidget):
         self._grid_key = None
         # Repaint throttle counter (idle frames drop to ~20 Hz — see _step()).
         self._paint_tick = 0
+        self._calm_every = 0.0      # see _calm_interval
+        self._calm_check = 0.0
+        self._last_paint = 0.0
+        self._active_at = time.time()
 
         # Live audio reactivity: _live_amp is written from the audio threads
         # (0.0–1.0), _amp_disp is the smoothed value the paint code reads.
@@ -410,14 +414,46 @@ class HudCanvas(QWidget):
                   or self.state in ("THINKING", "PROCESSING")
                   or (self.hud_style == "holo" and bool(self._holo.sats)
                       and now - max(s["fresh"] for s in self._holo.sats) < 6))
-        if _blinked or (self._paint_tick % 2 == 0 if active
-                        else self._paint_tick % 3 == 0):
+        if active:
+            self._active_at = now
+        if active or now >= self._calm_check:
+            self._calm_check = now + 1.0
+            self._calm_every = 0.0 if active else self._calm_interval()
+        if self._calm_every:
+            due = now - self._last_paint >= self._calm_every
+        else:
+            due = _blinked or self._paint_tick % (2 if active else 3) == 0
+        if due:
+            self._last_paint = now
             # Nothing is on screen when the window is hidden or minimised, so
             # rendering the avatar into it is pure waste — and this app is meant
             # to sit running all day. The animation state above keeps stepping,
             # so it picks up mid-motion instead of snapping when you come back.
             if self._on_screen():
                 self.update()
+
+    def _calm_interval(self) -> float:
+        """Seconds between frames when nothing is happening; 0 = the normal idle rate.
+
+        One frame of this picture costs about 20 ms of CPU, so a window left open on
+        an always-on PC used half a core day and night. The full rate is kept for
+        whoever is looking at it: speech, sound or thinking bring it back on the next
+        tick, a returning user within a second."""
+        try:
+            from core import presence
+            # Talking to Jarvis from the sofa is being here, too.
+            away = min(presence.idle_seconds(), time.time() - self._active_at)
+        except Exception:
+            away = 0.0
+        if away > 600:
+            return 1.0          # nobody has touched this PC for ten minutes
+        if away > 120:
+            return 0.25
+        try:
+            behind = not self.window().isActiveWindow()
+        except Exception:
+            behind = False
+        return 0.1 if behind or self.state == "SLEEPING" else 0.0
 
     def _on_screen(self) -> bool:
         """True only when this canvas can actually be seen by the user."""

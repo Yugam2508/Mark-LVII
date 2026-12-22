@@ -48,15 +48,30 @@ def player() -> Any:
 
 def say(instruction: str) -> bool:
     """Ask the assistant to say something now (phrased by the model, in the
-    user's language). False when no session is connected or nothing is bound."""
+    user's language). False when no session is connected, nothing is bound, or
+    there is no internet and no local model to follow an instruction."""
     fn = _say
-    if fn is None:
+    if fn is None or not can_phrase():
         return False
     try:
         fn(instruction)
         return True
     except Exception:
         return False
+
+
+def can_phrase() -> bool:
+    """False while only the offline command matcher is there: it ignores instructions."""
+    check = getattr(_assistant, "can_phrase", None)
+    return bool(check()) if callable(check) else True
+
+
+def tell(text: str, instruction: str) -> bool:
+    """say(instruction), or `text` read out word for word when nothing can phrase it."""
+    if can_phrase():
+        return say(instruction)
+    plain = getattr(_assistant, "say_plain", None)
+    return bool(plain(text)) if callable(plain) else False
 
 
 def show(title: str, text: str) -> None:

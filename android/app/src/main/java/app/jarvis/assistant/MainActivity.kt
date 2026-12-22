@@ -40,7 +40,8 @@ class MainActivity : Activity() {
     private fun runShortcut(i: Intent?) {
         val action = i?.getStringExtra(Shortcuts.EXTRA_RUN) ?: return
         i.removeExtra(Shortcuts.EXTRA_RUN)
-        if (!Prefs(this).paired) return
+        // This screen can be opened by any app on the phone, so only the app's own shortcuts are run from here.
+        if (!Prefs(this).usable || action !in Shortcuts.ACTIONS) return
         android.widget.Toast.makeText(this, Quick.run(this, action, "shortcut"), android.widget.Toast.LENGTH_SHORT).show()
     }
 
@@ -58,18 +59,18 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (Prefs(this).paired && tab != TAB_CORE) { tab = TAB_CORE; show() } else @Suppress("DEPRECATION") super.onBackPressed()
+        if (Prefs(this).usable && tab != TAB_CORE) { tab = TAB_CORE; show() } else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     /** Builds the frame once and swaps what's inside it. */
     private fun show() {
         setup = null
-        val paired = Prefs(this).paired
+        val paired = Prefs(this).usable
         val s = HudShell(this, withNav = paired) { i -> if (i != tab) { tab = i; show() } }
         shell = s
         setContentView(s)
         val view: View = if (!paired) {
-            s.setScreen("LINK // HANDSHAKE", "Phone ↔ PC pairing required", 0)
+            s.setScreen("LINK // HANDSHAKE", "Link a PC, or run on this phone", 0)
             PairPanel(this, autoConnect = Prefs(this).canAutoConnect && !triedAuto) { show() }.also { triedAuto = true }
         } else {
             LinkService.start(this)
@@ -78,7 +79,7 @@ class MainActivity : Activity() {
                 TAB_SYSTEMS -> { s.setScreen("SYSTEMS // NODES", "Polling telemetry", 3); SystemsPanel(this, s) }
                 TAB_PROTOCOLS -> { s.setScreen("PROTOCOLS", "Running diagnostics", 4); SetupPanel(this, s) { show() }.also { setup = it } }
                 else -> {
-                    s.setScreen("CORE // ${if (Hub.connected) "ONLINE" else "STANDBY"}", "Voice channel", 1)
+                    s.setScreen("CORE // ${if (Hub.connected || Solo.active(this)) "ONLINE" else "STANDBY"}", "Voice channel", 1)
                     ConversationPanel(this, listenOnShow = intent?.action == Intent.ACTION_ASSIST, onUnpaired = { show() },
                         onOpenComms = { tab = TAB_COMMS; show() }, shell = s)
                 }
@@ -112,7 +113,7 @@ class MainActivity : Activity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == 1 && Prefs(this).paired) showSetup()
+        if (item.itemId == 1 && Prefs(this).usable) showSetup()
         return true
     }
 

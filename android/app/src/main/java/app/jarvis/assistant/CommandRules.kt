@@ -1,0 +1,267 @@
+package app.jarvis.assistant
+
+import org.json.JSONObject
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.regex.Matcher
+import java.util.regex.Pattern
+
+/**
+ * Clear, common commands settled by rules, at once and without a Gemini call: "AC off", "set a timer for ten minutes",
+ * "volume 30", "what time is it". Typed text, widget buttons and triggers come through here first when the phone is on
+ * its own; what no rule matches goes to Gemini, and so does a command whose tool failed.
+ *
+ * When in doubt it is not ours: a pattern must match the WHOLE request, and a hint of anything more returns null.
+ * [match] is the phone's copy of the PC's rules (core/quick_commands.py) and must pass the same cases
+ * (quick_commands_cases.json), so both understand the same sentences. [onPhone] then says what each means here.
+ */
+object CommandRules {
+    /** In the PC's words: a tool with its arguments, or with no tool, [say] is the answer. */
+    class Quick(val tool: String = "", val args: Map<String, Any> = emptyMap(), val say: String = "", val seconds: Long = 0)
+    /** On this phone: a tool of [PhoneTools], or with no tool, [say]. With a tool and no [say], the tool's own words are used. */
+    class Hit(val tool: String = "", val args: JSONObject = JSONObject(), val say: String = "")
+
+    // ── small parsers (core/offline_brain.py) ────────────────────────────────
+
+    private val WORDS = mapOf("a" to 1, "an" to 1, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7,
+        "eight" to 8, "nine" to 9, "ten" to 10, "eleven" to 11, "twelve" to 12, "fifteen" to 15, "twenty" to 20, "twenty five" to 25,
+        "thirty" to 30, "forty" to 40, "forty five" to 45, "fifty" to 50, "sixty" to 60, "ninety" to 90, "half" to 50, "max" to 100,
+        "maximum" to 100, "full" to 100, "hundred" to 100, "a hundred" to 100)
+    private val NUM = "\\d+(?:\\.\\d+)?|" + WORDS.keys.map { it.replace(" ", "[\\s-]") }.sortedByDescending { it.length }.joinToString("|")
+    private const val UNITS = "seconds?|secs?|minutes?|mins?|hours?|hrs?"
+    private const val CLOCK = "\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)?(?:\\s*o'?clock)?"
+    private val N = "(?<n>$NUM)"
+    private const val UNIT = "(?<unit>$UNITS)"
+    private const val AT = "(?<at>$CLOCK)"
+    private const val LVL = "(?<what>volume|sound|brightness|screen brightness)"
+
+    private fun number(word: String): Double? = word.trim().lowercase().replace(Regex("[\\s-]+"), " ").let { WORDS[it]?.toDouble() ?: it.toDoubleOrNull() }
+
+    fun isNumber(word: String) = number(word) != null
+
+    private val LEAD = Regex("^(?:(?:hey|ok|okay|hi|yo)[\\s,]+)?(?:jarvis\\b[\\s,.!]*)?(?:(?:please|can you|could you|would you|will you|i want you to|just)\\s+)*", RegexOption.IGNORE_CASE)
+    private val TAIL = Regex("[\\s,]*(?:\\b(?:please|for me|thanks|thank you|jarvis)\\b[\\s,.!?]*)+$", RegexOption.IGNORE_CASE)
+
+    /** The request without the name, the politeness and the full stop. */
+    fun clean(text: String): String {
+        val t = text.trim().replace(Regex("\\s+"), " ").replaceFirst(LEAD, "")
+        return t.replace(TAIL, "").ifEmpty { t }.trim(' ', '.', '!', '?', ',')
+    }
+
+    private fun seconds(amount: String, unit: String): Double? = number(amount)?.let { n -> when (unit.lowercase()[0]) { 's' -> n; 'h' -> n * 3600; else -> n * 60 } }
+
+    private val TIME = Pattern.compile("(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?(?:\\s*o'?clock)?")
+
+    /** The next time the clock shows this: "5pm", "17:30", "7" (the coming 7 o'clock). */
+    private fun clock(text: String, now: LocalDateTime): LocalDateTime? {
+        val m = TIME.matcher(text.trim().lowercase()); if (!m.matches()) return null
+        var h = m.group(1)!!.toInt(); val mi = m.group(2)?.toInt() ?: 0; val half = m.group(3)?.replace(".", "") ?: ""
+        if (mi > 59 || h > 23 || (half.isNotEmpty() && h !in 1..12)) return null
+        if (half.isNotEmpty()) h = h % 12 + if (half == "pm") 12 else 0
+        val t = now.withHour(h).withMinute(mi).withSecond(0).withNano(0)
+        if (!t.isAfter(now) && half.isEmpty() && h < 12 && t.plusHours(12).isAfter(now)) return t.plusHours(12)
+        return if (t.isAfter(now)) t else t.plusDays(1)
+    }
+
+    private fun fmt(t: LocalDateTime, pattern: String) = t.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
+    private fun time(t: LocalDateTime) = fmt(t, "h:mm") + if (t.hour < 12) " AM" else " PM"
+
+    // ── what sends a request to Gemini instead ───────────────────────────────
+
+    private fun words(p: String) = Regex("\\b(?:$p)\\b", RegexOption.IGNORE_CASE)
+    private val REPEATS = words("every|each|daily|weekly|monthly|weekdays?|weekends?|whenever|when|if|unless|until|before|after|then")
+    private val OTHER_DAY = words("(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|next|week|month|january|february|march|april|june|july|august|" +
+        "september|october|november|december|\\d{1,2}(?:st|nd|rd|th)")
+    private val NOT_AN_APP = words("and|then|to|from|in|on|with|for|of|that|this|it|my|your|a|an|new|last|latest|file|files|folder|document|pdf|tab|tabs|page|" +
+        "window|door|gate|blinds?|curtains?|garage|windows|everything|all|app|apps|link|image|photo|picture|report|email|emails")
+    private val WEBSITES = Regex("\\b(?:youtube|gmail|google|netflix|reddit|twitter|instagram|facebook|website|web ?page)\\b|\\.(?:com|org|net|sg|io)\\b", RegexOption.IGNORE_CASE)
+    private val NOT_A_ROOM = words("and|except|but|all|traffic|flash|head|torch")
+
+    // ── the rules ────────────────────────────────────────────────────────────
+
+    /** A match in which the alternatives (on, on2, on3) read as one group. */
+    private class Found(val m: Matcher, val names: Set<String>) {
+        operator fun get(name: String): String? = listOf(name, name + "2", name + "3").filter { it in names }.firstNotNullOfOrNull { m.group(it) }
+    }
+    private class Rule(pattern: String, val then: (Found, LocalDateTime) -> Quick?) {
+        val rx: Pattern = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE)
+        val names = Regex("\\(\\?<([a-z]\\w*)>").findAll(pattern).map { it.groupValues[1] }.toSet()
+    }
+
+    private fun reminder(at: LocalDateTime, msg: String, blank: String, now: LocalDateTime, seconds: Long): Quick? {
+        if (REPEATS.containsMatchIn(msg) || OTHER_DAY.containsMatchIn(msg)) return null
+        val day = when (at.toLocalDate()) { now.toLocalDate() -> ""; now.toLocalDate().plusDays(1) -> " tomorrow"; else -> " on " + fmt(at, "d MMMM") }
+        val what = if (msg.isNotEmpty()) "I'll remind you" else if (blank == "Alarm") "Alarm set" else "Timer set, ends"
+        return Quick("reminder", mapOf("date" to fmt(at, "yyyy-MM-dd"), "time" to fmt(at, "HH:mm"), "message" to msg.ifEmpty { blank }), "$what at ${time(at)}$day.", seconds)
+    }
+
+    private val inReminder = { m: Found, now: LocalDateTime ->
+        val s = seconds(m["n"]!!, m["unit"]!!)?.toLong() ?: 0
+        if (s <= 0 || s > 30 * 86400L) null else {
+            val at = now.plusSeconds(s)     // the PC's reminders fire on whole minutes, never early
+            val up = if (at.second == 0 && at.nano == 0) at else at.withSecond(0).withNano(0).plusMinutes(1)
+            reminder(up, (m["msg"] ?: "").trim(), "Your timer is up", now, s)
+        }
+    }
+    private val atReminder = { m: Found, now: LocalDateTime ->
+        clock(m["at"]!!, now)?.let { t ->
+            val at = if (m["day"].equals("tomorrow", true)) t.with(now.toLocalDate()).plusDays(1) else t
+            reminder(at, (m["msg"] ?: "").trim(), "Alarm", now, 0)
+        }
+    }
+
+    private fun setting(action: String, say: String) = { _: Found, _: LocalDateTime -> Quick("computer_settings", mapOf("action" to action), say) }
+    private fun kind(m: Found) = if (m["what"]!!.lowercase().contains("bright")) "brightness" else "volume"
+    private fun title(s: String) = s.replaceFirstChar { it.uppercase() }
+
+    private val level = { m: Found, _: LocalDateTime ->
+        number(m["n"]!!)?.takeIf { it in 0.0..100.0 }?.toInt()?.let { Quick("computer_settings", mapOf("action" to kind(m) + "_set", "value" to "$it"), "${title(kind(m))} at $it.") }
+    }
+    private val step = { m: Found, _: LocalDateTime ->
+        val way = if (m["dir"]!!.lowercase() in setOf("up", "raise", "increase")) "up" else "down"
+        val n = m["n"]?.let { number(it) }?.toInt()?.takeIf { it > 0 } ?: 10
+        Quick("computer_settings", mapOf("action" to "${kind(m)}_$way", "value" to "$n"), "${title(kind(m))} $way.")
+    }
+
+    private val ac = { m: Found, _: LocalDateTime -> m["on"]!!.lowercase().let { Quick("aircon", mapOf("action" to "send", "command" to it), "AC $it.") } }
+    private val acTemp = { m: Found, _: LocalDateTime ->
+        number(m["n"]!!)?.takeIf { it in 16.0..30.0 && it % 1 == 0.0 }?.toInt()?.let { Quick("aircon", mapOf("action" to "send", "temperature" to it), "AC at $it.") }
+    }
+    private val acLater = { m: Found, now: LocalDateTime ->
+        val cmd = m["on"]!!.lowercase()
+        if (m["unit"] != null) {
+            val mins = (seconds(m["n"]!!, m["unit"]!!) ?: 0.0) / 60
+            if (mins !in 1.0..1440.0) null else Quick("aircon", mapOf("action" to "schedule", "command" to cmd, "in_minutes" to (if (mins % 1 == 0.0) mins.toInt() else mins)), "AC $cmd in ${m["n"]} ${m["unit"]}.")
+        } else clock(m["at"]!!, now)?.let { Quick("aircon", mapOf("action" to "schedule", "command" to cmd, "at" to fmt(it, "yyyy-MM-dd'T'HH:mm")), "AC $cmd at ${time(it)}.") }
+    }
+    private val light = { m: Found, _: LocalDateTime ->
+        val where = (m["where"] ?: "").trim(); val on = m["on"]!!.lowercase()
+        if (NOT_A_ROOM.containsMatchIn(where) || where.split(" ").size > 3) null
+        else "$where ${m["thing"]}".trim().let { Quick("home_assistant", mapOf("action" to "turn_$on", "target" to it), "${title(it.lowercase())} $on.") }
+    }
+
+    private fun app(m: Found): String? = m["app"]!!.trim().takeUnless { it.split(" ").size > 3 || NOT_AN_APP.containsMatchIn(it) || WEBSITES.containsMatchIn(it) }
+
+    private val sum = { m: Found, _: LocalDateTime ->
+        var e = m["e"]!!.trim().replace(Regex("(\\d+(?:\\.\\d+)?)\\s*(?:%|percent) of\\s+", RegexOption.IGNORE_CASE), "$1/100 * ")
+        for ((a, b) in listOf("\\btimes\\b|\\bmultiplied by\\b|×|(?<=\\d)\\s*x\\s*(?=\\d)" to "*", "\\bdivided by\\b|\\bover\\b|÷" to "/", "\\bplus\\b" to "+", "\\bminus\\b" to "-",
+            "\\bsquared\\b" to "^2", "\\bcubed\\b" to "^3", "\\bto the power of\\b" to "^", "\\bsquare root of\\s+(\\S+)" to "sqrt($1)"))
+            e = e.replace(Regex(a, RegexOption.IGNORE_CASE), b)
+        e = e.removePrefix("the ")
+        if (e.none { it.isDigit() } || !Regex("[-+*/^(]").containsMatchIn(e)) null
+        else Sums.evaluate(e)?.let { Quick("physics_calc", mapOf("expression" to e), "That's ${Sums.show(it)}.") }
+    }
+    private val convert = { m: Found, _: LocalDateTime ->
+        val a = m["a"]!!.trim(); val b = m["b"]!!.trim()
+        Sums.convert(a, b)?.let { Quick("physics_calc", mapOf("expression" to a, "unit" to b), "$a is ${Sums.show(it)} $b.") }
+    }
+
+    private const val AC = "(?:the |my )?(?:ac|a\\.c\\.|a/c|air ?con|air ?conditioner|air ?conditioning)"
+    private const val ON = "(?<on>on|off)"
+    private const val PUT = "(?:turn|switch|put)"
+    private const val LIGHT = "(?:the |my )?(?<where>(?:[\\w']+ ){0,3}?)(?<thing>lights?|lamps?)"
+    private const val MUSIC = "(?:the |this |my )?(?:music|song|track|video|playback)"
+
+    private val RULES: List<Rule> by lazy { listOf(
+        Rule("(?:what(?:'s| is) the time|what time is it|time)(?: now| right now)?") { _, now -> Quick(say = "It's ${time(now)}.") },
+        Rule("(?:what(?:'s| is) (?:the|today's) date|what day is it)(?: today)?") { _, now -> Quick(say = "It's ${fmt(now, "EEEE, d MMMM yyyy")}.") },
+        Rule("$PUT $ON $AC|$PUT $AC (?<on2>on|off)|$AC (?<on3>on|off)", ac),
+        Rule("(?:(?:set|turn|put|change|make) )?$AC (?:to |at )?$N(?: ?°(?: ?c)?| degrees?(?: celsius)?)?", acTemp),
+        Rule("$PUT $ON $AC (?:in $N $UNIT|at $AT)|$PUT $AC (?<on2>on|off) (?:in (?<n2>$NUM) (?<unit2>$UNITS)|at (?<at2>$CLOCK))", acLater),
+        Rule("$PUT $ON $LIGHT", light),
+        Rule("$PUT $LIGHT $ON", light),
+        Rule("(?:set |put |turn )?(?:the |my )?$LVL(?: up| down)? (?:to |at )?$N(?: ?%| percent)?", level),
+        Rule("(?<dir>raise|increase|lower|reduce|decrease) (?:the )?$LVL(?: by $N(?: ?%| percent)?)?", step),
+        Rule("(?:turn )?(?:the )?$LVL (?<dir>up|down)(?: by $N(?: ?%| percent)?)?", step),
+        Rule("turn (?<dir>up|down) (?:the )?$LVL(?: by $N(?: ?%| percent)?)?", step),
+        Rule("mute(?: the)?(?: sound| volume| pc| computer)?", setting("mute", "Muted.")),
+        Rule("unmute(?: the)?(?: sound| volume| pc| computer)?", setting("unmute", "Sound on.")),
+        Rule("(?:play|pause|resume) $MUSIC", setting("media_play_pause", "Done.")),
+        Rule("(?:play |go to )?(?:the )?next (?:song|track)|skip (?:the |this )?(?:song|track)", setting("media_next", "Next track.")),
+        Rule("(?:play |go to )?(?:the )?(?:previous|last) (?:song|track)", setting("media_previous", "Previous track.")),
+        Rule("(?:take a )?screenshot", setting("screenshot", "")),
+        Rule("lock (?:the |my |this )?(?:pc|computer|screen|laptop)", setting("lock_screen", "Locked.")),
+        Rule("turn (?:off (?:the |my )?(?:screen|display|monitor)|(?:the |my )?(?:screen|display|monitor) off)", setting("sleep_display", "Screen off.")),
+        Rule("(?:set |start )?(?:a |an )?(?:timer|alarm) (?:for |in )?$N[\\s-]?$UNIT(?: (?:to|for) (?<msg>.+))?", inReminder),
+        Rule("(?:set |start )?(?:a |an )?$N[\\s-]?$UNIT timer", inReminder),
+        Rule("remind me in $N $UNIT (?:to|that|about) (?<msg>.+)", inReminder),
+        Rule("remind me (?:to|that|about) (?<msg>.+) in $N $UNIT", inReminder),
+        Rule("(?:wake me(?: up)?|(?:set )?(?:a |an )?alarm)(?: (?<day>today|tomorrow))? (?:at|for) $AT", atReminder),
+        Rule("remind me(?: (?<day>today|tomorrow))? at $AT (?:to|that|about) (?<msg>.+)", atReminder),
+        Rule("remind me (?:to|that|about) (?<msg>.+?)(?: (?<day>today|tomorrow))? at $AT", atReminder),
+        Rule("(?:add|put) (?<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?") { m, _ ->
+            m["i"]!!.trim().let { if (WEBSITES.containsMatchIn(it)) null else Quick("shopping_list", mapOf("action" to "add", "items" to it), "Added $it.") } },
+        Rule("convert (?<a>.+?) (?:to|into|in) (?<b>.+)", convert),
+        Rule("(?:what(?:'s| is)|calculate|how much is) (?<e>.+)", sum),
+        Rule("(?:close|quit|exit) (?<app>[\\w .+&'-]{2,40})") { m, _ -> app(m)?.let { Quick("computer_control", mapOf("action" to "close_app", "app_name" to it), "Closed $it.") } },
+        Rule("(?:open|launch) (?:up )?(?:the )?(?<app>[\\w .+&'-]{2,40}?)(?: app)?") { m, _ -> app(m)?.let { Quick("open_app", mapOf("app_name" to it), "Opening $it.") } },
+    ) }
+
+    /** What the PC's rules make of this, or null: it is Gemini's. */
+    fun match(text: String, now: LocalDateTime = LocalDateTime.now()): Quick? {
+        val raw = text.trim().replace('’', '\'')
+        if (raw.isEmpty() || raw.length > 200 || raw.startsWith("[")) return null
+        val t = clean(raw)
+        return RULES.firstNotNullOfOrNull { r -> r.rx.matcher(t).let { if (it.matches()) r.then(Found(it, r.names), now) else null } }
+    }
+
+    // ── on this phone ────────────────────────────────────────────────────────
+
+    private val PC = words("pc|computer|laptop|monitor")
+
+    /** Things only a phone has, tried first. */
+    private val OWN: List<Pair<Regex, (MatchResult) -> Hit>> = listOf(
+        Regex("(?:(?:turn|switch) (on|off) (?:the |my )?(?:torch|flash ?light)|(?:(?:turn|switch) )?(?:the |my )?(?:torch|flash ?light) (on|off))") to { m ->
+            (m.groupValues[1] + m.groupValues[2] == "on").let { Hit("flashlight", args("on" to it), if (it) "Torch on." else "Torch off.") } },
+        Regex("(?:(?:turn|switch) (on|off) (?:do not disturb|dnd)|(?:(?:turn|switch) )?(?:do not disturb|dnd) (on|off))") to { m ->
+            (m.groupValues[1] + m.groupValues[2] == "on").let { Hit("dnd", args("on" to it), if (it) "Do Not Disturb on." else "Do Not Disturb off.") } },
+        Regex("(?:put |set |switch )?(?:my |the )?(?:phone )?(?:to |on |in )?(silent|vibrate)(?: mode)?") to { m -> Hit("ringer", args("mode" to m.groupValues[1]), if (m.groupValues[1] == "silent") "On silent." else "On vibrate.") },
+        Regex("lock (?:the |my |this )?(?:phone|screen)") to { _ -> Hit("lock", say = "Locked.") },
+        Regex("(?:how many steps (?:today|have i (?:done|taken|walked)(?: today)?)|(?:my )?steps today)") to { _ -> Hit("steps") },
+        Regex("(?:what(?:'s| is) (?:my|the) (?:phone's |phone )?battery(?: level)?|how much battery (?:do i have|is left)|battery level)") to { _ -> Hit("status") },
+    )
+
+    private fun args(vararg p: Pair<String, Any>) = JSONObject().apply { p.forEach { put(it.first, it.second) } }
+
+    /** What to do on this phone, or null when it takes Gemini (or the PC, which Gemini can leave it for). */
+    fun onPhone(text: String, now: LocalDateTime = LocalDateTime.now()): Hit? {
+        if (text.trim().startsWith("[") || PC.containsMatchIn(text)) return null
+        val t = clean(text.replace('’', '\'')).lowercase()
+        OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
+        val q = match(text, now) ?: return null
+        return when (q.tool) {
+            "", "physics_calc" -> Hit(say = q.say)
+            "aircon" -> if (q.args["action"] != "send") null else Hit("remote", args("device" to "ac", "button" to (q.args["command"] ?: "temp_${q.args["temperature"]}")))
+            "open_app" -> Hit("open_app", args("name" to q.args["app_name"]!!), q.say)
+            "reminder" -> remind(q, now)
+            "computer_settings" -> when (q.args["action"]) {
+                "volume_set" -> Hit("volume", args("level" to (q.args["value"] as String).toInt()), q.say)
+                "volume_up", "volume_down" -> if (t.any { it.isDigit() } || " by " in t) null else Hit("volume", args("direction" to (if (q.args["action"] == "volume_up") "up" else "down")), q.say)
+                "mute" -> Hit("volume", args("level" to 0), q.say)
+                "media_play_pause" -> if (t.startsWith("pause")) Hit("media", args("key" to "pause"), "Paused.") else Hit("media", args("key" to "play"), "Playing.")
+                "media_next" -> Hit("media", args("key" to "next"), q.say)
+                "media_previous" -> Hit("media", args("key" to "previous"), q.say)
+                "screenshot" -> Hit("screenshot")
+                else -> null
+            }
+            else -> null
+        }
+    }
+
+    /** The phone's clock app keeps timers to the second, and alarms for the next 24 hours only. */
+    private fun remind(q: Quick, now: LocalDateTime): Hit? {
+        val msg = q.args["message"] as String
+        if (q.seconds > 0) {
+            if (q.seconds > 86400) return null
+            val timer = msg == "Your timer is up"
+            return Hit("timer", args("seconds" to q.seconds.toInt(), "label" to (if (timer) "" else msg)), if (timer) "Timer set for ${length(q.seconds)}." else "I'll remind you in ${length(q.seconds)}.")
+        }
+        val at = LocalDateTime.parse("${q.args["date"]}T${q.args["time"]}")
+        if (Duration.between(now, at).seconds > 86400) return null
+        return Hit("alarm", args("hour" to at.hour, "minute" to at.minute, "label" to (if (msg == "Alarm") "" else msg)), q.say)
+    }
+
+    private fun length(s: Long): String = listOf(s / 3600 to "hour", s % 3600 / 60 to "minute", s % 60 to "second").filter { it.first > 0 }.joinToString(" ") { "${it.first} ${it.second}${if (it.first == 1L) "" else "s"}" }
+}

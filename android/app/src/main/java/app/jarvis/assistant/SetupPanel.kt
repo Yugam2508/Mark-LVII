@@ -28,6 +28,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
     private val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val clearances = HudPanel(activity)
     private val voice = HudPanel(activity)
+    private val brain = BrainPanel(activity) { onForgetOrRefresh() }
     private val update = HudPanel(activity)
     private val automation = HudPanel(activity, Hud.AMBER)
     private val ruleList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -45,7 +46,8 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         col.setPadding(side, Hud.dpi(activity, 4), side, Hud.dpi(activity, 16))
         addView(col)
         val lp = { top: Int -> LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, top) } }
-        col.addView(clearances, lp(4))
+        col.addView(brain, lp(4))
+        col.addView(clearances, lp(10))
         col.addView(voice, lp(10))
         buildAutomation(lp)
         col.addView(automation, lp(10))
@@ -66,8 +68,14 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         })
         col.addView(sever, lp(14))
         refresh()
-        listOf(clearances, voice, automation, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
+        listOf(brain, clearances, voice, automation, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
         booted = true
+    }
+
+    /** A key was added or removed: without a PC or a key the app goes back to its first screen. */
+    private fun onForgetOrRefresh() {
+        shell?.setLink(Hub.connected)
+        if (!Prefs(activity).usable) onForget() else { refresh(); if (Prefs(activity).openMic) LinkService.start(activity, listen = true) }
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); Updater.add(this); Updater.check(activity) }
@@ -186,6 +194,10 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             voice.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         fun restart() { LiveAudio.stop(); if (prefs.openMic) LinkService.start(activity, listen = true) }
+        if (prefs.hasKey && Build.VERSION.SDK_INT >= 33) toggle("Quick spoken commands", if (prefs.quickVoice) "“Torch on”, “AC off” run at once on this phone, without Gemini" else "Everything you say goes to Gemini", prefs.quickVoice) {
+            prefs.quickVoice = it; refresh() }
+        if (prefs.hasKey && prefs.paired) toggle("Always answer on this phone", if (prefs.phoneOnly) "The PC is left alone even when it is on" else "The PC answers when it is on", prefs.phoneOnly) {
+            prefs.phoneOnly = it; LiveAudio.routeCheck(); LinkService.refresh(activity, force = true); shell?.setLink(Hub.connected); refresh() }
         toggle("Always listening", "Open mic, also in the background", prefs.openMic) {
             prefs.openMic = it
             if (it) LinkService.start(activity, listen = true) else LiveAudio.stop()

@@ -111,7 +111,9 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
-from core import outcome
+from core import offline_brain, outcome
+from core import quick_commands
+from core import toolset
 from core import voicectl as _vc
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
@@ -130,6 +132,7 @@ from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
+from core                      import injection_guard
 from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
@@ -142,6 +145,9 @@ from core.wake_word            import (
 # How long the assistant stays awake with no user speech before it auto-sleeps
 # again (wake-word mode only).
 WAKE_SLEEP_TIMEOUT = 120.0   # seconds (2 minutes)
+
+# How long a rule waits for its tool before saying "On it" (core/quick_commands.py).
+QUICK_LIMIT = 6.0
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
@@ -737,6 +743,12 @@ class JarvisLive:
         self._session_tg: asyncio.TaskGroup | None = None
         self._tools_running        = 0
         self._cancelled_calls: set[str] = set()   # calls the server withdrew
+        # Abilities this user keeps using, declared in full (core/toolset.py). Read
+        # once: a resumed session expects the tools it began with.
+        self._favourite_tools      = toolset.learned()
+        self._quick                = quick_commands.Ledger()   # done by a voice rule just now
+        self._voice_rules          = None    # core/voice_rules.Listener; False = not available here
+        self._spoke_at             = -1e9    # when Jarvis last finished a sentence (monotonic)
         self._quiet_reconnect      = False   # the server's own ~10-minute rotation: no log lines
         self._no_audio_said: set[str] = set()     # "input"/"output" missing, said once
         # Transcript-driven mouth shapes for the avatar. Fed from the receive
@@ -806,6 +818,7 @@ class JarvisLive:
         self.ui.on_voice_change   = self._on_voice_change     # voice picker → rebuild session
         self.ui.on_audio_device_change = self._on_audio_device_change
         self._reconnect_event: asyncio.Event | None = None
+        self._setup_failures = 0      # sessions in a row that died right after connecting
         self._reconnect_keep = True   # False → next rebuild drops the resumption handle
 
         # ── Session resumption ─────────────────────────────────────────
@@ -901,7 +914,7 @@ class JarvisLive:
                 ready=self._routine_ready,
                 idle_seconds=lambda: time.monotonic() - self._last_user_speech,
                 say=self._routine_say,
-                prompt=self.plugin_say,
+                prompt=self._routine_prompt,
                 builtin=self._routine_builtin,
                 log=self.ui.write_log,
             ))
@@ -1067,6 +1080,13 @@ class JarvisLive:
             print(f"[ToolCatalog] {e}")
             return []
 
+    def _find_declaration(self, name: str) -> dict | None:
+        """One ability's declaration, wherever it lives; None when it is unknown or switched off."""
+        return next((d for d in TOOL_DECLARATIONS + self._tool_catalog() if d["name"] == name), None)
+
+    def _ability_names(self) -> list[str]:
+        return [d["name"] for d in TOOL_DECLARATIONS + self._tool_catalog()]
+
     def _run_tool_for_plugin(self, name: str, parameters: dict) -> str:
         """Run one of the assistant's tools on behalf of an orchestrating plugin.
 
@@ -1086,6 +1106,9 @@ class JarvisLive:
         # tool that RAN by the screen agent, which only recognises status lines.
         from core import outcome
         parameters = parameters or {}
+        waiting = injection_guard.blocked_by_pending(name, parameters)
+        if waiting:
+            return waiting
         try:
             if self._action_registry.has(name):
                 return self._action_registry.run(name, parameters,
@@ -1167,11 +1190,19 @@ class JarvisLive:
         return True
 
     def _routine_say(self, text: str) -> None:
+        if not self.can_phrase():
+            self.say_plain(f"Reminder: {text}")
+            return
         self.plugin_say(
             "[REMINDER — the user asked earlier to be reminded of this now]\n"
             f"{text}\n"
             "Remind them now, briefly, in the language they speak with you. Do not call any tools."
         )
+
+    def _routine_prompt(self, text: str) -> None:
+        if not self.can_phrase():
+            raise RuntimeError("no internet, and no local model to carry it out")
+        self.plugin_say(text)
 
     def _routine_builtin(self, name: str, options: dict) -> None:
         loop = getattr(self, "_loop", None)
@@ -1189,7 +1220,7 @@ class JarvisLive:
 
     async def _routine_checkin(self, options: dict) -> None:
         """The proactive check-in, when the routine says the moment has come."""
-        if not self.session:
+        if not self.session or not self.can_phrase():
             return
         self._proactive.mark_triggered()
         try:
@@ -1304,6 +1335,32 @@ class JarvisLive:
             asyncio.run_coroutine_threadsafe(_say(), loop)
         except Exception as e:
             print(f"[PluginSay] {e}")
+
+    def can_phrase(self) -> bool:
+        """False while the internet is gone and only the command matcher answers: it
+        ignores everything the app asks for (core/offline_brain.py)."""
+        plan = self._offline_plan
+        return plan is None or plan.has_model
+
+    def say_plain(self, text: str) -> bool:
+        """Thread-safe: say these exact words without a model. False when nothing can."""
+        loop, engine = getattr(self, "_loop", None), getattr(self, "_engine", None)
+        if not loop or engine is None or not self.session or not hasattr(engine, "announce"):
+            return False
+
+        async def _tell():
+            try:
+                await self._wait_quiet(30.0, hold_quiet=False)
+                await engine.announce(text)
+            except Exception as e:
+                print(f"[SayPlain] {e}")
+
+        try:
+            asyncio.run_coroutine_threadsafe(_tell(), loop)
+            return True
+        except Exception as e:
+            print(f"[SayPlain] {e}")
+            return False
 
     # ── stall watchdog ───────────────────────────────────────────────────────
 
@@ -1477,14 +1534,136 @@ class JarvisLive:
                 or getattr(self._dashboard, "_tailscale_note", "") or "")
 
     def _note_user(self, text: str) -> None:
-        """These words are the user's, not something the app injected. Only the
-        offline command matcher needs to know; see core/offline_brain.py."""
+        """These words are the user's, not something the app injected: a new request
+        (core/injection_guard.py), and what the offline command matcher answers."""
+        injection_guard.user_typed(text)
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)
 
+    async def _run_quick(self, q: quick_commands.Quick) -> tuple[str | None, str]:
+        """Run a rule's tool. (the sentence for the user, the raw result); no sentence
+        means it did not work and the request belongs to the model."""
+        if not q.tool:
+            return q.say, ""
+        try:
+            from core import guest_guard
+            if guest_guard.check(q.tool, q.args):
+                return None, ""             # the model declines politely, as it always has
+        except Exception:
+            pass
+        if self._find_declaration(q.tool) is None:
+            return None, ""
+        t0 = time.monotonic()
+        job = asyncio.get_running_loop().run_in_executor(
+            None, self._run_tool_for_plugin, q.tool, dict(q.args))
+        done, _ = await asyncio.wait({job}, timeout=QUICK_LIMIT)
+        if not done:
+            # Still running, so nobody else may start it again. Say how it ended if it failed.
+            def _late(j):
+                if not j.cancelled() and not j.exception() and quick_commands.answer(q, j.result()) is None:
+                    self.ui.write_log(f"{self._asst_name}: {offline_brain.spoken(j.result())}")
+            job.add_done_callback(_late)
+            return "On it.", outcome.started(q.tool)
+        result = job.result()
+        print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
+        return quick_commands.answer(q, result), str(result)
+
+    async def _answer_text(self, text: str) -> None:
+        """A typed or phone request: by rule when it is a clear, common command
+        (core/quick_commands.py), by the model otherwise."""
+        self._session_log.append(f"User: {text}")
+        try:
+            q = quick_commands.match(text) if quick_commands.allowed() else None
+            if q is not None:
+                said, _result = await self._run_quick(q)
+                if said is not None:
+                    await self._note_quick(text, said)
+                    return
+        except Exception as e:
+            print(f"[Quick] {type(e).__name__}: {e}")
+        session = self.session
+        if session is None:
+            note = ("Not connected right now, so I can only do simple commands "
+                    "(time, volume, timers, AC, opening apps).")
+            self.ui.write_log(f"SYS: {note}")
+            if self._dashboard:             # the phone is waiting for an answer too
+                self._keep_task_of(self._dashboard.broadcast({
+                    "type": "log", "speaker": "jarvis", "text": note, "ts": datetime.now().isoformat()}))
+            return
+        self._note_user(text)
+        await session.send_client_content(
+            turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+
+    async def _note_quick(self, text: str, said: str) -> None:
+        """What a rule did, everywhere a normal answer would show up: the log, the phone, the
+        conversation record, and the model, so "undo that" and "a bit lower" still make sense."""
+        self.ui.write_log(f"{self._asst_name}: {said}")
+        self._session_log.append(f"{self._asst_name}: {said}")
+        self._log_last_at = time.time()
+        try:
+            from core import transcript as _tr
+            await asyncio.to_thread(_tr.append, self._asst_name, said)
+        except Exception:
+            pass
+        self._publish_handoff()
+        if self._dashboard:
+            self._keep_task_of(self._dashboard.broadcast({
+                "type": "log", "speaker": "jarvis", "text": said, "ts": datetime.now().isoformat()}))
+        if self.session:
+            try:
+                await self.session.send_client_content(
+                    turns={"role": "user", "parts": [{"text":
+                        f"[ALREADY DONE - no reply needed] The user typed: {text}\nYou answered: {said}"}]},
+                    turn_complete=False)
+            except Exception as e:
+                print(f"[Quick] note not sent: {e}")
+
+    async def _quick_spoken(self, text: str) -> str | None:
+        """Speech recognised on this PC (a local engine): the sentence to say, or None."""
+        q = quick_commands.match(text) if quick_commands.allowed() else None
+        return (await self._run_quick(q))[0] if q is not None else None
+
+    # Speech that goes straight to Gemini. core/voice_rules.py recognises short requests on
+    # this PC as well, and a rule that is safe to run twice acts about a second before
+    # Gemini has decided the sentence is over. Gemini's own call then finds it done.
+    def _voice_rules_feed(self, item: dict) -> None:
+        if self._engine_caps is not None:
+            return
+        if self._voice_rules is None:
+            from core import voice_rules
+            self._voice_rules = voice_rules.make(self._heard_locally) or False
+        if self._voice_rules:
+            self._voice_rules.feed(item.get("data") or b"")
+
+    def _heard_locally(self, text: str) -> None:
+        """On the recogniser's thread."""
+        q = quick_commands.match(text)
+        if q is None or not q.voice or not q.tool or not quick_commands.allowed():
+            return
+        from core import addressee, guest_guard
+        if not (addressee.mentions_name(text) or time.monotonic() - self._spoke_at < 20.0):
+            return                          # not clearly said to Jarvis: Gemini judges
+        if guest_guard.is_guest() or self._loop is None:
+            return
+        asyncio.run_coroutine_threadsafe(self._voice_quick(q, text), self._loop)
+
+    async def _voice_quick(self, q: quick_commands.Quick, text: str) -> None:
+        if self._turn_open or self._tools_running or self.session is None:
+            return                          # Gemini was first
+        run = self._quick.begin(q)
+        said, result = None, ""
+        try:
+            said, result = await self._run_quick(q)
+        except Exception as e:
+            print(f"[Quick] {type(e).__name__}: {e}")
+        finally:
+            run.set_result(result if said is not None else None)
+        if said is not None:
+            self.ui.write_log(f"SYS: ⚡ {said}")
+
     def _on_text_command(self, text: str):
-        if not self._loop or not self.session:
+        if not self._loop:
             return
         # Respect wake-word sleep: a typed command must not be answered while
         # asleep either (the sleep gate is not just for the mic). Wake first with
@@ -1493,14 +1672,7 @@ class JarvisLive:
             self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
             return
         self._last_user_speech = time.monotonic()    # typing keeps it awake too
-        self._note_user(text)
-        asyncio.run_coroutine_threadsafe(
-            self.session.send_client_content(
-                turns={"role": "user", "parts": [{"text": text}]},
-                turn_complete=True
-            ),
-            self._loop
-        )
+        asyncio.run_coroutine_threadsafe(self._answer_text(text), self._loop)
 
     def _tail_active(self) -> bool:
         """True while the speakers may still be finishing our last sentence."""
@@ -1508,6 +1680,8 @@ class JarvisLive:
 
     def set_speaking(self, value: bool):
         with self._speaking_lock:
+            if self._is_speaking and not value:
+                self._spoke_at = time.monotonic()
             self._is_speaking = value
         wake_note_speaking(value)   # so "Jarvis" said by JARVIS doesn't wake it
         if not value and getattr(self, "_stopspot", None) is not None:
@@ -1872,10 +2046,20 @@ class JarvisLive:
 
         _names = {(d.get("name") if isinstance(d, dict) else getattr(d, "name", ""))
                   for d in _all_decls}
+
+        # Gemini gets the everyday tools in full and the rest as one line each,
+        # reached through use_ability (core/toolset.py). Declaring all of them
+        # filled half of the model's memory before the first word.
+        _capabilities = None
+        if self._engine_caps is None and toolset.smart():
+            _all_decls, _listed = toolset.split(_all_decls, self._favourite_tools)
+            _capabilities = toolset.describe(_all_decls, _listed)
+            if _listed:
+                _all_decls.append(toolset.declaration())
         sys_prompt = _render_prompt(sys_prompt, {
             "assistant_name": self._asst_name,
             "platform": f"{_platform.system()} {_platform.release()}".strip(),
-            "capabilities": _describe_tools(_all_decls),
+            "capabilities": _capabilities or _describe_tools(_all_decls),
             "limits": _describe_limits(
                 has_vision="screen_process" in _names,
                 has_mic=True,
@@ -2045,9 +2229,41 @@ class JarvisLive:
 
         return out
 
+    def _fill_in_upload(self, name: str, args: dict) -> None:
+        """What the upload box holds, for a tool that was not told which file or folder."""
+        current = self.ui.current_file
+        if not current:
+            return
+        # file_processor: fall back to the currently-uploaded file when none is given
+        if name == "file_processor" and not args.get("file_path"):
+            args["file_path"] = current
+        # dev_agent: a folder in the upload box is where the work goes.
+        #
+        # Decided HERE, not left to the model. Told plainly in the tool
+        # description, it still answered "create a quiz plugin" with
+        # mode='build' — a brand-new project in Desktop/JarvisProjects,
+        # nowhere near the folder the user had just handed it. Somebody
+        # who loads a folder and asks for something means "in this
+        # folder", so every coding request goes there; clearing the
+        # upload box (✕) is how to ask for a separate new project.
+        if (name == "dev_agent" and not args.get("folder") and Path(current).is_dir()
+                and str(args.get("mode") or "").lower() != "status"):
+            args["folder"] = current
+            args["mode"] = "improve"
+
     async def _execute_tool(self, fc) -> types.FunctionResponse:
         name = fc.name
         args = dict(fc.args or {})
+
+        # A listed ability (core/toolset.py): from here on it is the real tool, so the
+        # guest check, the confirmations and the log all see its own name.
+        if name == toolset.NAME:
+            what, *rest = toolset.unwrap(args, self._find_declaration, self._ability_names)
+            if what == "tell":
+                print(f"[JARVIS] 🧰 {args.get('ability')}: options handed over")
+                return types.FunctionResponse(id=fc.id, name=name, response={"result": rest[0]})
+            done = await self._execute_tool(types.FunctionCall(id=fc.id, name=rest[0], args=rest[1]))
+            return types.FunctionResponse(id=fc.id, name=name, response=done.response)
 
         print(f"[JARVIS] 🔧 {name}  {args}")
         _t_tool = time.monotonic()
@@ -2072,10 +2288,36 @@ class JarvisLive:
             return types.FunctionResponse(
                 id=fc.id, name=name, response={"result": _blocked, "silent": False})
 
+        # A voice rule did this a moment ago (core/quick_commands.py): report that, don't repeat it.
+        _claim = self._quick.claim(name, args)
+        _already = None
+        if _claim is not None:
+            try:
+                _already = await asyncio.wait_for(asyncio.wrap_future(_claim), 10)
+            except Exception:
+                _already = None             # it did not finish: do it the ordinary way
+        if _already is not None:
+            print(f"[JARVIS] ⚡ {name} was already done by a rule")
+            self._show_resting_state()
+            return types.FunctionResponse(id=fc.id, name=name, response={"result": _already})
+        toolset.note_use(name)
+
+        self._fill_in_upload(name, args)
+
+        # Text Jarvis has just read (an email, a page) must not be what sends, runs or
+        # deletes something: that waits for a person's yes (core/injection_guard.py).
+        _asked = injection_guard.check(name, args, self._run_tool_for_plugin)
+        if _asked:
+            print(f"[JARVIS] ✋ {name} held for confirmation: outside text was read just before")
+            self._show_resting_state()
+            return types.FunctionResponse(id=fc.id, name=name, response={"result": _asked})
+
         if name == "save_memory":
             category = args.get("category", "notes")
             key      = args.get("key", "")
             value    = args.get("value", "")
+            if value:
+                value = injection_guard.memory_value(str(value))
             # Report what really happened: "ok" only if the value is now in the store.
             # It used to answer "ok" even when nothing was written, which is how
             # "I've saved that" was said about things that were never saved.
@@ -2211,24 +2453,6 @@ class JarvisLive:
                 self._keep_task(asyncio.create_task(_do_shutdown()))
 
             elif self._action_registry.has(name):
-                # file_processor: fall back to the currently-uploaded file when none is given
-                if name == "file_processor" and not args.get("file_path") and self.ui.current_file:
-                    args["file_path"] = self.ui.current_file
-                # dev_agent: a folder in the upload box is where the work goes.
-                #
-                # Decided HERE, not left to the model. Told plainly in the tool
-                # description, it still answered "create a quiz plugin" with
-                # mode='build' — a brand-new project in Desktop/JarvisProjects,
-                # nowhere near the folder the user had just handed it. Somebody
-                # who loads a folder and asks for something means "in this
-                # folder", so every coding request goes there; clearing the
-                # upload box (✕) is how to ask for a separate new project.
-                if (name == "dev_agent" and not args.get("folder")
-                        and self.ui.current_file
-                        and Path(self.ui.current_file).is_dir()
-                        and str(args.get("mode") or "").lower() != "status"):
-                    args["folder"] = self.ui.current_file
-                    args["mode"] = "improve"
                 _ctx = {"player": self.ui, "speak": self.speak,
                         "response": None, "session_memory": None}
                 r = await loop.run_in_executor(None, lambda: self._action_registry.run(name, args, _ctx))
@@ -2266,6 +2490,8 @@ class JarvisLive:
             self.speak_error(name, e)
 
         self._show_resting_state()
+        result = injection_guard.mark_result(name, args, result)
+        injection_guard.note(result)
 
         # How long the tool itself took. A long silence after a tool call is
         # either this number or the model's own time before and after it — and
@@ -2299,6 +2525,11 @@ class JarvisLive:
         while q.full():
             q.get_nowait()
         q.put_nowait(item)
+        try:
+            self._voice_rules_feed(item)
+        except Exception as e:
+            self._voice_rules = False
+            print(f"[VoiceRules] off: {type(e).__name__}: {e}")
 
     async def _send_realtime(self):
         while True:
@@ -2737,9 +2968,11 @@ class JarvisLive:
                                 # A spoken "confirm" / "cancel" answers an on-screen
                                 # confirmation. From the microphone transcript only.
                                 try:
-                                    confirm_gate.hear(txt)
+                                    if confirm_gate.hear(txt) is not None:
+                                        injection_guard.answered()
                                 except Exception:
                                     pass
+                                injection_guard.user_said(txt, self._is_speaking)
 
                         # Gemini heard the user over its answer (we stream the mic
                         # again after a local interrupt) and stopped that answer.
@@ -2748,6 +2981,7 @@ class JarvisLive:
                         # too, and JARVIS went silent after being interrupted.
                         if getattr(sc, "interrupted", False):
                             self._turn_open = False
+                            injection_guard.turn_ended()
                             try:
                                 self._dashboard.phone_flush_threadsafe()
                             except Exception:
@@ -2764,6 +2998,7 @@ class JarvisLive:
 
                         if sc.turn_complete:
                             self._turn_open = False
+                            injection_guard.turn_ended()
                             if self._turn_done_event:
                                 self._turn_done_event.set()
 
@@ -3398,7 +3633,7 @@ class JarvisLive:
                         lang   = (lang_e.get("value", "") if isinstance(lang_e, dict) else str(lang_e)).strip() or "English"
                         for alert in alerts:
                             msg = (
-                                f"{alert}\n\n"
+                                f"{outcome.untrusted('news', alert)}\n\n"
                                 f"Inform the user about this development naturally in {lang}. "
                                 "One brief sentence only."
                             )
@@ -3739,29 +3974,27 @@ class JarvisLive:
                 )
                 if not text:
                     continue
-                # Wait up to 8s for session to become ready after a wake
+                # Wait up to 8s for session to become ready after a wake. A command a
+                # rule can answer needs no session.
+                by_rule = quick_commands.allowed() and quick_commands.match(text) is not None
                 for _ in range(80):
-                    if self.session:
+                    if self.session or by_rule:
                         break
                     await asyncio.sleep(0.1)
-                if self.session:
+                if self.session or by_rule:
                     # A remote command is deliberate control and the phone user
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
                     self._last_user_speech = time.monotonic()
-                    self._note_user(text)
-                    await self.session.send_client_content(
-                        turns={"role": "user", "parts": [{"text": text}]},
-                        turn_complete=True,
-                    )
                     self.ui.write_log(f"[Web]: {text}")
-                    self._session_log.append(f"User: {text}")
                     try:
                         from core import transcript as _tr
                         _tr.append("You (typed)", text)
                     except Exception:
                         pass
+                    # Beside this loop: a slow tool must not hold up the next command.
+                    self._keep_task(asyncio.create_task(self._answer_text(text)))
                 else:
                     print(f"[Dashboard] Dropped command (no session): {text}")
             except asyncio.TimeoutError:
@@ -3945,6 +4178,7 @@ class JarvisLive:
             engine = PipelineEngine(plan.llm, plan.stt, plan.tts,
                                     config=config, log=self.ui.write_log)
             engine.auto_turn = not self._ptt_enabled
+            engine.quick = self._quick_spoken
             self._engine = engine
             try:
                 yield engine
@@ -3981,6 +4215,7 @@ class JarvisLive:
         # engine finds it in the audio. With push-to-talk the key release is the
         # signal and the detector stays out of the way.
         engine.auto_turn = not self._ptt_enabled
+        engine.quick = self._quick_spoken
         self._engine = engine
         try:
             yield engine
@@ -4133,8 +4368,10 @@ class JarvisLive:
                     _orig_send = session.send_client_content
 
                     async def _send_and_arm(*a, **kw):
+                        injection_guard.note(str(kw.get("turns") or ""))
                         result = await _orig_send(*a, **kw)
-                        self._arm_stall()
+                        if kw.get("turn_complete", True):   # a quiet note gets no answer
+                            self._arm_stall()
                         return result
 
                     session.send_client_content = _send_and_arm
@@ -4420,7 +4657,11 @@ class JarvisLive:
                     except Exception as _e:
                         print(f"[Offline] {_e}")
                 else:
-                    self._conn_backoff = 3
+                    # Failing right after connecting, again and again (Google overloaded, a
+                    # setup it dislikes): wait longer each time, up to a minute. It used to
+                    # try every 3 seconds for as long as that lasted.
+                    self._setup_failures = self._setup_failures + 1 if at_setup else 0
+                    self._conn_backoff = min(3 * 2 ** max(0, self._setup_failures - 1), 60)
             finally:
                 self.session = None
                 self._session_tg = None

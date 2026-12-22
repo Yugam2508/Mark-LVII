@@ -56,7 +56,7 @@ class CommsPanel(context: Context, private val shell: HudShell? = null) : Linear
 
     override fun onConnection(connected: Boolean, detail: String) {
         shell?.setLink(connected)
-        shell?.setSubtitle("${Telemetry.feed.size} transmissions · ${if (connected) "link nominal" else "link down"}")
+        shell?.setSubtitle("${Telemetry.feed.size} transmissions · ${if (Solo.active(context)) "phone brain" else if (connected) "link nominal" else "link down"}")
     }
 
     override fun onEvent(event: Protocol.Event) {

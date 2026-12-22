@@ -1,0 +1,46 @@
+package app.jarvis.assistant
+
+/**
+ * Calls and messages wait for your OK when the phone is on its own, as they do on the PC (core/confirm.py):
+ * press and hold, the notification, or say "confirm". The answer is only ever taken from your finger or from
+ * your own words as they were heard after the question, never from the model, so nothing written in a message
+ * or a web page can confirm anything.
+ */
+class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
+    class Pending(val title: String, val detail: String, val at: Long, val run: () -> PhoneActions.Result)
+
+    private var pending: Pending? = null
+
+    /** A newer question replaces an unanswered one: only what is on screen can be confirmed. */
+    @Synchronized fun ask(title: String, detail: String, run: () -> PhoneActions.Result): Pending =
+        Pending(title, detail, clock(), run).also { pending = it }
+
+    @Synchronized fun waiting(): Pending? {
+        pending?.let { if (clock() - it.at > TIMEOUT_MS) pending = null }
+        return pending
+    }
+
+    /** Takes the pending question so it can be answered exactly once; null if [title] isn't the one waiting. */
+    @Synchronized fun take(title: String? = null): Pending? {
+        val p = waiting() ?: return null
+        if (title != null && p.title != title) return null
+        pending = null
+        return p
+    }
+
+    companion object {
+        const val TIMEOUT_MS = 90_000L
+        private val YES = Regex("\\b(confirm(?:ed)?|yes,? (?:send|do|go|confirm|please)|send it|go ahead|do it|approved?|that'?s fine|ship it)\\b", RegexOption.IGNORE_CASE)
+        private val NO = Regex("\\b(cancel|don'?t|do not|no,? (?:don'?t|stop|cancel|wait)|stop|abort|wait|never ?mind)\\b", RegexOption.IGNORE_CASE)
+        private val SHORT_YES = Regex("^\\W*(yes|yeah|yep|yup|sure|ok(?:ay)?)\\W*(?:please\\W*)?$", RegexOption.IGNORE_CASE)
+        private val SHORT_NO = Regex("^\\W*(no|nope|nah)\\W*$", RegexOption.IGNORE_CASE)
+
+        /** true = confirm, false = cancel, null = not an answer. "No" wins ties. */
+        fun verdict(text: String): Boolean? = when {
+            text.isBlank() -> null
+            NO.containsMatchIn(text) || SHORT_NO.containsMatchIn(text) -> false
+            YES.containsMatchIn(text) || SHORT_YES.containsMatchIn(text) -> true
+            else -> null
+        }
+    }
+}

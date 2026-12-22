@@ -82,6 +82,48 @@ class Prefs(context: Context) {
     fun lastFired(id: String): Long = sp.getLong("fired_$id", 0L)
     fun setFired(id: String, at: Long) = sp.edit().putLong("fired_$id", at).apply()
 
+    // ── the phone on its own (Solo.kt) ──
+
+    /** Clear spoken commands run by rule, heard by the phone's own speech recognition. */
+    var quickVoice: Boolean
+        get() = sp.getBoolean("quickVoice", true)
+        set(v) = sp.edit().putBoolean("quickVoice", v).apply()
+
+    /** Always answer from the phone, even while the PC is reachable. */
+    var phoneOnly: Boolean
+        get() = sp.getBoolean("phoneOnly", false)
+        set(v) = sp.edit().putBoolean("phoneOnly", v).apply()
+
+    /** What Jarvis calls you; empty = the name in its memory. */
+    var userName: String
+        get() = sp.getString("userName", "") ?: ""
+        set(v) = sp.edit().putString("userName", v).apply()
+
+    /** Jarvis's Gemini voice, the same as on the PC once they have synced. */
+    var voice: String
+        get() = sp.getString("voice", "Charon") ?: "Charon"
+        set(v) = sp.edit().putString("voice", v).apply()
+
+    /** Remote codes for the IR blaster, copied from the PC or saved here: {"ac": {"on": code}, "tv": {…}}. */
+    var irCodes: org.json.JSONObject
+        get() = try { org.json.JSONObject(sp.getString("irCodes", "{}") ?: "{}") } catch (e: Exception) { org.json.JSONObject() }
+        set(v) = sp.edit().putString("irCodes", v.toString()).apply()
+
+    var memorySyncedAt: Long
+        get() = sp.getLong("memorySyncedAt", 0L)
+        set(v) = sp.edit().putLong("memorySyncedAt", v).apply()
+
+    /** Things asked for on the phone that only the PC can do, waiting for it (JSON list of commands). */
+    var pcQueue: org.json.JSONArray
+        get() = try { org.json.JSONArray(sp.getString("pcQueue", "[]")) } catch (e: Exception) { org.json.JSONArray() }
+        set(v) = sp.edit().putString("pcQueue", v.toString()).apply()
+
+    /** The Gemini key is on this phone, so Jarvis works without a PC. */
+    val hasKey: Boolean get() = SecretStore(app).has(SecretStore.GEMINI)
+
+    /** There is a Jarvis to talk to: a PC, or this phone by itself. */
+    val usable: Boolean get() = paired || hasKey
+
     val paired: Boolean get()= baseUrl.isNotEmpty() && deviceToken.isNotEmpty()
 
     /** A first run that can connect by itself: an address is known and no phone token yet. */

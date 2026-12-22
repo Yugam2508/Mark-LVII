@@ -30,6 +30,9 @@ import java.util.concurrent.TimeUnit
  * voice comes back down and plays here, so there is one Jarvis answering, not two. The microphone
  * is open all the time (no button); the phone's own echo cancellation lets you talk over Jarvis.
  * The PC mutes its own speakers and microphone while the phone is doing this.
+ *
+ * When the PC can't be reached and the phone has its own Gemini key, the same microphone and speaker serve
+ * [SoloVoice] instead ([solo]); it goes back to the PC between two conversations once the PC is there again.
  */
 object LiveAudio {
     enum class State { OFF, CONNECTING, LISTENING, SPEAKING }
@@ -79,11 +82,15 @@ object LiveAudio {
 
     val running: Boolean get() = wanted
 
+    /** The phone is answering by itself; the PC isn't involved. */
+    @Volatile var solo = false
+        private set
+
     fun start(context: Context) {
         val app = context.applicationContext
         if (wanted) return
         if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        if (!Prefs(app).paired) return
+        if (!Prefs(app).usable) return
         ctx = app
         wanted = true
         audio = app.getSystemService(AudioManager::class.java)
@@ -111,6 +118,7 @@ object LiveAudio {
 
     fun stop() {
         wanted = false
+        if (solo) { solo = false; SoloVoice.end() }
         awake = false
         main.post { JarvisWidget.refresh(ctx) }
         teardown()
@@ -128,11 +136,17 @@ object LiveAudio {
     private fun connect() {
         val c = ctx ?: return
         if (connecting) return
+        if (Solo.active(c)) { startSolo(c); return }
         connecting = true
         emit(State.CONNECTING)
         Hub.freshToken(c) { token ->
             if (!wanted) { connecting = false; return@freshToken }
-            if (token == null) { connecting = false; schedule(); return@freshToken }
+            if (token == null) {
+                connecting = false
+                // The PC just went away (the link may not have noticed yet): carry on from the phone.
+                if (Solo.ready(c)) main.post { if (wanted && socket == null && !solo) startSolo(c) } else schedule()
+                return@freshToken
+            }
             val url = Protocol.audioUrl(Prefs(c).baseUrl, token, Prefs(c).duplex, Prefs(c).wakeWord, Prefs(c).pcSpeakers)
             socket = Hub.client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -160,6 +174,28 @@ object LiveAudio {
         }
     }
 
+    private fun startSolo(c: Context) {
+        solo = true
+        awake = false
+        startPlayback()
+        SoloVoice.begin(c)
+        startCapture(null)
+    }
+
+    /** The PC came or went, or a setting changed: move to the right one, but never in the middle of a conversation. */
+    fun routeCheck() {
+        main.post {
+            val c = ctx ?: return@post
+            if (!wanted || connecting) return@post
+            val want = Solo.active(c)
+            if (want == solo || (solo && SoloVoice.talking)) return@post
+            if (solo) { solo = false; SoloVoice.end() }
+            teardown()
+            awake = false
+            connect()
+        }
+    }
+
     private fun dropped() {
         teardown()
         if (wanted) schedule()
@@ -184,17 +220,20 @@ object LiveAudio {
 
     // ── microphone → PC ──────────────────────────────────────────────────────
 
-    private fun startCapture(ws: WebSocket) {
+    /** [ws] is the PC's audio socket, or null when the phone is on its own. */
+    private fun startCapture(ws: WebSocket?) {
         val minBuf = AudioRecord.getMinBufferSize(IN_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = try {
             AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, IN_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 4096) * 2)
         } catch (e: SecurityException) { return }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return }
+        // Another app or a call has the microphone: try again shortly instead of sitting there deaf.
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); main.post { if (wanted && record == null) dropped() }; return }
         if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.enabled = true
         if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.enabled = true
         record = rec
-        rec.startRecording()
+        try { rec.startRecording() } catch (e: IllegalStateException) { main.post { if (record === rec) dropped() }; return }
+        if (ws == null) retry = 2000L
         emit(State.LISTENING)
         val gate = if (ctx?.let { Prefs(it).saveData } != false) SpeechGate() else null
         captureThread = Thread {
@@ -203,6 +242,13 @@ object LiveAudio {
                 val n = rec.read(buf, 0, buf.size)
                 if (n <= 0) break
                 val level = Protocol.rms(buf, n)
+                if (ws == null) {
+                    if (!solo || record !== rec) break
+                    val now = playing
+                    if (!muted) SoloVoice.onFrame(buf.copyOf(n), level, now) else SoloVoice.expire()
+                    emit(if (now) State.SPEAKING else State.LISTENING, if (now) 0.6f else (level * 4f).coerceAtMost(1f))
+                    continue
+                }
                 if (!muted && socket === ws) {
                     val frame = buf.copyOf(n)
                     // While Jarvis is talking, keep the line open so you can interrupt it.
@@ -213,6 +259,7 @@ object LiveAudio {
                 val speaking = System.currentTimeMillis() - lastVoiceAt < 400
                 emit(if (speaking) State.SPEAKING else State.LISTENING, if (speaking) 0.6f else (level * 4f).coerceAtMost(1f))
             }
+            main.post { if (wanted && record === rec) dropped() }        // the microphone was taken away: get it back
         }.apply { name = "jarvis-capture"; isDaemon = true; start() }
     }
 
@@ -229,14 +276,45 @@ object LiveAudio {
             .setBufferSizeInBytes(maxOf(minBuf, OUT_RATE / 2) * 2)        // about a second of cushion for network jitter
             .build()
         track = t
+        written = 0L
         t.play()
         playThread = Thread {
             while (wanted && !Thread.currentThread().isInterrupted) {
                 val chunk = try { playQueue.poll(200, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { break } ?: continue
-                t.write(chunk, 0, chunk.size)
+                // In 40 ms pieces, so "stop" silences it within one of them.
+                val turn = flushes
+                var at = 0
+                while (at < chunk.size && turn == flushes && wanted && track === t) {
+                    val n = t.write(chunk, at, minOf(OUT_RATE / 1000 * 2 * 40, chunk.size - at))
+                    if (n <= 0) break
+                    at += n
+                    if (turn == flushes) written += n / 2
+                }
             }
         }.apply { name = "jarvis-play"; isDaemon = true; start() }
     }
+
+    private val flushes: Int get() = flushCount.get()
+    private val flushCount = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var written = 0L                     // samples given to the speaker since it was last emptied
+
+    /** Jarvis's voice is coming out of the speaker now (Gemini sends it faster than it is spoken). */
+    val playing: Boolean get() {
+        if (playQueue.isNotEmpty()) return true
+        val t = track ?: return false
+        return try { written - (t.playbackHeadPosition.toLong() and 0xFFFFFFFFL) > OUT_RATE / 20 } catch (e: Exception) { false }
+    }
+
+    /** For [SoloVoice]: play this, be silent now, or turn down for a moment because somebody is speaking. */
+    fun play(pcm: ByteArray) { playQueue.offer(pcm) }
+    fun hush() = flush()
+    fun duck() {
+        val t = track ?: return
+        try { t.setVolume(0.15f) } catch (e: Exception) { return }
+        main.removeCallbacks(unduck)
+        main.postDelayed(unduck, 900)
+    }
+    private val unduck = Runnable { try { track?.setVolume(1f) } catch (e: Exception) { } }
 
     /** The PC heard "Hey Jarvis" (or went back to waiting): chime, buzz, and show it. */
     fun onWake(nowAwake: Boolean, available: Boolean) {
@@ -249,15 +327,22 @@ object LiveAudio {
     }
 
     /** Tap on the orb: wake Jarvis without saying the phrase. */
-    fun wakeNow() { socket?.send("""{"type":"wake_now"}""") }
-    fun sleepNow() { socket?.send("""{"type":"sleep_now"}""") }
+    fun wakeNow() { muted = false; if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
+    fun sleepNow() { if (solo) { flush(); SoloVoice.sleep() } else socket?.send("""{"type":"sleep_now"}""") }
 
     /** Tap while Jarvis is talking: silence the speaker here at once and tell the PC to stop. */
     fun interruptNow() {
         flush()
         lastVoiceAt = 0L
-        socket?.send("""{"type":"interrupt"}""")
+        Announcer.stop()
+        if (solo) SoloVoice.cut() else socket?.send("""{"type":"interrupt"}""")
         emit(State.LISTENING)
+    }
+
+    /** A spoken command was done by rule: two short low notes instead of an answer. */
+    fun doneCue() {
+        val c = ctx ?: return
+        if (Prefs(c).chime) try { android.media.ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60).startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 200) } catch (e: Exception) { }
     }
 
     private fun cue() {
@@ -277,7 +362,8 @@ object LiveAudio {
     /** Jarvis was interrupted: drop everything queued and whatever the speaker still holds. */
     private fun flush() {
         playQueue.clear()
+        flushCount.incrementAndGet()
         val t = track ?: return
-        try { t.pause(); t.flush(); t.play() } catch (e: Exception) { }
+        try { t.pause(); t.flush(); written = 0L; t.setVolume(1f); t.play() } catch (e: Exception) { }
     }
 }

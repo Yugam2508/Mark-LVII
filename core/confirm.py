@@ -62,6 +62,8 @@ class _Pending:
     fields:     Optional[list] = None
     run_edited: Optional[Callable[[dict], str]] = None
     editing:    bool = False
+    # Speech this soon after the banner went up was said before it could be read.
+    grace:      float = 0.6
 
 
 _pending: Optional[_Pending] = None
@@ -123,9 +125,13 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
     editable = [dict(f) for f in fields] if (fields and run_edited) else None
     _heard.clear()
     with _lock:
+        # One banner taking another's place: a "yes" on its way was meant for the first one.
+        replaced = (_pending is not None and _pending.title != title
+                    and time.monotonic() - _pending.at < TIMEOUT_SECONDS)
         _pending = _Pending(key=key, title=title, detail=detail,
                             run=run, at=time.monotonic(),
-                            fields=editable, run_edited=run_edited if editable else None)
+                            fields=editable, run_edited=run_edited if editable else None,
+                            grace=2.5 if replaced else 0.6)
 
     try:
         _show_cb(title, detail)
@@ -170,9 +176,15 @@ def hear(piece: str) -> Optional[bool]:
     when it is a clear yes or no; returns the verdict, or None."""
     if not piece or not voice_enabled():
         return None
+    try:
+        from core import guest_guard
+        if guest_guard.is_guest():
+            return None                    # somebody else in the room, or the television
+    except Exception:
+        pass
     with _lock:
         p = _pending
-        if p is None or p.editing or time.monotonic() - p.at < 0.6:
+        if p is None or p.editing or time.monotonic() - p.at < p.grace:
             return None
         if time.monotonic() - p.at > TIMEOUT_SECONDS:
             return None

@@ -60,14 +60,13 @@ def connect(url: str, folder: str | None, passphrase: str | None, branch: str | 
         return 1
     public = gitsync.is_public_github(url)
     if public and allow_public:
-        print("Note: the repository is PUBLIC. With a sync passphrase your memory, conversation\n"
-              "handoffs and keys are encrypted with it (only settings.json stays readable), so make\n"
-              "it a long one. Without one, your memory is readable by anyone.")
+        print("Note: the repository is PUBLIC. Your memory, settings, conversation handoffs and keys\n"
+              "are encrypted with the sync passphrase, so make it a long one.")
     elif public:
         print("GitHub says that repository is PUBLIC. Your memory and keys would be readable by\n"
               "anyone. Make it private (GitHub > the repository > Settings > General > Danger\n"
               "Zone > Change visibility), then run this again. A fork can't be made private: use a\n"
-              "private repository of its own, or add --allow-public to accept the data being public.")
+              "private repository of its own, or add --allow-public to store it there encrypted.")
         return 1
     cfg = get_plugin_config(device_sync.NAMESPACE)
     if passphrase is None:
@@ -82,8 +81,8 @@ def connect(url: str, folder: str | None, passphrase: str | None, branch: str | 
                 return 1
         else:
             passphrase = str(cfg.get("passphrase") or "")
-    if public and passphrase and len(passphrase) < 12:
-        print("The repository is public, so the passphrase is all that guards your keys.\n"
+    if public and len(passphrase) < 12:
+        print("The repository is public, so the passphrase is all that guards your data.\n"
               "Use at least 12 characters (a few random words works well).")
         return 1
     values = {"enabled": True, "method": "git", "remote": url.strip(), "branch": branch or "main",
@@ -120,14 +119,19 @@ def scrub_history(yes: bool = False) -> int:
         print("Set a sync passphrase first (python jarvis_sync.py connect ...): without one the\n"
               "scrubbed branch would hold your memory in plain text again.")
         return 1
+    from core import single
+    if single.running():                  # its own sync round could put the old history back
+        print("Jarvis is running on this computer. Close it (tray icon, Quit), then run this again.")
+        return 1
     result = device_sync.sync_once(interactive=True)      # make sure what's there now is sealed
     print(result)
     if not result.startswith("in sync"):
         return 1
     folder = device_sync._folder()
-    if device_sync._read_json(folder / device_sync.SHARED_NAME) is not None:
-        print("long_term.json is still in the data folder; not scrubbing.")
-        return 1
+    for name in (device_sync.SHARED_NAME, device_sync.SETTINGS_NAME):
+        if device_sync._read_json(folder / name) is not None:
+            print(f"{name} in the data folder is still readable; not scrubbing.")
+            return 1
     print(f"This replaces ALL history of branch {device_sync._branch()} on\n"
           f"{device_sync._remote()} with one commit of the current, encrypted files.\n"
           "Close Jarvis on your other computers first. It cannot be undone.")
@@ -140,6 +144,11 @@ def scrub_history(yes: bool = False) -> int:
             repo.squash_history("Jarvis data (history scrubbed; memory encrypted)", interactive=True)
     except gitsync.GitError as e:
         print(f"Not scrubbed: {e}")
+        return 1
+    left = repo.remote_commits()
+    if left != 1:
+        print(f"Not finished: GitHub now has {left if left else 'an unknown number of'} commits on that branch "
+              "instead of 1.\nClose Jarvis on every computer, check the connection, and run this again.")
         return 1
     print("Done. GitHub may still serve old commits to someone who already has their exact\n"
           "address for a while; anything that was in them should be treated as seen.")
@@ -155,7 +164,7 @@ def main(argv=None) -> int:
     c.add_argument("--branch", help="branch for the data (default: main, or jarvis-data when the "
                                     "address is the code repository)")
     c.add_argument("--allow-public", action="store_true",
-                   help="sync even though the repository is public (keys stay encrypted)")
+                   help="sync even though the repository is public (needs a passphrase)")
     c.add_argument("--passphrase", help="sync passphrase (asked for when left out)")
     sub.add_parser("now", help="sync once, now")
     sub.add_parser("status", help="show the setup on this computer")

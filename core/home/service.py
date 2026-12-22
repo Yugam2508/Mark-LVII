@@ -92,7 +92,7 @@ class DesktopHost:
 
     def say(self, text: str) -> bool:
         from core import addons
-        return addons.say(f"[HOME ROUTINE] Say this to the user now, briefly, in their language: {text}")
+        return addons.tell(text, f"[HOME ROUTINE] Say this to the user now, briefly, in their language: {text}")
 
     def ask(self, text: str) -> bool:
         from core import addons
