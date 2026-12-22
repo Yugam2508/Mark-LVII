@@ -336,7 +336,7 @@ def _job(refs: list[dict], source: str, player) -> None:
                           f"[SYSTEM] The reference check finished: {len(results)} references, {bad} could not be "
                           f"found anywhere (typos or invented), {fixes} need details fixed, {flags} have a "
                           f"retraction or correction notice, {moved} preprints have a published version. The report "
-                          "is on screen. Tell the user in one or two sentences, worst news first.")
+                          "is on screen. Tell the user in one or two sentences, worst news first.", asked=True)
         except Exception as e:
             print(f"[reference_check] notify: {e}")
     except Exception as e:
@@ -345,7 +345,7 @@ def _job(refs: list[dict], source: str, player) -> None:
             from core import addons
             addons.notify("Reference check failed", str(e)[:160],
                           f"[SYSTEM] The reference check failed: {str(e)[:120]}. Tell the user in one sentence.",
-                          kind="warning")
+                          kind="warning", asked=True)
         except Exception:
             pass
     finally:

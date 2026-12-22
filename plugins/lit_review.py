@@ -295,7 +295,7 @@ def _log(player, text: str) -> None:
 def _notify(title: str, text: str, say: str, error: bool = False) -> None:
     try:
         from core import addons
-        addons.notify(title, text, say, kind="error" if error else "info", phone=not error)
+        addons.notify(title, text, say, kind="error" if error else "info", phone=not error, asked=True)
     except Exception as e:
         print(f"[lit_review] notify: {e}")
 

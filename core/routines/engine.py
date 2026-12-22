@@ -25,8 +25,7 @@ QUIET HOURS
     One window for the whole app, off by default. Routines marked `quiet` —
     the unprompted ones, like the idle check-in — are held back inside it. A
     routine the user set for an exact time is not: 06:30 inside a 23:00-07:00
-    window was chosen on purpose. The host's own quiet mode counts as well: what
-    it would hold back until morning must not pile up here through the night.
+    window was chosen on purpose.
 
 The engine knows nothing about Qt, main.py or the Live API. It talks to a host:
     ready() -> bool          can something be said right now
@@ -36,8 +35,6 @@ The engine knows nothing about Qt, main.py or the Live API. It talks to a host:
     builtin(name, options)   run a built-in routine
     start_task(text, agent, minutes, deliver)
     log(text)                a line for the activity log
-
-    quiet() -> bool          optional: it is the host's quiet time
 
 A host that needs more than the text — which chat a reminder belongs to, say —
 reads engine.firing(): the routine being carried out on this thread.
@@ -285,10 +282,11 @@ class RoutineEngine:
             from core import addons
             if addons.mode_policy().get("quiet_routines"):
                 return True
+            if addons.assistant() is not None:       # the desktop app: "quiet mode on" counts too
+                from core import attention
+                return attention.quiet_now()
         except Exception:
             pass
-        if self._host("quiet", default=False):
-            return True
         q = self.quiet_hours()
         if not q:
             return False
