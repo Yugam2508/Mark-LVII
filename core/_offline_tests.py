@@ -140,20 +140,139 @@ def outages() -> None:
 
 
 def plans() -> None:
-    saved = offline._find_llm, offline._find_stt, offline._find_tts
+    saved = offline._find_llm, offline._find_stt, offline._find_tts, offline._find_text_llm
     try:
-        def boom(log):
+        def boom(log, *_a):
             raise RuntimeError("broken provider")
         offline._find_llm = offline._find_stt = offline._find_tts = boom
         p = offline.make_plan()
         check("there is always a brain", isinstance(p.llm, ob.OfflineBrain) and not p.has_model)
         check("the plan says what is missing", "typing only" in p.describe() and "text only" in p.describe())
-        offline._find_llm = lambda log: (object(), "qwen3:8b (Ollama)")
-        check("a local model is preferred", offline.make_plan().has_model)
+        local, text = object(), object()
+        offline._find_llm = lambda log, start: (local, "qwen3:8b (Ollama)")
+        check("a local model is preferred", offline.make_plan().llm is local)
+
+        offline._find_text_llm = lambda log: (text, "Google's text model")
+        offline._find_tts = lambda log, online=False: (object() if online else None, "a voice")
+        p = offline.make_plan(reason="quota")
+        check("out of quota: Google's text model, with the local one behind it",
+              p.llm is text and p.backup is local and p.has_model and p.tts is not None, p)
+        check("and no tool is held back", not offline.blocked_tools(p)
+              and "web_search" in offline.blocked_tools(offline.Plan()))
+        offline._find_text_llm = boom
+        p = offline.make_plan(reason="quota")
+        check("without Google's text model the local one answers", p.llm is local and p.backup is None)
+
+        looks = []
+        offline.forget_local()
+        offline._find_llm = lambda log, start: looks.append(start) or (None, "")
+        offline.local_llm(start=False), offline.local_llm(start=False)
+        check("a missing model is not looked for on every request", looks == [False], looks)
+        offline.local_llm(), offline.local_llm()
+        check("but Ollama may be started once it matters", looks == [False, True], looks)
     finally:
-        offline._find_llm, offline._find_stt, offline._find_tts = saved
-    check("embedding models are not picked", offline._pick_model(["nomic-embed-text:latest", "phi4:latest"])
-          == "phi4:latest" and offline._pick_model(["bge-m3"]) == "")
+        (offline._find_llm, offline._find_stt, offline._find_tts, offline._find_text_llm) = saved
+        offline.forget_local()
+
+    offline.note_quota(True)
+    waits = [offline.quota_wait() for _ in range(6)]
+    check("the voice is tried less and less often", offline.quota_out() and waits == [300, 600, 1200, 1800, 1800, 1800])
+    offline.note_quota(False)
+    check("until it is back", not offline.quota_out() and offline.quota_wait() == 300)
+    offline.note_quota(False)
+
+
+def standing_in() -> None:
+    """One-off requests (screen reading, summaries) when nothing hosted answers."""
+    from types import SimpleNamespace as NS
+    asked = []
+    llm = NS(caps={"context": 8192, "vision": False}, complete=lambda m, **k: asked.append(m) or ("from here", []))
+    saved = gemini.api_key, gemini._live_call, gemini.client, offline.local_llm, gemini._provider_rungs, offline.enabled
+    try:
+        def out(*a, **k):
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+        gemini.api_key, gemini._live_call, gemini.client = lambda refresh=False: "k", out, out
+        gemini._provider_rungs, offline.enabled = (lambda tier: ()), (lambda: True)
+        offline.local_llm = lambda log=None, start=True: (llm, "qwen3.5:4b (Ollama)")
+        gemini._cooldown.clear()
+        check("a local model answers when every quota is gone", gemini.text("summarise this") == "from here")
+        n = len(asked)
+        check("not a text longer than it can read", gemini.text("word " * 8000, default="-") == "-" and len(asked) == n)
+        pic = [{"inline_data": {"mime_type": "image/png", "data": "AAAA"}}, "what is this"]
+        check("nor a picture it cannot see", gemini.text(pic, default="-") == "-" and len(asked) == n)
+        llm.caps["vision"] = True
+        check("a picture it can", gemini.text(pic) == "from here")
+        waits = []
+        llm.complete = lambda m, **k: waits.append(k["timeout"]) or ("from here", [])
+        for ms in (1500, 9000, 15_000, 20_000, 120_000):
+            gemini.text("q", timeout_ms=ms)
+        check("somebody waiting for a short answer doesn't wait long", waits == [25.0, 25.0, 90.0, 120.0], waits)
+        saved_short, gemini._STANDIN_SHORT_S = gemini._STANDIN_SHORT_S, 0.01
+
+        def slow(m, **k):
+            waits.append(k["timeout"])
+            time.sleep(0.02)
+            raise TimeoutError("timed out")
+        llm.complete, waits[:] = slow, []
+        got = [gemini.text("q", timeout_ms=9000, default="-") for _ in range(3)]
+        check("a model too slow for that is asked once, not for every item", got == ["-"] * 3 and len(waits) == 1, waits)
+        gemini.text("q", timeout_ms=60_000)
+        check("but still for work that can wait", waits[-1] == 90.0, waits)
+        gemini._STANDIN_SHORT_S, gemini._standin_slow_until = saved_short, 0.0
+        llm.complete = lambda m, **k: ("from here", [])
+        check("nor a search, which needs sources", gemini.text("news", tier=gemini.SEARCH, default="-") == "-")
+    finally:
+        (gemini.api_key, gemini._live_call, gemini.client, offline.local_llm, gemini._provider_rungs,
+         offline.enabled) = saved
+        gemini._cooldown.clear()
+
+
+def local_model() -> None:
+    from core import local_setup as ls
+    hw = ls.Hardware
+    check("RTX 5070", ls.choose(hw(12.0, "RTX 5070", 32, 100)).model == "qwen3.5:9b")
+    check("8 GB card", ls.choose(hw(8.0, "RTX 4060", 16, 100)).model == "qwen3.5:4b")
+    check("no card, 16 GB", ls.choose(hw(0, "", 15.8, 100)).model == "qwen3.5:2b")
+    check("a tiny shared Intel chip counts as no card", ls.choose(hw(0.1, "Intel UHD", 8, 100)).model == "qwen3.5:2b")
+    check("too little of everything", ls.choose(hw(0, "", 3.9, 100)) is None)
+    check("nvidia-smi", ls._parse_smi("12227, NVIDIA GeForce RTX 5070\n[N/A], x\n") == (11.9, "NVIDIA GeForce RTX 5070"))
+    have = [{"name": "nomic-embed-text:latest", "size": 3e8}, {"name": "qwen3.5:27b", "size": 17e9},
+            {"name": "jarvis-qwen3.5-4b:16k", "size": 3.4e9}, {"name": "gpt-oss:120b-cloud", "size": 300},
+            {"name": "llama3.2:3b", "size": 2e9}, {"name": "qwen3.5:4b", "size": 3.4e9}]
+    pc = hw(12.0, "RTX 5070", 32, 100)
+    check("the one that fits", ls.pick_installed(have, pc) == "qwen3.5:4b", ls.pick_installed(have, pc))
+    check("too big is better than nothing", ls.pick_installed(have[:2], pc) == "qwen3.5:27b")
+    check("no chat model here", ls.pick_installed([have[0], have[2], have[3]], pc) == "")
+
+    # The download: resumed after a cut, refused when the name is wrong.
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    script = [[{"status": "x", "digest": "a", "total": 100, "completed": 40}],
+              [{"status": "x", "digest": "a", "total": 100, "completed": 90}, {"status": "success"}],
+              [{"error": "pull model manifest: file does not exist"}]]
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            body = "".join(json.dumps(row) + "\n" for row in script.pop(0)).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    keep, ls.ROOT_URL = ls.ROOT_URL, f"http://127.0.0.1:{srv.server_address[1]}"
+    ls.time = type("T", (), {"sleep": staticmethod(lambda s: None), "monotonic": staticmethod(time.monotonic)})
+    try:
+        seen = []
+        check("a cut download is carried on", ls.pull("qwen3.5:4b", seen.append) == "" and seen == [40, 90], seen)
+        check("a wrong name is not tried again", "does not exist" in ls.pull("nope") and not script)
+    finally:
+        ls.ROOT_URL, ls.time = keep, time
+        srv.shutdown()
 
 
 class _Voice:
@@ -341,6 +460,8 @@ def main() -> int:
     sentences()
     outages()
     plans()
+    standing_in()
+    local_model()
     asyncio.run(conversation())
     asyncio.run(notices())
     tool_names()

@@ -67,12 +67,15 @@ object PowerRules {
  * With animations switched off in Android's accessibility settings it is called twice a second, only to keep
  * what the view shows up to date.
  */
-class Ticker(private val view: View, private val busy: () -> Boolean = { true }, private val step: (Float) -> Unit) : Runnable {
+class Ticker(private val view: View, private val busy: () -> Boolean = { true }, private val step: Ticker.(Float) -> Unit) : Runnable {
     var running = false
         private set
     private var last = 0L
     private var saver = false
     private var still = false
+
+    /** Time for things that only drift, turn or sweep: it stands still when animations are off. */
+    fun drift(dt: Float): Float = if (still) 0f else dt
 
     fun visible(on: Boolean) {
         if (on == running) return

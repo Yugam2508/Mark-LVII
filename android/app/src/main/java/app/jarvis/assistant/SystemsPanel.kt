@@ -84,7 +84,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
 
         val link = HudPanel(context)
         link.addView(hrow(context, Hud.label(context, "Link topology"), spacer(context), Hud.label(context, "Tailscale · WireGuard", Hud.FAINT, 8f)))
-        link.addView(topo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 86)))
+        link.addView(topo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (Hud.dp(context, 86f) + Hud.drawn(context, 7.5f) * 2.2f - Hud.dp(context, 24f)).toInt()))
         col.addView(link, lp(10))
 
         val phone = HudPanel(context)
@@ -98,7 +98,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
             textSize = 8.5f; setPadding(Hud.dpi(context, 10), Hud.dpi(context, 7), Hud.dpi(context, 10), Hud.dpi(context, 7))
             setOnClickListener { HomePage.open(context) { why -> android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_SHORT).show() } }
         })
-        val pair = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val pair = hrow(context)
         pair.addView(phone, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = Hud.dpi(context, 10) })
         pair.addView(hub, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         col.addView(pair, lp(10))
@@ -199,7 +199,12 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
             items.forEachIndexed { i, g -> val d = g.v.coerceIn(0f, 1f) - shown[i]; if (kotlin.math.abs(d) > 0.002f) { shown[i] += d * 0.12f; moving = true } }
             invalidate(); if (moving) postOnAnimation(this) } }
 
-        fun set(list: List<G>) { items = list.take(4); removeCallbacks(ticker); postOnAnimation(ticker) }
+        fun set(list: List<G>) {
+            items = list.take(4)
+            contentDescription = items.joinToString(", ") { "${it.name.lowercase()} ${it.text}" }
+            if (Access.still) { items.forEachIndexed { i, g -> shown[i] = g.v.coerceIn(0f, 1f) }; invalidate(); return }
+            removeCallbacks(ticker); postOnAnimation(ticker)
+        }
 
         override fun onDraw(c: Canvas) {
             val n = 4; val cw = width / n.toFloat(); val r = min(cw * 0.36f, height * 0.34f); val d = Hud.dp(context, 1f)
@@ -215,9 +220,10 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
                     c.drawLine(x + cos(a) * (r + 5 * d), y + sin(a) * (r + 5 * d), x + cos(a) * (r + 8 * d), y + sin(a) * (r + 8 * d), p)
                 }
                 p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
-                p.typeface = Hud.thin; p.textSize = Hud.dp(context, 17f); p.color = Hud.TEXT; p.letterSpacing = 0f
+                p.typeface = Hud.thin; p.textSize = min(Hud.dp(context, 17f) * Access.scale(context).coerceIn(1f, 1.5f), r * 0.72f); p.color = Hud.TEXT; p.letterSpacing = 0f
                 c.drawText(g.text, x, y + Hud.dp(context, 6f), p)
-                p.typeface = Hud.mono; p.textSize = Hud.dp(context, Hud.small(7.5f)); p.color = Hud.alpha(g.color, 0.85f); p.letterSpacing = Hud.track(0.2f)
+                p.typeface = Hud.mono; p.color = Hud.alpha(g.color, 0.85f); p.letterSpacing = Hud.track(0.2f)
+                p.textSize = Hud.drawn(context, 7.5f, g.name, cw - 6 * d, p)
                 c.drawText(g.name, x, y + r + Hud.dp(context, 15f), p)
             }
         }
@@ -226,7 +232,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
     /** CPU history as a field of thin bars, newest in amber. */
     class CpuBars(context: Context) : View(context) {
         var values: List<Int> = emptyList()
-            set(v) { field = v; invalidate() }
+            set(v) { field = v; contentDescription = "CPU over the last minutes, now ${v.lastOrNull() ?: 0} percent"; invalidate() }
         private val p = Paint()
         override fun onDraw(c: Canvas) {
             val d = Hud.dp(context, 1f); val step = 4 * d; val n = (width / step).toInt()
@@ -244,15 +250,16 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
     /** PHONE ⬡ — TAILNET ⬡ — PC ⬡, with packets running along the line while linked. */
     class Topology(context: Context) : View(context) {
         var linked = false
+            set(v) { field = v; contentDescription = if (v) "Phone linked to the PC through Tailscale, encrypted end to end" else "The link from the phone to the PC is down" }
         private var t = 0f
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val hex = Path()
         private val dash = android.graphics.DashPathEffect(floatArrayOf(6f, 8f), 0f)
-        private val ticker = Ticker(this, busy = { false }) { dt -> t += dt }
+        private val ticker = Ticker(this, busy = { false }) { dt -> t += drift(dt) }
         override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
         override fun onDraw(c: Canvas) {
-            val d = Hud.dp(context, 1f); val y = height * 0.4f; val r = 15 * d
+            val d = Hud.dp(context, 1f); val y = height * 0.36f; val r = 15 * d
             val xs = floatArrayOf(width * 0.12f, width * 0.5f, width * 0.88f)
             val names = arrayOf("PHONE", "TAILNET", "PC"); val subs = arrayOf(android.os.Build.MODEL.take(10), "100.x.x.x", Telemetry.pc?.mark?.take(10) ?: "Jarvis")
             p.style = Paint.Style.STROKE; p.strokeWidth = d; p.pathEffect = dash
@@ -276,8 +283,11 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
                 p.style = Paint.Style.FILL; p.color = Hud.alpha(col, 0.12f + 0.08f * sin(t * 3 + i)); c.drawPath(hex, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.2f; p.color = Hud.alpha(col, 0.9f); c.drawPath(hex, p)
                 p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.typeface = Hud.mono; p.letterSpacing = 0.15f
-                p.textSize = Hud.small(7.5f) * d; p.color = Hud.ICE; c.drawText(names[i], xs[i], y + r + 14 * d, p)
-                p.color = Hud.FAINT; c.drawText(subs[i].uppercase(), xs[i], y + r + 27 * d, p)
+                val sub = subs[i].uppercase(); val room = min(xs[i], width - xs[i]) * 2f
+                p.textSize = Hud.drawn(context, 7.5f, names[i], room, p); val line = p.textSize
+                p.color = Hud.ICE; c.drawText(names[i], xs[i], y + r + 4 * d + line, p)
+                p.textSize = Hud.drawn(context, 7.5f, sub, min(room, width * 0.36f), p)
+                p.color = Hud.FAINT; c.drawText(sub, xs[i], y + r + 6 * d + line * 2.1f, p)
             }
             if (linked) { p.color = Hud.GREEN; p.textSize = Hud.small(7f) * d; c.drawText("E2E ENCRYPTED", (xs[1] + xs[2]) / 2, y - 9 * d, p) }
         }
@@ -286,7 +296,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
     /** The phone's battery as ten cells. */
     class BatteryCells(context: Context) : View(context) {
         var level = 0f
-            set(v) { field = v; invalidate() }
+            set(v) { field = v; contentDescription = if (v >= 0f) "Phone battery ${(v * 100).toInt()} percent" else "Phone battery unknown"; invalidate() }
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             val d = Hud.dp(context, 1f); val h = height - 6 * d; val cw = 6 * d; val gap = 3 * d
