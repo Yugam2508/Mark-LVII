@@ -129,3 +129,9 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] "Forget <a topic>" names what will go before it does. Something with a similar word (car / career) must not be on the list.
 - [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
 - [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".
+
+## The MEMORY panel
+
+- [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
+- [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
+- [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.

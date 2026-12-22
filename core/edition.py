@@ -26,19 +26,31 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 121                     # <- the only number to change at each update
+MARK_NUMBER = 123                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-22"
+DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXXI", "date": "2026-12-22", "items": [
+    {"version": "CXXIII", "date": "2026-12-22", "items": [
         "\"Get ready to work offline\" now does everything after one yes: installs Ollama, picks the AI model that suits this PC, "
         "downloads it and tries it out",
         "When the Gemini voice runs out of quota Jarvis carries on with a backup, Google's text models or the one on this PC, and "
         "goes back to its usual voice by itself at a pause",
         "A model on this PC can now use every ability: the right ones are picked from your words, and slightly wrong calls are put right",
         "Local models answer sooner: short instructions of their own, no silent thinking, and less to read on a PC without a graphics card",
+    ]},
+    {"version": "CXXII", "date": "2026-12-23", "items": [
+        "The MEMORY panel has a search box, and \"show me what you remember about Ayse\" opens it already filled in",
+        "Open a fact to see what you said and when, how Jarvis learnt it, and what it was before",
+        "Correct a fact there, and say if it changed or was wrong: a wrong one is not kept or learnt again",
+        "Forget a fact or one of its older values there, with or without the conversation lines about it. Your other devices follow",
+    ]},
+    {"version": "CXXI", "date": "2026-12-23", "items": [
+        "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",
+        "\"Tell me if Sarah hasn't replied by Friday\": Jarvis checks at 17:00 that day, speaks up only if there is no answer, and "
+        "offers to draft a nudge. An automatic \"I'm away\" doesn't count as an answer",
+        "A reply drafted after your own last email goes to the person you wrote to, not back to you",
     ]},
     {"version": "CXX", "date": "2026-12-22", "items": [
         "What you ask Jarvis to forget stays forgotten when a phone that was out of reach comes back with something said before that, "
