@@ -195,6 +195,8 @@ object PhoneActions {
         }
     }
 
+    fun showMemory(context: Context, search: String): Result = guarded(context, MemoryPage.intent(context, search))
+
     private fun openApp(context: Context, name: String): Result {
         if (name.isBlank()) return Result(false, "Which app?")
         val pm = context.packageManager

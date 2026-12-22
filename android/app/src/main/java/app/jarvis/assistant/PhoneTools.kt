@@ -75,6 +75,7 @@ object PhoneTools {
         Tool("remember", "Save a lasting fact about the user or something they ask you to remember. It reaches the PC's memory too.", listOf(s("category", "Where it belongs", true, *MemoryBook.CATEGORIES.toTypedArray()), s("key", "A short name, e.g. sister_name"), s("value", "The fact, in one sentence"))),
         Tool("recall", "Look in memory for something the user told you.", listOf(s("query", "What to look for; empty for the latest", false))),
         Tool("forget", "Delete something from memory when the user asks.", listOf(s("what", "What to forget"))),
+        Tool("show_memory", "Open the page on the phone where the user can look through what you remember, and correct or forget it.", listOf(s("search", "Only about this, e.g. a name", false))),
         Tool("remember_place", "Remember the spot where the phone is now, e.g. where the car is parked.", listOf(s("name", "What to call it"))),
         Tool("find_place", "Where a remembered spot is, with a map link.", listOf(s("name", "What it was called"))),
         Tool("now_playing", "What is playing on this phone: app, title, artist.", listOf()),
@@ -132,6 +133,7 @@ object PhoneTools {
             "save_remote" -> saveRemote(c, a)
             "remember" -> done("Saved as " + PhoneMemory.remember(c, a.optString("category"), a.optString("key"), a.optString("value").ifBlank { return failed("Nothing to save") }).replace('_', ' '))
             "recall" -> PhoneMemory.use(c) { it.recall(a.optString("query")) }.let { l -> done(if (l.isEmpty()) "Nothing in memory about that" else l.joinToString("\n") { "${it.key.replace('_', ' ')}: ${it.value} (${it.updated})" }) }
+            "show_memory" -> of(PhoneActions.showMemory(c, a.optString("search")))
             "forget" -> PhoneMemory.forget(c, a.optString("what")).let { l -> if (l.isEmpty()) failed("Nothing in memory matches that") else done("Forgot: " + l.joinToString(", ")) }
             "remember_place" -> place(c, a.optString("name"))
             "find_place" -> PhoneMemory.use(c) { b -> b.recall("place " + a.optString("name"), 20).firstOrNull { it.key.startsWith("place_") && it.key.contains(key(a.optString("name"))) } }
