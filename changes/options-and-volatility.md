@@ -1,0 +1,2 @@
+- Ask "price a one-year S&P put 5% out", "what's the implied vol of this option?" or "what are the Greeks?". Jarvis lists every input it used and where it came from; "and the call?" keeps the rest
+- "How does realised volatility compare with the VIX?" now also says what the VIX promised against what then happened over the past year

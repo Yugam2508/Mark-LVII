@@ -291,6 +291,9 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
       "Sort out that email" → one card with all three. Nothing is on the calendar yet. Say
       "confirm" → event, to-do, errand and reminders are there and a reply draft opens, not
       sent. "Undo" → they are gone again.
+- [ ] "Sort out the email with my ticket" (or a bill) → the card has the flight at the right local time with
+      the booking reference, or "pay ..." with the amount and due date, and names the file it came from.
+      Try one PDF, one photo of a letter and one bank statement with a password (it says it's locked).
 - [ ] The same with EDIT: change the time, clear one title → only the rest is added, at the new time.
 - [ ] "Put my errands in the calendar" → an "Errand run" event in a free stretch when the shops are open.
 - [ ] "Who hasn't answered me?" → a numbered list of your own unanswered emails. "Draft a nudge to
@@ -460,6 +463,9 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       was thin". The paper leaves the list, and `Papers/Library/` has its PDF and one note with the summary and your words.
 - [ ] "Which papers have I read?", and after a restart "what did that paper on … find?" is answered from the notes.
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
+- [ ] "Price a one-year S&P put 5% out", "what are the Greeks?", "and the call?" Then with a real quote: "Apple at the
+      money call, three months, trades at 12: what's the implied vol?" The screen lists every input and where it came from.
+- [ ] "How does realised volatility compare with the VIX?" also says how the VIX did against what followed over the year.
 - [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
 - [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are
       your own. The brief has an Economy part when something came out or is coming this week.

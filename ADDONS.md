@@ -354,6 +354,13 @@ Look at the lines marked ⚠: a clash, a weekday that doesn't match the date, an
 zone, or words Jarvis couldn't find in the email. **"Undo"** removes everything it added.
 Events never get guests, so nobody is written to.
 
+**Attached files count too**: PDFs, Word files, scans and photos. A ticket becomes an event with
+its booking reference and a reminder 3 hours before a flight, in your own time zone; an unpaid
+bill becomes a to-do with the amount and due date. Jarvis never pays anything, and the card shows
+the sender's address, so check it before you pay. A file with a password is named, not read.
+**"Summarise that email"** covers its files as well. For a flight, "time to leave" allows two hours at the
+airport.
+
 **"Who hasn't answered me?"** lists emails you sent 3 to 21 days ago that got no answer.
 **"Tell me if Sarah hasn't replied by Friday"** makes Jarvis check at 17:00 that day and offer
 to draft a nudge. An automatic "I'm away" doesn't count as an answer.
