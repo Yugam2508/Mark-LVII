@@ -31,6 +31,19 @@ from email.utils import parsedate_to_datetime
 MAX = {"events": 4, "tasks": 4, "errands": 3}
 KINDS = {"event": "CALENDAR", "task": "TO-DO", "errand": "ERRAND"}
 EVENT_REMINDER = 30                        # minutes before a timed event
+# Outlook names its time zones in its own way, and the zones with summer time are the ones an invite's
+# list of offsets can't settle.
+_OUTLOOK = {
+    "GMT Standard Time": "Europe/London", "W. Europe Standard Time": "Europe/Amsterdam",
+    "Romance Standard Time": "Europe/Paris", "Central Europe Standard Time": "Europe/Budapest",
+    "Central European Standard Time": "Europe/Warsaw", "FLE Standard Time": "Europe/Helsinki",
+    "GTB Standard Time": "Europe/Bucharest", "E. Europe Standard Time": "Europe/Chisinau",
+    "Eastern Standard Time": "America/New_York", "Central Standard Time": "America/Chicago",
+    "Mountain Standard Time": "America/Denver", "Pacific Standard Time": "America/Los_Angeles",
+    "Atlantic Standard Time": "America/Halifax", "Israel Standard Time": "Asia/Jerusalem",
+    "AUS Eastern Standard Time": "Australia/Sydney", "Cen. Australia Standard Time": "Australia/Adelaide",
+    "New Zealand Standard Time": "Pacific/Auckland",
+}
 _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
@@ -72,7 +85,7 @@ def _ics_time(value: str, tzid: str, offsets: dict) -> tuple[dt.datetime | dt.da
             return t.astimezone(), True
         try:
             from zoneinfo import ZoneInfo
-            return t.replace(tzinfo=ZoneInfo(tzid)).astimezone(), True
+            return t.replace(tzinfo=ZoneInfo(_OUTLOOK.get(tzid, tzid))).astimezone(), True
         except Exception:                               # "Singapore Standard Time", or no zone data
             zone = offsets.get(tzid)
             return (t.replace(tzinfo=zone).astimezone(), True) if zone else (t.astimezone(), False)
@@ -131,9 +144,13 @@ def parse_ics(text: str) -> list[dict]:
             continue
         when, sure = got
         all_day = not isinstance(when, dt.datetime)
-        minutes = 60
-        if not all_day:
-            end = _ics_time(*ev["DTEND"], offsets) if "DTEND" in ev else None
+        minutes, days = 60, 1
+        end = _ics_time(*ev["DTEND"], offsets) if "DTEND" in ev else None
+        if all_day:                                     # DTEND is the day after the last one
+            length = (end[0] - when if end and not isinstance(end[0], dt.datetime)
+                      else _ics_length(ev["DURATION"][0]) if "DURATION" in ev else None)
+            days = min(60, max(1, length.days)) if length else 1
+        else:
             length = (end[0] - when if end and isinstance(end[0], dt.datetime)
                       else _ics_length(ev["DURATION"][0]) if "DURATION" in ev else None)
             if length and length > dt.timedelta(0):
@@ -143,7 +160,7 @@ def parse_ics(text: str) -> list[dict]:
             v = ev.get(key, ("", ""))[0]
             return re.sub(r"\\([,;\\])", r"\1", re.sub(r"\\[nN]", " ", v))
         out.append({"title": clean(words("SUMMARY")) or "Meeting", "when": when, "all_day": all_day,
-                    "minutes": minutes, "place": clean(words("LOCATION")), "uid": ev.get("UID", ("",))[0].strip(),
+                    "minutes": minutes, "days": days, "place": clean(words("LOCATION")), "uid": ev.get("UID", ("",))[0].strip(),
                     "sure": sure, "repeats": "RRULE" in ev,
                     "cancelled": method == "CANCEL" or ev.get("STATUS", ("",))[0].strip().upper() == "CANCELLED"})
     return out
@@ -269,7 +286,8 @@ def believe(data, thread: str, now: dt.datetime) -> tuple[list[dict], bool]:
         except (TypeError, ValueError):
             minutes = 0
         events.append({"kind": "event", "title": title, "when": when, "all_day": not at,
-                       "minutes": minutes if 5 <= minutes <= 24 * 60 else 60, "place": clean(r.get("place")),
+                       "minutes": minutes if 5 <= minutes <= 24 * 60 else 60,
+                       "length_given": 5 <= minutes <= 24 * 60, "place": clean(r.get("place")),
                        "moved": r.get("moved") is True, "quote": clean(r.get("quote"), 140), "doubts": doubts})
     for r in _rows(data, "tasks"):
         text, day = clean(r.get("text")), _date(r.get("date"))
@@ -315,7 +333,7 @@ def read(thread: str, sent: str, attached: list[dict], now: dt.datetime | None =
         if ev["repeats"]:
             doubts.append("it repeats; only the first one is added")
         items.append({"kind": "event", "title": ev["title"], "when": ev["when"], "all_day": ev["all_day"],
-                      "minutes": ev["minutes"], "place": ev["place"], "uid": ev["uid"], "moved": False,
+                      "minutes": ev["minutes"], "days": ev["days"], "place": ev["place"], "uid": ev["uid"], "moved": False,
                       "quote": "the attached invite", "doubts": doubts})
     try:
         sent_at = parsedate_to_datetime(sent).astimezone().strftime("%A %Y-%m-%d %H:%M")
@@ -351,6 +369,19 @@ def _event_day(ev: dict) -> tuple[dt.date | None, dt.datetime | None]:
         return None, None
 
 
+def _keep_length(it: dict, old: dict) -> None:
+    """A new time says nothing about how long it takes: that stays, unless the email names a length."""
+    s, e = old.get("start") or {}, old.get("end") or {}
+    try:
+        if it["all_day"] and "date" in s:
+            it["days"] = max(1, (dt.date.fromisoformat(e["date"]) - dt.date.fromisoformat(s["date"])).days)
+        elif not it["all_day"] and "dateTime" in s and not it.get("length_given"):
+            a, b = (dt.datetime.fromisoformat(t["dateTime"].replace("Z", "+00:00")) for t in (s, e))
+            it["minutes"] = int((b - a).total_seconds() // 60) or it["minutes"]
+    except (KeyError, ValueError, TypeError):
+        pass
+
+
 def _look_event(it: dict, svc, now: dt.datetime) -> None:
     from plugins import calendar_control as cal
     day = it["when"] if it["all_day"] else it["when"].date()
@@ -376,6 +407,7 @@ def _look_event(it: dict, svc, now: dt.datetime) -> None:
         if len(old) == 1 and not [a for a in old[0].get("attendees") or [] if not a.get("self")]:
             it["move"] = {"id": old[0]["id"], "was": cal._event_when(old[0]), "start": old[0].get("start"),
                           "end": old[0].get("end"), "title": old[0].get("summary") or ""}
+            _keep_length(it, old[0])
         elif old:
             it["doubts"].append(f"your calendar still has it at {cal._event_when(old[0])}; that one stays")
     if not it["all_day"]:
@@ -440,6 +472,8 @@ def _when_text(it: dict) -> str:
         return f"{w.strftime('%a %d %b %H:%M')}–{end.strftime('%H:%M')}"
     text = w.strftime("%a %d %b")
     if it["kind"] == "event":
+        if it.get("days", 1) > 1:
+            text += (w + dt.timedelta(days=it["days"] - 1)).strftime(" to %a %d %b")
         return text + " (all day)"
     return "due " + text + (f" {it['at'].strftime('%H:%M')}" if it.get("at") else "")
 
@@ -525,13 +559,15 @@ def _make_event(it: dict, about: str) -> tuple[str, list]:
         def keys(t):
             return {"dateTime": (t or {}).get("dateTime"), "date": (t or {}).get("date")}
         ev = svc.events().patch(calendarId="primary", eventId=mv["id"],
-                                body=cal.times(it["when"], it["all_day"], it["minutes"], clear=True)).execute()
+                                body=cal.times(it["when"], it["all_day"], it["minutes"], clear=True,
+                                               days=it.get("days", 1))).execute()
         if not ev.get("id"):
             raise RuntimeError("Google did not confirm the new time")
         return f"moved on the calendar to {cal._event_when(ev)}", [lambda: svc.events().patch(
             calendarId="primary", eventId=mv["id"], body={"start": keys(mv["start"]), "end": keys(mv["end"])}).execute()]
     ev = cal.insert_event(svc, it["title"], it["when"], it["all_day"], it["minutes"], location=it.get("place", ""),
-                          description=about, reminder=None if it["all_day"] else EVENT_REMINDER)
+                          description=about, reminder=None if it["all_day"] else EVENT_REMINDER,
+                          days=it.get("days", 1))
     if not ev.get("id"):
         raise RuntimeError("Google did not return the new event")
     return f"on the calendar, {cal._event_when(ev)}", [

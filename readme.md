@@ -95,7 +95,7 @@ It's not just an assistant — it's an extension of your digital life.
 | 🚀 Faster Live Engine | Runs on **Gemini 3.1 Flash Live** — roughly 2× faster time-to-first-word than the previous model |
 | 🧩 Self-Describing Skills | Every bundled skill declares its own `TOOL` dict + handler and is auto-discovered at launch — adding one is a single file |
 | 🧠 Recallable Memory | No size limit and nothing silently forgotten — the prompt carries what fits, the rest is looked up on demand from a local search |
-| 👁️ Memory Panel | See every fact JARVIS has stored about you, when it learned it, and delete any of it in one click |
+| 👁️ Memory Panel | Search every fact JARVIS has stored about you, see where it came from and what it was before, correct it or forget it |
 | ↩️ Undo | Take back what the assistant did — files it moved, renamed, created or wrote, and settings it changed |
 | ⚠️ Real Confirmation | Shutdown, restart and WiFi wait for a button **you** press — the model cannot confirm its own irreversible actions |
 | 🎧 Audio Device Picker | Choose the microphone and speakers by name, filtered to the short list your OS shows — and measured, so every entry actually works |
@@ -707,7 +707,7 @@ The part that is easy to get wrong: **a model cannot look something up if it doe
 
 **Facts change, and the memory keeps up.** "I live in Singapore now" replaces `city: Delft` even when the model files it as `lives_in`, and Delft moves into the entry's history, so "where did I live before?" has an answer. When two computers changed the same fact, the newer change counts on both. A fact Jarvis worked out by itself never replaces one you stated that day, and a fact that names a coming date goes to the front of the prompt. Mention somebody by name and what is stored about them reaches the model right then, if the prompt had no room for it. All of it lives in `memory/facts.py`.
 
-⚙ → **🧠 MEMORY** shows every stored fact, when it was learned, and a ✕ to forget it. Everything stays in `memory/long_term.json` on your machine.
+⚙ → **🧠 MEMORY** (or "show me what you remember") lists every stored fact with a search. Open one to see where it came from, probably from which sentence, and what it was before. Correct it as changed (the old value becomes history) or as wrong (it goes), or forget it, by the same rules as "forget X". Everything stays in `memory/long_term.json` on your machine.
 
 ### ↩️ Undo — it can take back what it did
 
@@ -933,6 +933,7 @@ Mark LVII/
 │   └── desktop.py            # Desktop and taskbar control
 ├── memory/
 │   ├── memory_manager.py     # Load/save long_term.json — sessions, monitors, identity
+│   ├── browse.py             # The MEMORY panel: search, origin, correct or forget one fact
 │   ├── facts.py              # Which facts are the same thing, what changed, which is newest
 │   ├── config_manager.py     # api_keys.json access — key, OS, name, voice, colour, toggles
 │   ├── long_term.json        # Persistent store — created on first run

@@ -174,6 +174,19 @@ PROTOCOLS to show GRANTED.
   times want *Alarms on the minute* (both in PROTOCOLS). They use Android's own location service, no Google Play.
 - **App shortcuts**: long-press the Jarvis icon for Talk, Focus 60, My day and the digest.
 
+## Easier to read and use
+Follows the phone's own accessibility settings, with nothing to switch on in the app (`Access.kt`):
+- **Large system text**: rows fold onto more lines instead of cutting words, and CORE scrolls once it no longer fits. A waiting
+  authorisation is always scrolled into view. The tab names and the words inside gauges grow as far as their space allows.
+- **TalkBack**: every control has a name, a settings row is one switch, panel titles are headings to jump between, and gauges and
+  the link drawing say what they show. Text appears at once instead of decoding. An authorisation is announced straight away;
+  Jarvis's answers only while its own voice is off, so the two never talk over each other.
+- **Remove animations**: nothing turns, sweeps or drifts. The gauges and the voice level still change.
+- **Touch**: every control is at least 48 dp, and a slipping thumb on a press-and-hold no longer scrolls the page.
+
+New rows: use `hrow()`, which folds by itself. New drawn views: set a `contentDescription`, or `Access.mute()` if it only
+decorates, and advance their clock with `drift(dt)`.
+
 ## What it does *not* do yet (so you aren't surprised)
 - Built-in codes for specific AC brands (for now you paste your AC's codes once: plugins/aircon.py), and controlling other apps beyond the above.
 - Without a Gemini key on the phone, the PC has to be on and running Jarvis (hub mode keeps it that way).

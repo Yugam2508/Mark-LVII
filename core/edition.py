@@ -8,9 +8,10 @@ YUGAM EDITION"), the status bar, the WHAT'S NEW panel that opens once after each
 update (and when the header label is clicked), and to the assistant itself
 through plugins/about_jarvis.py, so "what's new?" has a real answer.
 
-To release: raise MARK_NUMBER by one, set DATE, and put a new entry at the top
-of CHANGELOG with "version": MARK. (Entries before Mark LVIII keep their old
-"1.x" numbers.)
+To release: put a few bullets in changes/<name>.md and leave this file alone. When
+the pull request is merged, core/changes.py raises MARK_NUMBER, sets DATE and adds
+the entry at the top of CHANGELOG (see changes/README.md). (Entries before Mark
+LVIII keep their old "1.x" numbers.)
 """
 from __future__ import annotations
 
@@ -26,12 +27,55 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 119                     # <- the only number to change at each update
+MARK_NUMBER = 126                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-22"
+DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXVI", "date": "2026-12-23", "items": [
+        "The phone app stays readable at the phone's largest text size: rows fold instead of cutting words, and the main screen scrolls when it has to",
+        "With a screen reader on, every button and switch in the phone app says what it is, and a waiting confirmation is read out at once",
+        "With animations removed in the phone's accessibility settings, nothing in the app turns or drifts",
+        "Buttons and switches in the phone app are easier to hit with a thumb, and a switch that is off is easier to see",
+    ]},
+    {"version": "CXXV", "date": "2026-12-23", "items": [
+        "After the research brief, a paper search or your reading list: \"save the second one\", \"summarise it\", \"I've read it\". Every paper tool now means the same paper",
+        "Summaries are kept as a note beside the PDF, with a place for your own remarks (\"note on that paper: ...\"), and later questions about your papers use them",
+        "Papers you've saved or read no longer come back in the brief, and \"which papers have I read?\" has an answer",
+    ]},
+    {"version": "CXXIV", "date": "2026-12-23", "items": [
+        "\"Get ready to work offline\" now does everything after one yes: installs Ollama, picks the AI model that suits this PC, downloads it and tries it out",
+        "When the Gemini voice runs out of quota Jarvis carries on with a backup, Google's text models or the one on this PC, and goes back to its usual voice by itself at a pause",
+        "A model on this PC can now use every ability: the right ones are picked from your words, and slightly wrong calls are put right",
+        "Local models answer sooner: short instructions of their own, no silent thinking, and less to read on a PC without a graphics card",
+    ]},
+    {"version": "CXXIII", "date": "2026-12-23", "items": [
+        "Updates reach you sooner: changes made at the same time no longer wait for each other over the Mark number, and their checks run faster",
+        "When the phone sends the AC two commands in quick succession, the hub hears them in the right order, so it no longer thinks the AC is off when it is on",
+    ]},
+    {"version": "CXXII", "date": "2026-12-23", "items": [
+        "The MEMORY panel has a search box, and \"show me what you remember about Ayse\" opens it already filled in",
+        "Open a fact to see what you said and when, how Jarvis learnt it, and what it was before",
+        "Correct a fact there, and say if it changed or was wrong: a wrong one is not kept or learnt again",
+        "Forget a fact or one of its older values there, with or without the conversation lines about it. Your other devices follow",
+    ]},
+    {"version": "CXXI", "date": "2026-12-23", "items": [
+        "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",
+        "\"Tell me if Sarah hasn't replied by Friday\": Jarvis checks at 17:00 that day, speaks up only if there is no answer, and "
+        "offers to draft a nudge. An automatic \"I'm away\" doesn't count as an answer",
+        "A reply drafted after your own last email goes to the person you wrote to, not back to you",
+    ]},
+    {"version": "CXX", "date": "2026-12-22", "items": [
+        "What you ask Jarvis to forget stays forgotten when a phone that was out of reach comes back with something said before that, "
+        "and an old \"forget that\" from the phone no longer removes what you have told him since",
+        "If your devices each filed the same fact under their own spelling, the next change makes it one fact again",
+        "\"Sort out this email\": a meeting that moves keeps its length, an invite for several days covers all of them, and times in "
+        "Outlook invites from Europe, America and Australia are converted to yours",
+        "A reply panel that can't open no longer makes Jarvis lose track of what he has already told you",
+        "A spoken yes to a waiting message or action counts once you have finished speaking, so \"send it... to Mum instead\" no longer "
+        "sends it. \"No\", \"stop\" and \"wait\" still act at once",
+    ]},
     {"version": "CXIX", "date": "2026-12-22", "items": [
         "\"No, send it to Mum instead\" no longer counts as a yes to a waiting message, on this PC or the phone: it cancels. \"Wait\" cancels too",
         "\"Yes but change the time\" and \"do it tomorrow\" are not a yes either: the question stays open",
