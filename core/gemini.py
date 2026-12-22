@@ -193,18 +193,24 @@ _LADDERS = {
 # live-translate and a robotics streaming model, none of which are assistants
 # at all.
 #
-# So there are two: the current one, and the native-audio model this assistant
-# used before it, which is known to work here. A mismatch in config is already
-# survivable — the connect loop drops the tuning and proactive-audio fields and
-# reconnects when the server rejects them.
+# So there is the current one, and behind it the two this assistant used before.
+# Google's published shutdown date for both of those was 2026-11-17 (with
+# gemini-3.8-live named as the replacement), so expect them to answer "not
+# found"; they cost one attempt per run, and only when 3.8 is unavailable.
+# https://ai.google.dev/gemini-api/docs/deprecations
+#
+# A mismatch in config is survivable — the connect loop drops the tuning and
+# proactive-audio fields and reconnects when the server rejects them — but what
+# is KNOWN about each generation is stated in live_takes() / live_tools() below.
 LIVE_MODELS = (
+    "models/gemini-3.8-live",
     "models/gemini-3.1-flash-live-preview",
     "models/gemini-2.5-flash-native-audio-preview-12-2025",
 )
 
 # The Live model to use for one-shot calls. main.py owns the real one; this is
 # only the fallback for when this module is imported without it (tests).
-_LIVE_FALLBACK = "models/gemini-3.1-flash-live-preview"
+_LIVE_FALLBACK = LIVE_MODELS[0]
 
 # How many one-shot Live sessions may exist at once.
 #
@@ -312,7 +318,11 @@ def is_key_error(err: str) -> bool:
 
 
 def is_quota_error(err: str) -> bool:
-    return "429" in err or "RESOURCE_EXHAUSTED" in err
+    # REST says 429 RESOURCE_EXHAUSTED. The Live socket has no such code: it closes
+    # with "1011 You exceeded your current quota" or "Resource has been exhausted".
+    low = err.lower()
+    return ("429" in err or "resource_exhausted" in low
+            or "resource has been exhausted" in low or "exceeded your current quota" in low)
 
 
 def is_unavailable_error(err: str) -> bool:
@@ -345,6 +355,47 @@ def live_model() -> str:
     return LIVE_MODELS[0]
 
 
+def live_resting(model: str) -> bool:
+    """True when this Live model recently failed for quota or absence."""
+    return _cooling(model)
+
+
+def live_all_gone() -> bool:
+    """Every Live model Jarvis knows is unavailable to this key (not merely busy)."""
+    with _cool_lock:
+        return all(m in _gone for m in LIVE_MODELS)
+
+
+# The generations before 3.8. Anything newer is assumed to follow 3.8's rules.
+_OLD_LIVE = ("gemini-3.1-flash-live", "gemini-2.5-flash-native-audio", "gemini-live-2.5",
+             "gemini-2.0-flash-live")
+
+
+def _old_live(model: str) -> bool:
+    return model.split("/")[-1].startswith(_OLD_LIVE)
+
+
+def live_takes(model: str, field: str) -> bool:
+    """Whether this Live model accepts an optional setup field.
+
+    From 3.8 on proactive audio is always on and no longer a setting, and a
+    thinking config closes the session with a 1007."""
+    return _old_live(model) or field not in ("proactivity", "thinking_config")
+
+
+def live_tools(model: str, declarations: list) -> list:
+    """The tool declarations as this Live model must be given them.
+
+    Until 3.8 a tool that said nothing was BLOCKING: the model waited for the
+    result before going on. 3.8 turned the default around, so it would say "done"
+    while the tool is still working. Every tool here was written for the old
+    default, so it is now spelled out; tools that ask for NON_BLOCKING keep it."""
+    if _old_live(model):
+        return declarations
+    return [d if not isinstance(d, dict) or d.get("behavior") else {**d, "behavior": "BLOCKING"}
+            for d in declarations]
+
+
 def note_live_failure(model: str, err: str) -> bool:
     """Record why a Live model failed. True when it is worth trying the next.
 
@@ -352,6 +403,8 @@ def note_live_failure(model: str, err: str) -> bool:
     dropped network is not the model's fault, and stepping down the ladder for
     those would work through every model and reach the same wall four times.
     """
+    if is_key_error(err):
+        return False
     if is_quota_error(err):
         _cool(model, _COOLDOWN_SECONDS)
         print(f"[Gemini] Live model {model} is out of quota — "

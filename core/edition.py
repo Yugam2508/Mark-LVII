@@ -26,12 +26,23 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 92                      # <- the only number to change at each update
+MARK_NUMBER = 93                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "XCIII", "date": "2026-12-22", "items": [
+        "Voice runs on Gemini 3.8 Live: Google set 17 November 2026 as the end date of both voice models Jarvis used before",
+        "Jarvis keeps listening while a tool works: you can stop it, it can tell you how it's going, and a long job is no "
+        "longer mistaken for a dead connection and thrown away",
+        "When the connection fails, the real reason is read (used-up quota, wrong key, retired model, network) and acted on; "
+        "before, most of them were hidden and Jarvis just kept retrying",
+        "Google closes a voice connection about every ten minutes: Jarvis now changes over in a pause, without a word",
+        "A PC with no microphone or no speakers works for typing and the phone, instead of reconnecting for ever",
+        "Fixed: a camera that failed once blocked every later look at the screen; \"stop\" could fail with a phone as the mic; "
+        "after a crash and restart every reminder and alert ran twice; typing didn't keep Jarvis awake",
+    ]},
     {"version": "XCII", "date": "2026-12-22", "items": [
         "Signal lab: \"what frequencies are in this file?\", find peaks, smooth, filter, differentiate and integrate "
         "measured data, with a chart",
