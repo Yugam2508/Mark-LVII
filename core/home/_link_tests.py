@@ -335,11 +335,17 @@ def _http(url: str, token: str = "", body: dict | None = None, **headers) -> tup
     req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", **headers,
                                           **({"Authorization": "Bearer " + token} if token else {})})
-    try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=20) as r:
-            return r.status, r.read().decode()
-    except urllib.error.HTTPError as e:
-        return e.code, e.read().decode()
+    for left in (2, 1, 0):
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=20) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+        except (ConnectionAbortedError, ConnectionResetError):
+            # The hub refuses a POST without reading its body, and Windows may then drop the
+            # connection before the answer is read. Ask again; the answer itself is still checked.
+            if not left:
+                raise
 
 
 def test_two_computers() -> None:
