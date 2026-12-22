@@ -152,4 +152,6 @@ if ($gpu) {
     Write-Host " NVIDIA GPU found: in ⚙ -> ENGINE & PROVIDERS you can run speech"
     Write-Host " recognition on the GPU, and local models through Ollama."
 }
+Write-Host " Is this the PC that stays on? With Jarvis closed, run:"
+Write-Host "     powershell -ExecutionPolicy Bypass -File `"$Dir\hub-setup.ps1`""
 Write-Host " To update later, run this same script again."
