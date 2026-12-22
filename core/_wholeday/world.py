@@ -273,6 +273,7 @@ class PC:
         self.port = world.free_port()
         self.shown: list = []        # (time, kind, text) log lines, cards and panels
         self.proc = None
+        self.output = self.root.parent / "output-0.txt"
         self.runs = 0
         self._sock = None
         self._answers: dict = {}
@@ -522,7 +523,7 @@ class Phone:
 
 class World:
     def __init__(self, start: datetime):
-        self.dir = Path(tempfile.mkdtemp(prefix="jarvis-days-"))
+        self.dir = Path(tempfile.mkdtemp(prefix="jarvis-days-")).resolve()     # not RUNNER~1: plugins are found by their full path
         self._start = start
         self.pcs: dict[str, PC] = {}
         self.gemini = Gemini(self)
