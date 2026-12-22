@@ -295,8 +295,13 @@ def _put(memory: dict, cat: str, key: str, value) -> dict:
     if not text:
         return {"category": cat, "key": key, "changed": False, "replaced": ""}
     source = str(info.get("source") or "")
+    at = info.get("at") if isinstance(info.get("at"), (int, float)) else 0
+    if at and memory.get(FORGOTTEN):
+        from memory import recall
+        if recall.is_forgotten(memory, key, text, said_at=at):    # said before they asked to forget it
+            return {"category": cat, "key": key, "changed": False, "replaced": ""}
     got = facts.put(memory, cat, key, text, source, str(info.get("updated") or ""),
-                    info.get("at") if isinstance(info.get("at"), (int, float)) else 0)
+                    at)
     if source != "auto" and facts.unblock(memory.get(FORGOTTEN), got["key"]):
         got["changed"] = True
     return got
@@ -638,33 +643,14 @@ def search_memory(query: str, limit: int = 8) -> str:
     return head + "\n" + "\n".join(lines) + more
 
 
-def all_entries_for_ui() -> list[dict]:
-    """Flat list for the memory panel: what JARVIS knows, and when it learned it.
-    Sorted newest first so the panel opens on what changed most recently."""
-    memory = load_memory()
-    rows = []
-    for cat, items in memory.items():
-        if not isinstance(items, dict) or cat in HIDDEN_CATEGORIES:
-            continue
-        for key, entry in items.items():
-            val = _entry_value(entry)
-            if not val:
-                continue
-            rows.append({
-                "category": cat,
-                "key":      key,
-                "value":    val,
-                "updated":  (entry.get("updated", "") if isinstance(entry, dict) else ""),
-            })
-    rows.sort(key=lambda r: (r["updated"] or "0000-00-00"), reverse=True)
-    return rows
-
 def remember(key: str, value: str, category: str = "notes") -> str:
     got = save_fact(category, key, value)
     return f"Remembered: {got['category']}/{got['key']} = {got['stored']}"
 
 
-def forget(key: str, category: str = "notes") -> str:
+def forget(key: str, category: str = "notes", at: float = 0) -> str:
+    """`at` (epoch seconds) is when the user asked, if that was a while ago on a device out of reach:
+    what they said after that stays."""
     with _rmw_lock:
         memory = load_memory()
         cat    = memory.get(category, {})
@@ -672,6 +658,8 @@ def forget(key: str, category: str = "notes") -> str:
             category, key = facts.resolve(memory, category, key)
             cat = memory.get(category, {})
         if key in cat:
+            if at and facts.stamp(cat[key]) > (datetime.fromtimestamp(at).strftime("%Y-%m-%d"), float(at)):
+                return f"Kept: {category}/{key} (changed since)"
             del cat[key]
             memory[category] = cat
             save_memory(memory)
