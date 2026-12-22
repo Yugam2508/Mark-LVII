@@ -52,8 +52,11 @@ DEFAULTS: dict = {
     # Proactive things (alerts, reminders, briefings) wait for this much quiet.
     "announce_quiet_s": 2.0,
     # Local backup for acoustic barge-in: recognise "stop"/"wait" itself.
-    # Off by default: it needs a local speech model (faster-whisper) loaded.
-    "stop_word_check": False,
+    # Does nothing without faster-whisper; shares its model with core/voice_rules.py.
+    "stop_word_check": True,
+    # Tell Gemini a finished sentence is finished, instead of waiting out the pause
+    # (core/voice_rules.py; needs faster-whisper).
+    "quick_reply": True,
     # Extra phrases that mean stop, on top of the built-in ones.
     "stop_words": [],
 }
@@ -228,9 +231,17 @@ _PATIENCE_LIVE = {
 }
 
 
-def live_patience(level: str) -> dict:
-    """Gemini Live automatic-activity-detection values for a patience level."""
+def live_patience(level: str, local_turns: bool = False) -> dict:
+    """Gemini Live automatic-activity-detection values for a patience level.
+
+    `local_turns`: this PC decides when a sentence is over (core/voice_rules.py) and
+    tells the server. The server's own wait is then only the backup, so it is made
+    longer than the longest local one: otherwise it would still answer "open Spotify
+    and..." after 1.4 s."""
     vals = dict(_PATIENCE_LIVE.get(level, _PATIENCE_LIVE["patient"]))
+    if local_turns:
+        from providers.stt_turn import HOLD_MS
+        vals["silence_ms"] = min(3000, int(HOLD_MS * pipeline_patience_scale(level)) + 400)
     vals["end_sensitivity"] = "low"
     return vals
 

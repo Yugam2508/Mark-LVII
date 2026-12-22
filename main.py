@@ -148,6 +148,8 @@ WAKE_SLEEP_TIMEOUT = 120.0   # seconds (2 minutes)
 
 # How long a rule waits for its tool before saying "On it" (core/quick_commands.py).
 QUICK_LIMIT = 6.0
+YIELD_LIMIT = 2.5       # seconds a finished reply waits for the user to stop talking
+PAUSE_LIMIT = 1.6       # seconds the speakers are held while a voice is recognised (speaker_id: 1.3)
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
@@ -748,6 +750,23 @@ class JarvisLive:
         self._favourite_tools      = toolset.learned()
         self._quick                = quick_commands.Ledger()   # done by a voice rule just now
         self._voice_rules          = None    # core/voice_rules.Listener; False = not available here
+        # Turn-taking (see _local_end). All of it is touched on the event loop only.
+        self._ends_ok              = True    # the server takes our "that was the end"
+        self._end_sent_at          = -1e9
+        self._not_mine_until       = 0.0     # the last words were clearly for someone else
+        self._not_mine_said        = -1e9
+        self._last_tool_at         = -1e9    # when a tool's result last went back
+        self._unanswered_at: float | None = None   # a spoken turn went out; the server owes a sign of life
+        self._unanswered           = 0       # spoken turns in a row it ignored
+        self._user_done_at: float | None = None    # when the user stopped, for the reply time
+        self._reply_gen            = 0       # goes up whenever the reply in the queue is thrown away
+        # Talked over while a voice print has yet to say by whom (see _voice_cut).
+        self._say_more: bytearray | None = None    # what they have said since
+        self._paused_until         = 0.0     # monotonic; the speakers are held, not stopped
+        self._paused_wall          = 0.0
+        self._pause_again_at       = 0.0
+        self._voice_run            = 0       # voiced microphone blocks in a row while idle
+        self._voice_run_at         = -1e9
         self._spoke_at             = -1e9    # when Jarvis last finished a sentence (monotonic)
         self._quiet_reconnect      = False   # the server's own ~10-minute rotation: no log lines
         self._no_audio_said: set[str] = set()     # "input"/"output" missing, said once
@@ -772,7 +791,8 @@ class JarvisLive:
         self._out_kind             = "speakers"   # "headset" | "speakerphone" | "speakers"
         self._out_dev_name         = ""      # name of the device actually playing
         self._spk_stream           = None    # the open speaker stream, for a fast stop
-        self._flush_req            = False   # set by interrupt(); see _write_out
+        self._flush_req            = False   # the speakers were stopped on purpose; see _write_out
+        self._spk_lock             = threading.Lock()
         # Who is talking (core/speaker_id.py). The monitor costs one boolean
         # check per audio block until a voice print exists; None if the module
         # cannot even be imported.
@@ -1388,6 +1408,10 @@ class JarvisLive:
         """
         while True:
             await asyncio.sleep(2)
+            if self._unanswered_at is not None and time.monotonic() > self._unanswered_at:
+                self._unanswered_at = None
+                if self._ignored_speech():
+                    return
             deadline = self._rx_deadline
             if deadline is None or time.monotonic() < deadline:
                 continue
@@ -1533,6 +1557,28 @@ class JarvisLive:
                 getattr(self._dashboard, "_bind_error", "")
                 or getattr(self._dashboard, "_tailscale_note", "") or "")
 
+    def _ignored_speech(self) -> bool:
+        """A sentence this PC understood got no reaction at all from the server, not even its
+        own transcript. Reported of gemini-3.8-live since November 2026: it answers typed
+        text and ignores the microphone for hours. Twice in a row: use the next voice model.
+        True when a reconnect was asked for."""
+        self._unanswered += 1
+        print(f"[JARVIS] ⚠️  Spoken turn ignored by the server ({self._unanswered})")
+        if self._unanswered < 2 or self._engine_caps is not None:
+            return False
+        self._unanswered = 0
+        old = LIVE_MODEL
+        _gemini.rest(old, 1800)
+        new = _gemini.live_model()
+        if new == old or _gemini.live_resting(new):
+            self.ui.write_log("SYS: The voice model isn't reacting to what I hear. Reconnecting.")
+            self.request_reconnect(keep_context=True, reason="no reaction to speech")
+        else:
+            self.ui.write_log(f"SYS: The voice model isn't reacting to what I hear. "
+                              f"Using {new.split('/')[-1]} for half an hour.")
+            self.request_reconnect(keep_context=False, reason="another voice model")
+        return True
+
     def _note_user(self, text: str) -> None:
         """These words are the user's, not something the app injected: a new request
         (core/injection_guard.py), and what the offline command matcher answers."""
@@ -1627,17 +1673,160 @@ class JarvisLive:
     # Speech that goes straight to Gemini. core/voice_rules.py recognises short requests on
     # this PC as well, and a rule that is safe to run twice acts about a second before
     # Gemini has decided the sentence is over. Gemini's own call then finds it done.
+    def _voice_rules_start(self) -> None:
+        if self._voice_rules is None:
+            from core import manners, voice_rules
+            self._voice_rules = voice_rules.make(
+                self._heard_locally, on_end=self._local_end,
+                patience=lambda: manners.pipeline_patience_scale(manners.settings()["patience"]),
+                on_off=self._voice_rules_gave_up) or False
+
     def _voice_rules_feed(self, item: dict) -> None:
         if self._engine_caps is not None:
             return
-        if self._voice_rules is None:
-            from core import voice_rules
-            self._voice_rules = voice_rules.make(self._heard_locally) or False
+        self._voice_rules_start()
         if self._voice_rules:
             self._voice_rules.feed(item.get("data") or b"")
 
+    def _voice_rules_gave_up(self) -> None:
+        """The session was told to wait longer because this PC ends the turns; it no longer does."""
+        if self._ends_turns(even_off=True):
+            self.request_reconnect(keep_context=True, reason=_ROTATION)
+
+    def _ends_turns(self, even_off: bool = False) -> bool:
+        """This PC tells Gemini when a sentence is over (core/voice_rules.py)."""
+        lis = self._voice_rules
+        if not self._ends_ok or not lis or not (even_off or lis.ready):
+            return False
+        from core import manners
+        return manners.settings()["quick_reply"]
+
+    # ── whose turn it is ─────────────────────────────────────────────────────
+    def _local_end(self, text: str, lost: bool, at: float) -> None:
+        """On the recogniser's thread: the user stopped, and it sounded like the end."""
+        from core import addressee, dictation
+        if self._loop is None or dictation.active():
+            return
+        # Without its start the sentence may have begun with "Jarvis".
+        why = addressee.firmly_not(text) if text and not lost else ""
+        self._loop.call_soon_threadsafe(self._turn_ended, text, why, at)
+
+    def _turn_ended(self, text: str, why_not: str, at: float) -> None:
+        now = time.monotonic()
+        if self.session is None or self._engine_caps is not None or self._is_speaking or self._turn_open:
+            return
+        if why_not:
+            # Not while a request is still being worked on, whose answer this would swallow.
+            if not (self._tools_running or self._rx_deadline or now - self._last_tool_at < 6.0):
+                self._not_mine_until = now + 10.0
+                print(f"[JARVIS] 🤫 Not for me: {why_not}")
+            return                          # nor is there any hurry to answer it
+        self._not_mine_until = 0.0
+        self._user_done_at = at
+        if self._ends_turns():
+            self._end_mic_turn()
+        if len(text.split()) >= 3:
+            self._unanswered_at = now + 10.0
+
+    def _end_mic_turn(self) -> None:
+        """On the event loop: tell the server, after the sound already queued, that they are done."""
+        if self._ends_ok and self.out_queue is not None and not self.out_queue.full():
+            self.out_queue.put_nowait({"end": True})
+
+    def _not_mine(self) -> bool:
+        """Is what the model is starting now an answer to words meant for someone else?"""
+        if time.monotonic() >= self._not_mine_until:
+            return False
+        if time.monotonic() - self._not_mine_said > 300.0:
+            self._not_mine_said = time.monotonic()
+            self.ui.write_log("SYS: Stayed quiet, that didn't sound like it was for me. "
+                              f"Start with \"{self._asst_name.title()}\" if it was.")
+        return True
+
+    def _user_talking(self) -> bool:
+        """Is the user's voice in the microphone right now?"""
+        lis = self._voice_rules
+        if lis and lis.ready:
+            talking = lis.talking()
+        else:
+            talking = self._voice_run >= 4 and time.monotonic() - self._voice_run_at < 0.3
+        if talking:
+            try:
+                from core import speaker_id
+                return speaker_id.recent_label() != "other"     # the TV may go on
+            except Exception:
+                pass
+        return talking
+
+    async def _wait_my_turn(self) -> bool:
+        """Hold a reply that is ready while the user is still speaking: they only paused.
+        Gemini hears them go on and withdraws it; then this is False. Given up after
+        YIELD_LIMIT, so that a radio can't silence Jarvis."""
+        gen, end = self._reply_gen, time.monotonic() + YIELD_LIMIT
+        while self._user_talking() and time.monotonic() < end and gen == self._reply_gen:
+            await asyncio.sleep(0.03)
+        return gen == self._reply_gen
+
+    # ── being talked over ────────────────────────────────────────────────────
+    def _voice_cut(self, pre: bytes, send, note: str) -> None:
+        """The microphone is sure somebody is talking over Jarvis. Audio thread or loop.
+
+        Without a voice print that ends the answer. With one, only the owner may, and
+        telling takes up to a second: hold the speakers meanwhile, carry on where they
+        were if it was someone else, and keep everything said in between."""
+        self._say_more = bytearray(pre)
+
+        def stop():
+            said, self._say_more = self._say_more, None
+            if said is None:
+                return                      # that answer ended before the voice was recognised
+            print(f"[JARVIS] 🗣 Voice interrupt ({note})")
+            if said and self._send_cleaned and not self.ui.muted:
+                self._loop.call_soon_threadsafe(send, bytes(said))
+            threading.Thread(target=self.interrupt, daemon=True).start()
+
+        def not_them():
+            self._say_more = None
+            self._paused_until = 0.0
+            self._pause_again_at = time.monotonic() + 6.0      # a TV must not make him stutter
+
+        vid = self._voice_id
+        if vid is None or vid.gate_barge(stop, not_them):
+            stop()
+        elif time.monotonic() >= self._pause_again_at and not self._phone_audio_routed():
+            self._paused_wall = time.time()
+            self._paused_until = time.monotonic() + PAUSE_LIMIT
+            threading.Thread(target=self._abort_playback, daemon=True).start()
+
+    def _keep_saying(self, block: bytes) -> bool:
+        """While _voice_cut is undecided: keep what is said. False when nothing is pending."""
+        more = self._say_more
+        if more is None:
+            return False
+        if len(more) < 4 * SEND_SAMPLE_RATE * 2:
+            more += block
+        return True
+
+    async def _sit_out_pause(self, recent: bytes) -> bytes:
+        """The speakers were stopped by _voice_cut. Returns the sound that was cut off, to be
+        played again, or b"" when the answer is over."""
+        gen = self._reply_gen
+        unheard = max(0.0, self._play_cursor - self._paused_wall)
+        if self._aec is not None:
+            self._aec.flush_far()
+        if self._deskmic is not None:
+            self._deskmic.flush_far()
+        while time.monotonic() < self._paused_until and gen == self._reply_gen:
+            await asyncio.sleep(0.02)
+        self._paused_until = 0.0
+        self._play_cursor = 0.0
+        n = int(unheard * RECEIVE_SAMPLE_RATE) * 2
+        return recent[-n:] if n and gen == self._reply_gen else b""
+
     def _heard_locally(self, text: str) -> None:
         """On the recogniser's thread."""
+        if not quick_commands.settings()["voice"]:
+            return
         q = quick_commands.match(text)
         if q is None or not q.voice or not q.tool or not quick_commands.allowed():
             return
@@ -1683,6 +1872,12 @@ class JarvisLive:
             if self._is_speaking and not value:
                 self._spoke_at = time.monotonic()
             self._is_speaking = value
+        if not value and self._say_more:
+            # The answer ran out while it was still open who was talking over it.
+            said, self._say_more = bytes(self._say_more), None
+            if self._send_cleaned and not self.ui.muted and self._loop is not None:
+                self._loop.call_soon_threadsafe(
+                    self._queue_mic, {"data": said, "mime_type": "audio/pcm"})
         wake_note_speaking(value)   # so "Jarvis" said by JARVIS doesn't wake it
         if not value and getattr(self, "_stopspot", None) is not None:
             self._stopspot.reset()
@@ -1764,6 +1959,8 @@ class JarvisLive:
         # signal — which is also why it is the more reliable of the two ways to
         # talk to one. Scheduled onto the loop because this may arrive on the
         # hotkey thread.
+        if not held and self._engine is None and self._loop is not None:
+            self._loop.call_soon_threadsafe(self._end_mic_turn)
         if not held and self._engine is not None and self._loop is not None:
             try:
                 asyncio.run_coroutine_threadsafe(
@@ -1826,7 +2023,10 @@ class JarvisLive:
                 self._stopspot = None
                 return
             if self._stopspot is None:
-                tr = stop_words.local_transcriber()
+                lis = self._voice_rules
+                if lis and not lis.settled.is_set():
+                    return                      # still loading the model it would share
+                tr = lis.words if lis and lis.ready else stop_words.local_transcriber()
                 if tr is None:
                     return
                 self._stopspot = stop_words.StopSpotter(
@@ -1861,6 +2061,8 @@ class JarvisLive:
         # nothing will ever clear this flag - the next, real answer would be
         # thrown away as "interrupted" and JARVIS would go silent after "wait".
         self._interrupted = bool(getattr(self, "_turn_open", True))
+        self._reply_gen += 1
+        self._paused_until = 0.0
         try:
             if self._dashboard is not None:
                 self._dashboard.phone_flush_threadsafe()      # the phone drops what it had queued
@@ -1882,7 +2084,6 @@ class JarvisLive:
             self._aec.flush_far()       # the canceller must not subtract speech nobody heard
         if self._deskmic is not None:
             self._deskmic.flush_far()
-        self._flush_req = True
         threading.Thread(target=self._abort_playback, daemon=True).start()
         # The words we were about to mouth are never going to be spoken now.
         self._visemes.reset()
@@ -1907,30 +2108,43 @@ class JarvisLive:
         in the sound card's buffer (often 200-500 ms on Windows) and would play
         on after the user said "stop". abort() discards it. `_write_out` then
         restarts the stream. Not on the audio callback thread."""
-        st = self._spk_stream
-        try:
-            if st is not None and st.active:
-                st.abort()
-        except Exception:
-            pass
+        with self._spk_lock:
+            st = self._spk_stream
+            try:
+                if st is not None and st.active:
+                    self._flush_req = True      # before the write in progress sees the abort
+                    st.abort()
+            except Exception:
+                pass
 
-    def _write_out(self, stream, data: bytes) -> None:
-        """stream.write that survives interrupt()'s abort: the blocked write
-        raises, and a stream that was aborted on purpose is started again."""
+    def _restart_speakers(self, stream) -> bool:
+        """True when the speakers had been stopped on purpose; they run again now."""
+        with self._spk_lock:
+            if not self._flush_req:
+                return False
+            self._flush_req = False
+            try:
+                if not stream.active:
+                    stream.start()
+            except Exception:
+                pass
+            return True
+
+    def _write_out(self, stream, data: bytes, gen: int | None = None) -> None:
+        """stream.write that survives _abort_playback: the blocked write raises, and a
+        stream that was aborted on purpose is started again. `gen` is the _reply_gen
+        the sound belongs to; sound from before an interruption is dropped."""
+        self._restart_speakers(stream)
+        if self._paused_until or (gen is not None and gen != self._reply_gen):
+            return                      # a pause plays it later (_sit_out_pause)
         try:
             stream.write(data)
         except Exception:
             # Aborted on purpose: the batch was pre-interrupt audio, drop it.
-            if not self._flush_req:
+            if not self._restart_speakers(stream):
                 raise
-        if not self._flush_req:
-            return
-        self._flush_req = False
-        try:
-            if not stream.active:
-                stream.start()
-        except Exception:
-            pass
+        else:
+            self._restart_speakers(stream)
 
     def speak(self, text: str):
         if not self._loop or not self.session:
@@ -2165,7 +2379,7 @@ class JarvisLive:
         if self._patient_live and "realtime_input_config" not in cfg:
             try:
                 from core import manners as _m
-                p = _m.live_patience(_m.settings()["patience"])
+                p = _m.live_patience(_m.settings()["patience"], local_turns=self._ends_turns())
                 cfg["realtime_input_config"] = types.RealtimeInputConfig(
                     automatic_activity_detection=types.AutomaticActivityDetection(
                         silence_duration_ms=p["silence_ms"],
@@ -2532,8 +2746,24 @@ class JarvisLive:
             print(f"[VoiceRules] off: {type(e).__name__}: {e}")
 
     async def _send_realtime(self):
+        open_ = False           # sound went out since the last "that was the end"
         while True:
-            msg = await self.out_queue.get()
+            try:
+                msg = await asyncio.wait_for(self.out_queue.get(), 1.0 if open_ else None)
+            except asyncio.TimeoutError:
+                # The microphone closed (muted, asleep, the key let go, the phone went quiet).
+                # Google asks to be told after a second; without it the server goes on
+                # waiting for the silence that would end the sentence.
+                if self._is_speaking or self._turn_open:
+                    continue
+                msg = {"end": True}
+            if "end" in msg:
+                if open_ and self._ends_ok and self._engine_caps is None:
+                    self._end_sent_at = time.monotonic()
+                    await self.session.send_realtime_input(audio_stream_end=True)
+                open_ = False
+                continue
+            open_ = True
             # Gemini 3.x Live rejects the old realtime_input.media_chunks field
             # (what `media=...` maps to) and closes the socket with a 1007. Send
             # mic / phone PCM through the new `audio` field instead. Queue items
@@ -2620,27 +2850,16 @@ class JarvisLive:
                         if _vid is not None and _vid.wants_audio:
                             _c = self._aec.last_clean
                             _vid.feed(_c if len(_c) else indata, speaking=True)
-                        if _fire:
+                        if self._keep_saying(self._aec.last_clean.tobytes()):
+                            pass
+                        elif _fire:
                             # The ~0.3 s of you that it took to decide was never
                             # sent. Send it first, so the model hears the whole
                             # sentence and not "...ke it Tuesday".
-                            pre = self._aec.take_preroll()
-
-                            def _barge_now(pre=pre, floor=self._aec.floor):
-                                print(f"[JARVIS] 🗣 Voice interrupt (echo-cancelled; room floor "
-                                      f"{floor:.4f})")
-                                if pre and self._send_cleaned and not self.ui.muted:
-                                    loop.call_soon_threadsafe(
-                                        self._queue_mic,
-                                        {"data": pre, "mime_type": "audio/pcm"})
-                                threading.Thread(target=self.interrupt, daemon=True).start()
-
-                            # Voice print enrolled: only the owner's voice may
-                            # interrupt; the monitor calls _barge_now later (from
-                            # its own thread) if it was the owner. Not enrolled:
-                            # gate_barge returns True and it fires right now.
-                            if _vid is None or _vid.gate_barge(_barge_now):
-                                _barge_now()
+                            self._voice_cut(
+                                self._aec.take_preroll(),
+                                lambda pcm: self._queue_mic({"data": pcm, "mime_type": "audio/pcm"}),
+                                f"echo-cancelled; room floor {self._aec.floor:.4f}")
                         elif self._stopspot is not None:
                             # Not sure enough to cut in, but if it was a word
                             # like "wait", the local recogniser will know.
@@ -2654,17 +2873,13 @@ class JarvisLive:
                     _vid = self._voice_id
                     if _vid is not None and _vid.wants_audio:
                         _vid.feed(indata, speaking=True)
-                    if self._echo.is_user_speech(indata, SEND_SAMPLE_RATE, _pcm_level(indata)):
+                    if self._keep_saying(b""):
+                        pass
+                    elif self._echo.is_user_speech(indata, SEND_SAMPLE_RATE, _pcm_level(indata)):
                         self._barge_run += 1
                         if self._barge_run >= self._echo.required_blocks + self._barge_extra:
                             self._barge_run = 0
-
-                            def _barge_now():
-                                print("[JARVIS] 🗣 Voice interrupt")
-                                threading.Thread(target=self.interrupt, daemon=True).start()
-
-                            if _vid is None or _vid.gate_barge(_barge_now):
-                                _barge_now()
+                            self._voice_cut(b"", lambda pcm: None, "echo guard")
                     else:
                         # a pause between syllables lowers the count, it doesn't reset it
                         self._barge_run = max(0, self._barge_run - 1)
@@ -2675,6 +2890,9 @@ class JarvisLive:
             if self._aec is not None:
                 try:
                     self._aec.observe_idle(indata)   # learns the room; keeps the canceller warm
+                    self._voice_run = min(8, self._voice_run + 1) if self._aec.voice_now() \
+                        else max(0, self._voice_run - 1)
+                    self._voice_run_at = time.monotonic()
                 except Exception:
                     pass
             # Who is talking: the same cleaned block the model will hear.
@@ -2858,6 +3076,15 @@ class JarvisLive:
             coro.close()
             raise
 
+    async def _refuse_calls(self, calls: list) -> None:
+        """The words behind these calls were for somebody else: do nothing."""
+        for fc in calls:
+            print(f"[JARVIS] 🤫 {fc.name} not run: that wasn't said to me")
+        await self.session.send_tool_response(function_responses=[types.FunctionResponse(
+            id=fc.id, name=fc.name,
+            response={"result": "NOT DONE. The user was talking to someone else, not to you. "
+                                "Do nothing and say nothing."}) for fc in calls])
+
     async def _run_tool_calls(self, calls: list) -> None:
         session = self.session
         try:
@@ -2871,6 +3098,7 @@ class JarvisLive:
             responses = [r for r in responses if not (r.id and r.id in self._cancelled_calls)]
             if responses:
                 await session.send_tool_response(function_responses=responses)
+                self._last_tool_at = time.monotonic()
                 await self._flush_pending_vision()
             elif self._pending_vision is not None:
                 self._pending_vision = None
@@ -2893,7 +3121,10 @@ class JarvisLive:
                     # alive, so the stall clock stops here rather than in any of
                     # the branches below — a tool call, a transcript or a bare
                     # keepalive all count.
+                    app_asked = self._rx_deadline is not None
                     self._clear_stall()
+                    if response.data or response.server_content or response.tool_call:
+                        self._unanswered_at, self._unanswered = None, 0
 
                     # ── Session resumption ───────────────────────────────────
                     # The server sends this periodically. `resumable` goes false
@@ -2909,6 +3140,8 @@ class JarvisLive:
                             self._resume_handle = _sru.new_handle
 
                     if response.data:
+                        if not self._turn_open and not app_asked and self._not_mine():
+                            self._interrupted = True    # not spoken; cleared at the end of the turn
                         self._turn_open = True      # the server is mid-answer
                         try:
                             from core import dictation as _dict
@@ -2973,6 +3206,10 @@ class JarvisLive:
                                 except Exception:
                                     pass
                                 injection_guard.user_said(txt, self._is_speaking)
+                                if self._not_mine_until:
+                                    from core import addressee as _addr
+                                    if _addr.is_vocative(" ".join(in_buf)):
+                                        self._not_mine_until = 0.0   # Gemini caught the name
 
                         # Gemini heard the user over its answer (we stream the mic
                         # again after a local interrupt) and stopped that answer.
@@ -2981,6 +3218,8 @@ class JarvisLive:
                         # too, and JARVIS went silent after being interrupted.
                         if getattr(sc, "interrupted", False):
                             self._turn_open = False
+                            self._reply_gen += 1
+                            self._paused_until = 0.0
                             injection_guard.turn_ended()
                             try:
                                 self._dashboard.phone_flush_threadsafe()
@@ -3106,8 +3345,12 @@ class JarvisLive:
                                 self._keep_task(asyncio.create_task(_cam_close()))
 
                     if response.tool_call:
-                        self._turn_tool = True
-                        self._start_tool_calls(list(response.tool_call.function_calls or ()))
+                        _calls = list(response.tool_call.function_calls or ())
+                        if not app_asked and not self._tools_running and self._not_mine():
+                            await self._refuse_calls(_calls)
+                        else:
+                            self._turn_tool = True
+                            self._start_tool_calls(_calls)
 
                     _cancel = getattr(response, "tool_call_cancellation", None)
                     if _cancel is not None and getattr(_cancel, "ids", None):
@@ -3198,13 +3441,18 @@ class JarvisLive:
         except Exception:
             pass
 
+        recent = bytearray()        # what was written last, to pick up again after a pause
+        again = b""
         try:
             while True:
+                if self._paused_until:
+                    again = await self._sit_out_pause(bytes(recent))
                 try:
-                    chunk = await asyncio.wait_for(
+                    chunk = again or await asyncio.wait_for(
                         self.audio_in_queue.get(),
                         timeout=0.1
                     )
+                    gen = self._reply_gen
                 except asyncio.TimeoutError:
                     if (
                         self._turn_done_event
@@ -3216,13 +3464,23 @@ class JarvisLive:
                         _vc.cache.end()     # "repeat that" replays this reply
                     continue
 
+                if not self._is_speaking:
+                    if not await self._wait_my_turn():
+                        continue            # withdrawn while the user went on talking
+                    if self._user_done_at is not None:
+                        _ms = (time.monotonic() - self._user_done_at) * 1000
+                        self._user_done_at = None
+                        if _ms < 30_000:
+                            from core import voice_rules
+                            voice_rules.reply_times.append(_ms)
+                            print(f"[JARVIS] ⏱ First word {_ms:.0f} ms after you stopped")
                 self.set_speaking(True)
 
                 # Batch all immediately-available chunks into one write to reduce
                 # thread-pool round-trips (was one asyncio.to_thread per 50ms slice).
                 # Cap at ~200 ms so interrupt() still stops audio within ~200 ms.
                 batch = bytearray(chunk)
-                while len(batch) < 9600:   # 9600 bytes ≈ 200 ms at 24 kHz / 16-bit mono
+                while not again and len(batch) < 9600:   # 9600 bytes ≈ 200 ms at 24 kHz / 16-bit mono
                     try:
                         batch.extend(self.audio_in_queue.get_nowait())
                     except asyncio.QueueEmpty:
@@ -3232,8 +3490,11 @@ class JarvisLive:
                 # follows the volume the user has NOW), then apply volume / quiet
                 # mode. Everything below — HUD, echo guard, speaker — sees what
                 # is actually played.
+                recent = (recent + batch)[-3 * RECEIVE_SAMPLE_RATE:]     # 1.5 s
+                replayed, again = bool(again), b""
                 try:
-                    _vc.cache.add(bytes(batch))
+                    if not replayed:
+                        _vc.cache.add(bytes(batch))
                     batch = bytearray(_vc.apply_gain(bytes(batch), _vc.current_gain()))
                 except Exception:
                     pass
@@ -3305,7 +3566,7 @@ class JarvisLive:
                         await self._dashboard.send_phone_audio(bytes(batch))
                         await asyncio.sleep(len(batch) / 2.0 / RECEIVE_SAMPLE_RATE)
                     else:
-                        await asyncio.to_thread(self._write_out, stream, bytes(batch))
+                        await asyncio.to_thread(self._write_out, stream, bytes(batch), gen)
                 except (RuntimeError, asyncio.CancelledError):
                     break   # executor shutting down — exit cleanly
                 finally:
@@ -3820,7 +4081,6 @@ class JarvisLive:
         vid = self._voice_id
         if vid is not None and res.heard and vid.wants_audio:
             vid.feed(res.heard, speaking=speaking)
-        loop = asyncio.get_event_loop()
         pw = None
         try:
             if self._dashboard.phone_wake_wanted() or self._desk_gate_now(now):
@@ -3832,20 +4092,11 @@ class JarvisLive:
                 pw.keep_awake()
             if not barge:
                 return
-            if res.fired:
-                pre = res.preroll + res.clean
-
-                def _barge_now(pre=pre, floor=dm.floor):
-                    print(f"[JARVIS] 🗣 Voice interrupt (phone mic, echo-cancelled; room floor "
-                          f"{floor:.4f})")
-                    if pre and self._send_cleaned and not self.ui.muted:
-                        loop.call_soon_threadsafe(self._forward_phone_audio, pre)
-                    threading.Thread(target=self.interrupt, daemon=True).start()
-
-                # Voice print enrolled: only the owner's voice may interrupt (the monitor calls
-                # _barge_now from its own thread if it was the owner).
-                if vid is None or vid.gate_barge(_barge_now):
-                    _barge_now()
+            if self._keep_saying(res.heard):
+                pass
+            elif res.fired:
+                self._voice_cut(res.preroll + res.clean, self._forward_phone_audio,
+                                f"phone mic, echo-cancelled; room floor {dm.floor:.4f}")
             elif self._stopspot is not None and res.heard:
                 self._stopspot.feed(res.heard, res.score >= 0.5)    # "wait" / "stop"
             return
@@ -4348,6 +4599,12 @@ class JarvisLive:
                     await asyncio.sleep(5)
                     continue
                 self._no_engine_said = False
+                if self._engine_caps is None:
+                    # Decides how long the server is told to wait (see _ends_turns). The
+                    # model on disk loads in a second or two; don't wait for a download.
+                    self._voice_rules_start()
+                    if self._voice_rules:
+                        await asyncio.to_thread(self._voice_rules.settled.wait, 3.0)
                 config = self._build_config()
 
                 # The conversation itself. `_open_session` gives back a Gemini
@@ -4369,6 +4626,8 @@ class JarvisLive:
 
                     async def _send_and_arm(*a, **kw):
                         injection_guard.note(str(kw.get("turns") or ""))
+                        if kw.get("turn_complete", True):
+                            self._not_mine_until = 0.0      # what comes next answers this
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
                             self._arm_stall()
@@ -4390,6 +4649,11 @@ class JarvisLive:
                     self._vision_last_time     = 0.0
                     self._interrupted          = False
                     self._turn_open            = False
+                    self._not_mine_until       = 0.0
+                    self._unanswered_at        = None
+                    self._user_done_at         = None
+                    self._paused_until         = 0.0
+                    self._say_more             = None
                     self._session_tg           = tg
                     self._tools_running        = 0
                     self._cancelled_calls.clear()
@@ -4586,6 +4850,13 @@ class JarvisLive:
                     # A handle belongs to the model that issued it.
                     if nxt != live_model:
                         self._resume_handle = None
+                    continue
+
+                # "The user is done" refused: go back to the server's own silence wait.
+                if self._ends_ok and bad_arg and time.monotonic() - self._end_sent_at < 5.0:
+                    self._ends_ok = False
+                    self._conn_backoff = 0
+                    print("[JARVIS] End-of-speech signal rejected — reconnecting without it.")
                     continue
 
                 # Turn-taking / media / thinking knobs rejected by the server

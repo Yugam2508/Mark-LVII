@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 107                     # <- the only number to change at each update
+MARK_NUMBER = 109                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CIX", "date": "2026-12-22", "items": [
+        "Faster spoken replies: with faster-whisper installed this PC notices that your sentence is finished and says so to Gemini about 0.7 "
+        "seconds after you stop, instead of leaving it to a fixed 1.4 second pause",
+        "A sentence that is plainly unfinished (\"open Spotify and...\") now gets about 2.4 seconds. If you go on talking just as the reply is "
+        "ready, it is held back",
+        "Talking over Jarvis with your voiceprint enrolled silences him at once. If it wasn't you, he carries on where he was; if it was, nothing "
+        "you said meanwhile is lost",
+        "Words clearly meant for someone else get no spoken answer and run no tools. Strict mode now works for the live voice too",
+        "\"Stop\" and \"wait\" are also recognised on this PC by default when faster-whisper is installed",
+        "Letting go of push-to-talk or muting ends your turn at once. If a voice model takes your calls but ignores what you say, the next one is used",
+        "The start of a reply is no longer lost after an interruption, and the voice check shows how long the first word takes",
+    ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
         "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "
         "it all together",
