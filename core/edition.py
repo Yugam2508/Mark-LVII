@@ -40,6 +40,18 @@ CHANGELOG = [
         "spoken commands still work and are answered in the phone's own voice",
         "A conversation on the phone survives Android closing the app, and still reaches the PC afterwards",
     ]},
+    {"version": "CXVI", "date": "2026-12-22", "items": [
+        "Faster spoken replies: with faster-whisper installed this PC notices that your sentence is finished and says so to Gemini about 0.7 "
+        "seconds after you stop, instead of leaving it to a fixed 1.4 second pause",
+        "A sentence that is plainly unfinished (\"open Spotify and...\") now gets about 2.4 seconds. If you go on talking just as the reply is "
+        "ready, it is held back",
+        "Talking over Jarvis with your voiceprint enrolled silences him at once. If it wasn't you, he carries on where he was; if it was, nothing "
+        "you said meanwhile is lost",
+        "Words clearly meant for someone else get no spoken answer and run no tools. Strict mode now works for the live voice too",
+        "\"Stop\" and \"wait\" are also recognised on this PC by default when faster-whisper is installed",
+        "Letting go of push-to-talk or muting ends your turn at once. If a voice model takes your calls but ignores what you say, the next one is used",
+        "The start of a reply is no longer lost after an interruption, and the voice check shows how long the first word takes",
+    ]},
     {"version": "CXV", "date": "2026-12-22", "items": [
         "Files between the phone and the PC, both ways: \"send that PDF to my phone\" saves it in the phone's Download/Jarvis folder, "
         "and Share, then Jarvis, on the phone sends photos, documents and anything else to the PC. A file waits when the other one is away",

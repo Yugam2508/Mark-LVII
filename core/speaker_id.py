@@ -670,19 +670,21 @@ class SpeakerMonitor:
     def fed_recently(self, within: float = 1.0) -> bool:
         return time.monotonic() - self._last_feed < within
 
-    def gate_barge(self, fire: Callable[[], None]) -> bool:
+    def gate_barge(self, fire: Callable[[], None],
+                   reject: Optional[Callable[[], None]] = None) -> bool:
         """Barge-in hook. Returns True when the caller should interrupt NOW
         (nothing to judge with: not enrolled, disabled, model missing); False
         when the decision was taken over — `fire()` will be called from the
         worker thread only if the voice turns out to be the owner's (or can't
-        be told apart and the 'barge_unsure' setting allows it)."""
+        be told apart and the 'barge_unsure' setting allows it), and `reject()`
+        when it is decided that it will not be."""
         if not self.wants_audio or self._enroller is not None:
             return True
         with self._lock:
             if self._barge is None:
                 # The detector that called us needed ~0.3 s of speech to fire, so
                 # that much of the current run already belongs to this request.
-                self._barge = {"fire": fire, "t0": time.monotonic(), "evals": 0,
+                self._barge = {"fire": fire, "reject": reject or (lambda: None), "t0": time.monotonic(), "evals": 0,
                                "mark": max(0, self._run_len - int(0.3 * RATE))}
         self._wake.set()
         return False
@@ -844,6 +846,7 @@ class SpeakerMonitor:
                     self._barge = None
                     self._set_state("other", s)
                     print(f"[speaker_id] not the owner (score {s:.2f} < {thr:.2f}): not interrupting")
+                    req["reject"]()
                     return
         if now - req["t0"] >= _BARGE_DEADLINE_S:
             self._barge = None
@@ -851,10 +854,11 @@ class SpeakerMonitor:
             unsure_ok = str(settings().get("barge_unsure", "allow")) == "allow"
             if best is None:
                 # Never got enough speech to judge: a short "stop"/"wait". Let it through.
-                if unsure_ok:
-                    req["fire"]()
+                req["fire" if unsure_ok else "reject"]()
             elif best >= thr - _AMBIGUOUS_BAND and unsure_ok:
                 req["fire"]()
+            else:
+                req["reject"]()
 
 
 _monitor: Optional[SpeakerMonitor] = None
