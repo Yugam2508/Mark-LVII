@@ -351,7 +351,7 @@ def _run_suite(module: str, where: Path) -> tuple:
 
 
 def _run_in_copy(module: str) -> tuple:
-    folder = Path(tempfile.mkdtemp(prefix="jarvis-test-"))
+    folder = Path(tempfile.mkdtemp(prefix="jarvis-test-")).resolve()     # not Windows' short RUNNER~1 name
     try:
         shutil.copytree(ROOT, folder / "jarvis", ignore=shutil.ignore_patterns(
             ".git", "android", "__pycache__", "node_modules", ".venv", "venv", "env"))
