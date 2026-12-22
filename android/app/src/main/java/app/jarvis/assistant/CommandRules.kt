@@ -213,6 +213,9 @@ object CommandRules {
 
     private val PC = words("pc|computer|laptop|monitor")
 
+    /** One to three words that can be a name in the contacts, or a number. "Call me a cab" and "call him back" are not. */
+    private const val WHO = "(?!(?:me|us|him|her|them|back|it|this|that|off|out|for|in|on|at|someone|everyone|everybody|the|a|an|my)\\b)(?:[+\\d][\\d ()-]{2,20}|[\\p{L}'.-]+(?: (?!(?:and|when|if|at|in|later|tomorrow|tonight|then|about|on|to|for|back|again|every)\\b)[\\p{L}'.-]+){0,2})"
+
     /** Things only a phone has, tried first. */
     private val OWN: List<Pair<Regex, (MatchResult) -> Hit>> = listOf(
         Regex("(?:(?:turn|switch) (on|off) (?:the |my )?(?:torch|flash ?light)|(?:(?:turn|switch) )?(?:the |my )?(?:torch|flash ?light) (on|off))") to { m ->
@@ -220,6 +223,8 @@ object CommandRules {
         Regex("(?:(?:turn|switch) (on|off) (?:do not disturb|dnd)|(?:(?:turn|switch) )?(?:do not disturb|dnd) (on|off))") to { m ->
             (m.groupValues[1] + m.groupValues[2] == "on").let { Hit("dnd", args("on" to it), if (it) "Do Not Disturb on." else "Do Not Disturb off.") } },
         Regex("(?:put |set |switch )?(?:my |the )?(?:phone )?(?:to |on |in )?(silent|vibrate)(?: mode)?") to { m -> Hit("ringer", args("mode" to m.groupValues[1]), if (m.groupValues[1] == "silent") "On silent." else "On vibrate.") },
+        // Both wait for a yes, so a name that was misheard does nothing.
+        Regex("(?:call|phone|ring|dial) ($WHO)") to { m -> Hit("call", args("who" to m.groupValues[1])) },
         Regex("lock (?:the |my |this )?(?:phone|screen)") to { _ -> Hit("lock", say = "Locked.") },
         Regex("(?:how many steps (?:today|have i (?:done|taken|walked)(?: today)?)|(?:my )?steps today)") to { _ -> Hit("steps") },
         Regex("(?:what(?:'s| is)|how(?:'s| is)) the weather(?: like)?(?: (today|tomorrow))?|(?:the )?weather(?: (today|tomorrow))?|(?:will it|is it going to) rain(?: (today|tomorrow))?") to { m ->
@@ -231,12 +236,20 @@ object CommandRules {
         Regex("(?:what(?:'s| is) (?:my|the) (?:phone's |phone )?battery(?: level)?|how much battery (?:do i have|is left)|battery level)") to { _ -> Hit("status") },
     )
 
+    /** Matched against the request as it was written: capitals and the question mark belong to the message. */
+    private val MESSAGES: List<Pair<Regex, (MatchResult) -> Hit>> = listOf(
+        Regex("(?:text|message|sms) ($WHO?) (?:saying|to say|and say|that says) (.+)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)) to { m -> Hit("text", args("who" to m.groupValues[1], "message" to m.groupValues[2].replaceFirstChar { it.uppercase() })) },
+        Regex("whatsapp ($WHO?) (?:saying|to say|and say|that says) (.+)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)) to { m -> Hit("whatsapp", args("who" to m.groupValues[1], "message" to m.groupValues[2].replaceFirstChar { it.uppercase() })) },
+    )
+
     private fun args(vararg p: Pair<String, Any>) = JSONObject().apply { p.forEach { put(it.first, it.second) } }
 
     /** What to do on this phone, or null when it takes Gemini (or the PC, which Gemini can leave it for). */
     fun onPhone(text: String, now: LocalDateTime = LocalDateTime.now()): Hit? {
         if (text.trim().startsWith("[") || PC.containsMatchIn(text)) return null
         val t = clean(text.replace('’', '\'')).lowercase()
+        val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
+        MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null
         return when (q.tool) {

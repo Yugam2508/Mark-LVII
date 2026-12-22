@@ -654,3 +654,20 @@ class World:
         end = self.now() + timedelta(minutes=n)
         while (left := (end - self.now()).total_seconds()) > 0:
             self.step(min(left, each))
+
+    def sync(self, rounds: int = 3) -> None:
+        """Until every running PC has had this many more rounds of device sync. git takes real time,
+        on Windows seconds of it, so counting minutes instead would be a race."""
+        left = {pc: rounds for pc in self.pcs.values() if pc.running}
+        last = {pc: pc.synced() for pc in left}
+        for _ in range(200):
+            self.step(10)
+            time.sleep(0.05)
+            for pc in list(left):
+                if (now := pc.synced()) != last[pc]:
+                    last[pc], left[pc] = now, left[pc] - 1
+                    if left[pc] <= 0:
+                        del left[pc]
+            if not left:
+                return
+        raise AssertionError("no round of device sync: " + ", ".join(f"{pc.name} {last[pc]}" for pc in left))

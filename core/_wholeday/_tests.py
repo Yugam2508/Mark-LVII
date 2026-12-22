@@ -117,20 +117,22 @@ def day_two_pcs(w: World) -> None:
     hub.start()
     w.minutes(3)
     hub.ask("remember that my locker code is 4821")
-    w.minutes(3)
+    w.sync()
     laptop.start()
-    w.minutes(3)
+    w.sync()
     assert laptop.memory().get("locker_code") == "4821", (laptop.memory(), hub.synced(), laptop.synced())
 
     # The conversation walks along, to a laptop that was off and back to a desktop that stayed on.
     laptop.quit()
     hub.ask("let us plan the trip to Kyoto")
-    w.minutes(3)
+    w.sync()
     laptop.start()
-    w.minutes(0.5, each=5)                     # its first sync round
+    w.sync(1)
+    w.minutes(1, each=5)                       # it looks every few seconds, and waits for a quiet moment
     assert "Kyoto" in laptop.ask("where were we"), laptop.spoken[-3:]
     laptop.ask("make it Osaka instead")
-    w.minutes(4, each=10)                      # a sync round each, and a quiet moment
+    w.sync()
+    w.minutes(1, each=5)
     assert "Osaka" in hub.ask("where were we"), "the desktop did not hear of what was said on the laptop"
 
     # Both learn something while the laptop has no internet, one of them about the same thing.
@@ -141,7 +143,7 @@ def day_two_pcs(w: World) -> None:
     w.minutes(20)
     assert "gym" not in laptop.memory()
     laptop.internet(True)
-    w.minutes(5)
+    w.sync()
     for pc in (hub, laptop):
         m = pc.memory()
         assert m.get("gym") == "Anytime" and m.get("bike_lock") == "77" and "locker_code" not in m, (pc.name, m)
@@ -153,7 +155,8 @@ def day_two_pcs(w: World) -> None:
     hub.crash()
     w.minutes(35)
     hub.start()
-    w.minutes(5)
+    w.sync()
+    w.minutes(2)
     assert len(hub.reminded("take the pills")) == 1, hub.spoken
     assert not laptop.reminded("take the pills")
     assert hub.memory().get("bike_lock") == "77"
@@ -212,7 +215,7 @@ def day_same_fact(w: World) -> None:
     hub.start()
     laptop.start()
     hub.ask("remember that my office is room 12")
-    w.minutes(4)
+    w.sync()
     assert laptop.memory().get("office") == "room 12", (laptop.memory(), hub.synced(), laptop.synced())
     for last, first, final in ((laptop, hub, "level 9"), (hub, laptop, "tower B")):
         laptop.internet(False)
@@ -222,7 +225,7 @@ def day_same_fact(w: World) -> None:
         last.run(put % final)
         w.minutes(5)
         laptop.internet(True)
-        w.minutes(6)
+        w.sync()
         got = [pc.memory().get("office") for pc in (hub, laptop)]
         assert got == [final, final], f"{last.name} said {final!r} last, but they have {got}"
 

@@ -43,6 +43,14 @@ CHANGELOG = [
         "A used-up Gemini quota is called that, not a billing problem",
         "Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change",
     ]},
+    {"version": "CXVII", "date": "2026-12-22", "items": [
+        "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
+        "Reminders set on the PC also show on the phone, so they reach you when you are out or that PC is off",
+        "\"I'll confirm with her first\" or \"why would you do it\" no longer counts as a yes to a waiting message or call, on the PC or the phone",
+        "On the phone, \"call mum\" and \"text Asha saying I'm late\" are put up for your yes at once, without Gemini. Without internet, "
+        "spoken commands still work and are answered in the phone's own voice",
+        "A conversation on the phone survives Android closing the app, and still reaches the PC afterwards",
+    ]},
     {"version": "CXVI", "date": "2026-12-22", "items": [
         "Faster spoken replies: with faster-whisper installed this PC notices that your sentence is finished and says so to Gemini about 0.7 "
         "seconds after you stop, instead of leaving it to a fixed 1.4 second pause",

@@ -139,7 +139,9 @@ object PhoneTools {
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
             "carry_on_at_pc" -> if (Hub.connected) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
-            "reminders" -> Reminders.all(c).let { l -> done(if (l.isEmpty()) "No reminders are set" else l.joinToString("\n") { "${it.id}. ${Reminders.say(it, LocalDate.now())}" }) }
+            "reminders" -> { val now = LocalDateTime.now()
+                val l = Reminders.all(c).map { "${it.id}. ${Reminders.say(it, now.toLocalDate())}" } + Reminders.pc(c).filter { it.at.isAfter(now) }.map { "From the PC: ${Reminders.say(it, now.toLocalDate())}" }
+                done(l.joinToString("\n").ifEmpty { "No reminders are set" }) }
             "reminder_remove" -> Reminders.all(c).let { l -> Reminders.find(l, a.optString("what")) }.let { hit -> when {
                 hit.isEmpty() -> failed("No reminder matches that")
                 hit.size > 1 -> failed("Several match. Ask which, and use its number: " + hit.joinToString("; ") { "${it.id}. ${Reminders.say(it, LocalDate.now())}" })
@@ -178,7 +180,7 @@ object PhoneTools {
             when (val p = pick(who, (0 until found.length()).map { found.getJSONObject(it).let { o -> o.optString("name") to o.optString("number") } })) {
                 is Pick.One -> p.name to p.number.filter { it.isDigit() || it == '+' }
                 is Pick.Many -> return failed("Several people match. Ask which: " + p.names.joinToString(", "))
-                Pick.None -> return failed("Nobody called $who in the contacts")
+                Pick.None -> return failed("Nobody called $who in the contacts. If that is a relation, like a sister, look up the name with recall and try that")
             }
         }
         val args = JSONObject().put("number", number).put("message", message)
@@ -268,7 +270,7 @@ object PhoneTools {
         }
         val w = weather(c, day.toString(), "")
         if (w.optString("status") == "done") out += w.optString("text")
-        Reminders.all(c).filter { it.at.toLocalDate() == day }.takeIf { it.isNotEmpty() }?.let { l -> out += "Reminders: " + l.joinToString("; ") { "${Days.clock(it.at.toLocalTime())} ${it.what}" } }
+        (Reminders.all(c) + Reminders.pc(c)).filter { it.at.toLocalDate() == day && (day != today || it.at.isAfter(LocalDateTime.now())) }.sortedBy { it.at }.takeIf { it.isNotEmpty() }?.let { l -> out += "Reminders: " + l.joinToString("; ") { "${Days.clock(it.at.toLocalTime())} ${it.what}" } }
         PhoneLists.use(c) { b -> b.lists.values.sumOf { it.size } }.let { if (it > 0) out += "$it ${if (it == 1) "thing" else "things"} to buy" }
         return done(out.joinToString("\n"))
     }
