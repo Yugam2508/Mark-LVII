@@ -110,7 +110,8 @@ class LiveTalk(private val http: OkHttpClient, private val key: String, private 
     }
 
     fun audio(pcm: ByteArray) = send(Gemini.audioMessage(pcm))
-    fun audioEnd() { if (ready) send(Gemini.audioEnd()) }
+    /** Kept in its place behind the sound while there is no connection yet. */
+    fun audioEnd() = send(Gemini.audioEnd())
     fun text(t: String) = send(Gemini.textMessage(t))
     /** An answer only means something on the connection that asked, or one that resumed it. */
     fun result(id: String, name: String, r: JSONObject) = send(Gemini.toolResponse(id, name, r))
