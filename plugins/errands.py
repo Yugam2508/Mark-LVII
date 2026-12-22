@@ -9,6 +9,7 @@ plugins/errands.py — errands with a place, planned into one efficient run.
     "I'm going to Jurong Point, anything I can do there?"          action=near place="Jurong Point"
     "Got the stamps" / "done with the stamps"                      action=done query=stamps
     "Remove the dry cleaning errand"                               action=remove query="dry cleaning"
+    "Put my errands in the calendar"                               action=book  (first free stretch when all is open)
     "Clear finished errands"                                       action=clear_done
 
 PLAN
@@ -444,12 +445,13 @@ def parse_errand(phrase: str, today: dt.date | None = None) -> dict:
 # ── Records ───────────────────────────────────────────────────────────────────
 
 def add(text: str = "", place: str = "", hours: str = "", due: str = "", priority: str = "",
-        phrase: str = "") -> dict:
-    """Add an errand. `phrase` is the user's loose sentence; explicit fields win over what it says."""
+        phrase: str = "", exact: bool = False) -> dict:
+    """Add an errand. `phrase` is the user's loose sentence; explicit fields win over what it says.
+    `exact` takes the text as it is, without reading a place or date out of it."""
     today = _now().date()
     parsed = {"text": "", "place": "", "hours": "", "due": "", "priority": "normal"}
     loose = phrase or text
-    if loose and not (place or due or hours):
+    if loose and not (place or due or hours or exact):
         parsed = parse_errand(loose, today)
     elif loose:
         parsed["text"] = loose
@@ -478,6 +480,14 @@ def add(text: str = "", place: str = "", hours: str = "", due: str = "", priorit
     if PREFETCH and rec["place"]:
         threading.Thread(target=_prefetch, args=(rec["place"],), name="errands-geocode", daemon=True).start()
     return rec
+
+
+def discard(rid: str) -> None:
+    """Remove one errand by its id."""
+    with _lock:
+        data = _load()
+        data["errands"] = [e for e in data["errands"] if e["id"] != rid]
+        _save(data)
 
 
 def _prefetch(place: str) -> None:
@@ -646,15 +656,16 @@ def _route(pts: list, errs: list[dict], start_pt, start_at: dt.datetime, cfg: di
     return best
 
 
-def plan(start: str = "", when: str = "", now: dt.datetime | None = None) -> dict:
-    """Plan a run through every open errand that has a place.
+def plan(start: str = "", when: str = "", now: dt.datetime | None = None,
+         at: dt.datetime | None = None) -> dict:
+    """Plan a run through every open errand that has a place, starting `at` (or `when`, in words).
 
     Returns {"stops": [row...], "anywhere": [errand...], "unlocated": [errand...], "km": float,
              "minutes": float, "start_at": datetime, "start": str, "routed": bool, "note": str}."""
     now = now or _now()
     cfg = _cfg()
     today = now.date()
-    start_at = parse_start_time(when, now)
+    start_at = at or parse_start_time(when, now)
     data = _load()
     errs = sorted(open_errands(data), key=_sort_key)
     placed = [e for e in errs if e.get("place")]
@@ -788,6 +799,113 @@ def near(place: str, radius_km: float = NEAR_KM) -> tuple[list[tuple[dict, float
     return out, centre is not None
 
 
+# ── On the calendar ───────────────────────────────────────────────────────────
+
+BOOK_DAYS = 4                # how far ahead book looks for a free stretch
+BOOK_TRIES = 48
+BOOK_NOTICE = 30             # minutes: a run is never booked to start sooner than this
+BOOK_BUDGET_S = 6.0
+
+
+def _closed(result: dict) -> int:
+    return sum(1 for r in result["stops"] if r["flag"] == "closed")
+
+
+def best_time(svc, start: str = "", now: dt.datetime | None = None) -> dict | None:
+    """The plan for the first free stretch on the calendar that fits the whole run with every
+    stop open, or the one with the fewest closed. None when no stretch is long enough."""
+    from plugins import calendar_control as cal
+    now = now or _now()
+    first = plan(start, now=now)
+    need = max(15, math.ceil(first["minutes"] or _cfg()["stop_min"] * max(1, len(first["stops"]))))
+    days = cal.free_by_day(svc, now.date(), now.date() + dt.timedelta(days=BOOK_DAYS - 1), need, per_day=12)
+    best, tries, stop = None, 0, time.monotonic() + BOOK_BUDGET_S
+    for _, slots in days:
+        for a, b in slots:
+            at = max(a.replace(tzinfo=None), now + dt.timedelta(minutes=BOOK_NOTICE))
+            last = b.replace(tzinfo=None)
+            while tries < BOOK_TRIES and time.monotonic() < stop:
+                tries += 1
+                res = plan(start, now=now, at=at)
+                length = dt.timedelta(minutes=res["minutes"] or need)
+                if at + length <= last and (best is None or _closed(res) < _closed(best)):
+                    best = res
+                    if not _closed(res):
+                        return best
+                at += dt.timedelta(hours=1)
+                if at + dt.timedelta(minutes=need) > last:
+                    break
+    return best
+
+
+def _drop_booking(svc, now: dt.datetime) -> bool:
+    """Take our last errand run off the calendar, unless it has begun or was moved by hand."""
+    old = _load().get("booked") or {}
+    if not old.get("id") or old.get("start", "") <= now.astimezone().isoformat():
+        return False
+    try:
+        ev = svc.events().get(calendarId="primary", eventId=old["id"]).execute()
+        same = dt.datetime.fromisoformat(str((ev.get("start") or {}).get("dateTime")).replace("Z", "+00:00")) \
+            == dt.datetime.fromisoformat(old["start"])
+        if ev.get("status") == "cancelled" or not same:
+            return False
+        svc.events().delete(calendarId="primary", eventId=old["id"]).execute()
+        return True
+    except Exception as e:                                        # already gone
+        print(f"[errands] old booking: {e}")
+        return False
+
+
+def _book(p: dict, player) -> str:
+    from plugins import _google_auth as gauth, calendar_control as cal
+    svc = gauth.service("calendar", "v3") if gauth.libraries_installed() else None
+    if svc is None:
+        return outcome.failed("errands book", gauth.SETUP_STEPS)
+    now = _now()
+    start, when = str(p.get("start") or ""), str(p.get("when") or "").strip()
+    if not any(e.get("place") for e in open_errands()):
+        return outcome.failed("errands book", "none of the open errands has a place to go to")
+    replaced = _drop_booking(svc, now)                            # first, or it blocks its own time
+    res = plan(start, when, now) if when else best_time(svc, start, now)
+    if res is None:
+        with _lock:
+            data = _load()
+            if replaced:
+                data["booked"] = {}
+                _save(data)
+        return outcome.failed("errands book", f"no free stretch long enough in the next {BOOK_DAYS} days",
+                              old_booking="removed" if replaced else None)
+    stops = res["stops"]
+    minutes = math.ceil(res["minutes"] or _cfg()["stop_min"] * len(stops))
+    begin = res["start_at"].astimezone()
+    n = len(stops)
+    text = _plan_text(res, now.date())
+    clashes = cal._clashes(svc, begin, begin + dt.timedelta(minutes=minutes)) if when else []
+    try:
+        ev = cal.insert_event(svc, f"Errand run ({n} stop{'s' if n != 1 else ''})", begin, False, minutes,
+                              description=text + "\n\nPlanned by Jarvis", reminder=15)
+    except Exception as e:
+        return outcome.failed("errands book", f"Google Calendar error: {str(e)[:120]}",
+                              old_booking="already removed" if replaced else None)
+    if not ev.get("id"):
+        return outcome.unverified("errands book", "Google did not return the new event")
+    with _lock:
+        data = _load()
+        data["booked"] = {"id": ev["id"], "start": begin.isoformat()}
+        _save(data)
+    cal._remember([ev])
+    from core.undo import push_undo
+    push_undo("the errand run on the calendar",
+              lambda: svc.events().delete(calendarId="primary", eventId=ev["id"]).execute() and "")
+    _show(player, "ERRAND RUN — ON THE CALENDAR", text)
+    warn = _warnings(res, now.date())
+    out = outcome.done("errands book", when=cal._event_when(ev), minutes=minutes, stops=n,
+                       order=" > ".join(r["errand"]["place"] for r in stops), warnings="; ".join(warn[:3]) or None,
+                       replaced="the earlier errand run" if replaced else None, clashes=len(clashes) or None,
+                       reminder="15 min before", note=res["note"] or None, undo="say 'undo'")
+    return cal._with_clashes(out, clashes)
+
+
 # ── Briefing and phone HUD ────────────────────────────────────────────────────
 
 def briefing_lines(today: dt.date | None = None) -> list[str]:
@@ -838,7 +956,8 @@ PLUGIN = {
         "dry cleaner, pick up a parcel), with optional opening hours and due date, and planning them "
         "into one efficient route. Actions: add (pass the user's sentence as text, e.g. 'buy stamps at "
         "the post office before Friday'), list, done, remove, plan ('plan my errands for this "
-        "afternoon' — orders stops by distance and checks each will be open on arrival), near "
+        "afternoon' — orders stops by distance and checks each will be open on arrival), book (puts the run on the "
+        "calendar, in the first free stretch when everything is open unless a time is given), near "
         "('I'm going to Jurong Point, anything I can do there?'), clear_done. Not for shopping prices "
         "or deals (use the price tools), and not for general to-dos with no place unless the user "
         "calls it an errand."
@@ -847,15 +966,15 @@ PLUGIN = {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING",
-                       "enum": ["add", "list", "done", "remove", "plan", "near", "clear_done"]},
+                       "enum": ["add", "list", "done", "remove", "plan", "book", "near", "clear_done"]},
             "text": {"type": "STRING", "description": "For add: the errand in the user's words, place and date included"},
             "place": {"type": "STRING", "description": "For add: where (optional). For near: where the user is going"},
             "hours": {"type": "STRING", "description": "For add: opening hours if given, e.g. 'Mon-Fri 08:30-17:00'"},
             "due": {"type": "STRING", "description": "For add: due date if given, e.g. 'Friday', '2026-12-18'"},
             "priority": {"type": "STRING", "enum": ["high", "normal", "low"]},
             "query": {"type": "STRING", "description": "For done/remove: words from the errand"},
-            "start": {"type": "STRING", "description": "For plan: start place; empty = home from settings"},
-            "when": {"type": "STRING", "description": "For plan: start time, e.g. 'this afternoon', '3pm', 'tomorrow morning'"},
+            "start": {"type": "STRING", "description": "For plan/book: start place; empty = home from settings"},
+            "when": {"type": "STRING", "description": "For plan/book: start time, e.g. 'this afternoon', '3pm', 'tomorrow morning'"},
         },
         "required": ["action"],
     },
@@ -957,6 +1076,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                                 warnings="; ".join(warn[:3]) or None,
                                 anywhere=len(res["anywhere"]) or None,
                                 note=res["note"] or None, shown_on_screen=player is not None)
+        if action == "book":
+            return _book(p, player)
         if action == "near":
             place = str(p.get("place") or query or p.get("text") or "").strip()
             if not place:
