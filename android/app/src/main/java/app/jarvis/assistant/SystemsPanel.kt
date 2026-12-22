@@ -106,10 +106,14 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         refresh()
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); Hub.add(this); tick() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Hub.add(this) }
     override fun onDetachedFromWindow() { Hub.remove(this); super.onDetachedFromWindow() }
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        removeCallbacks(tick); if (isVisible) post(tick)
+    }
 
-    private fun tick() { refresh(); postDelayed({ if (isAttachedToWindow) tick() }, 2000) }
+    private val tick: Runnable = object : Runnable { override fun run() { refresh(); postDelayed(this, 2000) } }
 
     override fun onConnection(connected: Boolean, detail: String) { shell?.setLink(connected); refresh() }
     override fun onEvent(event: Protocol.Event) { if (event !is Protocol.Event.PhoneAction) refresh() }
@@ -238,9 +242,8 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val hex = Path()
         private val dash = android.graphics.DashPathEffect(floatArrayOf(6f, 8f), 0f)
-        private val ticker = object : Runnable { override fun run() { t += 0.016f; invalidate(); postOnAnimation(this) } }
-        override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
-        override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+        private val ticker = Ticker(this, busy = { false }) { dt -> t += dt }
+        override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
         override fun onDraw(c: Canvas) {
             val d = Hud.dp(context, 1f); val y = height * 0.4f; val r = 15 * d

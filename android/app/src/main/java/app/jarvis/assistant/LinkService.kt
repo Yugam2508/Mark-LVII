@@ -34,6 +34,20 @@ class LinkService : Service() {
     }
     private var watching = false
 
+    // The display came on: draw what changed while it was off. Unlocked: look for the PC now if it was away.
+    private val display = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_ON -> { HudWidget.refresh(c); refresh(c); Hub.nudge(c) }
+                Intent.ACTION_USER_PRESENT -> Hub.nudge(c)
+            }
+        }
+    }
+    // Another network (home Wi-Fi, mobile data after a tunnel): the PC may be reachable from here.
+    private val network = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) = Hub.nudge(this@LinkService)
+    }
+
     // Looks for a new build of the app while it isn't on the screen (the Updater decides if a check is due).
     private val handler = Handler(Looper.getMainLooper())
     private val updateTick = object : Runnable {
@@ -49,6 +63,8 @@ class LinkService : Service() {
         try {
             registerReceiver(batteryLow, android.content.IntentFilter(Intent.ACTION_BATTERY_LOW))
             watching = true
+            registerReceiver(display, android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_USER_PRESENT) })
+            getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
         } catch (e: Exception) { }
         PhoneVitals.StepWatch.start(this)   // keeps today's step tally right across midnight
         PhoneVitals.ChargeWatch.start(this) // "tell me when the phone is at 80%"
@@ -59,7 +75,11 @@ class LinkService : Service() {
     override fun onDestroy() {
         if (instance === this) instance = null
         handler.removeCallbacks(updateTick)
-        if (watching) try { unregisterReceiver(batteryLow) } catch (e: Exception) { }
+        if (watching) {
+            try { unregisterReceiver(batteryLow) } catch (e: Exception) { }
+            try { unregisterReceiver(display) } catch (e: Exception) { }
+            try { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(network) } catch (e: Exception) { }
+        }
         PhoneVitals.StepWatch.stop(this)
         PhoneVitals.ChargeWatch.stop(this)
         super.onDestroy()

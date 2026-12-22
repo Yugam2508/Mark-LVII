@@ -3895,14 +3895,14 @@ class JarvisLive:
         return self._desk_gated
 
     async def _pc_status_to_phones(self, period: float = 10.0) -> None:
-        """While a phone is linked, tell it how this PC is doing (shown as a line in the phone app)."""
+        """While a phone is linked, tell it how this PC is doing. The dashboard spares a phone nobody is looking at."""
         while True:
             await asyncio.sleep(period)
             try:
                 d = self._dashboard
                 if d is None or not d._phones:
                     continue
-                await d.broadcast(pc_status())
+                await d.send_status(pc_status())
             except Exception as e:
                 print(f"[PCStatus] {e}")
 

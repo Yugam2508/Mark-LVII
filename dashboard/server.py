@@ -757,6 +757,26 @@ _LOGIN_WINDOW      = 300.0      # seconds the counter looks back over
 _LOGIN_LOCKOUT     = 300.0      # seconds an address waits after using them up
 
 
+def status_due(last: tuple[float, dict] | None, new: dict, now: float | None = None) -> bool:
+    """Should a phone nobody is looking at get this status? [last] is (when, status) of the one it got before.
+
+    Yes when its widget would show something else: charging started or stopped, the battery moved to another tenth, or a
+    mission came, went or changed its words. Otherwise every ten minutes, or every two while a countdown runs."""
+    if not last:
+        return True
+    at, old = last
+    lines = [str(m) for m in new.get("missions") or []]
+
+    def shown(status: dict) -> tuple:
+        words = tuple(re.sub(r"\d+", "#", str(m)) for m in status.get("missions") or [])
+        return status.get("mark"), status.get("charging"), int(status.get("battery") or 0) // 10, words
+
+    if shown(old) != shown(new):
+        return True
+    wait = 120 if any(" min left" in m for m in lines) else 600
+    return (time.monotonic() if now is None else now) - at >= wait
+
+
 class _Throttle:
     """Failed-attempt counter, per client address.
 
@@ -807,6 +827,7 @@ class DashboardServer:
         # sent to them instead of its own speakers, so the phone is a proper microphone + speaker.
         self._audio_out: dict[WebSocket, dict] = {}
         self._audio_in: dict[WebSocket, dict] = {}    # desk-mic phones: microphone only, the PC speaks
+        self._status: dict = {}                       # the latest pc_status, for a phone that starts watching
         self._pending_calls: dict[str, "asyncio.Future"] = {}
         self._loop = None
         self._history: list[dict]         = []
@@ -1082,6 +1103,27 @@ class DashboardServer:
         for ws in list(self._clients):
             try:
                 await asyncio.wait_for(ws.send_json(msg), _PHONE_SEND_SECONDS)
+            except Exception:
+                dead.add(ws)
+        self._clients -= dead
+
+    async def send_status(self, status: dict) -> None:
+        """This PC's state (load, battery, missions) for the linked phones and any open phone page.
+
+        A phone with no Jarvis screen open gets it only when something it shows has changed, or every ten
+        minutes: each message wakes the phone's radio, and one every ten seconds all day costs it battery.
+        A phone app that has never said whether it is watching gets every one, as before.
+        """
+        self._status = status
+        dead: set[WebSocket] = set()
+        for ws in list(self._clients):
+            phone = self._phones.get(ws)
+            if phone is not None:
+                if not phone.get("watching", True) and not status_due(phone.get("status"), status):
+                    continue
+                phone["status"] = (time.monotonic(), status)
+            try:
+                await asyncio.wait_for(ws.send_json(status), _PHONE_SEND_SECONDS)
             except Exception:
                 dead.add(ws)
         self._clients -= dead
@@ -1573,6 +1615,11 @@ class DashboardServer:
                         self._phones[websocket] = {"name": str(data.get("name") or "phone")[:40],
                                                    "abilities": [str(a)[:30] for a in (data.get("abilities") or [])][:120]}
                         await self.broadcast({"type": "sys", "text": f"Phone linked: {self._phones[websocket]['name']}."})
+                    elif data.get("type") == "watching":
+                        if websocket in self._phones:
+                            on = self._phones[websocket]["watching"] = bool(data.get("on"))
+                            if on and self._status:          # somebody just opened Jarvis: no old figures
+                                await websocket.send_json(self._status)
                     elif data.get("type") == "result":
                         fut = self._pending_calls.get(str(data.get("id") or ""))
                         if fut is not None and not fut.done():

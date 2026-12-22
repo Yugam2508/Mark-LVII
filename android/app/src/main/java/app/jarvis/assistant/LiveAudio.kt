@@ -74,6 +74,8 @@ object LiveAudio {
     private fun emit(s: State, level: Float = 0f) {
         val changed = s != state
         state = s
+        // The microphone reports 25 times a second: only a screen that is open needs that.
+        if (!changed && (listeners.isEmpty() || !Power.watching)) return
         main.post {
             listeners.forEach { it.onState(s, level) }
             if (changed) JarvisWidget.refresh(ctx)            // the home-screen widget follows the state
@@ -188,6 +190,8 @@ object LiveAudio {
             val c = ctx ?: return@post
             if (!wanted || connecting) return@post
             val want = Solo.active(c)
+            // The link to the PC is back while this one still waits for its next try: go now.
+            if (!want && !solo && socket == null && Hub.connected) { retry = 2000L; main.removeCallbacks(tryAgain); connect(); return@post }
             if (want == solo || (solo && SoloVoice.talking)) return@post
             if (solo) { solo = false; SoloVoice.end() }
             teardown()
@@ -203,9 +207,15 @@ object LiveAudio {
 
     private fun schedule() {
         emit(State.CONNECTING)
-        main.postDelayed({ if (wanted && socket == null) connect() }, retry)
-        retry = (retry * 2).coerceAtMost(30_000L)
+        // Long waits are for a PC that is away. A microphone lent to a call or another app comes back soon.
+        val away = ctx?.let { !Hub.connected && !Solo.active(it) } == true
+        val cap = if (away) ctx?.let { Power.retryCap(it) } ?: 30_000L else 30_000L
+        main.removeCallbacks(tryAgain)
+        main.postDelayed(tryAgain, retry.coerceAtMost(cap))
+        retry = (retry * 2).coerceAtMost(cap)
     }
+
+    private val tryAgain = Runnable { if (wanted && socket == null && !solo) connect() }
 
     private fun teardown() {
         socket?.close(1000, "bye"); socket = null

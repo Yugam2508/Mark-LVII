@@ -73,6 +73,9 @@ object Protocol {
     fun helloBody(name: String, abilities: List<String>): String =
         JSONObject().put("type", "hello").put("name", name).put("abilities", org.json.JSONArray(abilities)).toString()
 
+    /** Whether a Jarvis screen is open on the phone: the PC then sends its status every few seconds, else rarely. */
+    fun watchingBody(on: Boolean): String = JSONObject().put("type", "watching").put("on", on).toString()
+
     /** The user's answer to a confirmation shown on the PC (and mirrored here). */
     fun confirmBody(title: String, accepted: Boolean): String =
         JSONObject().put("type", "confirm_answer").put("title", title).put("accepted", accepted).toString()
