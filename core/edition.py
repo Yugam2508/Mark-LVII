@@ -8,9 +8,10 @@ YUGAM EDITION"), the status bar, the WHAT'S NEW panel that opens once after each
 update (and when the header label is clicked), and to the assistant itself
 through plugins/about_jarvis.py, so "what's new?" has a real answer.
 
-To release: raise MARK_NUMBER by one, set DATE, and put a new entry at the top
-of CHANGELOG with "version": MARK. (Entries before Mark LVIII keep their old
-"1.x" numbers.)
+To release: put a few bullets in changes/<name>.md and leave this file alone. When
+the pull request is merged, core/changes.py raises MARK_NUMBER, sets DATE and adds
+the entry at the top of CHANGELOG (see changes/README.md). (Entries before Mark
+LVIII keep their old "1.x" numbers.)
 """
 from __future__ import annotations
 
@@ -26,19 +27,15 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 123                     # <- the only number to change at each update
+MARK_NUMBER = 123                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXXIII", "date": "2026-12-22", "items": [
-        "\"Get ready to work offline\" now does everything after one yes: installs Ollama, picks the AI model that suits this PC, "
-        "downloads it and tries it out",
-        "When the Gemini voice runs out of quota Jarvis carries on with a backup, Google's text models or the one on this PC, and "
-        "goes back to its usual voice by itself at a pause",
-        "A model on this PC can now use every ability: the right ones are picked from your words, and slightly wrong calls are put right",
-        "Local models answer sooner: short instructions of their own, no silent thinking, and less to read on a PC without a graphics card",
+    {"version": "CXXIII", "date": "2026-12-23", "items": [
+        "Updates reach you sooner: changes made at the same time no longer wait for each other over the Mark number, and their checks run faster",
+        "When the phone sends the AC two commands in quick succession, the hub hears them in the right order, so it no longer thinks the AC is off when it is on",
     ]},
     {"version": "CXXII", "date": "2026-12-23", "items": [
         "The MEMORY panel has a search box, and \"show me what you remember about Ayse\" opens it already filled in",

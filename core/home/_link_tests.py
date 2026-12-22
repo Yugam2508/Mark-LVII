@@ -247,6 +247,16 @@ def laptop_main(port: int) -> None:
             time.sleep(0.1)
     check("a new one reaches the hub", on_hub("ac_state.json")["setpoint"] == 24 and on_hub("ac_state.json")["power"] == "on",
           on_hub("ac_state.json"))
+    heard, ask = [], link.ask
+    link.ask = lambda op, timeout=8, **d: (time.sleep(0.3 if d["command"] == "off" else 0), heard.append(d["command"]))
+    link.ac_sent("off")
+    link.ac_sent("temp_24")
+    for _ in range(50):
+        if len(heard) == 2:
+            break
+        time.sleep(0.1)
+    link.ask = ask
+    check("what the hub is told keeps its order", heard == ["off", "temp_24"], heard)
     phone_events.handle({"type": "phone_event", "event": "ir_saved", "device": "Fan", "button": "speed up", "code": RAW_OFF})
     phone_events.handle({"type": "phone_event", "event": "ir_saved", "device": "Fan", "button": "bad", "code": "rm -rf"})
     saved = json.loads((hub / "config" / "api_keys.json").read_text(encoding="utf-8"))["plugin_config"]["ir_remote"]
