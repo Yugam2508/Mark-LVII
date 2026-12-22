@@ -26,12 +26,23 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 106                     # <- the only number to change at each update
+MARK_NUMBER = 107                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CVII", "date": "2026-12-22", "items": [
+        "\"Sort out the email from Sarah\": Jarvis lists the meeting, to-dos and errands in it on one card. Say \"confirm\" once "
+        "(or press EDIT first) and they go on your calendar and lists with reminders, and a reply draft opens. Nothing is sent. "
+        "\"Undo\" takes it all back",
+        "The card warns about clashes, a weekday that doesn't match its date, other time zones and words he couldn't find in the "
+        "email. Attached calendar invites are read exactly, and what is already on your lists isn't added twice",
+        "\"Put my errands in the calendar\" books the whole run in the first free stretch when every stop is open",
+        "Two reminders for the same minute both arrive (the second used to replace the first), and \"undo\" cancels a reminder",
+        "Dates in new mail count from the day it was sent, and a suggested reply saved as a draft stays in its conversation",
+        "Confirmation cards show all of what you're agreeing to (long ones were cut off) and scroll when the window is small",
+    ]},
     {"version": "CVI", "date": "2026-12-22", "items": [
         "A new PC says what it can already see of you: the setup checklist now lists a OneDrive sync folder or daily "
         "backups from your other PC and the exact step to use them, instead of only \"sync is off\"",

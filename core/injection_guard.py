@@ -48,7 +48,7 @@ OWN = frozenset({
     "lab_notebook", "latex", "library", "matches", "media", "memory", "memoryandconversationlog",
     "memoryconversationsanddocuments", "missionobjective", "missiongoal", "missed", "money", "name",
     "netsh", "notes", "operations", "personality", "phoneusage", "power", "powerplans", "print_queue",
-    "printers", "profile", "protocol", "protocolideas", "protocols", "query", "question", "remote",
+    "printers", "profile", "protocol", "reminder", "protocolideas", "protocols", "query", "question", "remote",
     "scheduled", "screentime", "self-check", "spotify", "startupapps", "study", "system", "task",
     "todo", "topresourceusersoffer", "trips", "goals", "user", "wallpaper", "watch", "watchlist",
     "contacts", "phone", "wifi", "wifinetworks", "wifipassword", "windows", "windowtitle", "winget", "yournotes",

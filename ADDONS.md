@@ -5,7 +5,7 @@ does nothing until you set it up, and any plugin can be switched off in the Plug
 
 | Add-on | What you can say | File |
 |---|---|---|
-| Gmail | "Any new emails?", "Read the first one", "Reply saying I'll be there" | `plugins/gmail_control.py` |
+| Gmail | "Any new emails?", "Read the first one", "Reply saying I'll be there", "Sort out the email from Sarah" | `plugins/gmail_control.py` |
 | Google Calendar | "What's on tomorrow?", "Add gym Friday at 6pm" | `plugins/calendar_control.py` |
 | To-do list (Google Tasks) | "Add buy milk to my list", "Tick off the second one" | `plugins/todo_list.py` |
 | Spotify | "Play Blinding Lights", "Play my workout playlist on my phone", "Move it to the desktop" | `plugins/spotify_control.py` |
@@ -339,13 +339,31 @@ you have one, then Gemini.
 Say "write my teacher an email asking for an extension and put it in my drafts". The
 draft goes into Gmail **Drafts**; nothing is sent from the writer.
 
+## 12b. From an email to your calendar and lists
+
+Say **"sort out the email from Sarah"**, **"put that in my calendar"** or **"handle number 2
+and say yes to Thursday"**. Jarvis reads the conversation and shows one card with the
+events, to-dos and errands in it. Say **"confirm"**, or press **EDIT** to fix a title, time
+or place first (clear a title to skip it). Then:
+- events go on Google Calendar with a reminder 30 minutes before, to-dos into Google Tasks
+  and things to do at a place onto your errands list;
+- anything due gets a reminder the evening before, or that morning;
+- a reply draft opens. It is sent only when you press **SEND REPLY**.
+
+Look at the lines marked ⚠: a clash, a weekday that doesn't match the date, another time
+zone, or words Jarvis couldn't find in the email. **"Undo"** removes everything it added.
+Events never get guests, so nobody is written to.
+
+**"Put my errands in the calendar"** books the whole errand run in the first free stretch
+of the next four days when every stop is open. Say it again and the old booking is replaced.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:
 - tells you about **important new email** (Gmail's important mark, or anyone on your VIP
   list), puts a **suggested reply** on screen, and sends it only if you say so and press
   CONFIRM;
-- offers to **add dates from emails** to your calendar;
+- offers to **put what an email asks for** on your calendar and lists (section 12b);
 - **reminds you before events** (15 minutes by default), and once a day lists **to-dos
   that are due**.
 
