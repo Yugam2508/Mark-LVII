@@ -4,6 +4,8 @@ plugins/weekly_review.py — a Sunday look back at the week, and ahead at the ne
     "Weekly review" / "how did my week go?"          action=show
     "Give me my week in review"                     action=show
     "Save this week's review"                       action=save
+    "How was my month?" / "my year in review"       action=show period=month | year
+    "What do my good days have in common?"          action=patterns
 
 It reads what the other plugins already keep, so there is nothing new to fill in:
 
@@ -20,7 +22,8 @@ Every source is optional: one that is missing or broken is simply left out.
 "Save" appends the review as a dated section to "JARVIS Life/Weekly Reviews.md".
 
 On Sundays from 19:00 Jarvis brings the review up by itself, once per week
-(⚙ → PLUGIN SETTINGS → WEEKLY REVIEW to switch that off).
+(⚙ → PLUGIN SETTINGS → WEEKLY REVIEW to switch that off). On 31 December from 18:00
+he offers the year. Months, years and patterns are worked out in plugins/_life_stats.py.
 """
 from __future__ import annotations
 
@@ -36,6 +39,7 @@ from plugins import _life_store as store
 
 NAMESPACE = "weekly_review"
 FILE = "Weekly Reviews.md"
+LONG_FILE = "Reviews.md"       # months and years
 SUNDAY_HOUR = 19
 _lock = threading.Lock()
 _HEAD = re.compile(r"^## Week of (\d{4}-\d{2}-\d{2})\b.*$", re.M)
@@ -63,19 +67,28 @@ def _state_path() -> Path:
         return Path(__file__).resolve().parent.parent / "memory" / "weekly_review.json"
 
 
-def _last_week() -> str:
+def _state() -> dict:
     try:
         d = json.loads(_state_path().read_text(encoding="utf-8"))
-        return str(d.get("last_week") or "") if isinstance(d, dict) else ""
+        return d if isinstance(d, dict) else {}
     except Exception:
-        return ""
+        return {}
 
 
-def _mark_done(key: str) -> None:
+def _last_week() -> str:
+    return str(_state().get("last_week") or "")
+
+
+def year_due(now: dt.datetime, last_year: str | None) -> bool:
+    """31 December from 18:00, once."""
+    return (now.month, now.day) == (12, 31) and now.hour >= 18 and str(now.year) != str(last_year or "")
+
+
+def _mark_done(key: str, what: str = "last_week") -> None:
     p = _state_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"last_week": key}), encoding="utf-8")
+    tmp.write_text(json.dumps({**_state(), what: key}), encoding="utf-8")
     tmp.replace(p)
 
 
@@ -325,18 +338,22 @@ PLUGIN = {
         "A summary of the user's week: practice and training vs last week and weekly targets, focus sessions "
         "and distractions, evening journal mood, study minutes per subject, and what's coming next week "
         "(trips, goals, calendar). Use for 'weekly review', 'how did my week go?', 'week in review', "
-        "'save this week's review'. For a single activity's progress use practice_log; for tonight's "
+        "'save this week's review'. With period it does the same for a month or a year ('how was my month?', "
+        "'my year in review'). action=patterns finds what goes together across sleep, mood, training, focus, "
+        "habits and screen time ('what do my good days have in common?', 'does sleep affect my work?'). For a single activity's progress use practice_log; for tonight's "
         "check-in use night_review."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "description": "show (default) | save"},
+            "action": {"type": "STRING", "enum": ["show", "save", "patterns"]},
+            "period": {"type": "STRING", "enum": ["week", "month", "last_month", "year", "last_year"],
+                       "description": "For show/save; default week"},
         },
         "required": [],
     },
     "tier": "extra",
-    "brief": "Sunday summary of the week and the week ahead.",
+    "brief": "Review of the week, month or year; patterns across sleep, mood, training and focus.",
 }
 
 PLUGIN_SETTINGS = {
@@ -349,10 +366,73 @@ PLUGIN_SETTINGS = {
 }
 
 
+def _patterns(player) -> str:
+    from plugins import _life_stats as ls
+    r = ls.patterns(ls.daily())
+    lines = [ls.sentence(x) for x in r["found"]]
+    logged = ", ".join(f"{k} {n}" for k, n in sorted(r["days"].items(), key=lambda kv: -kv[1]))
+    more = [f"{k} has {n} of the {ls.MIN_DAYS} days it needs" for k, n in r["short"].items()]
+    body = "\n".join(f"• {x}" for x in lines) or (
+        "Nothing stands out clearly." if r["tried"] else "Not enough logged yet to compare anything.")
+    foot = [f"{r['tried']} pairs compared over the last {ls.WINDOW} days. These go together; that doesn't show which "
+            "causes which."] if r["tried"] else []
+    foot += more + ([f"Days logged: {logged}"] if logged else [])
+    store.show(player, "PATTERNS", body + "\n\n" + "\n".join(foot))
+    if not r["tried"]:
+        return outcome.done("life patterns", found=0, needs="; ".join(more) or f"{ls.MIN_DAYS} days of sleep, mood, "
+                            "training, focus or habits", days_logged=outcome.untrusted("days logged", logged or "none"),
+                            note="say there isn't enough logged yet and what to log; an evening review with a mood is "
+                                 "the most useful")
+    return outcome.done("life patterns", found=len(lines), pairs_compared=r["tried"],
+                        note=("tell them the strongest one or two in plain words with the numbers, as things that go "
+                              "together, never as cause and effect" if lines else
+                              "say plainly that nothing clear shows up yet; do not guess at a pattern")) \
+        + "\n" + outcome.untrusted("patterns", "\n".join(lines + more))
+
+
+def _long_review(period: str, save: bool, player) -> str:
+    from plugins import _life_stats as ls
+    r = ls.review(period)
+    text = ls.render(r)
+    title = f"{r['label'].upper()} IN REVIEW"
+    if not r["sections"]:
+        return outcome.done("review", period=r["label"], logged="nothing in that time")
+    if save:
+        _save_section(r["label"], text)
+        title += " · SAVED"
+    store.show(player, title, text)
+    return outcome.done("review", period=r["label"], saved_to=LONG_FILE if save else None,
+                        shown_on_screen=bool(player),
+                        note="3-4 warm sentences: the biggest thing, one surprise, one thing for next time; the rest is "
+                             "on screen" + ("" if save else "; offer to save it")) \
+        + "\n" + outcome.untrusted("review", text)
+
+
+def _save_section(label: str, text: str) -> None:
+    """Write (or replace) '## <label>' in Reviews.md."""
+    block = f"## {label}\n\n{text}\n"
+    with store.lock():
+        p = store.path(LONG_FILE)
+        try:
+            old = p.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            old = "# Reviews\n"
+        m = re.search(rf"^## {re.escape(label)}\n.*?(?=^## |\Z)", old, re.M | re.S)
+        new = old[:m.start()] + block + "\n" + old[m.end():] if m else old.rstrip("\n") + "\n\n" + block
+        tmp = p.with_suffix(".md.tmp")
+        tmp.write_text(new, encoding="utf-8")
+        tmp.replace(p)
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     action = str(p.get("action") or "show").lower().strip()
+    period = str(p.get("period") or "week").lower().strip()
     try:
+        if action == "patterns":
+            return _patterns(player)
+        if period in ("month", "last_month", "year", "last_year") and action in ("show", "save", "status", "review"):
+            return _long_review(period, action == "save", player)
         g = gather()
         text = render(g)
         if action == "save":
@@ -383,7 +463,21 @@ def _enabled() -> bool:
 def _tick(now: dt.datetime | None = None) -> bool:
     now = now or dt.datetime.now()
     with _lock:
-        if not _enabled() or not due(now, _last_week()):
+        if not _enabled():
+            return False
+        if year_due(now, _state().get("last_year")):
+            from core import addons
+            from plugins import _life_stats as ls
+            r = ls.review("year", now.date())
+            _mark_done(str(now.year), "last_year")
+            if r["sections"]:
+                text = ls.render(r)
+                addons.notify(f"{now.year} in review", text,
+                              f"[SYSTEM] It's New Year's Eve: the user's {now.year} in review is on screen. In 3-4 warm "
+                              "sentences give the biggest thing and one surprise, wish them a happy new year, and "
+                              "offer to save it.\n" + outcome.untrusted("review", text))
+                return True
+        if not due(now, _last_week()):
             return False
         g = gather(now.date())
         text = render(g)
