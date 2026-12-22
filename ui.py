@@ -204,6 +204,12 @@ class JarvisUI:
         self._win._notice_sig.emit(str(title)[:120], str(text)[:2000], str(kind or "info"))
         self._mirror_out(title, text, str(kind or "notice"))
 
+    def bring_to_front(self) -> None:
+        """Thread-safe: show the window, also from the tray (a second copy was started)."""
+        tray = getattr(self._win, "_tray", None)
+        if tray is not None:
+            tray.summoned.emit()
+
     def request_quit(self) -> None:
         """Thread-safe: close the window, which ends the app the normal way
         (session summary saved, engines stopped). Used by the updater."""

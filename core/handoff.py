@@ -28,7 +28,7 @@ _PREFIX = "handoff_"
 def device_name() -> str:
     try:
         from memory.config_manager import get_plugin_setting
-        n = str(get_plugin_setting("device_link", "device_name", "") or "").strip().lower()
+        n = str(get_plugin_setting("phone_link", "device_name", "") or "").strip().lower()
     except Exception:
         n = ""
     return n or socket.gethostname().lower()

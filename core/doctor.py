@@ -133,6 +133,22 @@ def _sync():
         "python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git --allow-public"
 
 
+def _hub():
+    """Only for a computer that is the always-on hub, or a client of one (core/hub_role.py)."""
+    from core import hub_check, hub_role
+    if hub_role.other():
+        name = hub_role.other().get("name") or "another PC"
+        if hub_role.reachable(refresh=True):
+            return OK, f"{name} is the hub, and it answers", ""
+        return TODO, f"{name} is the hub, but it doesn't answer", "Is it on, with Tailscale connected on both?"
+    if not hub_role.is_hub():
+        return None
+    found = hub_check.problems()
+    if not found:
+        return OK, "ready to be left on", ""
+    return TODO, "; ".join(w for w, _ in found), "; ".join(dict.fromkeys(f for _, f in found))
+
+
 def _playwright():
     try:
         out = subprocess.run([sys.executable, "-m", "playwright", "install", "--dry-run", "chromium"],
@@ -190,6 +206,7 @@ CHECKS = [
     ("Self-update", lambda net: _git()),
     ("Updates", _updates),
     ("Device sync", lambda net: _sync()),
+    ("Always-on hub", lambda net: _hub()),
     ("Web automation", lambda net: _playwright()),
     ("Desktop shortcut", lambda net: _shortcut()),
     ("Crashes", lambda net: _crashes()),

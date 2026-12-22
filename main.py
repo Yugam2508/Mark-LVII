@@ -1,3 +1,16 @@
+# ── One Jarvis at a time ─────────────────────────────────────────────────────
+# Before anything else: a second copy (shortcut clicked twice, start-at-login plus
+# the hub watchdog) asks the first to come to the front and leaves. core/single.py.
+if __name__ == "__main__":
+    try:
+        from core import single as _single
+        if not _single.claim():
+            raise SystemExit(0)
+        from core import watchdog as _watchdog
+        _watchdog.started()
+    except Exception as _e:
+        print(f"[single] skipped: {type(_e).__name__}: {_e}")
+
 import platform as _platform
 import subprocess as _subprocess
 
@@ -3643,6 +3656,13 @@ class JarvisLive:
             except Exception as e:
                 print(f"[PCStatus] {e}")
 
+    async def _sign_of_life(self) -> None:
+        """For the hub watchdog (core/watchdog.py): this event loop still turns."""
+        from core import watchdog
+        while True:
+            await asyncio.to_thread(watchdog.beat)
+            await asyncio.sleep(watchdog.BEAT_SECONDS)
+
     def _forward_phone_audio(self, data: bytes) -> None:
         self._queue_mic({"data": data, "mime_type": "audio/pcm"})
 
@@ -3903,6 +3923,8 @@ class JarvisLive:
             keepawake.start()
         except Exception as e:
             print(f"[KeepAwake] not started: {e}")
+        # Runs for the whole lifetime of the engine, connected or not.
+        self._keep_task(asyncio.create_task(self._sign_of_life()))
 
         # Start dashboard (optional — needs: pip install fastapi "uvicorn[standard]" cryptography)
         try:
@@ -3927,6 +3949,8 @@ class JarvisLive:
             try:
                 from plugins import hub as _hub
                 _hub.startup_check(self.ui)
+                from core import hub_role as _hub_role
+                _hub_role.start(self._dashboard.get_url)  # who the hub is, for the other PCs
             except Exception as _e:
                 print(f"[Hub] startup check skipped: {_e}")
             try:
@@ -4380,7 +4404,17 @@ def main():
         ui.wait_for_api_key()
         if _crash_guard is not None:
             _crash_guard.announce(ui)
-            _crash_guard.supervise(engine, name="engine", on_crash=on_crash)
+            while not _crash_guard.supervise(engine, name="engine", on_crash=on_crash):
+                # It gave up. On the always-on hub nobody is there to restart
+                # Jarvis, so wait for whatever is broken to pass and try again.
+                try:
+                    from core import keepawake
+                    if not keepawake.hub_mode():
+                        break
+                except Exception:
+                    break
+                print("[Hub] the engine keeps crashing; trying again in 10 minutes")
+                time.sleep(600)
         else:
             try:
                 engine()
@@ -4389,7 +4423,16 @@ def main():
 
     threading.Thread(target=runner, daemon=True, name="jarvis-engine").start()
     started = time.time()
+    try:
+        from core import watchdog
+        watchdog.listen_for_second_copy(ui.bring_to_front)
+    except Exception as e:
+        print(f"[single] {e}")
     ui.root.mainloop()
+    try:
+        watchdog.note_exit()        # closed on purpose: the hub watchdog leaves it closed
+    except Exception:
+        pass
 
     # Closed normally after a real run: a fresh update counts as working
     # (core/update_guard.py), so closing it early a few times never rolls back.

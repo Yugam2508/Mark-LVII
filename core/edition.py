@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 91                      # <- the only number to change at each update
+MARK_NUMBER = 92                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "XCI", "date": "2026-12-22", "items": [
+    {"version": "XCII", "date": "2026-12-22", "items": [
         "Voice runs on Gemini 3.8 Live: Google set 17 November 2026 as the end date of both voice models Jarvis used before",
         "Jarvis keeps listening while a tool works: you can stop it, it can tell you how it's going, and a long job is no "
         "longer mistaken for a dead connection and thrown away",
@@ -42,6 +42,19 @@ CHANGELOG = [
         "A PC with no microphone or no speakers works for typing and the phone, instead of reconnecting for ever",
         "Fixed: a camera that failed once blocked every later look at the screen; \"stop\" could fail with a phone as the mic; "
         "after a crash and restart every reminder and alert ran twice; typing didn't keep Jarvis awake",
+    ]},
+    {"version": "XCI", "date": "2026-12-22", "items": [
+        "Always-on hub in one command: hub-setup.ps1 connects your memory, installs the voice parts, stops the PC "
+        "sleeping while plugged in, opens the firewall for your phone and laptop, and starts Jarvis when you sign in",
+        "Jarvis comes back by itself: on the hub, a Windows task checks every 5 minutes and starts him again if he "
+        "crashed or froze. Quit him yourself and he stays closed until you open him or restart the PC",
+        "One Jarvis at a time: opening the shortcut while he's running brings his window up instead of starting a second one",
+        "The laptop knows the desktop is the hub: \"hub status\" says if it's up, \"open the hub\" opens its page without "
+        "a key, and price watches, digests and exam prep run on the hub only (the laptop takes over if it's down)",
+        "Fix: each PC keeps its own name, hub switch and remote-command permissions; sync used to copy them to the other PC",
+        "Fix: the phone notification topics and email addresses are encrypted in the synced data now. The old topics "
+        "were readable, so they are replaced once; if you use the ntfy app, subscribe to the new ones",
+        "Fix: \"Secure phone link\", \"QR code uses\" and \"My own Tailscale devices\" in PHONE & DEVICES had no effect; they do now",
     ]},
     {"version": "XC", "date": "2026-12-12", "items": [
         "Crash reports: everything Jarvis prints now also goes to logs/jarvis.log, and if something crashes a "

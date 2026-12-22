@@ -155,7 +155,8 @@
   <script>
     // Try auto-reconnect with stored device token (set on first QR login)
     (async function() {
-      const devTok = localStorage.getItem('jarvis_device_token');
+      let devTok = localStorage.getItem('jarvis_device_token');
+      if (!devTok) devTok = await pairOwnDevice();
       if (!devTok) return;
       document.getElementById('reconnecting').style.display = 'block';
       try {
@@ -176,6 +177,24 @@
       localStorage.removeItem('jarvis_device_token');
       document.getElementById('reconnecting').style.display = 'none';
     })();
+
+    // One of your own Tailscale devices (your laptop, say) needs no key: the server checks who
+    // owns the address. Any other device gets a refusal here and sees the normal form.
+    async function pairOwnDevice() {
+      try {
+        const r = await fetch('/api/pair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: '', name: 'browser' }),
+        });
+        const d = await r.json();
+        if (d.ok && d.device_token) {
+          localStorage.setItem('jarvis_device_token', d.device_token);
+          return d.device_token;
+        }
+      } catch (_) {}
+      return null;
+    }
 
     const inp = document.getElementById('key');
     inp.focus();

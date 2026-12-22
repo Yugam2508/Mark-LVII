@@ -279,6 +279,11 @@ def _restart() -> None:
     The fresh start goes through core/update_guard.py's watcher: if the new
     version crashes on start-up, the previous one is put back and started."""
     time.sleep(2.5)  # let the assistant finish its sentence
+    try:
+        from core import watchdog
+        watchdog.expect_restart()        # not the user quitting: the hub watchdog may step in
+    except Exception:
+        pass
     flags = 0
     if sys.platform == "win32":
         flags = 0x00000008 | 0x00000200 | _NO_WINDOW   # DETACHED | NEW_PROCESS_GROUP | NO_WINDOW
