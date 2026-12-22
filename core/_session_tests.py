@@ -312,6 +312,34 @@ def test_tool_result_goes_back():
     assert ok and s.responses[0].response == {"result": "42"} and s.responses[0].id == "c1"
 
 
+def test_a_changed_fact_is_saved_over_the_old_one():
+    from memory import memory_manager as mm
+
+    def slowly(*a):                         # the lookup that follows must still see it
+        time.sleep(0.2)
+        return mm.save_fact(*a)
+    with tempfile.TemporaryDirectory() as d, mock.patch.object(mm, "MEMORY_PATH", Path(d) / "long_term.json"), \
+            mock.patch.object(main, "save_fact", slowly):
+        mm.update_memory({"identity": {"city": "Delft"}})
+        s = Session(call("save_memory", category="identity", key="lives_in", value="Singapore"),
+                    call("recall_memory", "c2", query="where do I live"))
+        _, _, ok = drive([s], lambda j, o: len(s.responses) >= 2)
+        answers = {r.id: r.response for r in s.responses}
+        assert ok and answers["c1"] == {"result": "ok", "silent": True, "replaces": "Delft"}, answers
+        assert "Singapore" in str(answers["c2"]) and list(mm.load_memory()["identity"]) == ["city"]
+
+
+def test_a_guest_is_not_learnt_from():
+    for guest, who in ((True, "Guest"), (False, "User")):
+        s = Session(msg(server_content=content(input_transcription=NS(text="I live in Paris with my dog"))),
+                    msg(server_content=content(turn_complete=True)))
+        with mock.patch("core.guest_guard.guest_talking", lambda: guest), \
+                mock.patch.object(main.JarvisLive, "_memory_hint", mock.AsyncMock()) as hint:
+            j, _, ok = drive([s], lambda j, o: j._session_log)
+        assert ok and j._session_log[0].startswith(who + ": I live"), j._session_log
+        assert hint.called is not guest
+
+
 def test_withdrawn_call_gets_no_answer():
     release, done = threading.Event(), threading.Event()
 

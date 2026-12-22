@@ -701,9 +701,11 @@ Storage and prompt budget are now separate problems:
 
 * **Nothing is deleted.** The cap is a runaway guard normal use never approaches, and if it is ever hit it says so in the activity log instead of on stdout.
 * **The prompt carries a core, not a dump.** Identity in full, then the most recently updated facts, budgeted — measured at **971 characters on a memory holding 62 stored facts.** That is *smaller* than the old whole-store cap, so sessions now connect with fewer tokens than before.
-* **The rest is fetched on demand.** A `recall_memory` tool searches the full store locally — no network, no second model, well under a millisecond.
+* **The rest is fetched on demand.** A `recall_memory` tool searches the full store locally — no network and no cloud model, about 15 ms with 1,500 facts.
 
 The part that is easy to get wrong: **a model cannot look something up if it doesn't know the thing exists.** So the prompt also carries an **index of the keys** it had no room for. Without it, "who is Ayşe?" gets "I don't know" while `ayse_sister` sits on disk unread. That index interleaves categories rather than sorting by recency — sorted like the core, a memory with forty preferences pushed the one entry the index existed for off the end.
+
+**Facts change, and the memory keeps up.** "I live in Singapore now" replaces `city: Delft` even when the model files it as `lives_in`, and Delft moves into the entry's history, so "where did I live before?" has an answer. When two computers changed the same fact, the newer change counts on both. A fact Jarvis worked out by itself never replaces one you stated that day, and a fact that names a coming date goes to the front of the prompt. Mention somebody by name and what is stored about them reaches the model right then, if the prompt had no room for it. All of it lives in `memory/facts.py`.
 
 ⚙ → **🧠 MEMORY** shows every stored fact, when it was learned, and a ✕ to forget it. Everything stays in `memory/long_term.json` on your machine.
 
@@ -931,6 +933,7 @@ Mark LVII/
 │   └── desktop.py            # Desktop and taskbar control
 ├── memory/
 │   ├── memory_manager.py     # Load/save long_term.json — sessions, monitors, identity
+│   ├── facts.py              # Which facts are the same thing, what changed, which is newest
 │   ├── config_manager.py     # api_keys.json access — key, OS, name, voice, colour, toggles
 │   ├── long_term.json        # Persistent store — created on first run
 │   ├── routines.json         # Your routines and quiet hours (git-ignored)

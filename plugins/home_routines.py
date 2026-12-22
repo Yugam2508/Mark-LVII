@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 
 from core import outcome
-from core.home import service, store
+from core.home import link, service, store
 from core.home import steps as S
 
 NAMESPACE = service.NAMESPACE
@@ -151,6 +151,15 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(p.get("action") or "list").strip().lower()
     name = str(p.get("name") or "").strip()
     try:
+        # One set of routines for the house: with another computer as the hub, they are read and changed there.
+        # Running one stays here (service.run_routine asks the hub for its steps).
+        if action not in ("run", "echo"):
+            stopped = service.cancel(name) if action == "cancel" else []
+            r = link.forward("home_routines", p, player)
+            if r is not None:
+                return outcome.done("home_cancel", stopped=", ".join(stopped)) if stopped else r
+            if action == "cancel":
+                return outcome.done("home_cancel", stopped=", ".join(stopped) or "nothing was running")
         if action == "run":
             if not name:
                 return outcome.ask("home_run", "Which routine — home, goodnight, leaving or morning?")
@@ -167,10 +176,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                                     did_not_work="; ".join(f"{x['text']} ({x['note']})" for x in bad))
             return outcome.started("home_run", name=r["name"], steps=r["steps"],
                                    note="still running (it has waits or slow steps); results go on screen")
-
-        if action == "cancel":
-            stopped = service.cancel(name)
-            return outcome.done("home_cancel", stopped=", ".join(stopped) or "nothing was running")
 
         if action == "status":
             routines = store.load()

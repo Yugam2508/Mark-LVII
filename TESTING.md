@@ -287,6 +287,13 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "Add a call at <a time you're busy> and remind me 10 minutes before" → it says it
       overlaps; the event has a 10-minute pop-up on the phone.
 - [ ] "Move it to Friday at 3" → it says the old and new time; "move it back" works.
+- [ ] Send yourself an email with a meeting, a thing to send by a date and a parcel to collect.
+      "Sort out that email" → one card with all three. Nothing is on the calendar yet. Say
+      "confirm" → event, to-do, errand and reminders are there and a reply draft opens, not
+      sent. "Undo" → they are gone again.
+- [ ] The same with EDIT: change the time, clear one title → only the rest is added, at the new time.
+- [ ] "Put my errands in the calendar" → an "Errand run" event in a free stretch when the shops are open.
+- [ ] Two reminders for the same minute → both arrive. "Undo" right after setting one → it doesn't.
 - [ ] Morning briefing → mentions who needs a reply; then "draft a reply to the first one".
 
 ## 7h. The PC as the hub
@@ -417,6 +424,18 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] "Add Frieren, anime, from Sam" → "something light for tonight, 50 minutes"; "I'm on S2E5 of Severance";
       "finished Dune, 9 out of 10"; "watchlist stats".
 
+## 7u. Phone and PC together (Mark CXV)
+
+- [ ] On the phone, share a photo to Jarvis → "Sending … to your PC", a card on the PC, and "open what I just sent" opens it.
+- [ ] "Send my last download to my phone" → a notification on the phone; tap it → the file opens. It is in Download/Jarvis.
+- [ ] Turn the phone's Wi-Fi and data off, send another → Jarvis says it goes when the phone is back; turn them on → it arrives.
+- [ ] Put a file in Downloads\JARVIS To Phone → it goes within ten seconds and moves to "Sent".
+- [ ] "Get my last three photos off my phone" (allow Photos in the app first) → three cards.
+- [ ] Play something on the PC, open SYSTEMS on the phone → it shows with its position; pause and next work. The same for Spotify on the
+      phone, once "Read notifications" is allowed.
+- [ ] "Carry on on my phone" with the app open → the phone listens at once. With the app closed → tap "Carry on here".
+- [ ] On the phone: SYSTEMS → Carry on at PC → the PC says one line that shows it has the thread.
+
 ## 7t. Protocols that start by themselves, day plans, reviews, markets (Mark CII)
 
 - [ ] "Create a writing protocol: open Notion and play focus music", then "run it whenever I open Notepad".
@@ -428,6 +447,16 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] "How was my month?" and "my year in review". "What do my good days have in common?" should say there isn't
       enough logged if you haven't kept a mood or sleep for two weeks.
 - [ ] "How are the markets?", "is volatility cheap?", "chart gold over a year", "tell me if the VIX goes above 25".
+
+## 7u. The research brief
+
+- [ ] "Watch arXiv for rough volatility", then "what's my research brief?". The first one takes up to a minute; it
+      lists papers with a reason for each, market moves, your data and your deadlines. Ask again: it's instant.
+- [ ] "Summarise the first one", "save number two" refer to the brief's papers.
+- [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
+- [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
+- [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are
+      your own. The brief has an Economy part when something came out or is coming this week.
 
 ## 8. Things from earlier versions still worth a run
 

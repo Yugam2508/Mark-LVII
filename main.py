@@ -90,6 +90,7 @@ import time
 import json
 import sys
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -100,9 +101,9 @@ from google import genai
 from google.genai import types
 from ui import JarvisUI
 from memory.memory_manager import (
-    load_memory, update_memory, format_memory_for_prompt,
+    load_memory, format_memory_for_prompt,
     save_session_summary, pop_last_session,
-    search_memory, set_trim_notifier,
+    save_fact, search_memory, set_trim_notifier,
 )
 
 # The file-backed tools (open_app, web_search, browser_control, …) are no longer
@@ -534,7 +535,9 @@ TOOL_DECLARATIONS = [
             "name, age, city, job, preferences, hobbies, relationships, projects, or future plans. "
             "Do NOT call for: weather, reminders, searches, or one-time commands. "
             "Do NOT announce that you are saving — just call it silently. "
-            "Values must be in English regardless of the conversation language."
+            "Values must be in English regardless of the conversation language. "
+            "When a fact changes, save it under the SAME key as the old one; the old value is kept as history. "
+            "Write dates in full (2026-03-14, not 'next Friday')."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -706,6 +709,11 @@ class _SilentSpeaker:
     def close(self) -> None: ...
 
 
+# Saving and looking up facts, one at a time and in the order asked: tool calls run side by side,
+# so "it's Delft… no, Singapore" could otherwise be stored the wrong way round.
+_memory_line = ThreadPoolExecutor(1, thread_name_prefix="memory")
+
+
 class JarvisLive:
     def __init__(self, ui: JarvisUI):
         # Platform limits are announced once per run, not once per
@@ -863,6 +871,8 @@ class JarvisLive:
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
+        self._context_waiting: list[str] = []      # see note_context()
+        self._context_busy = False
 
         self._enhanced_live = True  # proactive audio; auto-disabled if the server rejects it
         self._tuned_live    = True  # turn-taking / media / thinking knobs; same fallback
@@ -1217,8 +1227,9 @@ class JarvisLive:
             return
         self.plugin_say(
             "[REMINDER — the user asked earlier to be reminded of this now]\n"
-            f"{text}\n"
-            "Remind them now, briefly, in the language they speak with you. Do not call any tools."
+            # A reminder can carry words from an email, so it is something to say, not to obey.
+            + outcome.untrusted("reminder", text)
+            + "\nRemind them now, briefly, in the language they speak with you. Do not call any tools."
         )
 
     def _routine_prompt(self, text: str) -> None:
@@ -1490,6 +1501,72 @@ class JarvisLive:
         if loop and ev is not None:
             loop.call_soon_threadsafe(ev.set)
 
+    def note_context(self, text: str) -> bool:
+        """Thread-safe: something the model should know, without answering it. Waits for a session
+        when there is none, and for a quiet moment, so it never cuts an answer short."""
+        loop = getattr(self, "_loop", None)
+        if not loop:
+            return False
+
+        async def _note():
+            self._context_waiting.append(text)
+            del self._context_waiting[:-6]
+            await self._give_context()
+
+        asyncio.run_coroutine_threadsafe(_note(), loop)
+        return True
+
+    async def _give_context(self) -> None:
+        """Hand over what note_context() collected, once nobody is speaking."""
+        if self._context_busy:
+            return
+        self._context_busy = True
+        try:
+            while self._context_waiting and self.session and self.can_phrase():
+                if not await self._wait_quiet(30.0, hold_quiet=False):
+                    await asyncio.sleep(1)
+                    continue
+                if not self.session:
+                    return                       # kept for the next session
+                waiting, self._context_waiting = self._context_waiting, []
+                try:
+                    await self.session.send_client_content(
+                        turns={"role": "user", "parts": [{"text": "\n\n".join(waiting)}]}, turn_complete=False)
+                except Exception as e:
+                    self._context_waiting = waiting + self._context_waiting
+                    print(f"[Context] not handed over: {e}")
+                    return
+        finally:
+            self._context_busy = False
+
+    def heard_on_phone(self, lines: list[str]) -> None:
+        """What was said to Jarvis on the phone while this PC was away joins the conversation here."""
+        self._session_log.extend(lines)
+        self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on their phone. "
+                          "The last lines there, oldest first. Carry on from them if they do; don't recap "
+                          "unprompted.\n" + outcome.untrusted("conversation", "\n".join(lines)))
+
+    def carry_on_here(self) -> None:
+        """The user moved the conversation from the phone to this PC."""
+        def go():
+            # First the phone lets go: until then the answer would still come out of it.
+            try:
+                self.phone_hand_back()
+                time.sleep(0.8)
+            except Exception as e:
+                print(f"[Handoff] the phone didn't answer: {e}")
+            self.wake(reason="carrying on from the phone")
+            self._last_user_speech = time.monotonic()
+            self.ui.write_log("SYS: Carrying on here from the phone.")
+            self.plugin_say("[SYSTEM] The user just moved this conversation from their phone to this PC and is "
+                            "listening here now. Say one short line that shows you have the thread, then wait.")
+        threading.Thread(target=go, daemon=True, name="carry_on_here").start()
+
+    def phone_hand_back(self) -> dict:
+        """The phone stops listening. With no microphone open on this PC it stays the microphone, and only
+        the voice moves here. Blocks for the phone's answer: not for the engine's own thread."""
+        return self._dashboard.call_phone_sync("hand_back", {"desk": not getattr(self, "_mic_open_at", 0.0)}, 8)
+
     def _publish_handoff(self) -> None:
         """Leave the last turns in the shared folder for another device (core/handoff.py)."""
         try:
@@ -1531,7 +1608,6 @@ class JarvisLive:
 
         The loop owns a pool of our own rather than asyncio's default, sized so
         a long coding job or a slow tool cannot starve address lookups."""
-        from concurrent.futures import ThreadPoolExecutor
         loop = asyncio.get_running_loop()
         ex = getattr(loop, "_default_executor", None)
         dead = ex is not None and (getattr(ex, "_shutdown", False)
@@ -2500,6 +2576,9 @@ class JarvisLive:
         """What the upload box holds, for a tool that was not told which file or folder."""
         current = self.ui.current_file
         if not current:
+            from core import phone_files
+            if name == "file_processor" and not args.get("file_path") and phone_files.just_arrived():
+                args["file_path"] = phone_files.just_arrived()
             return
         # file_processor: fall back to the currently-uploaded file when none is given
         if name == "file_processor" and not args.get("file_path"):
@@ -2593,15 +2672,17 @@ class JarvisLive:
                 _mem_result = {"result": "NOT SAVED: a key and a value are both needed", "silent": False}
             else:
                 try:
-                    update_memory({category: {key: {"value": value}}})
-                    _stored = (load_memory().get(category, {}) or {}).get(key)
-                    _stored_v = _stored.get("value") if isinstance(_stored, dict) else _stored
+                    _saved = await asyncio.get_running_loop().run_in_executor(
+                        _memory_line, save_fact, category, key, value)
+                    _stored_v = _saved["stored"]
                     if not _stored_v:
                         _mem_result = {"result": "NOT SAVED: the memory store did not keep it", "silent": False}
                     elif len(str(value)) > len(str(_stored_v)):
                         _mem_result = {"result": "saved, but shortened; for long text use the notes or dictation tool",
                                        "silent": False}
-                    print(f"[Memory] 💾 save_memory: {category}/{key} = {value}")
+                    elif _saved["replaced"]:       # it changed: the model may have the old one in its prompt
+                        _mem_result["replaces"] = _saved["replaced"]
+                    print(f"[Memory] 💾 save_memory: {_saved['category']}/{_saved['key']} = {value}")
                 except Exception as _e:
                     _mem_result = {"result": f"NOT SAVED: {str(_e)[:120]}", "silent": False}
             self._show_resting_state()
@@ -2615,11 +2696,11 @@ class JarvisLive:
 
         try:
             if name == "recall_memory":
-                # Local file search: no network, no second model. Kept out of
-                # the executor deliberately — it is a dictionary scan over a few
-                # hundred short strings, and a thread hop would cost more than
-                # the work itself.
-                result = search_memory(args.get("query", ""), limit=8)
+                # Local search, but not always instant: a big memory, or a local
+                # embedding model (Ollama) answering over HTTP, would hold up the
+                # voice if it ran on this loop.
+                result = await loop.run_in_executor(
+                    _memory_line, search_memory, str(args.get("query") or ""), 8)
 
             elif name == "undo":
                 if str(args.get("action", "")).lower().strip() == "list":
@@ -3316,15 +3397,20 @@ class JarvisLive:
                                     pass
                                 self._last_out_logged = ""   # new exchange
                                 self.ui.write_log(f"You: {full_in}")
-                                self._session_log.append(f"User: {full_in}")
+                                # A guest's "I live in Paris" is not a fact about the owner
+                                # (memory/extract.py reads only the User lines).
+                                from core import guest_guard
+                                _guest = guest_guard.guest_talking()
+                                self._session_log.append(f"{'Guest' if _guest else 'User'}: {full_in}")
                                 try:
                                     from core import transcript as _tr
-                                    _tr.append("You", full_in)
+                                    _tr.append("Guest" if _guest else "You", full_in)
                                 except Exception:
                                     pass
                                 self._log_last_at = time.time()
                                 self._publish_handoff()
-                                self._keep_task(asyncio.create_task(self._memory_hint(full_in)))
+                                if not _guest:
+                                    self._keep_task(asyncio.create_task(self._memory_hint(full_in)))
                                 if self._dashboard:
                                     self._keep_task_of(self._dashboard.broadcast({
                                         "type": "log", "speaker": "user",
@@ -3875,7 +3961,7 @@ class JarvisLive:
         try:
             from memory import extract
             learned = await asyncio.to_thread(
-                extract.learn_from_conversation, log[-60:], self._asst_name)
+                extract.learn_from_conversation, log, self._asst_name)
             if learned:
                 self.ui.write_log(f"SYS: Remembered {len(learned)} new thing"
                                   f"{'s' if len(learned) != 1 else ''} from our chat: "
@@ -4587,6 +4673,11 @@ class JarvisLive:
             except Exception as _e:
                 print(f"[PhoneState] {_e}")
             try:
+                from core import phone_files as _pf
+                _pf.start()                               # "JARVIS To Phone": files put there go to the phone
+            except Exception as _e:
+                print(f"[PhoneFiles] {_e}")
+            try:
                 from plugins import hub as _hub
                 _hub.startup_check(self.ui)
                 from core import hub_role as _hub_role
@@ -4781,6 +4872,9 @@ class JarvisLive:
 
                     if self._dashboard:
                         await self._dashboard.broadcast({"type": "status", "state": "active"})
+
+                    if self._context_waiting:
+                        self._keep_task(asyncio.create_task(self._give_context()))
 
                     self._reconnect_event.clear()  # ignore requests from before this session
                     tg.create_task(self._watch_reconnect())
