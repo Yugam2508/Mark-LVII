@@ -774,8 +774,10 @@ class ConfirmBanner(_HudOverlay):
             dtl.setWordWrap(True)
             dtl.setFont(hud_font(8))
             dtl.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-            lay.addWidget(dtl)
-            self._detail = dtl
+            # Everything being agreed to must be readable: a label in a layout is cut to the
+            # height Qt guesses for it, so it gets its real height, and scrolls past the window's.
+            self._detail = self._scroll(dtl, dtl.heightForWidth(self._OW - 40 - 12))
+            lay.addWidget(self._detail)
 
         row = QHBoxLayout(); row.setSpacing(8)
 
@@ -815,6 +817,20 @@ class ConfirmBanner(_HudOverlay):
         no.setDefault(True)
         no.setFocus()
 
+    def _scroll(self, inner: QWidget, height: int) -> QScrollArea:
+        """`inner` at its full height, or as much of it as the window has room for."""
+        p = self.parentWidget()
+        room = max(160, (p.height() if p is not None else 800) - 190)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QScrollArea.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
+        area.viewport().setStyleSheet("background: transparent;")
+        area.setWidget(inner)
+        area.setFixedHeight(min(height + 4, room))
+        return area
+
     def _start_edit(self):
         if self._form is not None:
             return
@@ -826,9 +842,9 @@ class ConfirmBanner(_HudOverlay):
         if self._detail is not None:
             self._detail.hide()
         self._form = _FieldForm(self._fields, self)
-        self._lay.insertWidget(self._lay.indexOf(self._detail) + 1 if self._detail else 2,
-                               self._form)
-        self._form.show()                   # a child added after show() starts hidden
+        box = self._scroll(self._form, self._form.sizeHint().height())
+        self._lay.insertWidget(self._lay.indexOf(self._detail) + 1 if self._detail else 2, box)
+        box.show()                   # a child added after show() starts hidden
         self._edit_btn.setEnabled(False)
         self.setFixedWidth(self._OW_EDIT)
         _recentre(self)

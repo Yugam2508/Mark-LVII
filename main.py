@@ -1205,8 +1205,9 @@ class JarvisLive:
             return
         self.plugin_say(
             "[REMINDER — the user asked earlier to be reminded of this now]\n"
-            f"{text}\n"
-            "Remind them now, briefly, in the language they speak with you. Do not call any tools."
+            # A reminder can carry words from an email, so it is something to say, not to obey.
+            + outcome.untrusted("reminder", text)
+            + "\nRemind them now, briefly, in the language they speak with you. Do not call any tools."
         )
 
     def _routine_prompt(self, text: str) -> None:
