@@ -1,0 +1,72 @@
+package app.jarvis.assistant
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.time.LocalDateTime
+
+class CommandRulesTest {
+    private val now = LocalDateTime.parse("2026-12-22T14:30:20")
+
+    /** The PC's own cases: its file when it is in the checkout, else the copy beside these tests. */
+    private fun cases(): JSONObject {
+        val pc = File("../../core/quick_commands_cases.json")
+        return JSONObject(if (pc.exists()) pc.readText() else javaClass.getResource("/quick_commands_cases.json")!!.readText())
+    }
+
+    @Test fun agreesWithThePcOnEveryCase() {
+        val all = cases(); val at = LocalDateTime.parse(all.getString("now")); val list = all.getJSONArray("cases")
+        assertTrue(list.length() > 60)
+        val wrong = (0 until list.length()).map { list.getJSONObject(it) }.mapNotNull { c ->
+            val q = CommandRules.match(c.getString("text"), at)
+            val tool = if (c.isNull("tool")) null else c.getString("tool")
+            val args = c.optJSONObject("args")?.let { o -> o.keys().asSequence().associateWith { k -> o.get(k).toString() } } ?: emptyMap()
+            val ok = q?.tool == tool && (q == null || (q.args.mapValues { it.value.toString() } == args && (!c.has("say") || q.say == c.getString("say"))))
+            if (ok) null else "“${c.getString("text")}” gave ${q?.tool} ${q?.args} ${q?.say}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    private fun hit(text: String) = CommandRules.onPhone(text, now)
+    private fun shown(text: String) = hit(text)?.let { h -> (listOf(h.tool) + h.args.keys().asSequence().sorted().map { "$it=${h.args.get(it)}" }).joinToString(" ") }
+
+    @Test fun meansTheRightThingOnThePhone() {
+        assertEquals("remote button=off device=ac", shown("Hey Jarvis, turn the AC off please"))
+        assertEquals("remote button=temp_24 device=ac", shown("ac to 24"))
+        assertEquals("timer label= seconds=600", shown("set a timer for ten minutes"))
+        assertEquals("timer label=check the oven seconds=1200", shown("remind me in 20 minutes to check the oven"))
+        assertEquals("alarm hour=7 label= minute=0", shown("wake me up at 7am"))
+        assertEquals("volume level=30", shown("volume 30%"))
+        assertEquals("volume direction=up", shown("turn the volume up"))
+        assertEquals("media key=pause", shown("pause the music"))
+        assertEquals("flashlight on=true", shown("Torch on!"))
+        assertEquals("flashlight on=false", shown("turn off the flashlight"))
+        assertEquals("open_app name=spotify", shown("can you open spotify for me"))
+        assertEquals("It's 2:30 PM.", hit("what’s the time?")!!.say)
+        assertEquals("That's 40.8.", hit("what's 12% of 340?")!!.say)
+        assertEquals("Timer set for 1 minute 30 seconds.", hit("90 second timer")!!.say)
+    }
+
+    @Test fun leavesTheRestToGemini() {
+        for (t in listOf("mute the pc", "lock my laptop", "turn off the bedroom lights", "add milk to the shopping list", "turn the AC off in 2 hours", "close Spotify",
+            "remind me to stretch tomorrow at 5pm", "raise the volume by 20", "is the torch on", "brightness 40", "text Asha I'm late", "call mum", "[SYSTEM] torch on"))
+            assertNull(t, hit(t))
+        assertNotNull(hit("remind me to stretch tomorrow at 7:15 am"))
+    }
+
+    @Test fun sums() {
+        assertEquals(14.0, Sums.evaluate("2 + 3 * 4")!!, 0.0)
+        assertEquals(-4.0, Sums.evaluate("-2^2")!!, 0.0)
+        assertEquals(512.0, Sums.evaluate("2^3^2")!!, 0.0)
+        assertEquals(5.0, Sums.evaluate("sqrt(9 + 16)")!!, 0.0)
+        assertNull(Sums.evaluate("1/0")); assertNull(Sums.evaluate("2 +")); assertNull(Sums.evaluate("5 kg * 2"))
+        assertEquals("104.607", Sums.show(Sums.convert("65 mph", "km/hr")!!))
+        assertEquals("212", Sums.show(Sums.convert("100 c", "f")!!))
+        assertEquals("0.333333", Sums.show(1 / 3.0)); assertEquals("1234567.5", Sums.show(1234567.5))
+        assertNull(Sums.convert("5 kg", "miles")); assertNull(Sums.convert("this file", "pdf"))
+    }
+}

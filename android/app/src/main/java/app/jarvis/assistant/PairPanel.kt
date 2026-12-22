@@ -6,7 +6,7 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** First run: link this phone to your Jarvis PC. */
+/** First run: give this phone its own Gemini key, link it to your Jarvis PC, or both. */
 class PairPanel(context: Context, private val autoConnect: Boolean = false, private val onPaired: () -> Unit) : ScrollView(context) {
     init {
         isFillViewport = true
@@ -16,13 +16,14 @@ class PairPanel(context: Context, private val autoConnect: Boolean = false, priv
         addView(col)
 
         col.addView(HoloView(context, particles = 700, dial = false), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 150)))
+        col.addView(BrainPanel(context) { onPaired() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = Hud.dpi(context, 22) })
         col.addView(Hud.text(context, "Link to your PC", 26f, Hud.TEXT, Hud.thin).apply { gravity = Gravity.CENTER })
         col.addView(Hud.label(context, "One-time handshake · about a minute", Hud.FAINT, 8f).apply { gravity = Gravity.CENTER; setPadding(0, Hud.dpi(context, 6), 0, Hud.dpi(context, 18)) },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val steps = HudPanel(context)
         listOf("Turn Tailscale on, on this phone.",
-            "Enter your PC's Tailscale address, for example 100.89.195.89:8000.",
+            "Enter your PC's Tailscale address, for example 100.64.0.1:8000.",
             "No key is needed on the same Tailscale account. If asked, press Remote Control in Jarvis on the PC and enter the 8-character key (or paste the whole QR link).")
             .forEachIndexed { i, s ->
                 val n = Hud.label(context, "0${i + 1}", Hud.AMBER, 10f)
@@ -36,7 +37,7 @@ class PairPanel(context: Context, private val autoConnect: Boolean = false, priv
             }
         col.addView(steps)
 
-        val address = HudField(context, "PC address, e.g. 100.89.195.89:8000").apply {
+        val address = HudField(context, "PC address, e.g. 100.64.0.1:8000").apply {
             inputType = InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT
             setText(Prefs(context).baseUrl)
         }

@@ -20,6 +20,9 @@ object Shortcuts {
         Triple("digest", "Signal digest", "local:digest"),
     )
 
+    /** The only commands a shortcut may carry. */
+    val ACTIONS: Set<String> = LIST.map { it.third }.filter { it.isNotEmpty() }.toSet()
+
     fun publish(context: Context) {
         val sm = context.getSystemService(ShortcutManager::class.java) ?: return
         val icon = Icon.createWithResource(context, R.drawable.widget_core)

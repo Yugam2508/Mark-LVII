@@ -1578,6 +1578,15 @@ class DashboardServer:
                                                                                "wifi", "ip")})
                             except Exception as e:
                                 print(f"[Dashboard] phone event: {e}")
+                    elif data.get("type") == "phone_memory":
+                        if websocket in self._phones:
+                            try:
+                                from core import phone_brain
+                                await websocket.send_json(await asyncio.to_thread(phone_brain.exchange, data))
+                            except WebSocketDisconnect:
+                                raise
+                            except Exception as e:
+                                print(f"[Dashboard] phone memory: {type(e).__name__}: {e}")
                     elif data.get("type") == "notification":
                         cb = getattr(self, "_notification_cb", None)
                         if cb is not None and websocket in self._phones:

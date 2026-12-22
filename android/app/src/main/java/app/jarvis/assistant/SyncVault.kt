@@ -1,0 +1,77 @@
+package app.jarvis.assistant
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.security.MessageDigest
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Opens what the PCs put in the shared sync copy: the same envelope as core/vault.py (PBKDF2-SHA256, 390 000
+ * rounds, then Fernet: AES-128-CBC with an HMAC-SHA256). Reading only. Plain JVM code, tested against a file
+ * made by the Python side.
+ */
+object SyncVault {
+    private const val KDF = "pbkdf2-sha256-390000"
+    private const val ITERATIONS = 390_000
+
+    class WrongPassphrase : Exception("The sync passphrase doesn't match the one on your PC")
+
+    private var cached: Triple<String, String, ByteArray>? = null
+
+    private fun derive(passphrase: String, salt: String): ByteArray {
+        cached?.let { if (it.first == passphrase && it.second == salt) return it.third }
+        val spec = PBEKeySpec(passphrase.toCharArray(), Base64.getDecoder().decode(salt), ITERATIONS, 256)
+        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded.also { cached = Triple(passphrase, salt, it) }
+    }
+
+    /** The text inside an envelope. Throws [WrongPassphrase]. */
+    fun open(envelope: String, passphrase: String): String {
+        val o = JSONObject(envelope)
+        require(o.optString("kdf") == KDF) { "unknown envelope" }
+        val key = derive(passphrase, o.getString("salt"))
+        val token = Base64.getUrlDecoder().decode(o.getString("data"))
+        if (token.size < 57 || token[0] != 0x80.toByte()) throw WrongPassphrase()
+        val signed = token.copyOf(token.size - 32)
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, 0, 16, "HmacSHA256")) }.doFinal(signed)
+        if (!MessageDigest.isEqual(mac, token.copyOfRange(token.size - 32, token.size))) throw WrongPassphrase()
+        val c = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, 16, 16, "AES"), IvParameterSpec(token, 9, 16))
+        return String(c.doFinal(token, 25, token.size - 57), Charsets.UTF_8)
+    }
+
+    /** What the phone uses out of the PC's settings and secrets. */
+    class Found(var geminiKey: String = "", var voice: String = "", var name: String = "", val ir: JSONObject = JSONObject())
+
+    /**
+     * Settings and secrets are flat: each key is a JSON path such as ["plugin_config","aircon","codes","on"].
+     * IR codes come out as {"ac": {"on": code}, "tv": {"power": code}}.
+     */
+    fun pick(vararg flats: JSONObject): Found {
+        val f = Found()
+        for (flat in flats) for (k in flat.keys()) {
+            val path = try { (JSONTokener(k).nextValue() as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) } } } catch (e: Exception) { null } ?: continue
+            val v = flat.opt(k)
+            when {
+                path == listOf("gemini_api_key") -> f.geminiKey = (v as? String).orEmpty()
+                path == listOf("voice_name") -> f.voice = (v as? String).orEmpty()
+                path == listOf("user_name") && f.name.isEmpty() -> f.name = (v as? String).orEmpty()
+                path == listOf("plugin_config", "manners", "address_as") -> (v as? String)?.takeIf { it.isNotBlank() }?.let { f.name = it }
+                path.size == 4 && path.take(3) == listOf("plugin_config", "aircon", "codes") -> putCode(f.ir, "ac", path[3], v)
+                path.size == 5 && path.take(3) == listOf("plugin_config", "ir_remote", "devices") -> putCode(f.ir, path[3], path[4], v)
+            }
+        }
+        return f
+    }
+
+    private fun putCode(ir: JSONObject, device: String, button: String, v: Any?) {
+        if (v !is String || v.isBlank()) return
+        (ir.optJSONObject(device) ?: JSONObject().also { ir.put(device, it) }).put(button, v)
+    }
+}

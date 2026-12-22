@@ -25,6 +25,9 @@ a specific wall appears.
 | Talk to Jarvis | Gemini Live audio stream from the app, or the hub's voice gateway | Same personality, memory boxes and tools as the PC |
 
 ## Status
+**2026-12-22, Mark XCVIII:** the app also works without the PC: voice and text straight to Gemini with a key kept on the phone, its own
+"Hey Jarvis", rules for simple commands, and memory shared with the PC. See `android/README.md`. The notes below are older.
+
 **Steps 1 and part of 3 are written** (`android/`, with its own README): pairing, conversation
 screen, assistant registration; and the phone doing things when the PC asks — contacts, calls, texts,
 find-my-phone, status — through a foreground link service that restarts after a reboot. It compiles
