@@ -293,6 +293,10 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
       sent. "Undo" → they are gone again.
 - [ ] The same with EDIT: change the time, clear one title → only the rest is added, at the new time.
 - [ ] "Put my errands in the calendar" → an "Errand run" event in a free stretch when the shops are open.
+- [ ] "Who hasn't answered me?" → a numbered list of your own unanswered emails. "Draft a nudge to
+      the first" → the draft is addressed to them, not to you.
+- [ ] "Tell me if <name> hasn't replied by today" (before 17:00) → at 17:00 Jarvis says so, or says
+      nothing if they answered.
 - [ ] Two reminders for the same minute → both arrive. "Undo" right after setting one → it doesn't.
 - [ ] Morning briefing → mentions who needs a reply; then "draft a reply to the first one".
 

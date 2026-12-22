@@ -26,12 +26,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 110                     # <- the only number to change at each update
+MARK_NUMBER = 111                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-22"
+DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXI", "date": "2026-12-23", "items": [
+        "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",
+        "\"Tell me if Sarah hasn't replied by Friday\": Jarvis checks at 17:00 that day, speaks up only if there is no answer, and "
+        "offers to draft a nudge. An automatic \"I'm away\" doesn't count as an answer",
+        "A reply drafted after your own last email goes to the person you wrote to, not back to you",
+    ]},
     {"version": "CX", "date": "2026-12-22", "items": [
         "\"Sort out the email from Sarah\": Jarvis lists the meeting, to-dos and errands in it on one card. Say \"confirm\" once "
         "(or press EDIT first) and they go on your calendar and lists with reminders, and a reply draft opens. Nothing is sent. "
