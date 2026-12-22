@@ -43,6 +43,18 @@ CHANGELOG = [
         "Markets: prices for stocks, indices, currencies and commodities, realised volatility against the VIX, charts, and "
         "alerts such as \"tell me if the VIX goes above 25\"",
     ]},
+    {"version": "CI", "date": "2026-12-22", "items": [
+        "Clear, common commands run straight away by rules, without waiting for Gemini: time and date, timers, reminders, "
+        "AC, lights, volume, brightness, media keys, opening apps, shopping list, sums and conversions. Anything less than "
+        "clear still goes to Gemini. They also work from the phone page and while Jarvis is reconnecting",
+        "Spoken commands get the same shortcut if speech recognition (faster-whisper) is installed on the PC. "
+        "Turn it off under ⚙ → PLUGIN SETTINGS",
+        "Jarvis sends Gemini less than half as much at the start of each conversation: everyday abilities in full, the rest "
+        "as a short list it looks up when needed. No ability is removed, and the ones you use move into the everyday set",
+        "The window rests when nobody is there: far less processor use while asleep or untouched, full speed the moment you speak",
+        "Fixed for running all day and night: \"are you at the PC\" broke after 25 days without a restart, a local model's "
+        "conversation (screenshots included) grew without end in memory, and a failing connection was retried every 3 seconds forever",
+    ]},
     {"version": "C", "date": "2026-12-22", "items": [
         "The phone app works on its own: with your Gemini key on the phone, Jarvis talks, answers typed questions, searches the "
         "web and runs the phone while every PC is off, and hands back to the PC when it is on",

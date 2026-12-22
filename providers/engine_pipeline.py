@@ -198,6 +198,7 @@ class PipelineEngine:
         # on, so push-to-talk keeps behaving exactly as it does today.
         self.auto_turn = False
         self._on_turn_end = None          # set by main.py: what to do on a flush
+        self.quick = None                 # set by main.py: async (text) -> a finished answer | None
         self._vad_floor = _VAD_ABSOLUTE_MIN
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
@@ -513,7 +514,12 @@ class PipelineEngine:
         # the MICROPHONE heard and nothing else, so injected text never appears
         # there. The engine matches it — the transcript is emitted where speech
         # is actually recognised, in `flush_microphone`.
+        # What no longer fits is never sent again; keeping it grew without end (screenshots
+        # included) on a PC that stays on for weeks.
+        self._history = self._trimmed()
         self._history.append({"role": "user", "content": content})
+        if not turn_complete:
+            return              # context for the next answer, not a request for one
         self._done_calls.clear()
         self._rounds = 0
         self._filler_used = False       # a new user turn may be filled again
@@ -1311,6 +1317,18 @@ class PipelineEngine:
                     _model_text = "[GUEST] " + text
             except Exception:
                 pass
+            # A clear, common command needs no model (core/quick_commands.py).
+            if self.quick is not None:
+                said = None
+                try:
+                    said = await self.quick(_model_text)
+                except Exception as e:
+                    print(f"[Quick] {type(e).__name__}: {e}")
+                if said is not None:
+                    self._history += [{"role": "user", "content": _model_text},
+                                      {"role": "assistant", "content": said}]
+                    await self.announce(said)
+                    return text
             try:
                 from core import offline_brain
                 if isinstance(self._llm, offline_brain.OfflineBrain):
