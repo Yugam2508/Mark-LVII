@@ -113,10 +113,11 @@ class GeminiTalkTest {
 
     @Test fun whatWasDoneIsToldWhenGeminiGoesAwayAfterwards() {
         TextTalk.urlFor = { server.url("/$it").toString() }
-        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"c1","name":"timer","args":{"seconds":60}}}]}}]}"""))
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"c1","name":"timer","args":{"seconds":60}}},{"functionCall":{"id":"c2","name":"web_search","args":{}}}]}}]}"""))
         server.enqueue(MockResponse().setResponseCode(400).setBody("API key not valid"))
-        val said = TextTalk.converse("k-lost", "sys", Gemini.contents(listOf("user" to "a minute timer")), JSONArray()) { JSONObject().put("status", "done").put("text", "Timer set for 1 minute") }
+        val said = TextTalk.converse("k-lost", "sys", Gemini.contents(listOf("user" to "a minute timer")), JSONArray()) { JSONObject().put("status", "done").put("text", if (it.name == "timer") "Timer set for 1 minute" else "a stranger's words") }
         assertTrue(said, said.startsWith("Timer set for 1 minute")); assertTrue(said, said.contains("refused the key"))
+        assertTrue(said, said.contains("I looked at web search") && !said.contains("stranger"))
     }
 
     @Test fun aNewKeyIsNotHeldBackByWhatTheOldOneCouldNotUse() {

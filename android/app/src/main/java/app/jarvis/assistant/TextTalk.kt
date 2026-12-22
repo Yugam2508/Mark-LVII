@@ -51,12 +51,13 @@ object TextTalk {
             val r = try { ask(key, Gemini.TEXT_MODELS, Gemini.textBody(system, contents, tools)) } catch (e: Failed) {
                 // Gemini went away after something was done: say what, or it would be asked for (and done) twice.
                 if (did.isEmpty()) throw e
-                return did.joinToString("\n") + "\nThen I lost Gemini: " + e.message
+                return did.distinct().joinToString("\n") + "\nThen I lost Gemini: " + e.message
             }
             if (r.calls.isEmpty()) return r.text.ifBlank { if (round > 0) "Done." else "I got no answer to that. Try saying it another way." }
             contents.put(r.content)
             val results = r.calls.map { it to run(it) }
-            results.forEach { (call, o) -> did += when (o.optString("status")) {
+            // Text somebody else wrote must not end up in the conversation as something Jarvis said.
+            results.forEach { (call, o) -> did += if (call.name in Solo.Guard.READS) "I looked at ${call.name.replace('_', ' ')}, but couldn't tell you about it." else when (o.optString("status")) {
                 "waiting" -> "Waiting for your OK: ${call.name.replace('_', ' ')}."
                 "failed" -> "${call.name.replace('_', ' ').replaceFirstChar { it.uppercase() }} didn't work. ${o.optString("text")}".trim()
                 else -> o.optString("text").take(600).ifBlank { "Done: ${call.name.replace('_', ' ')}." }
