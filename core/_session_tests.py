@@ -18,6 +18,12 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest import mock
 
+try:
+    import sounddevice  # noqa: F401
+except Exception:                        # no PortAudio or no sound server (a CI runner)
+    sys.modules["sounddevice"] = mock.MagicMock(
+        PortAudioError=type("PortAudioError", (Exception,), {}))
+
 import main
 from core import apihealth, gemini
 from core.plugin_loader import PluginRecord, PluginRegistry, discover_plugins
