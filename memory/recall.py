@@ -25,6 +25,7 @@ from __future__ import annotations
 import datetime as dt
 import itertools
 import re
+import time
 
 from memory import facts, memory_manager as mm
 
@@ -79,7 +80,9 @@ def tombstone_terms(topic: str, gone: list[tuple[str, str]] = ()) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
-def is_forgotten(memory: dict, key: str, value: str) -> bool:
+def is_forgotten(memory: dict, key: str, value: str, said_at: float = 0) -> bool:
+    """`said_at` (epoch seconds) is for something the user said themselves on a device that was out of
+    reach: only what they asked to forget after saying it blocks that."""
     stones = memory.get(mm.FORGOTTEN) or {}
     if not stones:
         return False
@@ -90,7 +93,11 @@ def is_forgotten(memory: dict, key: str, value: str) -> bool:
     for n in (2, 3):
         cands |= {" ".join(run[i:i + n]) for i in range(len(run) - n + 1)}
         cands |= {facts.all_of(c) for c in itertools.combinations(words, n)}
-    return any(facts.tombstone(c) in stones for c in cands)
+    hit = [stones[h] for h in map(facts.tombstone, cands) if h in stones]
+    if not said_at:
+        return bool(hit)
+    return any(facts.stamp(e)[1] >= said_at if facts.stamp(e)[1] else
+               facts.stamp(e)[0] > dt.date.fromtimestamp(said_at).isoformat() for e in hit)
 
 
 # ── what did I say about X ────────────────────────────────────────────────────
@@ -288,7 +295,7 @@ def _erase(found: dict, terms: list[str], include_conversations: bool = True) ->
         stones = memory.setdefault(mm.FORGOTTEN, {})
         today = dt.date.today().isoformat()
         for term in terms:
-            stones[facts.tombstone(term)] = {"value": "1", "updated": today}
+            stones[facts.tombstone(term)] = {"value": "1", "updated": today, "at": int(time.time())}
         mm.save_memory(memory)
 
     try:   # day digests and follow-ups that mention it go too

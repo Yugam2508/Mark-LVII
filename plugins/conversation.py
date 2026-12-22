@@ -78,6 +78,33 @@ def _watch() -> None:
         time.sleep(10)
 
 
+def _move(action: str) -> str:
+    """Move the live conversation to the linked phone, or back to this PC's microphone and speakers."""
+    from plugins.phone_control import _dashboard, phone
+    a = addons.assistant()
+    d = _dashboard()
+    info = d.phone_info() if d is not None else None
+    name = f"conversation_{action}"
+    if not info:
+        return outcome.failed(name, "no phone is linked to this PC right now")
+    if "take_over" not in info["abilities"]:
+        return outcome.failed(name, "the Jarvis app on the phone is too old for this; let it update first")
+    if action == "to_pc":
+        r = a.phone_hand_back()
+        if not r.get("ok"):
+            return outcome.failed(name, r.get("text") or "no answer")
+        return outcome.done(name, note="you speak through this PC now, and the phone is still the microphone because "
+                            "this PC has none" if (r.get("data") or {}).get("desk") else
+                            "the phone stopped listening; you are heard and seen on this PC now")
+    r = phone("take_over", {"turns": list(getattr(a, "_session_log", []))[-12:]}, 10)
+    if not r.get("ok"):
+        return outcome.failed(name, r.get("text") or "no answer")
+    if (r.get("data") or {}).get("listening"):
+        return outcome.done(name, note="the phone is your microphone and speaker now")
+    return outcome.started(name, note="a notification on the phone says 'Carry on here'; one tap on it moves the "
+                                      "conversation over (Android wants that tap). Tell them so in a few words")
+
+
 PLUGIN = {
     "name": "conversation",
     "description": (
@@ -86,14 +113,16 @@ PLUGIN = {
         "'back' when they say they're back or free (then mention anything they missed); "
         "'status' when they ask if you're listening; 'handoff' for 'where were we on my "
         "desktop/laptop', 'continue what I was saying on the other computer' (it returns the "
-        "last turns another device had with them); 'careful' with on=true/false for 'be careful', "
+        "last turns another device had with them); 'to_phone' for 'carry on on my phone', 'I'm leaving, move this to "
+        "my phone' (the phone becomes your microphone and speaker, and keeps the thread if it loses this PC); 'to_pc' "
+        "for 'carry on on my PC' while they talk through the phone; 'careful' with on=true/false for 'be careful', "
         "'ask me before you do anything', 'you can just do things again'. While paused, say nothing unless "
         "they use your name."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["pause", "back", "status", "handoff", "careful"]},
+            "action": {"type": "STRING", "enum": ["pause", "back", "status", "handoff", "to_phone", "to_pc", "careful"]},
             "on": {"type": "BOOLEAN", "description": "For careful: true = ask before every action"},
             "minutes": {"type": "NUMBER", "description": "For pause: how long, default from settings"},
             "reason": {"type": "STRING", "description": "For pause: e.g. 'talking to someone', 'on a call'"},
@@ -175,6 +204,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                                 minutes_ago=int((time.time() - other["at"]) // 60),
                                 note="carry on from this naturally") + "\n" + \
                 outcome.untrusted("conversation", "\n".join(other["turns"]))
+        if action in ("to_phone", "to_pc"):
+            return _move(action)
         where, why = presence.state()
         return outcome.done("conversation_status", state=where, reason=why or None)
     except Exception as e:

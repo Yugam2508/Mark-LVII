@@ -235,6 +235,10 @@ object PhoneVitals {
         return out
     }
 
+    /** Where the newest [count] pictures are, for sending them as they are ([FileDrop]). */
+    fun latestUris(context: Context, kind: String, count: Int): List<android.net.Uri> =
+        latest(context, kind, count).map { ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it.id) }
+
     private fun photos(context: Context, kind: String, limit: Int): PhoneActions.Result {
         if (!photosAllowed(context)) return PhoneActions.Result(false, "Allow Photos for Jarvis on the phone first: app menu, PROTOCOLS, \"Photos\"")
         val list = latest(context, kind, limit.coerceIn(1, 20))

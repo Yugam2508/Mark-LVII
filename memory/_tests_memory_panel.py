@@ -91,6 +91,9 @@ def test_forgetting_one_fact():
     assert all(recall.is_forgotten(m, "city", v) for v in ("Singapore", "Delft"))
     assert not recall.is_forgotten(m, "trip", "flew to Singapore")        # only this fact was asked for
     assert "Singapore" in "".join(p.read_text(encoding="utf-8") for p in transcript.DIR.glob("*.md"))
+    before = time.time() - 60      # a device that was out of reach sends what it heard before the forget
+    mm.update_memory({"identity": {"city": {"value": "Singapore", "at": before}}})
+    assert not mm.load_memory()["identity"]
     assert not browse.forget("identity", "city")
 
 

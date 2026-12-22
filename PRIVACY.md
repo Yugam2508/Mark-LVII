@@ -34,6 +34,8 @@ email or deleting an event always needs a confirmation the owner presses on scre
 - If the owner sets up phone alerts, short notifications (for example "Email from
   Sarah: Project meeting?") and the replies to phone commands pass through the ntfy
   server the owner chose (ntfy.sh by default, or their own), on private topics.
+- Files sent between the owner's phone and PC go straight over their own link (home Wi-Fi or Tailscale), through no
+  other server. A file waiting on the phone is kept in the app's private storage and deleted once the PC has it.
 - What the owner tells it about their life (the life profile) is kept in files in the
   owner's own OneDrive knowledge folder and in Jarvis's memory on their computers.
 - Jarvis's long-term memory (`memory/long_term.json`) and the word-for-word

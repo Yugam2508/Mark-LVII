@@ -261,6 +261,10 @@ def test_lost_and_offline():
     w.run(300)
     check("said later", len(w.said) == 2 and not A._queue)
     w = World()
+    w.notify("Reply", show=lambda: 1 / 0)
+    w.run(600)
+    check("a panel that can't open: still said once", len(w.said) == 1 and A.recent()[0]["what"] == "said")
+    w = World()
     w.connected = False
     check("no connection: card", w.notify("Mail") == "card" and w.cards == ["Mail"])
     w.run(600)

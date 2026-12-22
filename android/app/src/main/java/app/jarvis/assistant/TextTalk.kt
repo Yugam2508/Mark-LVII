@@ -29,7 +29,7 @@ object TextTalk {
         val key = SecretStore(c).get(SecretStore.GEMINI)
         PhoneMemory.refreshIfStale(c)
         try {
-            val lines = Hub.recent(24).map { it.speaker to it.text.take(1500) }
+            val lines = Solo.lines(24).map { it.first to it.second.take(1500) }
             val text = converse(key, Solo.instructions(c, spoken = false), Gemini.contents(lines), PhoneTools.declarations) { PhoneTools.run(c, it.name, it.args) }
             seenAt = began
             Solo.said("jarvis", text)

@@ -295,8 +295,13 @@ def _put(memory: dict, cat: str, key: str, value) -> dict:
     if not text:
         return {"category": cat, "key": key, "changed": False, "replaced": ""}
     source = str(info.get("source") or "")
+    at = info.get("at") if isinstance(info.get("at"), (int, float)) else 0
+    if at and memory.get(FORGOTTEN):
+        from memory import recall
+        if recall.is_forgotten(memory, key, text, said_at=at):    # said before they asked to forget it
+            return {"category": cat, "key": key, "changed": False, "replaced": ""}
     got = facts.put(memory, cat, key, text, source, str(info.get("updated") or ""),
-                    info.get("at") if isinstance(info.get("at"), (int, float)) else 0)
+                    at)
     if source != "auto" and facts.unblock(memory.get(FORGOTTEN), got["key"]):
         got["changed"] = True
     return got
@@ -643,7 +648,9 @@ def remember(key: str, value: str, category: str = "notes") -> str:
     return f"Remembered: {got['category']}/{got['key']} = {got['stored']}"
 
 
-def forget(key: str, category: str = "notes") -> str:
+def forget(key: str, category: str = "notes", at: float = 0) -> str:
+    """`at` (epoch seconds) is when the user asked, if that was a while ago on a device out of reach:
+    what they said after that stays."""
     with _rmw_lock:
         memory = load_memory()
         cat    = memory.get(category, {})
@@ -651,6 +658,8 @@ def forget(key: str, category: str = "notes") -> str:
             category, key = facts.resolve(memory, category, key)
             cat = memory.get(category, {})
         if key in cat:
+            if at and facts.stamp(cat[key]) > (datetime.fromtimestamp(at).strftime("%Y-%m-%d"), float(at)):
+                return f"Kept: {category}/{key} (changed since)"
             del cat[key]
             memory[category] = cat
             save_memory(memory)

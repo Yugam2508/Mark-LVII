@@ -19,6 +19,12 @@ didn't and it goes into the next Mark.
 
 ## 2. PC
 
+- [ ] **Taking turns by voice** (install `faster-whisper` first). The console prints "First word N ms after you stopped". Ask
+      "what's the time?" (quick), then "open Spotify and..." with a two-second pause before "...play some jazz" (he must wait).
+      Checked so far with synthetic voices and the real recogniser, never with a microphone or a Gemini key.
+- [ ] Talk over a long answer. He goes quiet within about a third of a second and answers all of what you said. With your voiceprint
+      enrolled, let the TV talk over him: he pauses for a second, then carries on where he was.
+- [ ] On a Teams call, say something to the others. He stays quiet. "Jarvis, mute the music" still works.
 - [ ] Bluetooth: "turn bluetooth on / off", "what's paired".
 - [ ] "Install VLC" / "uninstall VLC" (winget, asks first). "Run `dir` in Downloads". A dangerous command must ask first.
 - [ ] "Organise my Downloads", then "undo the organise". Nothing recent or half-downloaded may move.
@@ -45,7 +51,18 @@ didn't and it goes into the next Mark.
 - [ ] "Hey Jarvis" with the app open, then the whole conversation by voice. Tapping the orb wakes it; long-press sleeps it.
 - [ ] Talking over Jarvis stops it (interrupt). With "talk over Jarvis" off it must not hear itself.
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
-- [ ] Widget, quick-settings tile, and Share → Jarvis from another app.
+- [ ] PROTOCOLS → Home Screen & tiles: add both widgets and the tiles. Resize the HUD widget from one row to full height:
+      nothing is cut off, and the buttons you chose are there. Torch and Quiet work from it.
+- [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
+      controls have Pause PC.
+- [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
+- [ ] Lock the phone: Ask on the notification works. Then turn on "Private lock screen": replies are hidden and buttons ask
+      for an unlock.
+- [ ] Text size Large in every tab, with the phone's own font size turned up too.
+- [ ] Battery: a night with "Hey Jarvis" on, and one with the PC off. Settings → Battery → Jarvis, compared with before.
+      "Hey Jarvis" from across a quiet room and with music on still wakes it.
+- [ ] After an hour with the screen off, unlock: the link comes back within a few seconds.
+- [ ] Share → Jarvis from another app.
 - [ ] Confirmation cards: answer one on the phone (only when away from the desk or the phone is the mic).
 - [ ] Calls and texts by name, "where's my phone", "find my phone", contacts.
 - [ ] Open an app / site; settings toggles (bluetooth, wifi, hotspot, data, NFC); volume; flashlight; timer; alarm; do not disturb; ringer.
@@ -54,6 +71,9 @@ didn't and it goes into the next Mark.
 - [ ] Accessibility control: "read my screen", "scroll down", "tap Send", "type hello", "go back", "go home", screenshot, lock. Risky taps (pay, delete, send) must ask first.
 - [ ] Remember and find places ("this is my gym", "navigate to my gym").
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
+- [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
+- [ ] Mark CXV, moving: "carry on on my phone" with the app open and closed (closed needs one tap), then "carry on on my PC", with and without a microphone on the PC.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
 
 ## 5. Mark CVI: a new PC finds your other copies
