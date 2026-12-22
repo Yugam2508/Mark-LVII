@@ -89,6 +89,13 @@ def _desktop_search(app_name: str) -> bool:
         return False
 
 
+_APP_SCHEMES = frozenset({
+    "http", "https", "mailto", "ms-settings", "ms-clock", "ms-photos", "ms-calculator", "ms-windows-store",
+    "microsoft.windows.camera", "spotify", "steam", "com.epicgames.launcher", "whatsapp", "tg", "discord",
+    "slack", "msteams", "zoommtg", "notion", "obsidian", "vscode", "roblox", "minecraft", "xbox", "netflix",
+})
+
+
 def _launch_windows(app_name: str) -> bool:
     """-> was a launch REQUESTED successfully. Never 'did it open'.
 
@@ -117,8 +124,12 @@ def _launch_windows(app_name: str) -> bool:
     # A scheme, not a path: "ms-settings:", "spotify:", "steam://run/...".
     # Checked before ":" appears anywhere else — a Windows path has one too,
     # at index 1, and that is a file, not a scheme.
+    # Only schemes that open an app or a settings page: Windows has others
+    # (search-ms:, ms-word:, file:) that fetch and run things from elsewhere.
     scheme, _, rest = app_name.partition(":")
-    if rest and scheme and scheme.isalnum() and len(scheme) > 1:
+    if rest and len(scheme) > 1 and scheme.lower() not in _APP_SCHEMES:
+        return False
+    if rest and len(scheme) > 1:
         try:
             os.startfile(app_name)               # noqa: S606 — no shell involved
             return True

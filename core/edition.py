@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 98                      # <- the only number to change at each update
+MARK_NUMBER = 99                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "XCVIII", "date": "2026-12-22", "items": [
+    {"version": "XCIX", "date": "2026-12-22", "items": [
         "Clear, common commands run straight away by rules, without waiting for Gemini: time and date, timers, reminders, "
         "AC, lights, volume, brightness, media keys, opening apps, shopping list, sums and conversions. Anything less than "
         "clear still goes to Gemini. They also work from the phone page and while Jarvis is reconnecting",
@@ -43,6 +43,18 @@ CHANGELOG = [
         "The window rests when nobody is there: far less processor use while asleep or untouched, full speed the moment you speak",
         "Fixed for running all day and night: \"are you at the PC\" broke after 25 days without a restart, a local model's "
         "conversation (screenshots included) grew without end in memory, and a failing connection was retried every 3 seconds forever",
+    ]},
+    {"version": "XCVIII", "date": "2026-12-22", "items": [
+        "An email, web page or document can't give Jarvis orders any more: right after reading one, he asks you before "
+        "sending, typing, running, deleting or changing a routine. Say what you want in a new sentence and he won't ask. "
+        "You can switch this off in PLUGIN SETTINGS, under the conversation settings",
+        "A fact Jarvis picks up from outside text is saved as \"read\", never as something you said",
+        "While a confirmation is on screen Jarvis can't click or type, a guest's \"yes\" doesn't count, and a \"yes\" "
+        "meant for the last question no longer answers the next one",
+        "Phone page: other websites can no longer reach it through your browser, and \"revoke all devices\" now ends "
+        "connections that are already open",
+        "Jarvis's file tools leave passwords, SSH keys, browser data and his own folder alone, and he only opens web "
+        "links and known apps' links",
     ]},
     {"version": "XCVII", "date": "2026-12-22", "items": [
         "Device sync encrypts everything when a passphrase is set. Until now the general settings stayed readable in the "

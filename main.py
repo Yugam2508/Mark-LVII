@@ -132,6 +132,7 @@ from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
+from core                      import injection_guard
 from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
@@ -1105,6 +1106,9 @@ class JarvisLive:
         # tool that RAN by the screen agent, which only recognises status lines.
         from core import outcome
         parameters = parameters or {}
+        waiting = injection_guard.blocked_by_pending(name, parameters)
+        if waiting:
+            return waiting
         try:
             if self._action_registry.has(name):
                 return self._action_registry.run(name, parameters,
@@ -1496,8 +1500,9 @@ class JarvisLive:
                 or getattr(self._dashboard, "_tailscale_note", "") or "")
 
     def _note_user(self, text: str) -> None:
-        """These words are the user's, not something the app injected. Only the
-        offline command matcher needs to know; see core/offline_brain.py."""
+        """These words are the user's, not something the app injected: a new request
+        (core/injection_guard.py), and what the offline command matcher answers."""
+        injection_guard.user_typed(text)
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)
@@ -2186,6 +2191,28 @@ class JarvisLive:
 
         return out
 
+    def _fill_in_upload(self, name: str, args: dict) -> None:
+        """What the upload box holds, for a tool that was not told which file or folder."""
+        current = self.ui.current_file
+        if not current:
+            return
+        # file_processor: fall back to the currently-uploaded file when none is given
+        if name == "file_processor" and not args.get("file_path"):
+            args["file_path"] = current
+        # dev_agent: a folder in the upload box is where the work goes.
+        #
+        # Decided HERE, not left to the model. Told plainly in the tool
+        # description, it still answered "create a quiz plugin" with
+        # mode='build' — a brand-new project in Desktop/JarvisProjects,
+        # nowhere near the folder the user had just handed it. Somebody
+        # who loads a folder and asks for something means "in this
+        # folder", so every coding request goes there; clearing the
+        # upload box (✕) is how to ask for a separate new project.
+        if (name == "dev_agent" and not args.get("folder") and Path(current).is_dir()
+                and str(args.get("mode") or "").lower() != "status"):
+            args["folder"] = current
+            args["mode"] = "improve"
+
     async def _execute_tool(self, fc) -> types.FunctionResponse:
         name = fc.name
         args = dict(fc.args or {})
@@ -2237,10 +2264,22 @@ class JarvisLive:
             return types.FunctionResponse(id=fc.id, name=name, response={"result": _already})
         toolset.note_use(name)
 
+        self._fill_in_upload(name, args)
+
+        # Text Jarvis has just read (an email, a page) must not be what sends, runs or
+        # deletes something: that waits for a person's yes (core/injection_guard.py).
+        _asked = injection_guard.check(name, args, self._run_tool_for_plugin)
+        if _asked:
+            print(f"[JARVIS] ✋ {name} held for confirmation: outside text was read just before")
+            self._show_resting_state()
+            return types.FunctionResponse(id=fc.id, name=name, response={"result": _asked})
+
         if name == "save_memory":
             category = args.get("category", "notes")
             key      = args.get("key", "")
             value    = args.get("value", "")
+            if value:
+                value = injection_guard.memory_value(str(value))
             # Report what really happened: "ok" only if the value is now in the store.
             # It used to answer "ok" even when nothing was written, which is how
             # "I've saved that" was said about things that were never saved.
@@ -2376,24 +2415,6 @@ class JarvisLive:
                 self._keep_task(asyncio.create_task(_do_shutdown()))
 
             elif self._action_registry.has(name):
-                # file_processor: fall back to the currently-uploaded file when none is given
-                if name == "file_processor" and not args.get("file_path") and self.ui.current_file:
-                    args["file_path"] = self.ui.current_file
-                # dev_agent: a folder in the upload box is where the work goes.
-                #
-                # Decided HERE, not left to the model. Told plainly in the tool
-                # description, it still answered "create a quiz plugin" with
-                # mode='build' — a brand-new project in Desktop/JarvisProjects,
-                # nowhere near the folder the user had just handed it. Somebody
-                # who loads a folder and asks for something means "in this
-                # folder", so every coding request goes there; clearing the
-                # upload box (✕) is how to ask for a separate new project.
-                if (name == "dev_agent" and not args.get("folder")
-                        and self.ui.current_file
-                        and Path(self.ui.current_file).is_dir()
-                        and str(args.get("mode") or "").lower() != "status"):
-                    args["folder"] = self.ui.current_file
-                    args["mode"] = "improve"
                 _ctx = {"player": self.ui, "speak": self.speak,
                         "response": None, "session_memory": None}
                 r = await loop.run_in_executor(None, lambda: self._action_registry.run(name, args, _ctx))
@@ -2431,6 +2452,8 @@ class JarvisLive:
             self.speak_error(name, e)
 
         self._show_resting_state()
+        result = injection_guard.mark_result(name, args, result)
+        injection_guard.note(result)
 
         # How long the tool itself took. A long silence after a tool call is
         # either this number or the model's own time before and after it — and
@@ -2907,9 +2930,11 @@ class JarvisLive:
                                 # A spoken "confirm" / "cancel" answers an on-screen
                                 # confirmation. From the microphone transcript only.
                                 try:
-                                    confirm_gate.hear(txt)
+                                    if confirm_gate.hear(txt) is not None:
+                                        injection_guard.answered()
                                 except Exception:
                                     pass
+                                injection_guard.user_said(txt, self._is_speaking)
 
                         # Gemini heard the user over its answer (we stream the mic
                         # again after a local interrupt) and stopped that answer.
@@ -2918,6 +2943,7 @@ class JarvisLive:
                         # too, and JARVIS went silent after being interrupted.
                         if getattr(sc, "interrupted", False):
                             self._turn_open = False
+                            injection_guard.turn_ended()
                             try:
                                 self._dashboard.phone_flush_threadsafe()
                             except Exception:
@@ -2934,6 +2960,7 @@ class JarvisLive:
 
                         if sc.turn_complete:
                             self._turn_open = False
+                            injection_guard.turn_ended()
                             if self._turn_done_event:
                                 self._turn_done_event.set()
 
@@ -3568,7 +3595,7 @@ class JarvisLive:
                         lang   = (lang_e.get("value", "") if isinstance(lang_e, dict) else str(lang_e)).strip() or "English"
                         for alert in alerts:
                             msg = (
-                                f"{alert}\n\n"
+                                f"{outcome.untrusted('news', alert)}\n\n"
                                 f"Inform the user about this development naturally in {lang}. "
                                 "One brief sentence only."
                             )
@@ -4303,6 +4330,7 @@ class JarvisLive:
                     _orig_send = session.send_client_content
 
                     async def _send_and_arm(*a, **kw):
+                        injection_guard.note(str(kw.get("turns") or ""))
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
                             self._arm_stall()

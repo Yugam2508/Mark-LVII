@@ -10,6 +10,7 @@ try:
 except ImportError:
     _SEND2TRASH = False
 
+from core import path_guard
 from core.undo import push_undo
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
@@ -94,10 +95,13 @@ _SAFE_ROOTS: list[Path] = [
     Path.home(),
 ]
 
-def _is_safe_path(target: Path) -> bool:
-    """Is the given path inside _SAFE_ROOTS? If not, reject the operation."""
+def _is_safe_path(target: Path, write: bool = False) -> bool:
+    """Is the given path inside _SAFE_ROOTS, and not one of the places inside
+    them that no file tool touches (core/path_guard.py)?"""
     try:
         resolved = target.resolve()
+        if path_guard.why_not(resolved, write):
+            return False
         return any(
             resolved == root.resolve() or resolved.is_relative_to(root.resolve())
             for root in _SAFE_ROOTS
@@ -230,7 +234,7 @@ def create_file(path: str, name: str = "", content: str = "") -> str:
     try:
         base   = _resolve_path(path)
         target = (base / name) if name else base
-        if not _is_safe_path(target):
+        if not _is_safe_path(target, write=True):
             return f"Access denied: {target}"
         target.parent.mkdir(parents=True, exist_ok=True)
         existed = target.exists()
@@ -252,7 +256,7 @@ def create_folder(path: str, name: str = "") -> str:
     try:
         base   = _resolve_path(path)
         target = (base / name) if name else base
-        if not _is_safe_path(target):
+        if not _is_safe_path(target, write=True):
             return f"Access denied: {target}"
         already = target.exists()
         target.mkdir(parents=True, exist_ok=True)
@@ -270,7 +274,7 @@ def delete_file(path: str, name: str = "") -> str:
     try:
         base   = _resolve_path(path)
         target = (base / name) if name else base
-        if not _is_safe_path(target):
+        if not _is_safe_path(target, write=True):
             return f"Access denied: {target}"
         if not target.exists():
             return f"Not found: {target.name}"
@@ -306,13 +310,15 @@ def move_file(path: str, name: str = "", destination: str = "") -> str:
             return f"Source not found: {src.name}"
         if dst is None:
             return "No destination specified."
-        if not _is_safe_path(src):
+        if not _is_safe_path(src, write=True):
             return f"Access denied (source): {src}"
-        if not _is_safe_path(dst):
+        if not _is_safe_path(dst, write=True):
             return f"Access denied (destination): {dst}"
 
         if dst.is_dir():
             dst = dst / src.name
+        if not _is_safe_path(dst, write=True):
+            return f"Access denied (destination): {dst}"
 
         dst.parent.mkdir(parents=True, exist_ok=True)
         origin = src.resolve()
@@ -335,13 +341,15 @@ def copy_file(path: str, name: str = "", destination: str = "") -> str:
             return f"Source not found: {src.name}"
         if dst is None:
             return "No destination specified."
-        if not _is_safe_path(src):
+        if not _is_safe_path(src, write=True):
             return f"Access denied (source): {src}"
-        if not _is_safe_path(dst):
+        if not _is_safe_path(dst, write=True):
             return f"Access denied (destination): {dst}"
 
         if dst.is_dir():
             dst = dst / src.name
+        if not _is_safe_path(dst, write=True):
+            return f"Access denied (destination): {dst}"
 
         dst.parent.mkdir(parents=True, exist_ok=True)
 
@@ -372,7 +380,7 @@ def rename_file(path: str, name: str = "", new_name: str = "") -> str:
     try:
         base     = _resolve_path(path)
         target   = (base / name) if name else base
-        if not _is_safe_path(target):
+        if not _is_safe_path(target, write=True):
             return f"Access denied: {target}"
         if not target.exists():
             return f"Not found: {target.name}"
@@ -380,6 +388,8 @@ def rename_file(path: str, name: str = "", new_name: str = "") -> str:
             return "No new name provided."
 
         new_path = target.parent / new_name
+        if not _is_safe_path(new_path, write=True):
+            return f"Access denied: {new_path}"
         if new_path.exists():
             return f"A file named '{new_name}' already exists here."
 
@@ -418,7 +428,7 @@ def write_file(path: str, name: str = "", content: str = "",
     try:
         base   = _resolve_path(path)
         target = (base / name) if name else base
-        if not _is_safe_path(target):
+        if not _is_safe_path(target, write=True):
             return f"Access denied: {target}"
         target.parent.mkdir(parents=True, exist_ok=True)
 

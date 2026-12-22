@@ -782,6 +782,7 @@ def _process_pptx(path: Path, action: str, params: dict, speak=None) -> str:
     return f"Unknown PPTX action: '{action}'. Try: summarize, extract_text, analyze"
 
 from core import outcome
+from core import path_guard
 
 
 def file_processor(parameters: dict, player=None, speak=None) -> str:
@@ -794,6 +795,9 @@ def file_processor(parameters: dict, player=None, speak=None) -> str:
         return f"File not found: {file_path_str}"
     if not path.is_file():
         return f"Path is not a file: {file_path_str}"
+    refused = path_guard.why_not(path)
+    if refused:
+        return outcome.failed("file_processor", f"I leave {path.name} alone: {refused}")
 
     file_type   = _detect_type(path)
     action      = (parameters.get("action") or "").lower().strip()

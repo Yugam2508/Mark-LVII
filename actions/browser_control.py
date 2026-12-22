@@ -6,6 +6,7 @@ import concurrent.futures
 import importlib.util
 import os
 import platform
+import re
 import shutil
 import subprocess
 import threading
@@ -82,6 +83,18 @@ def _load_playwright() -> None:
 
 
 _OS = platform.system()   # "Windows" | "Darwin" | "Linux"
+
+def _is_web_address(url: str) -> bool:
+    """True for http(s), and for the bare names and domains _normalize_url completes."""
+    url = url.strip()
+    if "\\" in url:                                # \\\\server\\share
+        return False
+    scheme = re.match(r"([a-z][a-z0-9+.-]*):(.*)", url, re.I | re.S)
+    if not scheme or url.lower() == "about:blank":
+        return True
+    return (scheme[1].lower() in ("http", "https")
+            or bool(re.match(r"\d{1,5}(/|$)", scheme[2])))          # example.com:8080
+
 
 def _normalize_url(url: str) -> str:
     """
@@ -1185,6 +1198,13 @@ def browser_control(
     action  = params.get("action", "").lower().strip()
     browser = params.get("browser", "").lower().strip() or None
     result  = _unknown_action(action)
+
+    # A web address and nothing else: file:, search-ms: and the like go to Windows itself, which
+    # opens programs and other computers' folders with them.
+    if not _is_web_address(str(params.get("url") or "")):
+        result = outcome.failed("browser_control", "only http and https addresses can be opened")
+        _log(player, result)
+        return result
 
     if action == "switch":
         target = browser or params.get("target", "").lower().strip()
