@@ -8,16 +8,16 @@ import org.junit.Test
 
 class ProtocolTest {
     @Test fun qrLinkGivesAddressAndKey() {
-        val p = Protocol.parseAddress("http://100.89.195.89:8000/auto-login?key=abcd1234")!!
-        assertEquals("http://100.89.195.89:8000", p.baseUrl)
+        val p = Protocol.parseAddress("http://100.64.0.1:8000/auto-login?key=abcd1234")!!
+        assertEquals("http://100.64.0.1:8000", p.baseUrl)
         assertEquals("ABCD1234", p.key)
     }
 
     @Test fun bareAddressesGetSchemeAndPort() {
-        assertEquals("http://100.89.195.89:8000", Protocol.parseAddress("100.89.195.89")!!.baseUrl)
-        assertEquals("http://laptop.tail1234.ts.net:8000", Protocol.parseAddress(" laptop.tail1234.ts.net ")!!.baseUrl)
+        assertEquals("http://100.64.0.1:8000", Protocol.parseAddress("100.64.0.1")!!.baseUrl)
+        assertEquals("http://my-pc.example.ts.net:8000", Protocol.parseAddress(" my-pc.example.ts.net ")!!.baseUrl)
         assertEquals("http://10.0.0.5:9000", Protocol.parseAddress("10.0.0.5:9000/")!!.baseUrl)
-        assertEquals("https://g14.tail1234.ts.net:8000", Protocol.parseAddress("https://g14.tail1234.ts.net")!!.baseUrl)
+        assertEquals("https://my-pc.example.ts.net:8000", Protocol.parseAddress("https://my-pc.example.ts.net")!!.baseUrl)
         assertNull(Protocol.parseAddress("   "))
         assertNull(Protocol.parseAddress("not an address"))
     }
@@ -28,7 +28,7 @@ class ProtocolTest {
     }
 
     @Test fun socketAddress() {
-        assertEquals("ws://100.1.2.3:8000/ws?token=T", Protocol.wsUrl("http://100.1.2.3:8000", "T"))
+        assertEquals("ws://100.64.0.1:8000/ws?token=T", Protocol.wsUrl("http://100.64.0.1:8000", "T"))
         assertEquals("wss://x.ts.net:8000/ws?token=T", Protocol.wsUrl("https://x.ts.net:8000", "T"))
     }
 
@@ -81,7 +81,7 @@ class ProtocolTest {
     }
 
     @Test fun audioSocketAndLoudness() {
-        assertEquals("ws://100.1.2.3:8000/ws/phone-audio?token=T&out=1&duplex=1", Protocol.audioUrl("http://100.1.2.3:8000", "T", true))
+        assertEquals("ws://100.64.0.1:8000/ws/phone-audio?token=T&out=1&duplex=1", Protocol.audioUrl("http://100.64.0.1:8000", "T", true))
         assertEquals("wss://x.ts.net:8000/ws/phone-audio?token=T&out=1&duplex=0", Protocol.audioUrl("https://x.ts.net:8000", "T", false))
         assertEquals("ws://h:8000/ws/phone-audio?token=T&out=1&duplex=1&wake=1", Protocol.audioUrl("http://h:8000", "T", true, wake = true))
         assertEquals("ws://h:8000/ws/phone-audio?token=T&out=0&duplex=0&wake=1",

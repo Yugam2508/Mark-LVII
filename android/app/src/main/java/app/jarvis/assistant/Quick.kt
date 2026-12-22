@@ -43,6 +43,7 @@ object Quick {
             "local:ring" -> PhoneActions.run(c, "ringer", JSONObject().put("mode", "normal")).text
             "local:ac", "local:ac_on", "local:ac_off" -> {
                 val on = if (action == "local:ac") !prefs.acOn else action == "local:ac_on"
+                if (Solo.active(c)) return PhoneTools.run(c, "remote", JSONObject().put("device", "ac").put("button", if (on) "on" else "off")).optString("text")
                 prefs.acOn = on
                 HudWidget.refresh(c)
                 send(c, if (on) "Turn the AC on" else "Turn the AC off")
@@ -52,7 +53,8 @@ object Quick {
     }
 
     private fun send(c: Context, command: String): String {
-        if (!Prefs(c).paired) return "Pair with your PC first"
+        if (!Prefs(c).usable) return "Open Jarvis and set it up first"
+        if (Solo.active(c)) { Hub.command(c, command); return "On it" }
         return if (Hub.command(c, command)) "Sent to Jarvis" else "Queued · sends when the PC is reachable"
     }
 
@@ -100,7 +102,7 @@ class QuickReceiver : BroadcastReceiver() {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Quick.KEY_ASK)?.toString()?.trim().orEmpty()
                 val from = intent.getStringExtra(Quick.EXTRA_FROM).orEmpty()
                 if (text.isNotEmpty()) {
-                    Hub.history.addLast(Protocol.Event.Said("user", text)); while (Hub.history.size > 60) Hub.history.removeFirst()
+                    if (!Solo.active(context)) Hub.history.addLast(Protocol.Event.Said("user", text)); while (Hub.history.size > 60) Hub.history.removeFirst()
                     Quick.run(context, Triggers.parseAction(text), "ask")
                 }
                 // the notification must be posted again, or its reply box keeps spinning

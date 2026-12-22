@@ -11,7 +11,7 @@ class JarvisSession(context: Context) : VoiceInteractionSession(context) {
 
     override fun onCreateContentView(): View {
         val shell = HudShell(context, withNav = false)
-        shell.setScreen("CORE // ${if (Hub.connected) "ONLINE" else "STANDBY"}", "Voice channel", 0)
+        shell.setScreen("CORE // ${if (Hub.connected || Solo.active(context)) "ONLINE" else "STANDBY"}", "Voice channel", 0)
         val p = ConversationPanel(context, listenOnShow = true, shell = shell)
         shell.content.addView(p, android.widget.FrameLayout.LayoutParams(-1, -1))
         panel = p

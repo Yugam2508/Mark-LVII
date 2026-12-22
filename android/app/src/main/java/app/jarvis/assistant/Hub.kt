@@ -60,10 +60,26 @@ object Hub {
         main.post {
             Telemetry.connection(ok, detail); listeners.forEach { it.onConnection(ok, detail) }
             appContext?.let { HudWidget.refresh(it); LinkService.refresh(it) }
+            LiveAudio.routeCheck()                       // the PC and the phone take over from each other here
         }
     }
 
+    /** Something said or shown by the phone's own brain ([Solo]): it goes to every screen like the PC's. */
+    fun publish(e: Protocol.Event) = emit(e)
+
+    /** When the last line was said, by either side (epoch ms). */
+    @Volatile var lastSaidAt = 0L
+        private set
+    private val recentLines = ArrayDeque<Protocol.Event.Said>()
+
+    /** The last [n] lines, whoever answered them. Safe from any thread, and up to date before the screens are. */
+    fun recent(n: Int): List<Protocol.Event.Said> = synchronized(recentLines) { recentLines.takeLast(n) }
+
     private fun emit(e: Protocol.Event) {
+        if (e is Protocol.Event.Said) synchronized(recentLines) {
+            lastSaidAt = System.currentTimeMillis()
+            recentLines.addLast(e); while (recentLines.size > 60) recentLines.removeFirst()
+        }
         main.post {
             if (e is Protocol.Event.Said) {
                 history.addLast(e)
@@ -128,7 +144,7 @@ object Hub {
     fun connect(context: Context) {
         appContext = context.applicationContext
         prefs = Prefs(context)
-        if (prefs?.paired != true) { emitConnection(false, "Not paired yet"); return }
+        if (prefs?.paired != true) { emitConnection(false, if (Solo.ready(context)) "Phone brain" else "Not paired yet"); return }
         if (wantConnected && socket != null) return
         wantConnected = true
         openSocket()
@@ -173,9 +189,15 @@ object Hub {
                             webSocket.send(Protocol.helloBody(Build.MODEL, PhoneActions.abilities))
                             flushOutbox(webSocket)
                             HomeWatch.resend { webSocket.send(it) }
+                            shareMemory()
+                            flushPcQueue(webSocket)
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (text.startsWith("{") && text.contains("\"phone_memory\"")) {
+                                val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
+                                if (o?.optString("type") == "phone_memory") { appContext?.let { c -> worker.execute { try { PhoneMemory.onPc(c, o) } catch (e: Exception) { } } }; return }
+                            }
                             val e = Protocol.parseEvent(text) ?: return
                             when (e) {
                                 is Protocol.Event.PhoneAction -> handle(webSocket, e)
@@ -213,7 +235,8 @@ object Hub {
         emitConnection(false, why)
         if (!wantConnected) return
         main.postDelayed({ if (wantConnected && socket == null) openSocket() }, retry)
-        retry = (retry * 2).coerceAtMost(30_000L)
+        // With the phone answering by itself there is no hurry, and the battery is better off.
+        retry = (retry * 2).coerceAtMost(if (appContext?.let { Solo.ready(it) } == true) 120_000L else 30_000L)
     }
 
     // ── sending ──────────────────────────────────────────────────────────────
@@ -234,6 +257,38 @@ object Hub {
         return false
     }
 
+    /** The answer to a confirmation: the phone's own question, or else the PC's. */
+    fun confirm(title: String, accepted: Boolean) {
+        if (!Solo.answer(title, accepted)) sendRaw(Protocol.confirmBody(title, accepted))
+    }
+
+    /** Send the PC what the phone learned and what was said here; it answers with its memory ([PhoneMemory.onPc]). */
+    fun shareMemory() {
+        val c = appContext ?: return
+        val s = socket ?: return
+        if (!connected) { main.postDelayed({ if (connected && socket === s) shareMemory() }, 500); return }
+        worker.execute { try { s.send(PhoneMemory.message(c)) } catch (e: Exception) { } }
+    }
+
+    /** A request only the PC can carry out, kept on the phone (also over a restart) until the PC is back. */
+    fun leaveForPc(context: Context, command: String) {
+        val text = command.trim().ifEmpty { return }
+        if (send(text, pcOnly = true)) return
+        val p = Prefs(context)
+        val at = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
+        synchronized(outbox) { p.pcQueue = p.pcQueue.put("$text (asked on the phone on $at, while this PC was away)") }
+    }
+
+    private fun flushPcQueue(ws: WebSocket) {
+        val p = prefs ?: return
+        synchronized(outbox) {
+            val q = p.pcQueue
+            if (q.length() == 0) return
+            for (i in 0 until q.length()) if (!ws.send(Protocol.commandBody(q.optString(i)))) return
+            p.pcQueue = org.json.JSONArray()
+        }
+    }
+
     private fun flushOutbox(ws: WebSocket) {
         while (true) {
             val m = outbox.poll() ?: break
@@ -247,6 +302,7 @@ object Hub {
      */
     fun command(context: Context, text: String): Boolean {
         ReplyNote.expect()
+        if (appContext == null) appContext = context.applicationContext
         if (send(text)) return true
         sendRaw(Protocol.commandBody(text), queue = true)
         try { LinkService.start(context) } catch (e: Exception) { }   // Android may refuse from the background
@@ -254,8 +310,12 @@ object Hub {
         return false
     }
 
-    /** Say something to Jarvis as text. Returns false when there is no connection. */
-    fun send(text: String): Boolean {
+    /** Say something to Jarvis as text: to the PC, or to the phone's own brain when the PC isn't there. False when neither is. */
+    fun send(text: String): Boolean = send(text, pcOnly = false)
+
+    private fun send(text: String, pcOnly: Boolean): Boolean {
+        val c = appContext
+        if (!pcOnly && c != null && Solo.active(c)) { Solo.send(c, text); return true }
         val s = socket ?: return false
         if (!connected) return false
         return s.send(Protocol.commandBody(text))

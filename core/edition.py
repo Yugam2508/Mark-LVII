@@ -26,12 +26,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 98                      # <- the only number to change at each update
+MARK_NUMBER = 100                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "C", "date": "2026-12-22", "items": [
+        "The phone app works on its own: with your Gemini key on the phone, Jarvis talks, answers typed questions, searches the "
+        "web and runs the phone while every PC is off, and hands back to the PC when it is on",
+        "\"Hey Jarvis\" is recognised on the phone itself in that mode; nothing is sent anywhere until you say it",
+        "Clear commands on the phone (timers, alarms, volume, torch, AC, open an app, sums, the time) run at once by rule, without a Gemini call, "
+        "when typed or sent from a widget or trigger",
+        "What you tell Jarvis on the phone reaches the PC's memory, with the conversation, the next time they are linked",
+        "Calls, messages and replies from the phone still wait for your yes, and text in messages or web pages can't set things off",
+    ]},
     {"version": "XCVIII", "date": "2026-12-22", "items": [
         "An email, web page or document can't give Jarvis orders any more: right after reading one, he asks you before "
         "sending, typing, running, deleting or changing a routine. Say what you want in a new sentence and he won't ask. "

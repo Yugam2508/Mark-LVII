@@ -19,9 +19,9 @@ object Protocol {
 
     /**
      * Accepts any of:
-     *   http://100.89.195.89:8000/auto-login?key=ABCD1234   (the QR link)
-     *   100.89.195.89:8000                                  (address only)
-     *   100.89.195.89                                       (default port 8000)
+     *   http://100.64.0.1:8000/auto-login?key=ABCD1234   (the QR link)
+     *   100.64.0.1:8000                                  (address only)
+     *   100.64.0.1                                       (default port 8000)
      */
     fun parseAddress(input: String): Pairing? {
         var text = input.trim()
