@@ -12,11 +12,8 @@ import java.time.LocalDateTime
 class CommandRulesTest {
     private val now = LocalDateTime.parse("2026-12-22T14:30:20")
 
-    /** The PC's own cases: its file when it is in the checkout, else the copy beside these tests. */
-    private fun cases(): JSONObject {
-        val pc = File("../../core/quick_commands_cases.json")
-        return JSONObject(if (pc.exists()) pc.readText() else javaClass.getResource("/quick_commands_cases.json")!!.readText())
-    }
+    /** The PC's own cases (Gradle runs these tests in android/app). */
+    private fun cases() = JSONObject(File("../../core/quick_commands_cases.json").readText())
 
     @Test fun agreesWithThePcOnEveryCase() {
         val all = cases(); val at = LocalDateTime.parse(all.getString("now")); val list = all.getJSONArray("cases")

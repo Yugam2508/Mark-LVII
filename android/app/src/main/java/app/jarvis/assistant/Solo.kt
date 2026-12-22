@@ -17,6 +17,7 @@ object Solo {
     val approvals = Approvals()
     private var app: Context? = null
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "jarvis-solo").apply { isDaemon = true } }
+    private val rules = Executors.newSingleThreadExecutor { Thread(it, "jarvis-rules").apply { isDaemon = true } }
     private val pool = Executors.newCachedThreadPool { Thread(it, "jarvis-task").apply { isDaemon = true } }
 
     fun ready(c: Context): Boolean { app = c.applicationContext; return Prefs(c).hasKey }
@@ -50,9 +51,11 @@ object Solo {
         val ctx = c.applicationContext
         said("user", text)
         guard.userSpoke()
+        val at = System.currentTimeMillis()
         if (answerByWords(text)) return
-        worker.execute {
-            if (!byRule(ctx, text) && !SoloVoice.say(text)) TextTalk.answer(ctx)
+        // Rules have their own line, so "torch on" never waits for an answer that is still being written.
+        rules.execute {
+            if (!byRule(ctx, text) && !SoloVoice.say(text)) worker.execute { TextTalk.answer(ctx, at) }
         }
     }
 

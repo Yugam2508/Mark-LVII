@@ -112,7 +112,10 @@ What to know:
   the PC, the repository or a build. **Remove key** deletes it. CI refuses a build that contains something shaped like one.
 - **Rules first**: clear commands that are typed, or sent from a widget or trigger, run at once without Gemini (`CommandRules.kt`: timers, alarms,
   volume, media, torch, Do Not Disturb, AC, open an app, sums, conversions, time). They pass the same cases as the PC's rules.
-  Spoken commands go through Gemini Live.
+- **Spoken commands** (Android 13+, *Quick spoken commands* in PROTOCOLS): the first sentence after "Hey Jarvis" is also heard by Android's
+  on-device speech recognition. A clear command that shows for itself runs by rule and Gemini never gets the sentence; you hear two short
+  notes. Everything else goes to Gemini with nothing lost (`FirstWords.kt`, `QuickEar.kt`). Without that recogniser, all speech goes to Gemini.
+- **When Gemini can't be reached** Jarvis says why in the phone's built-in voice, because its own comes from Gemini.
 - **"Hey Jarvis"** is recognised on the phone (openWakeWord, about 4 MB downloaded once from its GitHub release; the model is licensed CC BY-NC-SA).
   Nothing is sent until it hears the phrase.
 - **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back.
@@ -171,5 +174,5 @@ version nudge (accept the update), Jarvis not listed as an assistant (the phone 
 
 ## Checked without a phone
 GitHub Actions builds the APK and runs the unit tests (`ProtocolTest`, `FareParseTest`, `SpeechGateTest`,
-`UpdaterTest`, `SoloTest`, `GeminiTalkTest`, `CommandRulesTest`, `SyncVaultTest`) on every change. The screens and the assistant registration have **not** been run on a phone:
+`UpdaterTest`, `SoloTest`, `GeminiTalkTest`, `CommandRulesTest`, `FirstWordsTest`, `SyncVaultTest`) on every change. The screens and the assistant registration have **not** been run on a phone:
 that needs your phone.
