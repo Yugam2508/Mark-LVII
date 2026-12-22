@@ -24,7 +24,7 @@ from actions import reminder                                                # no
 from core import addons, confirm, gemini, injection_guard, outcome, undo    # noqa: E402
 from plugins import _google_auth as gauth, _mail_actions as ma, _writing    # noqa: E402
 from plugins import calendar_control as cal, errands, gmail_control as gm   # noqa: E402
-from plugins import proactive_alerts as pa                                  # noqa: E402
+from plugins import _followups as fu, proactive_alerts as pa                                  # noqa: E402
 
 NOW = dt.datetime(2026, 12, 22, 10, 0).astimezone()          # a Tuesday
 ma._now = cal._local_now = lambda: NOW
@@ -84,7 +84,7 @@ class Messages:
         def go():
             who = q.split("from:")[1].split()[0] if "from:" in q else ""
             ids = [i for i, m in s.g.mail.items() if who in m["payload"]["headers"][0]["value"].lower()]
-            return {"messages": [{"id": i} for i in reversed(ids)][:maxResults]}
+            return {"messages": [{"id": i, "threadId": s.g.mail[i]["threadId"]} for i in reversed(ids)][:maxResults]}
         return Exe(go)
     def get(s, userId, id, **k): return Exe(lambda: s.g.mail[id])
     def send(s, userId, body): return Exe(lambda: s.g.sent.append(body) or {"id": "S"})
@@ -243,6 +243,27 @@ def test_no_means_nothing():
     confirm_it(yes=False)
     time.sleep(0.1)
     assert not (G.events_ or G.tasks_ or errands.open_errands() or G.drafts_ or G.sent)
+
+
+def test_a_correction_is_never_a_yes():
+    """Said to the card out loud. Nothing may be made, and no reply sent, on any of these."""
+    for said in ("No, send it to Mum instead", "no, make it four o'clock instead", "wait, send it to Bob",
+                 "don't do it", "send it to Mum instead", "not that one, the errand", "yes but change the time to four"):
+        fresh(ANSWER)
+        G.add_mail(BODY)
+        handle(query="from:sarah")
+        confirm._pending.at -= 5                       # past the moment in which speech is ignored
+        confirm.hear(said)
+        time.sleep(0.05)
+        assert not (G.events_ or G.tasks_ or errands.open_errands()), said
+        fresh()
+        G.add_mail(BODY)
+        gm.run({"action": "list"})
+        gm.run({"action": "reply", "message_number": 1, "body": "Yes"})
+        confirm._pending.at -= 5
+        confirm.hear(said)
+        time.sleep(0.05)
+        assert not G.sent, said
 
 
 def test_only_the_calendar():
@@ -473,6 +494,83 @@ def test_suggested_reply_draft_stays_in_its_thread():
     ed = pa._reply_editor(m, gm._headers(m), "Yes")
     ed["actions"][1]["run"]({"to": "sarah@work.com", "subject": "Re: Project", "body": "Yes"})
     assert f"In-Reply-To: <{i}@x>" in base64.urlsafe_b64decode(G.drafts_[0]["message"]["raw"]).decode()
+
+
+def sent_mail(to="Sarah Lee <sarah@work.com>", body="Could you send the data?", day=15, labels=("SENT",), **h):
+    i = G.add_mail(body, sender="Yugam <me@x.com>", subject="Data", To=to, **h)
+    G.mail[i]["labelIds"] = list(labels)
+    G.mail[i]["internalDate"] = str(int(dt.datetime(2026, 12, day, 9).timestamp() * 1000))
+    return i
+
+
+def answer(i, **h):
+    j = G.add_mail("Here you go", **h)
+    G.mail[j]["threadId"] = "t" + i
+    return j
+
+
+def test_who_has_not_answered():
+    fresh()
+    fu._now = lambda: NOW
+    a = sent_mail()
+    answer(sent_mail(to="Bob <bob@x.com>"))
+    answer(sent_mail(to="Cy <cy@x.com>", body="FYI, all done", day=14), Auto_Submitted="auto-replied")
+    sent_mail(to="no-reply@shop.com")
+    sent_mail(to="me@x.com", labels=("SENT", "INBOX"))
+    sent_mail(to="New <new@x.com>", day=21)
+    r = gm.run({"action": "waiting"})
+    assert "count=2" in r and r.index("Sarah Lee") < r.index("Cy"), r
+    assert [m["id"] for m in gm._last][0] == a
+    # The nudge goes to Sarah, not back to the user.
+    gm.run({"action": "draft_reply", "message_number": 1})
+    wait(lambda: G.drafts_)
+    raw = base64.urlsafe_b64decode(G.drafts_[0]["message"]["raw"]).decode()
+    assert "To: Sarah Lee <sarah@work.com>" in raw and not G.sent, raw
+
+
+def test_watch_speaks_once_and_only_without_an_answer():
+    told = []
+    keep, addons.notify = addons.notify, lambda t, text, ins, **k: told.append((text, ins, k)) or "said"
+    try:
+        for answered in (False, True):
+            fresh()
+            told.clear()
+            store.save(fu.FILE, {"items": []})
+            fu._now = lambda: NOW
+            i = sent_mail(day=21)
+            r = gm.run({"action": "watch", "query": "from:me", "by": "by thursday"})
+            assert r.startswith("status=done") and "Thursday 24 December" in r, r
+            pa.check_unanswered({}, {})
+            assert not told and fu.watched(), "too early"
+            if answered:
+                answer(i)
+            fu._now = lambda: dt.datetime(2026, 12, 24, 17, 5).astimezone()
+            pa.check_unanswered({}, {})
+            pa.check_unanswered({}, {})
+            assert len(told) == (0 if answered else 1) and not fu.watched(), told
+            if told:
+                assert "Sarah Lee hasn't answered" in told[0][0] and "<<<UNTRUSTED source=email>>>" in told[0][1]
+    finally:
+        addons.notify = keep
+
+
+def test_watch_survives_no_connection_and_can_be_undone():
+    fresh()
+    store.save(fu.FILE, {"items": []})
+    fu._now = lambda: NOW
+    sent_mail(day=21)
+    gm.run({"action": "watch", "query": "from:me"})
+    fu._now = lambda: NOW + dt.timedelta(days=9)
+    keep, fu._thread = fu._thread, lambda *a: (_ for _ in ()).throw(OSError("offline"))
+    try:
+        assert pa.check_unanswered({}, {}) == []
+    finally:
+        fu._thread = keep
+    assert fu.watched(), "asked again next time"
+    undo.undo_last()
+    assert not fu.watched()
+    answer(sent_mail(day=20))
+    assert gm.run({"action": "watch", "message_number": 1}).startswith(("status=failed", "status=ask"))
 
 
 def test_errand_run_goes_in_the_first_open_gap():
