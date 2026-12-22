@@ -191,7 +191,7 @@ def _extras() -> list[str]:
                 "decision_journal", "keep_in_touch", "on_this_day", "sleep_log", "goals",
                 "gear_wear", "lent_owed", "promises", "last_done", "ac_comfort", "grade_tracker",
                 "meal_planner", "race_fuel", "shopping_list", "watchlist",
-                "travel_advisor", "errands", "mission_control"):
+                "travel_advisor", "errands", "mission_control", "markets"):
         try:  # tomorrow's focus from last night's review, trip countdowns, streaks
             out += __import__(f"plugins.{mod}", fromlist=["briefing_lines"]).briefing_lines()
         except Exception as e:

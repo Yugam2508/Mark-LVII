@@ -271,6 +271,12 @@ def book(blocks: list[dict], svc) -> int:
     return n
 
 
+def taken_over(blocks: list[dict], day: dt.date, svc) -> list[dict]:
+    """Booked blocks the user has since moved or deleted on the calendar: theirs now, not to be planned again."""
+    unmoved = {e["id"] for e in _day_events(svc, day) if _is_ours_unmoved(e)}
+    return [b for b in blocks if b.get("event_id") and b["event_id"] not in unmoved]
+
+
 def unbook(day: dt.date, svc, after: dt.datetime | None = None) -> int:
     """Take our own blocks off that day: only marked ones, not moved by hand, starting after `after`."""
     n = 0

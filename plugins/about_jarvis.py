@@ -12,6 +12,7 @@ from core import edition, outcome
 CAPABILITIES = """TALK  "Hey Jarvis" on the PC or the phone · interrupt with "wait" / "stop", then "go on" · tap the phone orb
 REMEMBER  every conversation is kept: "what did I tell you yesterday about…" · "remember that…" · "take dictation"
 PROTOCOLS  "create a night protocol: …" then "initiate night protocol" · "what protocols do I have?"
+           "run the study protocol whenever I open VS Code" · "…when I get home" · "…10 minutes before my lab meeting"
 DISPLAY  "close that" · "clear the screen" · "pin the calendar" · "expand the email" · "full screen" · "hide"
 THE PC  "run diagnostics" · "what's using my GPU?" · "where is my CV?" · "what's taking space on C:?"
         "delete it" (Recycle Bin, undo) · "organise my Downloads" · "install VLC" · "update all my apps"
@@ -28,6 +29,9 @@ THINKING  "think harder about that" / "second opinion" (OpenAI or Claude) · bac
 RESEARCH  "do a literature review on squeezed light" · "read paper 2" · "in those papers, how do they…?" · "watch arXiv for dark matter" · "any new papers?" · "cite it in APA"
 STUDY  "start a 25 minute study session on chemistry" (nudges you off YouTube) · quizzes from your notes · study stats
 PAPERS  "find papers on topological qubits since 2020" · "get 1, 3 and 5 for my thesis" · "who cites number 2?" · "make a lit review matrix for thesis" · "map the field of…" · "check the references in my draft"
+PLANNING  "plan my day: thesis 2 hours, gym, call Mum" · "put it on my calendar" · "I'm behind, replan"
+LOOKING BACK  "how was my month?" · "my year in review" · "what do my good days have in common?"
+MARKETS  "how are the markets?" · "is volatility cheap?" · "tell me if the VIX goes above 25" · "chart gold over a year"
 LIFE  morning briefing · money tracker · reading & watch list · modes (work, study, gaming) · smart home
 SELF  "run a self-check" · "what's new?" · "update yourself" · "roll back the update"
 KEYS  Ctrl+K every command · F1 everything you can say · F4 mute · Esc stop talking · F2 layout

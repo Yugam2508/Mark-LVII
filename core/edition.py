@@ -26,12 +26,23 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 96                      # <- the only number to change at each update
+MARK_NUMBER = 97                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "XCVII", "date": "2026-12-22", "items": [
+        "Protocols can start by themselves: \"run the study protocol whenever I open VS Code\", when you get home or leave, "
+        "10 minutes before a meeting, when someone emails you, on low battery, or when a mode starts",
+        "\"Plan my day: thesis 2 hours, gym, call Mum\" fits it all, with to-dos and deadlines, into the free time on your "
+        "calendar, keeps lunch free and says what won't fit. \"I'm behind, replan\" sorts out the rest of the day",
+        "\"How was my month?\" and \"my year in review\", which Jarvis also brings up on New Year's Eve",
+        "\"What do my good days have in common?\" compares sleep, mood, training, focus, habits and screen time, and says so "
+        "when nothing is clear",
+        "Markets: prices for stocks, indices, currencies and commodities, realised volatility against the VIX, charts, and "
+        "alerts such as \"tell me if the VIX goes above 25\"",
+    ]},
     {"version": "XCVI", "date": "2026-12-22", "items": [
         "Offline mode: when the internet goes, Jarvis says so and keeps working on this PC instead of retrying "
         "forever, then switches back by himself when it returns",

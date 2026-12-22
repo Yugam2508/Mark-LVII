@@ -146,7 +146,7 @@ def test_tool():
     run(action="replan", tasks="gym 1h")
     names = sorted(e["summary"] for e in g.store.values())
     check("replan keeps what the user moved, and the lecture",
-          mine["id"] in g.store and "Lecture" in names and "gym" in names and names.count("thesis") == 2, names)
+          mine["id"] in g.store and "Lecture" in names and "gym" in names and names.count("thesis") == 2 and names.count("call Mum") == 1, names)
     blocks, _ = dp.load(DAY)
     check("moved block counts as busy", all(b["end"] <= at(19, 50) or b["start"] >= at(20, 25) for b in blocks), blocks)
     r = run(action="clear")

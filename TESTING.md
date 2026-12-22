@@ -417,6 +417,18 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] "Add Frieren, anime, from Sam" → "something light for tonight, 50 minutes"; "I'm on S2E5 of Severance";
       "finished Dune, 9 out of 10"; "watchlist stats".
 
+## 7t. Protocols that start by themselves, day plans, reviews, markets (Mark XCVII)
+
+- [ ] "Create a writing protocol: open Notion and play focus music", then "run it whenever I open Notepad".
+      Open Notepad: the protocol starts within about five seconds. Close and reopen at once: it doesn't repeat.
+- [ ] "Run it 10 minutes before my next meeting" (Google connected). "Stop starting it by itself" ends both.
+- [ ] "Plan my day: thesis 2 hours, gym for an hour, call Mum". Blocks sit around your events and lunch is free.
+      "Put it on my calendar", move one block by hand, then "I'm behind, replan": the moved one stays.
+      "Clear my plan" leaves your own events alone.
+- [ ] "How was my month?" and "my year in review". "What do my good days have in common?" should say there isn't
+      enough logged if you haven't kept a mood or sleep for two weeks.
+- [ ] "How are the markets?", "is volatility cheap?", "chart gold over a year", "tell me if the VIX goes above 25".
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.

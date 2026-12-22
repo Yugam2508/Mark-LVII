@@ -149,14 +149,22 @@ def _plan_day(p: dict, action: str, player) -> str:
     tasks_text = str(p.get("tasks") or "")
     keep: list[dict] = []
     was_booked = any(b.get("event_id") for b in blocks)
+    svc = dp._svc() if was_booked else None
+    if was_booked and svc is None:         # the calendar shows the old plan and couldn't be kept true
+        return outcome.failed(f"day_{action}", "the old plan is on your calendar and Google isn't connected right "
+                                               "now, so I left the plan as it was")
+    theirs = dp.taken_over(blocks, day, svc) if was_booked else []
+    blocks = [b for b in blocks if b not in theirs]
     if action == "replan":
-        if not blocks and not left:
+        if not blocks and not left and not theirs:
             return outcome.failed("day_replan", "there is no plan for that day yet; plan it first")
         keep, tasks = dp.carry_over(blocks, left, now, str(p.get("not_done") or ""))
         tasks = dp.parse_tasks(tasks_text) + tasks
     else:
         keep = [b for b in blocks if b["end"] <= now]
         tasks = dp.collect(day, tasks_text)
+    mine = {b["title"] for b in theirs}
+    tasks = [t for t in tasks if t["title"] not in mine or t in dp.parse_tasks(tasks_text)]
     if not tasks:
         return outcome.ask(f"day_{action}", "There's nothing due. What do you want to get done, and roughly how long "
                                             "for each?")
@@ -165,11 +173,7 @@ def _plan_day(p: dict, action: str, player) -> str:
         return outcome.failed(f"day_{action}", "there is no free time left that day", offer="plan tomorrow instead")
     new, left = dp.build(tasks, slots)
     moved = ""
-    if was_booked:                         # the calendar already shows the old plan: keep it true
-        svc = dp._svc()
-        if svc is None:
-            return outcome.failed(f"day_{action}", "the old plan is on your calendar and Google isn't connected right "
-                                                   "now, so I left the plan as it was")
+    if was_booked:
         dp.unbook(day, svc, after=now)
         try:
             dp.book(new, svc)
