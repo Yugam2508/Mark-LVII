@@ -19,6 +19,12 @@ didn't and it goes into the next Mark.
 
 ## 2. PC
 
+- [ ] **Taking turns by voice** (install `faster-whisper` first). The console prints "First word N ms after you stopped". Ask
+      "what's the time?" (quick), then "open Spotify and..." with a two-second pause before "...play some jazz" (he must wait).
+      Checked so far with synthetic voices and the real recogniser, never with a microphone or a Gemini key.
+- [ ] Talk over a long answer. He goes quiet within about a third of a second and answers all of what you said. With your voiceprint
+      enrolled, let the TV talk over him: he pauses for a second, then carries on where he was.
+- [ ] On a Teams call, say something to the others. He stays quiet. "Jarvis, mute the music" still works.
 - [ ] Bluetooth: "turn bluetooth on / off", "what's paired".
 - [ ] "Install VLC" / "uninstall VLC" (winget, asks first). "Run `dir` in Downloads". A dangerous command must ask first.
 - [ ] "Organise my Downloads", then "undo the organise". Nothing recent or half-downloaded may move.
@@ -54,6 +60,9 @@ didn't and it goes into the next Mark.
 - [ ] Accessibility control: "read my screen", "scroll down", "tap Send", "type hello", "go back", "go home", screenshot, lock. Risky taps (pay, delete, send) must ask first.
 - [ ] Remember and find places ("this is my gym", "navigate to my gym").
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
+- [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
+- [ ] Mark CXV, moving: "carry on on my phone" with the app open and closed (closed needs one tap), then "carry on on my PC", with and without a microphone on the PC.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
 
 ## 5. Mark CVI: a new PC finds your other copies

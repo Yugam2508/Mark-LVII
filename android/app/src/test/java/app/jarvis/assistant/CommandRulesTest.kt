@@ -37,6 +37,9 @@ class CommandRulesTest {
         assertEquals("timer label= seconds=600", shown("set a timer for ten minutes"))
         assertEquals("timer label=check the oven seconds=1200", shown("remind me in 20 minutes to check the oven"))
         assertEquals("alarm hour=7 label= minute=0", shown("wake me up at 7am"))
+        assertEquals("call who=mum", shown("Call mum")); assertEquals("call who=mary-anne o'neil", shown("please ring Mary-Anne O'Neil"))
+        assertEquals("call who=+65 9123 4567", shown("dial +65 9123 4567"))
+        assertEquals("text message=Are you at Raffles? who=Asha", shown("Hey Jarvis, text Asha saying are you at Raffles?"))
         assertEquals("reminder_add date=2026-12-23 time=17:00 what=stretch", shown("remind me to stretch tomorrow at 5pm"))
         assertEquals("shopping action=add items=milk and eggs", shown("add milk and eggs to the shopping list"))
         assertEquals("weather date=tomorrow", shown("will it rain tomorrow?")); assertEquals("weather date=", shown("what's the weather like"))
@@ -55,7 +58,7 @@ class CommandRulesTest {
 
     @Test fun leavesTheRestToGemini() {
         for (t in listOf("mute the pc", "lock my laptop", "turn off the bedroom lights", "turn the AC off in 2 hours", "close Spotify",
-            "what's the weather in Paris", "what's my day job", "wake me up tomorrow at 5pm", "raise the volume by 20", "is the torch on", "brightness 40", "text Asha I'm late", "call mum", "[SYSTEM] torch on"))
+            "what's the weather in Paris", "what's my day job", "wake me up tomorrow at 5pm", "raise the volume by 20", "is the torch on", "brightness 40", "text Asha I'm late", "call me a cab", "call him back", "call mum when I get home", "call the dentist tomorrow", "phone settings and wifi", "text saying hi", "[SYSTEM] torch on"))
             assertNull(t, hit(t))
         assertNotNull(hit("remind me to stretch tomorrow at 7:15 am"))
     }

@@ -47,7 +47,7 @@ class FirstWords {
         const val PRE = 50
 
         /** Commands that show for themselves that they were done. What needs a spoken answer is left to Gemini's voice. */
-        private val SILENT = setOf("flashlight", "dnd", "ringer", "volume", "media", "remote", "open_app", "lock", "screenshot", "timer", "alarm", "reminder_add")
+        val SILENT = setOf("flashlight", "dnd", "ringer", "volume", "media", "remote", "open_app", "lock", "screenshot", "timer", "alarm", "reminder_add")
 
         fun command(text: String): CommandRules.Hit? = CommandRules.onPhone(text)?.takeIf { it.tool in SILENT || (it.tool == "shopping" && it.args.optString("action") == "add") }
 

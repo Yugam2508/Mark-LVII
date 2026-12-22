@@ -185,7 +185,8 @@ class ConversationPanel(
         Hub.connect(context)
         LiveAudio.add(this)
         // Listening is the default: the app and the assistant overlay both open the microphone.
-        if (prefs.openMic || listenOnShow) LinkService.start(context, listen = true)
+        if (listenOnShow) prefs.openMic = true               // asked for just now, also after "Stop listening"
+        if (prefs.openMic) LinkService.start(context, listen = true)
         onState(LiveAudio.state, 0f)
     }
 

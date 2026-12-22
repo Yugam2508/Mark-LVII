@@ -26,19 +26,53 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 121                     # <- the only number to change at each update
+MARK_NUMBER = 118                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CXXI", "date": "2026-12-22", "items": [
+    {"version": "CXVIII", "date": "2026-12-22", "items": [
         "What you ask Jarvis to forget stays forgotten when a phone that was out of reach comes back with something said before that, "
         "and an old \"forget that\" from the phone no longer removes what you have told him since",
         "If your devices each filed the same fact under their own spelling, the next change makes it one fact again",
         "\"Sort out this email\": a meeting that moves keeps its length, an invite for several days covers all of them, and times in "
         "Outlook invites from Europe, America and Australia are converted to yours",
         "A reply panel that can't open no longer makes Jarvis lose track of what he has already told you",
+        "A spoken yes to a waiting message or action counts once you have finished speaking, so \"send it... to Mum instead\" no longer "
+        "sends it. \"No\", \"stop\" and \"wait\" still act at once",
+    ]},
+    {"version": "CXVII", "date": "2026-12-22", "items": [
+        "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
+        "Reminders set on the PC also show on the phone, so they reach you when you are out or that PC is off",
+        "\"I'll confirm with her first\" or \"why would you do it\" no longer counts as a yes to a waiting message or call, on the PC or the phone",
+        "On the phone, \"call mum\" and \"text Asha saying I'm late\" are put up for your yes at once, without Gemini. Without internet, "
+        "spoken commands still work and are answered in the phone's own voice",
+        "A conversation on the phone survives Android closing the app, and still reaches the PC afterwards",
+    ]},
+    {"version": "CXVI", "date": "2026-12-22", "items": [
+        "Faster spoken replies: with faster-whisper installed this PC notices that your sentence is finished and says so to Gemini about 0.7 "
+        "seconds after you stop, instead of leaving it to a fixed 1.4 second pause",
+        "A sentence that is plainly unfinished (\"open Spotify and...\") now gets about 2.4 seconds. If you go on talking just as the reply is "
+        "ready, it is held back",
+        "Talking over Jarvis with your voiceprint enrolled silences him at once. If it wasn't you, he carries on where he was; if it was, nothing "
+        "you said meanwhile is lost",
+        "Words clearly meant for someone else get no spoken answer and run no tools. Strict mode now works for the live voice too",
+        "\"Stop\" and \"wait\" are also recognised on this PC by default when faster-whisper is installed",
+        "Letting go of push-to-talk or muting ends your turn at once. If a voice model takes your calls but ignores what you say, the next one is used",
+        "The start of a reply is no longer lost after an interruption, and the voice check shows how long the first word takes",
+    ]},
+    {"version": "CXV", "date": "2026-12-22", "items": [
+        "Files between the phone and the PC, both ways: \"send that PDF to my phone\" saves it in the phone's Download/Jarvis folder, "
+        "and Share, then Jarvis, on the phone sends photos, documents and anything else to the PC. A file waits when the other one is away",
+        "Files put in Downloads / JARVIS To Phone go to the phone by themselves, and \"get my last three photos off my phone\" "
+        "fetches the originals",
+        "The phone's SYSTEMS page shows what is playing on the PC and on the phone, with previous, pause and next for each. "
+        "\"Pause\" said to Jarvis reaches the phone's music when nothing plays on the PC",
+        "Move a conversation: \"carry on on my phone\" and \"carry on on my PC\", or the button on SYSTEMS. A PC without a "
+        "microphone keeps using the phone's",
+        "What you told Jarvis on the phone while the PC was away joins the conversation on the PC",
+        "Linking again no longer repeats old lines in the phone's conversation",
     ]},
     {"version": "CXIV", "date": "2026-12-22", "items": [
         "Security: an alert one PC passes to the other can no longer be taken for a command from your phone, whatever the email "

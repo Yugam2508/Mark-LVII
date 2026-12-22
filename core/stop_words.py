@@ -12,8 +12,9 @@ WHY A BACKUP
 
 COST AND HONESTY
     It needs a local recogniser (faster-whisper, "tiny" by default), which
-    downloads a model once. It is OFF unless `manners.stop_word_check` is on,
-    and does nothing if the package is missing. Recognition runs on one worker
+    downloads a model once; main.py lends it the one core/voice_rules.py already has
+    loaded when it can. `manners.stop_word_check` switches it off, and it does
+    nothing if the package is missing. Recognition runs on one worker
     thread, at most one in flight and at most once per second, never in the
     audio callback. The pure parts (the phrase test and the buffering) are unit
     tested with a fake recogniser; the real model is not run in tests.

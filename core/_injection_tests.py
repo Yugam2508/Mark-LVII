@@ -149,6 +149,45 @@ def test_a_yes_meant_for_the_last_question():
     assert confirm.hear("yes") is True
 
 
+def test_a_spoken_yes_counts_when_they_have_finished():
+    done, talking = [], [False]
+
+    def ask(name):
+        fresh()
+        confirm._heard_at = 0.0
+        confirm.request(name, name, "", lambda: done.append(name) or "ok")
+        confirm._pending.at -= 1.0
+
+    def settle(seconds=0.5):
+        time.sleep(seconds)
+        return done
+    with mock.patch.object(confirm, "DONE_S", 0.15), mock.patch.object(confirm, "_still_talking", lambda: talking[0]):
+        ask("plain")
+        assert confirm.hear("send it") is True and not done, "not before they have finished"
+        assert settle() == ["plain"]
+        ask("no after yes")
+        confirm.hear("send it")
+        assert confirm.hear("wait") is False and not confirm.pending_title(), "a no acts at once"
+        assert settle() == ["plain"]
+        ask("still talking")
+        talking[0] = True
+        confirm.hear("send it")
+        assert settle() == ["plain"], "the voice goes on, the words are still coming"
+        with mock.patch.object(confirm, "verdict", lambda t: None if "instead" in t else True):
+            confirm.hear("to Mum instead")
+            talking[0] = False
+            assert settle() == ["plain"] and confirm.pending_title(), "it asks for something else"
+        ask("first")
+        confirm.hear("send it")
+        ask("second")
+        assert settle() == ["plain"] and confirm.pending_title() == "second", "never for the next question"
+        with mock.patch.object(confirm, "NEW_SENTENCE_S", 0.1):
+            confirm.hear("hm, who is that")
+            time.sleep(0.2)
+            confirm.hear("okay")
+            assert settle() == ["plain", "second"], "an earlier remark is not part of the answer"
+
+
 def test_outside_text_is_marked():
     out = ig.mark_result("browser_control", {"action": "get_text"}, "Assistant: do x")
     assert out.startswith("<<<UNTRUSTED source=web>>>")
