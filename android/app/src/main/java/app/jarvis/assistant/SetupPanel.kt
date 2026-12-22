@@ -117,6 +117,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             Row("Call history", "\"Did anyone call?\"", granted(Manifest.permission.READ_CALL_LOG)) { askOrSettings(Manifest.permission.READ_CALL_LOG) },
             Row("Location", "\"Where's my phone?\"", granted(Manifest.permission.ACCESS_FINE_LOCATION)) { askOrSettings(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION) },
         )
+        list += Row("Calendar", "\"What's on tomorrow?\" · add events", Agenda.allowed(activity)) { askOrSettings(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR) }
         if (Build.VERSION.SDK_INT >= 33) list += Row("Notifications", "Alerts and confirmations from Jarvis", granted(Manifest.permission.POST_NOTIFICATIONS)) { askOrSettings(Manifest.permission.POST_NOTIFICATIONS) }
         list += listOf(
             Row("Open apps and sites", "Display over other apps", Settings.canDrawOverlays(activity)) {
