@@ -63,7 +63,7 @@ def finish() -> str:
     return outcome.done("notes_finish", words=words, notes_saved="yes" if ok else "NO", transcript=str(info.get("path")),
                         note="give the gist in two or three sentences and mention any deadline or action item; if there are "
                              "any, offer to put them on their lists (meeting_brief action=after, no notes)") \
-        + "\n" + outcome.untrusted("notes", notes_text[:4000])
+        + "\n" + outcome.untrusted("recording", notes_text[:4000])
 
 
 def _auto_finish() -> None:
