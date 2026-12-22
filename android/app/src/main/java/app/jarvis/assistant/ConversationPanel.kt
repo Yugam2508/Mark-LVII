@@ -62,14 +62,15 @@ class ConversationPanel(
     private val satVoice = Satellite(context, "VOICE", Hud.AMBER)
     private val satLink = Satellite(context, "LINK")
     private val stateLine = Hud.label(context, "", Hud.ICE, 10f).apply { gravity = Gravity.CENTER; letterSpacing = 0.5f }
-    private val heard = Hud.text(context, "", 13f, Hud.SOFT).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-    private val reply = Hud.text(context, "", 15.5f, Hud.TEXT).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+    private val heard = Hud.text(context, "", 13f, Hud.SOFT).apply { maxLines = if (Access.scale(context) > 1.2f) 6 else 2; ellipsize = TextUtils.TruncateAt.END }
+    private val reply = Hud.text(context, "", 15.5f, Hud.TEXT).apply { maxLines = if (Access.scale(context) > 1.2f) 12 else 3; ellipsize = TextUtils.TruncateAt.END }
     private val seq = Hud.label(context, "SEQ 0x0000", Hud.FAINT, 8f)
     private val confirm = HudPanel(context, Hud.AMBER)
     private val confirmText = Hud.text(context, "", 14f, Hud.AMBER_SOFT)
     private val confirmState = Hud.label(context, "HOLD TO CONFIRM", Hud.AMBER, 10f)
     private val hold = HoldButton(context, Hud.AMBER) { answerConfirm(true) }
     private val wave = VoiceWave(context)
+    private val scroll = android.widget.ScrollView(context)
     private val input = HudField(context, "Type, or just talk")
     private val mic = ReactorButton(context)
     private var confirmTitle = ""
@@ -79,16 +80,24 @@ class ConversationPanel(
         orientation = VERTICAL
         val side = Hud.dpi(context, 16)
         setPadding(side, Hud.dpi(context, 4), side, Hud.dpi(context, 6))
-        clipChildren = false
+
+        // Everything above the wave and the box to type in fills the screen, and scrolls once it no longer fits.
+        val page = LinearLayout(context).apply { orientation = VERTICAL; clipChildren = false }
+        scroll.isFillViewport = true; scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(page, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
         // greeting and time
         val left = LinearLayout(context).apply { orientation = VERTICAL; addView(greet); addView(clock) }
-        addView(hrow(context, left, spacer(context), meta), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        page.addView(hrow(context, left, spacer(context), meta), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // the hologram with its four readouts
-        val stage = FrameLayout(context).apply { clipChildren = false }
+        val stage = Stage(context).apply { clipChildren = false }
         stage.addView(holo, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val sw = Hud.dpi(context, if (Hud.size == 2) 140 else 128); val sh = Hud.dpi(context, if (Hud.size == 2) 78 else 70)
+        val room = resources.displayMetrics.widthPixels - 2 * side
+        val sw = min((Hud.dpi(context, if (Hud.size == 2) 140 else 128) * Access.scale(context).coerceAtLeast(1f)).toInt(), room / 2 - Hud.dpi(context, 4))
+        val sh = FrameLayout.LayoutParams.WRAP_CONTENT
+        listOf(satLoad, satPower, satVoice, satLink).forEach { it.minimumHeight = Hud.dpi(context, if (Hud.size == 2) 78 else 70) }
         stage.addView(satLoad, FrameLayout.LayoutParams(sw, sh, Gravity.TOP or Gravity.START))
         stage.addView(satPower, FrameLayout.LayoutParams(sw, sh, Gravity.TOP or Gravity.END))
         stage.addView(satVoice, FrameLayout.LayoutParams(sw, sh, Gravity.BOTTOM or Gravity.START))
@@ -99,7 +108,7 @@ class ConversationPanel(
                 floatArrayOf((s.left + s.right) / 2f, if (top) s.bottom.toFloat() else s.top.toFloat())
             }
         }
-        addView(stage, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Hud.dpi(context, 6) })
+        page.addView(stage, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = Hud.dpi(context, 6) })
         holo.setOnClickListener {
             when {
                 !LiveAudio.running -> toggleMic()
@@ -111,7 +120,7 @@ class ConversationPanel(
         holo.contentDescription = "Jarvis. Tap to talk, long-press to stop listening"
         satLink.setOnClickListener { if (!Hub.connected && prefs.paired && !vpnUp()) openTailscale() }
 
-        addView(stateLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+        page.addView(stateLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = Hud.dpi(context, 8); bottomMargin = Hud.dpi(context, 8) })
 
         // quick protocols: one tap sends a ready-made command to the PC
@@ -125,18 +134,18 @@ class ConversationPanel(
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = Hud.dpi(context, 8) })
         }
         val chipScroll = android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(chips) }
-        addView(chipScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = Hud.dpi(context, 8) })
+        page.addView(chipScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = Hud.dpi(context, 8) })
 
         // the last exchange
         val transcript = HudPanel(context)
-        transcript.addView(hrow(context, Hud.label(context, "Transcript"), spacer(context), seq))
+        transcript.addView(hrow(context, Hud.label(context, "Transcript"), spacer(context), Access.mute(seq)).apply { extra = seq })
         transcript.addView(heard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 6) })
         transcript.addView(Hud.label(context, "Jarvis", Hud.AMBER), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 9) })
         transcript.addView(reply, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 4) })
         transcript.minimumHeight = Hud.dpi(context, 118)
-        transcript.setOnClickListener { onOpenComms?.invoke() }
+        if (onOpenComms != null) { transcript.setOnClickListener { onOpenComms.invoke() }; Access.verb(transcript, "open the whole conversation") }
         transcript.setOnLongClickListener { copyConversation(); true }
-        addView(transcript, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        page.addView(transcript, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // an authorisation waiting on you
         confirm.addView(Hud.label(context, "Authorisation required", Hud.AMBER))
@@ -146,13 +155,15 @@ class ConversationPanel(
             addView(Hud.label(context, "Or cancel", Hud.AMBER_DIM, 8f).apply { setPadding(0, Hud.dpi(context, 4), 0, 0) })
         }
         val cancel = HudButton(context, "Cancel", Hud.AMBER).apply { setOnClickListener { answerConfirm(false) } }
-        val holdRow = hrow(context, hold, holdCol, spacer(context), cancel)
+        val holdRow = hrow(context, hold, holdCol, cancel)
+        holdCol.layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         hold.layoutParams = LayoutParams(Hud.dpi(context, 60), Hud.dpi(context, 60)).apply { marginEnd = Hud.dpi(context, 12) }
         confirm.addView(holdRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 8) })
+        confirm.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_ASSERTIVE            // it waits on an answer: say so at once
         confirm.visibility = GONE
-        addView(confirm, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 8) })
+        page.addView(confirm, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 8) })
 
-        addView(wave, LayoutParams(LayoutParams.MATCH_PARENT, Hud.dpi(context, 30)).apply { topMargin = Hud.dpi(context, 4) })
+        addView(Access.mute(wave), LayoutParams(LayoutParams.MATCH_PARENT, Hud.dpi(context, 30)).apply { topMargin = Hud.dpi(context, 4) })
 
         // type, or the mic
         input.imeOptions = EditorInfo.IME_ACTION_SEND
@@ -201,7 +212,9 @@ class ConversationPanel(
         greet.text = when (h) { in 5..11 -> "GOOD MORNING"; in 12..16 -> "GOOD AFTERNOON"; in 17..21 -> "GOOD EVENING"; else -> "LATE SHIFT" }
         clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
         val pc = Telemetry.pc
-        meta.text = SimpleDateFormat("EEE dd MMM", Locale.getDefault()).format(Date()).uppercase() + "\n" +
+        val day = SimpleDateFormat("EEE dd MMM", Locale.getDefault()).format(Date()).uppercase()
+        // With very large text only the date stays: the PC and the link have readouts of their own just below.
+        meta.text = if (Access.scale(context) > 1.5f) day else day + "\n" +
             "PC · ${(pc?.mark?.ifBlank { null } ?: "JARVIS").uppercase()}\n" + if (Solo.active(context)) "PHONE BRAIN" else if (Hub.connected) "SYS NOMINAL" else "LINK DOWN"
         meta.setTextColor(if (Hub.connected || Solo.active(context)) Hud.FAINT else Hud.AMBER_DIM)
         removeCallbacks(clockTick); if (isShown) postDelayed(clockTick, 15_000)
@@ -274,7 +287,14 @@ class ConversationPanel(
         hold.reset()
         confirm.visibility = VISIBLE
         Hud.bootIn(confirm, 0, dy = Hud.dp(context, 16f))
+        toEnd()
     }
+
+    /** Brings the last exchange, and anything waiting on an answer, into view when the page is longer than the screen. */
+    private fun toEnd() = scroll.post { scroll.scrollTo(0, scroll.getChildAt(0).height) }
+
+    /** The keyboard came up: keep the exchange above it, not the greeting. */
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); if (oh - h > Hud.dp(context, 120f)) toEnd() }
 
     private fun answerConfirm(accepted: Boolean) {
         if (confirmTitle.isNotEmpty()) Hub.confirm(confirmTitle, accepted)
@@ -338,6 +358,8 @@ class ConversationPanel(
             LiveAudio.muted -> ReactorButton.MUTED
             else -> ReactorButton.LIVE
         }
+        // Jarvis says its answers aloud while the microphone is open; a screen reader only takes over when it isn't.
+        reply.accessibilityLiveRegion = if (LiveAudio.running) ACCESSIBILITY_LIVE_REGION_NONE else ACCESSIBILITY_LIVE_REGION_POLITE
         mic.contentDescription = when (mic.mode) { ReactorButton.OFF -> "Start listening"; ReactorButton.MUTED -> "Unmute"; else -> "Mute" }
     }
 
@@ -395,6 +417,18 @@ class ConversationPanel(
         android.widget.Toast.makeText(context, "Conversation copied", android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    /** The hologram and its readouts. On a page that scrolls it asks for room for both rows of readouts and the sphere between. */
+    private class Stage(context: Context) : FrameLayout(context) {
+        override fun onMeasure(w: Int, h: Int) {
+            super.onMeasure(w, h)
+            if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) return
+            fun row(v: Int) = (1 until childCount).map { getChildAt(it) }
+                .filter { (it.layoutParams as LayoutParams).gravity and Gravity.VERTICAL_GRAVITY_MASK == v }.maxOfOrNull { it.measuredHeight } ?: 0
+            val tall = row(Gravity.TOP) + row(Gravity.BOTTOM) + Hud.dpi(context, if (Access.scale(context) > 1.2f) 90 else 40)
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(tall, MeasureSpec.EXACTLY))
+        }
+    }
+
     /** A readout wired to the hologram: caption, a big value, a small detail line. */
     class Satellite(context: Context, caption: String, accent: Int = Hud.CYAN) : HudPanel(context, accent) {
         private val cap = Hud.label(context, caption, if (accent == Hud.AMBER) Hud.AMBER else Hud.DIM, 8f)
@@ -404,12 +438,13 @@ class ConversationPanel(
         init {
             setPadding(Hud.dpi(context, 10), Hud.dpi(context, 7), Hud.dpi(context, 8), Hud.dpi(context, 6))
             addView(cap); addView(value); addView(detail)
-            detail.letterSpacing = 0f; detail.maxLines = 1; detail.ellipsize = TextUtils.TruncateAt.END
+            detail.letterSpacing = 0f; detail.maxLines = if (Access.scale(context) > 1.2f) 3 else 1; detail.ellipsize = TextUtils.TruncateAt.END
         }
 
         fun set(v: String, d: String) {
             if (value.text.toString() != v) Hud.decode(value, v, 260)
             detail.text = d.uppercase()
+            contentDescription = "${cap.text}: $v, $d".lowercase()
         }
     }
 }
@@ -420,7 +455,7 @@ class VoiceWave(context: Context) : View(context) {
     private var t = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = android.graphics.Path()
-    private val ticker = Ticker(this, busy = { level > 0.05f }) { dt -> t += dt; level *= Math.pow(0.94, dt / 0.016).toFloat() }
+    private val ticker = Ticker(this, busy = { level > 0.05f }) { dt -> t += drift(dt); level *= Math.pow(0.94, dt / 0.016).toFloat() }
     override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
     override fun onDraw(c: Canvas) {
@@ -449,7 +484,7 @@ class ReactorButton(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
     private var t = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ticker = Ticker(this, busy = { mode == LIVE || send }) { dt -> t += dt }
+    private val ticker = Ticker(this, busy = { mode == LIVE || send }) { dt -> t += drift(dt) }
 
     init { isClickable = true; isFocusable = true }
     override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }

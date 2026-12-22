@@ -59,6 +59,11 @@ didn't and it goes into the next Mark.
 - [ ] Lock the phone: Ask on the notification works. Then turn on "Private lock screen": replies are hidden and buttons ask
       for an unlock.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
+- [ ] The phone's font size at its largest: every tab can be read to the end, and CORE scrolls. Put it back afterwards.
+- [ ] TalkBack on: swipe through CORE and PROTOCOLS. Each stop says what it is, and a switch says on or off. A waiting message is
+      read out, and double-tap and hold on the ring confirms it.
+- [ ] Settings → Accessibility → Remove animations: the hologram stands still and nothing blinks.
+- [ ] CORE with the keyboard open: the last answer stays visible above it.
 - [ ] Battery: a night with "Hey Jarvis" on, and one with the PC off. Settings → Battery → Jarvis, compared with before.
       "Hey Jarvis" from across a quiet room and with music on still wakes it.
 - [ ] After an hour with the screen off, unlock: the link comes back within a few seconds.

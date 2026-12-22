@@ -17,7 +17,7 @@ import java.util.Locale
 class CommsPanel(context: Context, private val shell: HudShell? = null) : LinearLayout(context), Hub.Listener {
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = ScrollView(context)
-    private val avatar = LatticeView(context)
+    private val avatar = Access.mute(LatticeView(context))
     private val input = HudField(context, "Send to Jarvis")
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     private var count = 0
@@ -28,6 +28,7 @@ class CommsPanel(context: Context, private val shell: HudShell? = null) : Linear
         setPadding(side, Hud.dpi(context, 4), side, Hud.dpi(context, 6))
         val head = hrow(context, avatar, LinearLayout(context).apply {
             orientation = VERTICAL
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
             addView(Hud.label(context, "Channel · Jarvis ↔ you"))
             addView(Hud.text(context, "Everything said, and everything the PC showed.", 13f, Hud.SOFT).apply { setPadding(0, Hud.dpi(context, 4), 0, 0) })
         })
@@ -63,7 +64,7 @@ class CommsPanel(context: Context, private val shell: HudShell? = null) : Linear
         if (event is Protocol.Event.Said || (event is Protocol.Event.Card && event.kind != "confirm" && event.kind != "confirm_done")) {
             if (count == 0) list.removeAllViews()
             add(event, animate = true)
-            scroll.post { scroll.smoothScrollTo(0, list.height) }
+            scroll.post { if (Access.still) scroll.scrollTo(0, list.height) else scroll.smoothScrollTo(0, list.height) }
         }
         if (event is Protocol.Event.Said && event.speaker != "user") avatar.level = 1f
     }
