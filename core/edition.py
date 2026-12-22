@@ -26,12 +26,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 106                     # <- the only number to change at each update
+MARK_NUMBER = 107                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CVII", "date": "2026-12-22", "items": [
+        "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "
+        "it all together",
+        "Reminders on the phone for any date, once or repeating, or on arriving at or leaving a place it knows, with \"10 more minutes\"",
+        "Shopping lists on the phone, in step with the PC's list whenever the two are linked",
+        "\"What does this screenshot say?\": Jarvis can look at a photo or screenshot on the phone",
+        "\"Where were we?\" works on the phone while the PC is off, from the encrypted sync copy",
+        "Something you told the phone no longer disappears for a while when the sync copy is older than your last talk with the PC",
+    ]},
     {"version": "CVI", "date": "2026-12-22", "items": [
         "A new PC says what it can already see of you: the setup checklist now lists a OneDrive sync folder or daily "
         "backups from your other PC and the exact step to use them, instead of only \"sync is off\"",

@@ -43,8 +43,7 @@ object TriggerEngine {
             is Triggers.When.Time -> Triggers.Rule(id, Triggers.TIME, action, w.hour, w.minute, w.days)
             is Triggers.When.Place -> {
                 // a place is remembered by name: the first rule for it pins it to where the phone is now
-                val known = all(c).firstOrNull { it.isPlace && it.place.equals(w.place, ignoreCase = true) }
-                val (lat, lon) = if (known != null) known.lat to known.lon else (here(c) ?: return null to
+                val (lat, lon) = spot(c, w.place) ?: (here(c) ?: return null to
                     "The phone has no location right now. Allow Location for Jarvis and stand at ${w.place} to set it.")
                 Triggers.Rule(id, if (w.arrive) Triggers.ARRIVE else Triggers.LEAVE, action, place = w.place, lat = lat, lon = lon)
             }
@@ -52,6 +51,20 @@ object TriggerEngine {
         save(c, all(c) + rule)
         val warn = if (rule.isPlace && !backgroundLocation(c)) " Allow location \"all the time\" (PROTOCOLS) so it works with the screen off." else ""
         return rule to "Armed: ${Triggers.describe(rule)} → ${Triggers.describeAction(rule.action)}.$warn"
+    }
+
+    /** Where a named place is: from a rule that uses it, or remembered with "remember this place as…". */
+    fun spot(c: Context, place: String): Pair<Double, Double>? = all(c).firstOrNull { it.isPlace && it.place.equals(place, ignoreCase = true) }?.let { it.lat to it.lon }
+        ?: PhoneMemory.use(c) { b -> b.all().firstOrNull { it.key == "place_" + place.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_') } }?.let { Triggers.position(it.value) }
+
+    /** "When I get home, remind me to…": only for a place Jarvis knows, because it would otherwise mean here. */
+    fun remindAt(c: Context, whenText: String, what: String): PhoneActions.Result {
+        val w = Triggers.parseWhen(whenText) as? Triggers.When.Place ?: return PhoneActions.Result(false, "Say it as “arrive home” or “leave work”")
+        if (spot(c, w.place) == null) return PhoneActions.Result(false, "I don't know where ${w.place} is yet. When the user is there, they can say: remember this place as ${w.place}.")
+        val (rule, said) = add(c, whenText, Triggers.REMIND + what)
+        if (rule == null) return PhoneActions.Result(false, said)
+        return PhoneActions.Result(true, "Set for ${if (w.arrive) "arriving at" else "leaving"} ${w.place}: $what." +
+            if (backgroundLocation(c)) "" else " It needs Location \"all the time\" (PROTOCOLS) to work with the screen off.")
     }
 
     fun remove(c: Context, id: String): Boolean {
@@ -110,6 +123,11 @@ object TriggerEngine {
             if (now - Prefs(c).lastFired(r.id) < Triggers.PLACE_COOLDOWN_MS) return
         } else arm(c, r)                                   // the next one
         Prefs(c).setFired(r.id, now)
+        if (r.action.startsWith(Triggers.REMIND)) {
+            remove(c, r.id)
+            Reminders.show(c, Reminders.Item(r.id.hashCode() and 0xFFF or 0x4000, r.action.removePrefix(Triggers.REMIND), LocalDateTime.now()), late = false)
+            return
+        }
         val said = Quick.run(c, r.action, "trigger")
         note(c, r, said)
     }
