@@ -45,6 +45,7 @@ class Clock:
         self.after_move: list = []                    # called at once, e.g. by the microphone
         self.pausing: dict = {}                       # function -> how many of it wait for time to pass
         self.waiting: list = []                       # events somebody waits on with a time limit
+        self.wakes: dict = {}                         # each pause under way -> when it is over
         self._timers: list = []                       # (simulated monotonic, n, loop, future)
         self._n = 0
 
@@ -73,6 +74,14 @@ class Clock:
                 loop.call_soon_threadsafe(lambda f=fut: f.done() or f.set_result(None))
             except RuntimeError:
                 pass                                   # that loop has ended
+
+    def waking(self) -> bool:
+        """Did the last move end a pause whose code has not gone on yet? On a busy machine a thread
+        can take longer to wake than the test needs to move on by an hour."""
+        if self.real_time() - self.moves[-1][0] > 2:
+            return False                              # it never will (its loop has ended)
+        now = self.mono()
+        return any(end <= now for end in list(self.wakes.values()))
 
     def at(self, real: float) -> float:
         """What the simulated clock said at that real moment (file times)."""
@@ -108,8 +117,11 @@ class Clock:
             end, who = clock.mono() + seconds, sys._getframe(1).f_code.co_name
             with clock.moved:
                 clock.pausing[who] = clock.pausing.get(who, 0) + 1
+                me = object()
+                clock.wakes[me] = end
                 while (left := end - clock.mono()) > 0:
                     clock.moved.wait(left)
+                del clock.wakes[me]
                 clock.pausing[who] -= 1
 
         for name in ("localtime", "gmtime", "ctime"):
@@ -129,7 +141,9 @@ class Clock:
             if timeout is None or timeout < SHORT or not (timer or clock.mine(f)):
                 return real_wait(event, timeout)
             end = clock.mono() + timeout
+            me = object()
             with clock.moved:
+                clock.wakes[me] = end
                 clock.waiting.append(event)
             try:
                 while (left := end - clock.mono()) > 0 and not event.is_set():
@@ -137,6 +151,7 @@ class Clock:
             finally:
                 with clock.moved:
                     clock.waiting.remove(event)
+                    del clock.wakes[me]
             return event.is_set()
         threading.Event.wait = wait
 
@@ -149,6 +164,7 @@ class Clock:
                 clock._n += 1
                 clock.pausing[who] = clock.pausing.get(who, 0) + 1
                 heapq.heappush(clock._timers, (clock.mono() + seconds, clock._n, loop, fut))
+                clock.wakes[fut] = clock.mono() + seconds
             fallback = loop.call_later(seconds, lambda: fut.done() or fut.set_result(None))
             try:
                 await fut
@@ -156,6 +172,7 @@ class Clock:
                 fallback.cancel()
                 fut.cancel()
                 with clock.moved:
+                    clock.wakes.pop(fut, None)
                     clock.pausing[who] -= 1
             return result
 
@@ -353,6 +370,8 @@ class Remote:
         elif m["do"] == "net":
             self.net.online = m["online"]
         elif m["do"] == "busy":
+            if self.clock.waking():
+                return True
             a = sys.modules["core.addons"].assistant()
             if a is None:
                 return False

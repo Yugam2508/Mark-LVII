@@ -600,14 +600,15 @@ class World:
 
     def eventually(self, probe, what: str, seconds: float = PATIENCE):
         """Wait (real time) for something that needs no simulated time to pass."""
-        end = time.monotonic() + seconds
+        end, nap = time.monotonic() + seconds, 0.002
         while True:
             if (r := probe()) not in (None, False, [], {}):
                 return r
             if time.monotonic() > end:
                 raise AssertionError(f"at {self.now():%a %H:%M}, waited in vain for {what}\n" + "\n".join(
                     f"--- {p.name}\n{p.tail(15)}" for p in self.pcs.values() if p.running))
-            time.sleep(0.05)
+            time.sleep(nap)
+            nap = min(nap * 1.5, 0.05)
 
     def settle(self, seconds: float = PATIENCE) -> None:
         """Let answers that are under way finish."""

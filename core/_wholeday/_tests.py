@@ -38,6 +38,11 @@ def teach(w: World) -> None:
         return "Okay. " + await s.call("routines", {"action": "add", "kind": "say", "text": m[2],
                                                     "time": m[1], "days": [1, 2, 3, 4, 5]})
 
+    @g.on(r"every friday at (\d\d:\d\d) say (.+)")
+    async def _(s, m):
+        return "Okay. " + await s.call("routines", {"action": "add", "kind": "say", "text": m[2],
+                                                    "time": m[1], "days": [5]})
+
     @g.on(r"remember that my (.+) is (.+)")
     async def _(s, m):
         return "Okay. " + await s.call("save_memory", {"category": "notes", "key": m[1].replace(" ", "_"),
@@ -314,6 +319,32 @@ def day_lid_closed(w: World) -> None:
         woke = [s for t, s in pc.spoken if back <= t < back + timedelta(minutes=10) and "I heard" not in s]
         assert len(woke) <= 3, f"{len(woke)} things at once after waking: {woke}"
     no_pile_up(w, pc, threads)
+
+
+def day_week(w: World) -> None:
+    """A working week: the PC is on for two hours each morning, and off in between."""
+    pc = w.pc("g14", sync=False)
+    pc.start()
+    w.minutes(3)
+    pc.ask("every weekday at 08:30 say time for the stand-up")
+    pc.ask("every friday at 08:45 say send the weekly report")
+    pc.ask("remember that my sister is Priya")
+    for day in range(7):
+        w.until(9)
+        today = w.now().replace(hour=6)
+        weekday = w.now().weekday()
+        assert len(pc.reminded("time for the stand-up", today)) == (weekday < 5), (weekday, pc.spoken[-6:])
+        assert len(pc.reminded("send the weekly report", today)) == (weekday == 4), (weekday, pc.spoken[-6:])
+        greeted = [t for t, text in pc.spoken if t >= today and text.startswith("I heard: Greet the user")]
+        assert len(greeted) == 1, f"greeted at {greeted}"
+        assert "I heard" in pc.ask(f"talking about topic {day}")
+        assert pc.memory().get("sister") == "Priya"
+        pc.quit()
+        w.until(7, 50, each=86400)
+        pc.start()
+        w.minutes(3)
+    assert "topic 6" in w.gemini.live("g14").instructions or any(
+        "topic 6" in p for _, _, p in w.gemini.asked), "yesterday's conversation left no trace"
 
 
 # ── running them ─────────────────────────────────────────────────────────────
