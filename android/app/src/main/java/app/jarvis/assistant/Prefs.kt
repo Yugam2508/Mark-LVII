@@ -69,6 +69,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("acOn", false)
         set(v) = sp.edit().putBoolean("acOn", v).apply()
 
+    /** Where the weather is for when the phone doesn't know where it is; from the PC's settings. */
+    var homeCity: String
+        get() = sp.getString("homeCity", "") ?: ""
+        set(v) = sp.edit().putString("homeCity", v).apply()
+
+    /** When a PC last sent its memory over the link (epoch ms). */
+    var pcHeardAt: Long
+        get() = sp.getLong("pcHeardAt", 0L)
+        set(v) = sp.edit().putLong("pcHeardAt", v).apply()
+
     /** The automation triggers, as JSON (see [Triggers]). */
     var triggers: List<Triggers.Rule>
         get() = Triggers.fromJson(sp.getString("triggers", "[]"))

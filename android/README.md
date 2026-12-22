@@ -121,7 +121,14 @@ What to know:
 - **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back.
 - **Asks first**: calls, texts, WhatsApp and replies always wait for your yes. After Jarvis has read a message, notification, web page
   or screen, other actions wait too until you speak or type again.
-- **Not from here**: PC files and apps, email, calendar, focus sessions and home routines. Jarvis offers to leave those for the PC.
+- **Your day** (Mark CVII): "what's on tomorrow?", "put lunch with Sam on Friday at 1", "will it rain?", "show me my day". The calendar is
+  the one already on the phone (allow *Calendar* in PROTOCOLS); the weather is from Open-Meteo, for a position rounded to about a kilometre.
+- **Reminders** for any date, once or repeating, or "when I get home" once you have said "remember this place as home" there. They are
+  notifications (allow *Notifications*).
+- **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
+- **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
+- **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.
+- **Not from here**: PC files and apps, email, focus sessions and home routines. Jarvis offers to leave those for the PC.
 
 ## More it can do (asked on the PC or through the phone)
 Read and reply to WhatsApp/Telegram/Messages notifications, read your texts and call log, announce a ringing

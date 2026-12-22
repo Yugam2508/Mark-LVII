@@ -107,7 +107,10 @@ object Triggers {
     }
 
     /** The action as shown: local actions get a name, commands are quoted. */
-    fun describeAction(action: String): String = LOCAL[action] ?: "“$action”"
+    fun describeAction(action: String): String = LOCAL[action] ?: if (action.startsWith(REMIND)) "Reminder: ${action.removePrefix(REMIND)}" else "“$action”"
+
+    /** A one-off reminder tied to a place: the words after it are shown, and the rule is gone afterwards. */
+    const val REMIND = "remind:"
 
     /** The phone's own actions a trigger (or widget, tile, shortcut) can run without the PC. */
     val LOCAL = linkedMapOf(
@@ -120,12 +123,16 @@ object Triggers {
         "local:ring" to "Ringer on",
     )
 
+    /** The position in a remembered place's map link ("…?q=1.29,103.85"). */
+    fun position(text: String): Pair<Double, Double>? = Regex("(-?\\d{1,2}\\.\\d+),\\s*(-?\\d{1,3}\\.\\d+)").find(text)?.let { it.groupValues[1].toDouble() to it.groupValues[2].toDouble() }
+
     /** Words typed in the "Do" box that mean a local action. */
     fun parseAction(input: String): String {
         val t = input.trim()
         val l = t.lowercase().trimEnd('.', '!')
         return when {
             l.startsWith("local:") -> l
+            l.startsWith(REMIND) -> t
             l in listOf("digest", "notification digest", "notifications digest", "show digest", "my digest") -> "local:digest"
             l in listOf("dnd on", "do not disturb on", "do not disturb", "dnd") -> "local:dnd_on"
             l in listOf("dnd off", "do not disturb off") -> "local:dnd_off"

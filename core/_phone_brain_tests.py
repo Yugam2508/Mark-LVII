@@ -23,6 +23,7 @@ def main() -> int:
     said, handed = [], []
     with tempfile.TemporaryDirectory() as d, \
             mock.patch.object(mm, "MEMORY_PATH", Path(d) / "long_term.json"), \
+            mock.patch("plugins._life_store.folder", lambda: Path(d)), \
             mock.patch("core.transcript.append", lambda who, text: said.append((who, text))), \
             mock.patch("core.handoff.publish", lambda turns, **k: handed.append((turns, k)) or True):
         mm.update_memory({"notes": {"bin_day": "Tuesday"}, "identity": {"name": "Sam"}})
@@ -41,6 +42,16 @@ def main() -> int:
         check("the conversation is logged and handed over", said[:2] == [("You (on the phone)", "hi"), ("Jarvis (on the phone)", "Evening.")]
               and handed[0][1]["name"] == "phone")
         check("an empty or odd message changes nothing", pb.exchange({"changes": 5, "turns": "x", "last": "y"})["ack"] == 0)
+        shop = {"list_last": 2, "list_changes": [
+            {"id": 1, "op": "add", "list": "groceries", "items": ["2 litres milk", "eggs"]},
+            {"id": 2, "op": "add", "list": "hardware", "items": ["screws"]}, "junk", {"op": "add", "items": "x"}]}
+        for _ in range(2):
+            r2 = pb.exchange(shop)
+        check("shopping from the phone is added once", r2["lists"] == {"groceries": ["2 l milk", "eggs"], "hardware": ["screws"]} and r2["list_ack"] == 2)
+        r3 = pb.exchange({"list_last": 3, "list_changes": [{"id": 3, "op": "off", "list": "groceries", "items": ["2 l milk"]}]})
+        check("bought on the phone is ticked here", r3["lists"]["groceries"] == ["eggs"])
+        with mock.patch("plugins.shopping_list.from_phone", side_effect=OSError("locked")):
+            check("a list that can't be saved isn't acknowledged", "list_ack" not in pb.exchange(shop))
         check("no key in the answer", "gemini_api_key" not in json.dumps(r))
     return 1 if _failed else 0
 
