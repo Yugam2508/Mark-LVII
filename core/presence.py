@@ -55,7 +55,9 @@ def idle_seconds() -> float:
         info.cbSize = ctypes.sizeof(info)
         if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
             return 0.0
-        return (ctypes.windll.kernel32.GetTickCount() - info.dwTime) / 1000.0
+        # Both are unsigned 32-bit milliseconds, but ctypes reads the first as signed: without the
+        # mask this went negative (never idle) once Windows had been up for 25 days.
+        return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000.0
     except Exception:
         return 0.0
 

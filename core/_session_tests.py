@@ -276,6 +276,22 @@ def test_an_outage_and_back():
     assert "black holes" in str(third.sent), third.sent
 
 
+def test_repeated_setup_failures_wait_longer():
+    waits, real = [], asyncio.sleep
+
+    async def sleep(s, *a):
+        if s in (3, 6, 12, 24, 48, 60):
+            waits.append(s)
+            s = 0
+        await real(s, *a)
+
+    def until(j, o):
+        return len(waits) >= 7
+    with mock.patch.object(main.asyncio, "sleep", sleep):
+        _, _, ok = drive([api_error(1011, "Internal error encountered.") for _ in range(9)], until)
+    assert ok and waits[:7] == [3, 6, 12, 24, 48, 60, 60], waits
+
+
 # ── tools ────────────────────────────────────────────────────────────────────
 
 def test_server_is_heard_while_a_tool_works():
