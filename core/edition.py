@@ -26,12 +26,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 107                     # <- the only number to change at each update
+MARK_NUMBER = 108                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CVIII", "date": "2026-12-22", "items": [
+        "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
+        "Reminders set on the PC also reach you on the phone when that PC is off or out of reach at the time",
+        "\"I'll confirm with her first\" or \"why would you do it\" no longer counts as a yes to a waiting message or call, on the PC or the phone",
+    ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
         "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "
         "it all together",

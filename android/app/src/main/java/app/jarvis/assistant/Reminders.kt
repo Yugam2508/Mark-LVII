@@ -89,9 +89,17 @@ object Reminders {
         return l.filter { i -> val have = i.what.lowercase().split(Regex("[^\\p{L}\\p{N}]+")); w.all { it in have } }
     }
 
+    /** The PC's coming reminders, [{"what", "at": epoch seconds}], with numbers of their own so they never meet the phone's. */
+    fun pcItems(a: JSONArray, zone: ZoneId = ZoneId.systemDefault()): List<Item> = (0 until minOf(a.length(), 50)).mapNotNull { n ->
+        val o = a.optJSONObject(n) ?: return@mapNotNull null
+        val what = o.optString("what").trim(); val at = o.optLong("at")
+        if (what.isEmpty() || at <= 0) null else Item(PC_FIRST + n, what, LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond(at), zone))
+    }
+
     // ── on the phone ─────────────────────────────────────────────────────────
 
     private const val CHANNEL = "reminders"
+    private const val PC_FIRST = 9000
     const val FIRE = "app.jarvis.assistant.REMIND"
     const val SNOOZE = "app.jarvis.assistant.SNOOZE"
     const val DONE = "app.jarvis.assistant.REMIND_DONE"
@@ -100,6 +108,17 @@ object Reminders {
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences("jarvis_life", Context.MODE_PRIVATE)
     @Synchronized fun all(c: Context): List<Item> = fromJson(sp(c).getString("reminders", "[]")).sortedBy { it.at }
     private fun keep(c: Context, l: List<Item>) { sp(c).edit().putString("reminders", toJson(l)).commit() }
+
+    /** Copies of the PC's reminders, for when that PC is off at the time. */
+    fun pc(c: Context): List<Item> = fromJson(sp(c).getString("pc_reminders", "[]"))
+
+    @Synchronized fun fromPc(c: Context, a: JSONArray) {
+        val fresh = pcItems(a); val old = pc(c)
+        if (fresh == old) return
+        old.forEach { alarms(c)?.cancel(pending(c, it.id, FIRE)) }
+        sp(c).edit().putString("pc_reminders", toJson(fresh)).commit()
+        fresh.forEach { arm(c, it) }
+    }
 
     @Synchronized fun add(c: Context, what: String, at: LocalDateTime, repeat: String): Item {
         val n = sp(c).getInt("reminder_next", 1)
@@ -115,7 +134,7 @@ object Reminders {
     }
 
     /** After a restart or an update: alarms are set again, and what came due while the phone was off is shown now. */
-    @Synchronized fun armAll(c: Context) = all(c).forEach { arm(c, it) }
+    @Synchronized fun armAll(c: Context) = (all(c) + pc(c)).forEach { arm(c, it) }
 
     private fun alarms(c: Context) = c.getSystemService(AlarmManager::class.java)
 
@@ -135,8 +154,14 @@ object Reminders {
         val nm = c.getSystemService(NotificationManager::class.java)
         when (action) {
             FIRE -> {
-                val i = all(c).firstOrNull { it.id == id } ?: return
                 val now = LocalDateTime.now()
+                pc(c).firstOrNull { it.id == id }?.let { i ->
+                    if (i.at.isAfter(now.plusMinutes(1))) { arm(c, i); return }
+                    sp(c).edit().putString("pc_reminders", toJson(pc(c).filter { it.id != id })).commit()
+                    if (!Hub.connected) show(c, i, late = i.at.isBefore(now.minusMinutes(20)))   // linked: the PC says it
+                    return
+                }
+                val i = all(c).firstOrNull { it.id == id } ?: return
                 if (i.at.isAfter(now.plusMinutes(1))) { arm(c, i); return }       // the clock was moved back
                 val again = next(i, now)
                 keep(c, all(c).mapNotNull { if (it.id != id) it else again?.let { t -> it.copy(at = t) } })

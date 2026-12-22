@@ -58,6 +58,7 @@ object PhoneMemory {
         o.optJSONObject("ir")?.let { mergeIr(p, it) }
         // A PC from before Mark CVII says nothing about lists: the changes wait here until one does.
         o.optJSONObject("lists")?.let { l -> PhoneLists.use(c, change = true) { it.acknowledged(o.optInt("list_ack", 0)); it.replace(l) } }
+        o.optJSONArray("reminders")?.let { Reminders.fromPc(c, it) }
         o.optString("city").takeIf { it.isNotBlank() }?.let { p.homeCity = it }
         p.memorySyncedAt = System.currentTimeMillis()
         p.pcHeardAt = p.memorySyncedAt

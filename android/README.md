@@ -118,13 +118,13 @@ What to know:
 - **When Gemini can't be reached** Jarvis says why in the phone's built-in voice, because its own comes from Gemini.
 - **"Hey Jarvis"** is recognised on the phone (openWakeWord, about 4 MB downloaded once from its GitHub release; the model is licensed CC BY-NC-SA).
   Nothing is sent until it hears the phrase.
-- **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back.
+- **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back; while linked, changes on the PC follow within a minute.
 - **Asks first**: calls, texts, WhatsApp and replies always wait for your yes. After Jarvis has read a message, notification, web page
   or screen, other actions wait too until you speak or type again.
 - **Your day** (Mark CVII): "what's on tomorrow?", "put lunch with Sam on Friday at 1", "will it rain?", "show me my day". The calendar is
   the one already on the phone (allow *Calendar* in PROTOCOLS); the weather is from Open-Meteo, for a position rounded to about a kilometre.
 - **Reminders** for any date, once or repeating, or "when I get home" once you have said "remember this place as home" there. They are
-  notifications (allow *Notifications*).
+  notifications (allow *Notifications*). Reminders set on the PC show here too when that PC isn't linked at the time.
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.

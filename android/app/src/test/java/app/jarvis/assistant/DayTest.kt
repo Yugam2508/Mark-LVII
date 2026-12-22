@@ -48,6 +48,17 @@ class DayTest {
         assertEquals("Take the bins out, Thursday 24 December at 8:00 PM (weekly)", Reminders.say(l[1], today))
     }
 
+    @Test fun remindersFromThePc() {
+        val l = Reminders.pcItems(JSONArray("""[{"what":"Call mum","at":1798016400},{"what":"","at":5},{"what":"x"}]"""), java.time.ZoneOffset.UTC)
+        assertEquals(listOf(Reminders.Item(9000, "Call mum", at("2026-12-23T09:00"))), l)
+    }
+
+    @Test fun aPlanToConfirmIsNotAConfirmation() {
+        for (t in listOf("I'll confirm with her first", "I’ll confirm it later", "let me just confirm the address", "why would you do it")) assertNull(t, Approvals.verdict(t))
+        for (t in listOf("confirm", "yes go ahead", "can you send it", "send it please")) assertEquals(t, true, Approvals.verdict(t))
+        assertEquals(false, Approvals.verdict("don’t send it"))
+    }
+
     @Test fun calendarInWords() {
         val standup = Agenda.Event("Stand-up", at("2026-12-22T09:00"), at("2026-12-22T09:30"), false, "Room 2")
         val trip = Agenda.Event("Trip", at("2026-12-22T00:00"), at("2026-12-24T00:00"), true)
