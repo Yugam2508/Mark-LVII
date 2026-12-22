@@ -27,12 +27,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 131                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 133                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXXIII", "date": "2026-12-23", "items": [
+        "When Jarvis tells you about a new email while you're looking at a list, \"archive the second one\" still means the list you're looking at",
+        "\"Archive it\" straight after an email alert archives that one email",
+        "Nothing in an email or web page can switch off the home watch, your voice print, the network or USB watch, or roll Jarvis back, without your yes",
+        "Someone else speaking to Jarvis (once your voice print is set up) can only use general things: questions, weather, sums and music. Newer abilities such as the file finder, sleep log and home watch had been left open to them",
+        "Notes about your life say so when they came from something Jarvis read and not from you",
+    ]},
+    {"version": "CXXXII", "date": "2026-12-23", "items": [
+        "The brief before a meeting or class says what was agreed last time and which of your to-dos from it are still open; classes now find their emails by course code",
+        "Tell Jarvis what came out of a meeting, or say \"put the action items on my list\" after he took notes: your to-dos, what others owe you and the next date come up on one card and are added after one yes",
+        "When a meeting with other people ends he asks once, at a quiet moment, whether anything came out of it. Off switch: PLUGIN SETTINGS, MEETING BRIEFS",
+    ]},
     {"version": "CXXXI", "date": "2026-12-23", "items": [
         "On the phone without internet, spoken commands run at once, and Jarvis says why when one fails",
         "When Gemini goes away in the middle of something, the phone says what was already done, so you don't ask for it twice",
