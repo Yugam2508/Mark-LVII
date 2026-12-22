@@ -26,12 +26,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 114                     # <- the only number to change at each update
+MARK_NUMBER = 121                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CXXI", "date": "2026-12-22", "items": [
+        "What you ask Jarvis to forget stays forgotten when a phone that was out of reach comes back with something said before that, "
+        "and an old \"forget that\" from the phone no longer removes what you have told him since",
+        "If your devices each filed the same fact under their own spelling, the next change makes it one fact again",
+        "\"Sort out this email\": a meeting that moves keeps its length, an invite for several days covers all of them, and times in "
+        "Outlook invites from Europe, America and Australia are converted to yours",
+        "A reply panel that can't open no longer makes Jarvis lose track of what he has already told you",
+    ]},
     {"version": "CXIV", "date": "2026-12-22", "items": [
         "Security: an alert one PC passes to the other can no longer be taken for a command from your phone, whatever the email "
         "or event in it says",
