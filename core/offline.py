@@ -44,7 +44,7 @@ RECHECK_S = 3.0             # before a first failure is believed
 # (weather_report is not here: it answers from the last forecast it saw.)
 NETWORK_TOOLS = frozenset({
     "web_search", "flight_finder", "youtube_video", "send_message", "gmail_control",
-    "google_drive", "notion", "messaging", "spotify_control", "claude_web", "claude_code",
+    "google_drive", "notion", "calendar_control", "whatsapp_message", "markets", "spotify_control", "claude_web", "claude_code",
     "arxiv_watch", "paper_finder", "lit_review", "reference_check", "cab_fares",
     "travel_advisor", "deep_think", "game_updater", "manage_monitor", "wallpaper_daily",
     "dev_agent",

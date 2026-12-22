@@ -202,7 +202,13 @@ def test_git_history_names_nobody():
             assert "in sync" in a.sync()
             import jarvis_sync
             with a.on(), mock.patch("builtins.print"):
+                from core import single
+                with mock.patch.object(single, "running", lambda: True):
+                    assert jarvis_sync.scrub_history(yes=True) == 1       # its next round would undo it
+                with mock.patch.object(gitsync.DataRepo, "remote_commits", lambda self: 7):
+                    assert jarvis_sync.scrub_history(yes=True) == 1       # never "Done" on a kept history
                 assert jarvis_sync.scrub_history(yes=True) == 0
+            assert gitsync._run(["rev-list", "--count", "data"], remote).stdout.strip() == "1"
             log = gitsync._run(["log", "--all", "-p", "--format=%an %ae %cn %ce %B"], remote).stdout
         assert "jarvis@localhost" in log
         for private in ("example.edu", "Real Name", "SAMS-LAPTOP", "Mina"):

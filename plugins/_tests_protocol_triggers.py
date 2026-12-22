@@ -243,6 +243,8 @@ def test_runner():
     check("switched off while waiting: dropped quietly", P._start("p", t) and len(said) == 1)
     A.session = None
     check("no session: not started", P._start("p", t) is False)
+    A.session, A.can_phrase = object(), staticmethod(lambda: False)
+    check("offline with no local model: it waits instead of being lost", P._start("p", t) is False and len(said) == 1)
     addons._assistant = None
 
 

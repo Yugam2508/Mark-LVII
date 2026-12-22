@@ -260,12 +260,68 @@ def saved_weather() -> None:
         weather._cache.update(keep[2])
 
 
+async def notices() -> None:
+    """What Jarvis says by itself while only the command matcher is there."""
+    try:
+        import sounddevice  # noqa: F401
+    except Exception:                    # no PortAudio or no sound server (a CI runner)
+        from unittest import mock
+        sys.modules["sounddevice"] = mock.MagicMock(PortAudioError=type("PortAudioError", (Exception,), {}))
+    import main as app
+    from core import addons
+    from types import SimpleNamespace as NS
+    announced, sent = [], []
+
+    async def announce(text):
+        announced.append(text)
+
+    async def quiet(*a, **k):
+        pass
+
+    async def send(**k):
+        sent.append(k)
+    j = object.__new__(app.JarvisLive)
+    j._loop, j.session, j._engine = asyncio.get_running_loop(), NS(send_client_content=send), NS(announce=announce)
+    j._wait_quiet, j._offline_plan = quiet, offline.Plan(has_model=False)
+    saved = addons._player, addons._say, addons._assistant
+    addons.bind(say=j.plugin_say, assistant=j)
+    try:
+        j._routine_say("call mum")
+        check("instructions are refused, not lost", addons.say("tell them something") is False)
+        check("a fixed sentence still goes out", addons.tell("the door is open", "say it") is True)
+        try:
+            j._routine_prompt("write my report")
+            check("a routine that needs a model says it failed", False)
+        except RuntimeError:
+            check("a routine that needs a model says it failed", True)
+        await asyncio.sleep(0.05)
+        check("reminders are read out offline", announced == ["Reminder: call mum", "the door is open"], announced)
+        check("and nothing went to the matcher", sent == [])
+        j._offline_plan = offline.Plan(has_model=True)
+        check("a local model gets the instruction", addons.tell("x", "say x"))
+        await asyncio.sleep(0.05)
+        check("as before", len(sent) == 1 and len(announced) == 2)
+    finally:
+        addons._player, addons._say, addons._assistant = saved
+
+
+def tool_names() -> None:
+    import re
+    root = Path(__file__).resolve().parent.parent
+    text = "".join(p.read_text(encoding="utf-8", errors="replace")
+                   for p in [root / "main.py", *(root / "actions").glob("*.py"), *(root / "plugins").glob("*.py")])
+    names = set(re.findall(r"""["']name["']\s*:\s*["'](\w+)["']""", text))
+    check("every tool held back offline exists", offline.NETWORK_TOOLS <= names, offline.NETWORK_TOOLS - names)
+
+
 def main() -> int:
     commands()
     sentences()
     outages()
     plans()
     asyncio.run(conversation())
+    asyncio.run(notices())
+    tool_names()
     saved_weather()
     print(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED: ' + ', '.join(FAILS)}")
     return 1 if FAILS else 0

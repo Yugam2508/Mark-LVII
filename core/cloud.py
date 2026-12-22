@@ -105,9 +105,9 @@ WORKSPACE = BASE_DIR / "workspace"
 # which drive a desktop (open_app, file_controller, send_message, the screen,
 # the keyboard) are not "disabled" there, but absent.
 MANIFEST = (
-    "core/__init__.py", "core/cloud.py", "core/action_loader.py", "core/confirm.py",
-    "core/gemini.py", "core/lazyimport.py", "core/outcome.py", "core/plugin_loader.py",
-    "core/prompt.txt", "core/undo.py",
+    "core/__init__.py", "core/cloud.py", "core/action_loader.py", "core/code_checks.py", "core/confirm.py",
+    "core/gemini.py", "core/lazyimport.py", "core/offline.py", "core/outcome.py", "core/path_guard.py",
+    "core/plugin_loader.py", "core/prompt.txt", "core/undo.py",
     # the engines both bodies run
     "core/tasks/__init__.py", "core/tasks/agents.py", "core/tasks/brain.py",
     "core/tasks/desktop.py", "core/tasks/engine.py", "core/tasks/research.py",
@@ -118,11 +118,19 @@ MANIFEST = (
     "memory/__init__.py", "memory/config_manager.py", "memory/memory_manager.py",
     "actions/background_monitor.py", "actions/file_processor.py",
     "actions/system_monitor.py", "actions/web_search.py",
-    "plugins/__init__.py", "plugins/_telegram_ops.py", "plugins/telegram_remote.py",
+    "plugins/__init__.py",
     "providers/__init__.py", "providers/audio.py", "providers/base.py",
     "providers/llm_openai.py", "providers/registry.py", "providers/schema.py",
     "providers/tts_system.py",
 )
+
+# Sent when this copy of Jarvis has them. The server runs without them, minus Telegram.
+OPTIONAL = ("plugins/_telegram_ops.py", "plugins/telegram_remote.py")
+
+
+def _files() -> list[str]:
+    return list(MANIFEST) + [rel for rel in OPTIONAL if (BASE_DIR / rel).is_file()]
+
 
 # No PyQt6, sounddevice or pyautogui: nothing on the server has a screen.
 REQUIREMENTS = (
@@ -139,7 +147,7 @@ IMPORT_CHECK = (
     "core.tasks.brain", "core.tasks.engine", "core.tasks.research", "core.tasks.tools",
     "core.tasks.web", "core.routines.engine", "core.routines.rules",
     "actions.web_search", "actions.file_processor", "actions.background_monitor",
-    "plugins.telegram_remote", "providers.registry", "providers.llm_openai",
+    "providers.registry", "providers.llm_openai",
     "google.genai", "bs4", "requests", "pdfplumber", "cryptography", "psutil",
 )
 _IMPORT_CHECK_CODE = (
@@ -2758,7 +2766,7 @@ def install(port: int, host: str) -> None:
             "--shell", "/usr/sbin/nologin", SERVICE_USER)
 
     _say("▶ Code")
-    for rel in MANIFEST:
+    for rel in _files():
         target = dest / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(BASE_DIR / rel, target)
@@ -2807,7 +2815,7 @@ def install(port: int, host: str) -> None:
 
     _say("▶ Checking the installed code")
     check = _sh("sudo", "-u", SERVICE_USER, str(dest / ".venv/bin/python"), "-B", "-c", _IMPORT_CHECK_CODE,
-                *IMPORT_CHECK, cwd=str(dest), check=False, capture_output=True, text=True)
+                *IMPORT_CHECK, *[r[:-3].replace("/", ".") for r in _files() if r in OPTIONAL], cwd=str(dest), check=False, capture_output=True, text=True)
     if check.returncode:
         raise SystemExit("The installed code does not import, so the service was not restarted:\n"
                          + str(check.stderr or check.stdout or "")[-1500:]
@@ -2874,12 +2882,12 @@ def deploy(target: str, port: int, host: str, ssh_port: int, key: str = "") -> N
     with tempfile.TemporaryDirectory() as tmp:
         bundle = Path(tmp) / "jarvis-cloud.tgz"
         with tarfile.open(bundle, "w:gz") as tar:
-            for rel in MANIFEST:
+            for rel in _files():
                 data = (BASE_DIR / rel).read_bytes().replace(b"\r\n", b"\n")
                 info = tarfile.TarInfo(f"jarvis-src/{rel}")
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
-        _say(f"▶ Uploading {len(MANIFEST)} files to {target}")
+        _say(f"▶ Uploading {len(_files())} files to {target}")
         _sh("scp", "-P", str(ssh_port), *opts, str(bundle), f"{target}:/tmp/jarvis-cloud.tgz")
     args = f"install --port {int(port)}" + (f" --host {host}" if host else "")
     remote = ("set -e; rm -rf ~/jarvis-src; tar xzf /tmp/jarvis-cloud.tgz -C ~; "

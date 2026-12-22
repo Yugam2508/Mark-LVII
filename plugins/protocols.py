@@ -296,12 +296,12 @@ def _mine(protos: dict) -> list[tuple[str, dict]]:
 
 
 def _can_act() -> bool:
-    """Connected, and not in the middle of a sentence (Jarvis's or, just now, the user's to someone else)."""
+    """Connected to something that can follow the steps, and not in the middle of a sentence (Jarvis's or, just now, the user's to someone else)."""
     from core import addons, presence
     a = addons.assistant()
     if a is None or not getattr(a, "session", None):
         return False
-    if getattr(a, "_is_speaking", False):
+    if getattr(a, "_is_speaking", False) or not addons.can_phrase():
         return False
     return presence.state()[1] != "talking to someone else"
 
@@ -351,8 +351,8 @@ class _Runner:
                 self.waiting.pop(name)
                 from core import addons
                 addons.notice(f"Protocol {name} didn't run",
-                              f"It should have started {T.describe(t)}, but Jarvis wasn't connected or you were "
-                              f"talking. Say \"initiate {name} protocol\" to run it now.")
+                              f"It should have started {T.describe(t)}, but Jarvis wasn't connected, was offline "
+                              f"without a local model, or you were talking. Say \"initiate {name} protocol\" to run it now.")
 
 
 def _loop() -> None:

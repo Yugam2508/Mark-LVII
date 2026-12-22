@@ -215,6 +215,15 @@ class DataRepo:
               "origin", f"HEAD:refs/heads/{self.branch}"], self.folder, interactive=interactive)
         _run(["fetch", "--quiet", "origin"], self.folder, interactive=interactive, check=False)
 
+    def remote_commits(self) -> int:
+        """How many commits the data branch has on the remote, asked now. 0 when it can't tell."""
+        try:
+            _run(["fetch", "--quiet", "origin"], self.folder)
+            return int(_run(["rev-list", "--count", f"origin/{self.branch}"], self.folder,
+                            want_output=True).stdout.strip())
+        except (GitError, ValueError):
+            return 0
+
 
 def is_public_github(url: str) -> bool | None:
     """True when GitHub says anyone can see this repository, None when it can't tell."""
