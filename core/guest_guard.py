@@ -58,6 +58,7 @@ OUTWARD = frozenset({
     "updater", "selection_edit", "dictation", "writer", "computer_settings",
     "windows_control", "desktop_control", "code_helper", "game_updater",
     "operations", "protocols", "modes", "stay_silent", "voice_setup",
+    "pc_admin", "dev_tools",
 })
 
 # A turn-level verdict from the pipeline engine, which judges whole turns and so
