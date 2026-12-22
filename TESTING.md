@@ -429,6 +429,14 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       enough logged if you haven't kept a mood or sleep for two weeks.
 - [ ] "How are the markets?", "is volatility cheap?", "chart gold over a year", "tell me if the VIX goes above 25".
 
+## 7u. The research brief
+
+- [ ] "Watch arXiv for rough volatility", then "what's my research brief?". The first one takes up to a minute; it
+      lists papers with a reason for each, market moves, your data and your deadlines. Ask again: it's instant.
+- [ ] "Summarise the first one", "save number two" refer to the brief's papers.
+- [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
+- [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
+
 ## 8. Things from earlier versions still worth a run
 
 - [ ] Morning briefing (tomorrow morning), proactive email alerts with suggested replies.
