@@ -101,7 +101,7 @@ didn't and it goes into the next Mark.
 
 ## 8. Installing, updating and first run
 
-- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and a Mark number of 124 or more, and the last sync line starts with "in sync".
+- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and the newest Mark number, and the last sync line starts with "in sync".
 - [ ] New PC: "BRING EVERYTHING OVER" with the laptop's passphrase. Jarvis starts without asking for a key and knows you.
 - [ ] F1, type "phone": everything it can do with the phone. Ask "what can you do with my papers?".
 - [ ] Ctrl+K → Setup checklist: the buttons do what they say.

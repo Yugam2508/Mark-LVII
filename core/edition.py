@@ -8,9 +8,10 @@ YUGAM EDITION"), the status bar, the WHAT'S NEW panel that opens once after each
 update (and when the header label is clicked), and to the assistant itself
 through plugins/about_jarvis.py, so "what's new?" has a real answer.
 
-To release: raise MARK_NUMBER by one, set DATE, and put a new entry at the top
-of CHANGELOG with "version": MARK. (Entries before Mark LVIII keep their old
-"1.x" numbers.)
+To release: put a few bullets in changes/<name>.md and leave this file alone. When
+the pull request is merged, core/changes.py raises MARK_NUMBER, sets DATE and adds
+the entry at the top of CHANGELOG (see changes/README.md). (Entries before Mark
+LVIII keep their old "1.x" numbers.)
 """
 from __future__ import annotations
 
@@ -26,24 +27,15 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 124                     # <- the only number to change at each update
+MARK_NUMBER = 123                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXXIV", "date": "2026-12-23", "items": [
-        "One line in PowerShell now installs, updates or repairs Jarvis, however old the copy is. It asks everything at the start, keeps "
-        "your settings, sets code you changed aside instead of stopping, and syncs at the end",
-        "A new PC needs only your sync passphrase: press BRING EVERYTHING OVER on the first screen and memory, settings and keys "
-        "arrive, the Gemini key included",
-        "F1 now lists every ability, over 200 things to say in 20 topics, and searches them. Ask \"what can you do with my papers?\" for one topic",
-        "The setup checklist has buttons that fix things, shows the version, and says when readable old copies of your memory are "
-        "still on GitHub",
-        "A wrong sync passphrase is asked for again. It used to be saved, and Jarvis then said it was connected",
-        "A mistyped Gemini key is caught on the first screen, with the reason",
-        "python setup.py and jarvis_sync.py always use Jarvis's own Python, so packages no longer land in the wrong one",
-        "Faster spoken replies work without a separate step: setup now installs faster-whisper, and carries on with a note if that fails",
+    {"version": "CXXIII", "date": "2026-12-23", "items": [
+        "Updates reach you sooner: changes made at the same time no longer wait for each other over the Mark number, and their checks run faster",
+        "When the phone sends the AC two commands in quick succession, the hub hears them in the right order, so it no longer thinks the AC is off when it is on",
     ]},
     {"version": "CXXII", "date": "2026-12-23", "items": [
         "The MEMORY panel has a search box, and \"show me what you remember about Ayse\" opens it already filled in",
