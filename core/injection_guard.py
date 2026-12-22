@@ -52,6 +52,7 @@ OWN = frozenset({
     "scheduled", "screentime", "self-check", "spotify", "startupapps", "study", "system", "task",
     "todo", "topresourceusersoffer", "trips", "goals", "user", "wallpaper", "watch", "watchlist",
     "contacts", "phone", "wifi", "wifinetworks", "wifipassword", "windows", "windowtitle", "winget", "yournotes",
+    "plan", "review", "patterns", "alerts", "dayslogged",
 })
 # Looking at the screen comes before most clicks, so by itself it does not question the mouse.
 SCREEN = frozenset({"screen", "windowtext", "window_text", "phonescreen"})
@@ -296,7 +297,7 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "file_processor": _in("run", "test"),
     "background_tasks": _in("start", "steer"),
     "routines": _in("add", "update"),
-    "protocols": _in("create", "add_step"),
+    "protocols": _in("create", "add_step", "start_when"),
     "home_routines": _in("create", "add_step", "set_time", "set_trigger"),
     "device_link": _in("send"),
     "personality": _in("adjust"),
