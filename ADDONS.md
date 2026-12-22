@@ -221,13 +221,13 @@ data. A new PC pulls everything before Jarvis even starts, so there is nothing t
 
 Once, on GitHub: make Mark-LVII **private** (the repository → **Settings** → **General** →
 **Danger Zone** → **Change visibility**). `connect` checks this and refuses a public repository. A fork can't be made private; to
-sync through it anyway, add `--allow-public` (memory and settings are then readable by anyone,
-keys stay encrypted, and the passphrase must be at least 12 characters).
+sync through it anyway, add `--allow-public`: everything is encrypted with your passphrase, which
+must be at least 12 characters because it is then all that protects it.
 Then, with Jarvis closed, in the Mark LVII folder:
 
 1. **On the computer that is already set up** (the G14):
    `python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git`
-   Pick a sync passphrase when it asks. It encrypts your API keys and tokens on the way to
+   Pick a sync passphrase when it asks. It encrypts everything on the way to
    GitHub; the passphrase itself never leaves the computer. Git opens a browser window to sign
    in to GitHub the first time.
 2. **On the other PC:** `git clone https://github.com/Yugam2508/Mark-LVII`, run
