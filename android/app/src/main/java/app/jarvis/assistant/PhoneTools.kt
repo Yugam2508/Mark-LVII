@@ -77,6 +77,9 @@ object PhoneTools {
         Tool("forget", "Delete something from memory when the user asks.", listOf(s("what", "What to forget"))),
         Tool("remember_place", "Remember the spot where the phone is now, e.g. where the car is parked.", listOf(s("name", "What to call it"))),
         Tool("find_place", "Where a remembered spot is, with a map link.", listOf(s("name", "What it was called"))),
+        Tool("now_playing", "What is playing on this phone: app, title, artist.", listOf()),
+        Tool("photos_to_pc", "Send the phone's latest photos or screenshots to the PC in full quality. They wait if the PC is away. Other files: the user shares them to Jarvis from any app.", listOf(i("count", "How many, 1-20", false), s("kind", "Which", false, "camera", "screenshots"))),
+        Tool("carry_on_at_pc", "Move this conversation to the PC when the user asks to carry on there. Only works while the PC is reachable.", listOf()),
         Tool("pc_conversation", "What was said between the user and you on their PC in the last half hour. Use it when they carry on with something you know nothing about, or ask where you were.", listOf()),
         Tool("leave_for_pc", "Leave something only the PC can do (files, PC apps, email, focus sessions). It runs when the PC is next reachable. Offer this; use it when the user agrees or asks.", listOf(s("command", "The request, complete in itself"))),
     )
@@ -133,8 +136,12 @@ object PhoneTools {
             "remember_place" -> place(c, a.optString("name"))
             "find_place" -> PhoneMemory.use(c) { b -> b.recall("place " + a.optString("name"), 20).firstOrNull { it.key.startsWith("place_") && it.key.contains(key(a.optString("name"))) } }
                 ?.let { done("${it.value} (saved ${it.updated})") } ?: failed("No place saved by that name")
+            "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
+            "carry_on_at_pc" -> if (Hub.connected) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
-            "reminders" -> Reminders.all(c).let { l -> done(if (l.isEmpty()) "No reminders are set" else l.joinToString("\n") { "${it.id}. ${Reminders.say(it, LocalDate.now())}" }) }
+            "reminders" -> { val now = LocalDateTime.now()
+                val l = Reminders.all(c).map { "${it.id}. ${Reminders.say(it, now.toLocalDate())}" } + Reminders.pc(c).filter { it.at.isAfter(now) }.map { "From the PC: ${Reminders.say(it, now.toLocalDate())}" }
+                done(l.joinToString("\n").ifEmpty { "No reminders are set" }) }
             "reminder_remove" -> Reminders.all(c).let { l -> Reminders.find(l, a.optString("what")) }.let { hit -> when {
                 hit.isEmpty() -> failed("No reminder matches that")
                 hit.size > 1 -> failed("Several match. Ask which, and use its number: " + hit.joinToString("; ") { "${it.id}. ${Reminders.say(it, LocalDate.now())}" })
@@ -173,7 +180,7 @@ object PhoneTools {
             when (val p = pick(who, (0 until found.length()).map { found.getJSONObject(it).let { o -> o.optString("name") to o.optString("number") } })) {
                 is Pick.One -> p.name to p.number.filter { it.isDigit() || it == '+' }
                 is Pick.Many -> return failed("Several people match. Ask which: " + p.names.joinToString(", "))
-                Pick.None -> return failed("Nobody called $who in the contacts")
+                Pick.None -> return failed("Nobody called $who in the contacts. If that is a relation, like a sister, look up the name with recall and try that")
             }
         }
         val args = JSONObject().put("number", number).put("message", message)
@@ -263,7 +270,7 @@ object PhoneTools {
         }
         val w = weather(c, day.toString(), "")
         if (w.optString("status") == "done") out += w.optString("text")
-        Reminders.all(c).filter { it.at.toLocalDate() == day }.takeIf { it.isNotEmpty() }?.let { l -> out += "Reminders: " + l.joinToString("; ") { "${Days.clock(it.at.toLocalTime())} ${it.what}" } }
+        (Reminders.all(c) + Reminders.pc(c)).filter { it.at.toLocalDate() == day && (day != today || it.at.isAfter(LocalDateTime.now())) }.sortedBy { it.at }.takeIf { it.isNotEmpty() }?.let { l -> out += "Reminders: " + l.joinToString("; ") { "${Days.clock(it.at.toLocalTime())} ${it.what}" } }
         PhoneLists.use(c) { b -> b.lists.values.sumOf { it.size } }.let { if (it > 0) out += "$it ${if (it == 1) "thing" else "things"} to buy" }
         return done(out.joinToString("\n"))
     }
@@ -298,7 +305,10 @@ object PhoneTools {
         val button = listOf(want, "temp_$want", "power").firstOrNull { buttons.has(it) && (it != "power" || want in setOf("on", "off", "power")) }
             ?: return failed("The $dev remote has no $want. It has: " + buttons.keys().asSequence().joinToString(", "))
         val r = PhoneActions.run(c, "ir_send", JSONObject().put("code", buttons.getString(button)).put("repeat", a.optInt("repeat", 1)))
-        if (r.ok && dev == "ac") { p.acOn = button != "off"; HudWidget.refresh(c) }
+        if (r.ok && dev == "ac") {
+            p.acOn = button != "off"; HudWidget.refresh(c)
+            Hub.sendRaw(HomePage.acSent(button, System.currentTimeMillis()), queue = true)   // the PC keeps the AC's state and its hours
+        }
         return if (r.ok) done("Sent ${button.removePrefix("temp_")} to the ${if (dev.length <= 3) dev.uppercase() else dev.replace('_', ' ')}" + if (button == "power" && want != "power") ". It is one power button, so it may have done the opposite" else "") else failed(r.text)
     }
 
@@ -310,6 +320,7 @@ object PhoneTools {
         val p = Prefs(c); val ir = p.irCodes
         (ir.optJSONObject(dev) ?: JSONObject().also { ir.put(dev, it) }).put(button, code)
         p.irCodes = ir
+        Hub.sendRaw(HomePage.irSaved(dev, button, code), queue = true)
         return done("Saved $button for the $dev")
     }
 

@@ -3,6 +3,7 @@ plugins/deadline_radar.py — submission deadlines with the right time zone, cou
 
     "The ICML abstract is due 23 January at 23:59 AoE"   action=add title="ICML abstract" due="2027-01-23 23:59" tz=AoE
     "Add the full paper a week later, same venue"        action=add title="ICML full paper" venue=ICML due=...
+    "Remind me before the next CPI" / "the Fed decision"  action=add title="US CPI" (no date: the release calendar has it)
     "What deadlines have I got?"                         action=list
     "How long until the ICML paper?"                     action=list query=ICML
     "Plan backwards from the ICML paper"                 action=plan query=ICML
@@ -42,7 +43,7 @@ FILE = "Deadlines.json"
 EMPTY = {"deadlines": []}
 NUDGES_H = [30 * 24, 14 * 24, 7 * 24, 3 * 24, 24, 6, 1]
 KINDS = ("abstract", "paper", "camera-ready", "rebuttal", "review", "grant", "proposal", "thesis",
-         "journal", "poster", "talk", "registration", "report", "application", "other")
+         "journal", "poster", "talk", "registration", "report", "application", "release", "other")
 _lock = threading.Lock()
 
 UTC = dt.timezone.utc
@@ -225,7 +226,8 @@ def upcoming(days: int = 3650, data: dict | None = None, now: dt.datetime | None
     now = now or _now()
     data = data or _load()
     out = [r for r in data["deadlines"] if not r.get("done")
-           and _due(r) - now <= dt.timedelta(days=days) and _due(r) - now > dt.timedelta(days=-3)]
+           and _due(r) - now <= dt.timedelta(days=days)
+           and _due(r) - now > dt.timedelta(days=0 if r.get("kind") == "release" else -3)]      # a release is never overdue
     return sorted(out, key=_due)
 
 
@@ -251,6 +253,32 @@ def add(title: str, due: str, tz: str = "", venue: str = "", kind: str = "", url
            "nudged": _sent_for((when - now).total_seconds() / 3600)}
     with _lock:
         data = _load()
+        data["deadlines"].append(rec)
+        _save(data)
+    return rec
+
+
+def add_release(text: str, now: dt.datetime | None = None) -> dict | None:
+    """The next economic release that `text` names, as an entry that nudges a day and an hour before.
+    None when it names none, or its date isn't known."""
+    from plugins import _econ_calendar as ec
+    now = now or _now()
+    if re.search(r"(?i)\b(abstract|paper|grant|proposal|thesis|poster|talk|application|submission|essay|chapter)s?\b", text):
+        return None                             # "the inflation paper" is the user's own deadline
+    key = ec.match(text)
+    e = ec.following(key, now) if key else None
+    if e is None:
+        return None
+    with _lock:
+        data = _load()
+        same = next((r for r in data["deadlines"] if r.get("release") == e["id"] and not r.get("done")), None)
+        if same:
+            return same
+        hours = (e["at"] - now).total_seconds() / 3600
+        rec = {"id": uuid.uuid4().hex[:8], "title": e["name"], "venue": "", "kind": "release", "release": e["id"],
+               "due": e["at"].isoformat(), "tz": "your time", "url": "", "notes": "", "done": False,
+               "added": now.isoformat(timespec="seconds"),
+               "nudged": [h for h in NUDGES_H if h not in (24, 1) or h >= hours]}
         data["deadlines"].append(rec)
         _save(data)
     return rec
@@ -335,7 +363,12 @@ def check_once() -> int:
         text = f"{left} left — {when_text(rec)}" + (f"\n{rec['url']}" if rec.get("url") else "")
         try:
             from core import addons
-            instruction = ("[SYSTEM] A submission deadline the user is tracking is getting close. In one "
+            release = rec.get("kind") == "release"
+            if release:
+                title, text = f"Coming out · {rec['title']}", f"in {left} — {when_text(rec)}"
+            instruction = (("[SYSTEM] The user asked to be reminded of an economic release. In one sentence tell them how long "
+                            "until it is out:\n") if release else
+                           "[SYSTEM] A submission deadline the user is tracking is getting close. In one "
                            "sentence tell them how long is left and when it is due in their time:\n"
                            + outcome.untrusted("deadline", f"{rec['title']} — {left} left — {when_text(rec)}"))
             addons.notify(title, text, instruction, urgent=h <= 6, kind="deadline",
@@ -365,7 +398,7 @@ def briefing_lines(now: dt.datetime | None = None) -> list[str]:
         if delta.total_seconds() < 0:
             out.append(f"Overdue: {r['title']} (was due {when_text(r)})")
         else:
-            out.append(f"Deadline: {r['title']} in {left_text(delta)}, due {when_text(r)}")
+            out.append(f"{'Coming out' if r.get('kind') == 'release' else 'Deadline'}: {r['title']} in {left_text(delta)}, due {when_text(r)}")
     return out
 
 
@@ -388,7 +421,8 @@ PLUGIN = {
         "the user's own time, automatic reminders at 30/14/7/3/1 days and 6/1 hours, and a backwards "
         "prep plan. Actions: add, list, plan, done, move, remove. If the user names a conference "
         "without giving the date, look it up with web search first, then add it with the official "
-        "time zone. For ordinary calendar events or birthdays use calendar_control or important_dates."
+        "time zone. To be reminded of the next Fed decision, CPI, PPI, PCE, jobs or GDP release, add it with only a "
+        "title: the date is known. For ordinary calendar events or birthdays use calendar_control or important_dates."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -429,6 +463,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     query = str(p.get("query") or "")
     try:
         if action == "add":
+            if not str(p.get("due") or "").strip():
+                rel = add_release(str(p.get("title") or query))
+                if rel:
+                    return f"I'll remind you before the {rel['title']}: {when_text(rel)}, {left_text(_due(rel) - _now())} from now."
             rec = add(str(p.get("title") or query), str(p.get("due") or ""), str(p.get("tz") or ""),
                       str(p.get("venue") or ""), str(p.get("kind") or ""), str(p.get("url") or ""))
             left = _due(rec) - _now()

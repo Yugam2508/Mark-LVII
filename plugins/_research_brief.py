@@ -4,6 +4,7 @@ plugins/_research_brief.py — the day's research and markets brief, from the to
     papers      new arXiv papers on the followed topics (arxiv_watch), the few closest to what the user is
                 working on, each with a line on why
     markets     moves that are large for that asset, and the state of volatility, rates and credit (markets)
+    economy     Fed decisions, inflation, jobs and GDP: what came out and what is coming (_econ_calendar)
     data        runs logged in the lab notebook, analysed files that changed (data_lab), finished research tasks
     deadlines   the next two weeks (deadline_radar) and whether the writing is on pace (writing_progress)
 
@@ -166,6 +167,18 @@ def _markets(missing: list[str], known: set[str]) -> tuple[list[str], list[str],
     return lines, loud, [r["key"] for r in s["regime"] if r["flag"]]
 
 
+def _releases(reported: set[str]) -> tuple[list[str], list[str], list[str]]:
+    """(lines, the ones worth a headline, ids of the results told)."""
+    from plugins import _econ_calendar as ec
+    b = ec.brief(reported)
+    lines = [x for _, x in b["out"]] + b["waiting"] + [f"Coming up: {x}" for x in b["soon"]]
+    if b["week"]:
+        lines.append("Later this week: " + "; ".join(b["week"]))
+    if ec.known_until() - dt.date.today() < dt.timedelta(days=60):
+        lines.append(f"Jarvis's list of Fed meetings ends on {ec.known_until():%d %B %Y} and needs an update")
+    return lines, [x for _, x in b["out"]] + b["soon"], [i for i, _ in b["out"]]
+
+
 def _data(since: dt.datetime) -> list[str]:
     from plugins import data_lab, lab_notebook
     out = lab_notebook.recent_lines(since) + data_lab.changed_files()
@@ -182,7 +195,7 @@ def _deadlines() -> tuple[list[str], str]:
     """(lines, the most urgent one when it is within three days)."""
     from plugins import deadline_radar as dr, writing_progress as wp
     now = dr._now()
-    rows = dr.upcoming(14, now=now)[:6]
+    rows = [r for r in dr.upcoming(14, now=now) if r.get("kind") != "release"][:6]    # those are under Economy
     urgent = next((dr._line(r, now) for r in rows if dr._due(r) - now <= dt.timedelta(days=3)), "")
     return [dr._line(r, now) for r in rows] + wp.briefing_lines(), urgent
 
@@ -198,9 +211,11 @@ def get(day: dt.date | None = None) -> dict | None:
     return next((b for b in reversed(_load()["briefs"]) if b.get("date") == want), None)
 
 
-def _headline(urgent: str, loud: list[str], picks: list[dict], data: list[str]) -> str:
+def _headline(urgent: str, econ: list[str], loud: list[str], picks: list[dict], data: list[str]) -> str:
     """At most two things, the most pressing first. '' on a quiet day."""
     parts = [f"deadline: {urgent}"] if urgent else []
+    if econ:
+        parts.append(f"economy: {econ[0]}")
     if loud:
         parts.append(f"markets: {loud[0]}")
     if picks:
@@ -223,6 +238,7 @@ def build(now: dt.datetime | None = None) -> dict:
             since = max(dt.datetime.fromisoformat(before[-1]["built"]), now - dt.timedelta(days=7))
         shown = {p["id"] for b in before for p in b.get("papers", [])}
         known = set(before[-1].get("flags", [])) if before else set()
+        reported = {i for b in before for i in b.get("releases", [])}
         missing: list[str] = []
         got: dict = {}
 
@@ -235,22 +251,26 @@ def build(now: dt.datetime | None = None) -> dict:
                 got[name] = empty
         jobs = [threading.Thread(target=part, args=a, daemon=True) for a in (
             ("papers", lambda: _papers(shown, missing), ([], [])), ("markets", lambda: _markets(missing, known), ([], [], [])),
+            ("economic releases", lambda: _releases(reported), ([], [], [])),
             ("data", lambda: _data(since), []), ("deadlines", _deadlines, ([], "")))]
         for t in jobs:
             t.start()
         end = time.monotonic() + 150
         for t in jobs:
             t.join(max(0.0, end - time.monotonic()))
-        for name, empty in (("papers", ([], [])), ("markets", ([], [], [])), ("data", []), ("deadlines", ([], ""))):
+        for name, empty in (("papers", ([], [])), ("markets", ([], [], [])),
+                            ("economic releases", ([], [], [])), ("data", []), ("deadlines", ([], ""))):
             if name not in got:
                 missing.append(name)
                 got[name] = empty
         (paper_lines, picks), (market_lines, loud, flags) = got["papers"], got["markets"]
+        econ_lines, econ_loud, told = got["economic releases"]
         deadline_lines, urgent = got["deadlines"]
-        sections = [("Deadlines and writing", deadline_lines), ("Papers", paper_lines), ("Markets", market_lines),
+        sections = [("Deadlines and writing", deadline_lines), ("Papers", paper_lines),
+                    ("Economy", econ_lines), ("Markets", market_lines),
                     ("Your data", got["data"])]
         brief = {"date": today, "built": now.isoformat(timespec="seconds"), "tries": int(old.get("tries") or 0) + 1,
-                 "headline": _headline(urgent, loud, picks, got["data"]), "missing": sorted(set(missing)), "flags": flags,
+                 "headline": _headline(urgent, econ_loud, loud, picks, got["data"]), "missing": sorted(set(missing)), "flags": flags, "releases": told,
                  "sections": [{"title": t, "lines": ls} for t, ls in sections if ls],
                  "papers": [{k: p.get(k) for k in ("id", "title", "authors", "summary", "published", "category", "url")}
                             for p in picks]}

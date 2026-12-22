@@ -248,6 +248,8 @@ def test_checkup_duplicates_conflicts_stale_and_answers():
     assert r["conflicts"] and r["duplicates"]
     stale_keys = [k for _c, k, _v, _w in r["stale"]]
     assert "japan" in stale_keys and "gre_prep" in stale_keys
+    before = checkup.question_of_the_day(TODAY - dt.timedelta(days=1))
+    assert before and "Delft" in before and "Singapore" in before      # a conflict comes first
     q = checkup.question_of_the_day()
     assert q and "Japan" in q
     assert checkup.question_of_the_day() is None            # one a day

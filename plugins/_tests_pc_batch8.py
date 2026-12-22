@@ -58,7 +58,7 @@ class FakeWindows:
             return [dict(s) for s in self.services]
         if "Get-ScheduledTask" in script:
             return [dict(t) for t in self.tasks]
-        if "Get-NetIPConfiguration" in script:
+        if "Get-NetRoute" in script:
             return [{"Index": 7, "Name": "Wi-Fi", "Servers": self.servers}]
         raise AssertionError(script)
 

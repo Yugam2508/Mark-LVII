@@ -70,7 +70,12 @@ One Jarvis, not two. While the app is paired and listening:
 - Pairs with a PC (address + the key from **Remote Control**), and remembers the phone.
 - The MK HUD above: the core, the conversation (long-press to copy it), a box to type in, and a press-and-hold
   ring when something you asked for needs your OK (also as a lock-screen notification).
-- **Share → Jarvis (to my PC)** from any app: text goes on the PC clipboard, links open on the PC.
+- **Share → Jarvis (to my PC)** from any app: text goes on the PC clipboard, links open on the PC, and photos,
+  documents and any other files (up to 500 MB each) land in its uploads folder. They wait on the phone until the PC is there.
+- **From the PC**: "send that to my phone" saves the file in Download/Jarvis; a notification opens it.
+- **SYSTEMS → Now playing**: what the PC and the phone are playing, with buttons. The phone's own players need notification access.
+- **Carry on here / at the PC**: "carry on on my phone" moves the talk here (one tap when the app is closed, because Android
+  keeps the microphone closed for apps in the background); **Carry on at PC** moves it back.
 - Replies are Jarvis's own voice, played on the phone (see above), and shown as text.
 - Registers as an assistant: Settings → Apps → Default apps → **Digital assistant app** → Jarvis.
   Long-press power (or your assist gesture) then opens it over whatever you're doing and starts listening.
@@ -115,16 +120,17 @@ What to know:
 - **Spoken commands** (Android 13+, *Quick spoken commands* in PROTOCOLS): the first sentence after "Hey Jarvis" is also heard by Android's
   on-device speech recognition. A clear command that shows for itself runs by rule and Gemini never gets the sentence; you hear two short
   notes. Everything else goes to Gemini with nothing lost (`FirstWords.kt`, `QuickEar.kt`). Without that recogniser, all speech goes to Gemini.
-- **When Gemini can't be reached** Jarvis says why in the phone's built-in voice, because its own comes from Gemini.
+- **When Gemini can't be reached** Jarvis says why in the phone's built-in voice, because its own comes from Gemini. Spoken commands still run
+  then (timers, reminders, "what's my battery", "call mum") and are answered in that voice.
 - **"Hey Jarvis"** is recognised on the phone (openWakeWord, about 4 MB downloaded once from its GitHub release; the model is licensed CC BY-NC-SA).
   Nothing is sent until it hears the phrase.
-- **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back.
+- **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back; while linked, changes on the PC follow within a minute.
 - **Asks first**: calls, texts, WhatsApp and replies always wait for your yes. After Jarvis has read a message, notification, web page
   or screen, other actions wait too until you speak or type again.
 - **Your day** (Mark CVII): "what's on tomorrow?", "put lunch with Sam on Friday at 1", "will it rain?", "show me my day". The calendar is
   the one already on the phone (allow *Calendar* in PROTOCOLS); the weather is from Open-Meteo, for a position rounded to about a kilometre.
 - **Reminders** for any date, once or repeating, or "when I get home" once you have said "remember this place as home" there. They are
-  notifications (allow *Notifications*).
+  notifications (allow *Notifications*). Reminders set on the PC show here too.
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.

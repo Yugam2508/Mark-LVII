@@ -428,6 +428,18 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] "Add Frieren, anime, from Sam" → "something light for tonight, 50 minutes"; "I'm on S2E5 of Severance";
       "finished Dune, 9 out of 10"; "watchlist stats".
 
+## 7u. Phone and PC together (Mark CXV)
+
+- [ ] On the phone, share a photo to Jarvis → "Sending … to your PC", a card on the PC, and "open what I just sent" opens it.
+- [ ] "Send my last download to my phone" → a notification on the phone; tap it → the file opens. It is in Download/Jarvis.
+- [ ] Turn the phone's Wi-Fi and data off, send another → Jarvis says it goes when the phone is back; turn them on → it arrives.
+- [ ] Put a file in Downloads\JARVIS To Phone → it goes within ten seconds and moves to "Sent".
+- [ ] "Get my last three photos off my phone" (allow Photos in the app first) → three cards.
+- [ ] Play something on the PC, open SYSTEMS on the phone → it shows with its position; pause and next work. The same for Spotify on the
+      phone, once "Read notifications" is allowed.
+- [ ] "Carry on on my phone" with the app open → the phone listens at once. With the app closed → tap "Carry on here".
+- [ ] On the phone: SYSTEMS → Carry on at PC → the PC says one line that shows it has the thread.
+
 ## 7t. Protocols that start by themselves, day plans, reviews, markets (Mark CII)
 
 - [ ] "Create a writing protocol: open Notion and play focus music", then "run it whenever I open Notepad".
@@ -447,6 +459,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] "Summarise the first one", "save number two" refer to the brief's papers.
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
 - [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
+- [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are
+      your own. The brief has an Economy part when something came out or is coming this week.
 
 ## 8. Things from earlier versions still worth a run
 

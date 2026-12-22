@@ -26,17 +26,80 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 111                     # <- the only number to change at each update
+MARK_NUMBER = 118                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXI", "date": "2026-12-23", "items": [
+    {"version": "CXVIII", "date": "2026-12-23", "items": [
         "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",
         "\"Tell me if Sarah hasn't replied by Friday\": Jarvis checks at 17:00 that day, speaks up only if there is no answer, and "
         "offers to draft a nudge. An automatic \"I'm away\" doesn't count as an answer",
         "A reply drafted after your own last email goes to the person you wrote to, not back to you",
+    ]},
+    {"version": "CXVII", "date": "2026-12-22", "items": [
+        "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
+        "Reminders set on the PC also show on the phone, so they reach you when you are out or that PC is off",
+        "\"I'll confirm with her first\" or \"why would you do it\" no longer counts as a yes to a waiting message or call, on the PC or the phone",
+        "On the phone, \"call mum\" and \"text Asha saying I'm late\" are put up for your yes at once, without Gemini. Without internet, "
+        "spoken commands still work and are answered in the phone's own voice",
+        "A conversation on the phone survives Android closing the app, and still reaches the PC afterwards",
+    ]},
+    {"version": "CXVI", "date": "2026-12-22", "items": [
+        "Faster spoken replies: with faster-whisper installed this PC notices that your sentence is finished and says so to Gemini about 0.7 "
+        "seconds after you stop, instead of leaving it to a fixed 1.4 second pause",
+        "A sentence that is plainly unfinished (\"open Spotify and...\") now gets about 2.4 seconds. If you go on talking just as the reply is "
+        "ready, it is held back",
+        "Talking over Jarvis with your voiceprint enrolled silences him at once. If it wasn't you, he carries on where he was; if it was, nothing "
+        "you said meanwhile is lost",
+        "Words clearly meant for someone else get no spoken answer and run no tools. Strict mode now works for the live voice too",
+        "\"Stop\" and \"wait\" are also recognised on this PC by default when faster-whisper is installed",
+        "Letting go of push-to-talk or muting ends your turn at once. If a voice model takes your calls but ignores what you say, the next one is used",
+        "The start of a reply is no longer lost after an interruption, and the voice check shows how long the first word takes",
+    ]},
+    {"version": "CXV", "date": "2026-12-22", "items": [
+        "Files between the phone and the PC, both ways: \"send that PDF to my phone\" saves it in the phone's Download/Jarvis folder, "
+        "and Share, then Jarvis, on the phone sends photos, documents and anything else to the PC. A file waits when the other one is away",
+        "Files put in Downloads / JARVIS To Phone go to the phone by themselves, and \"get my last three photos off my phone\" "
+        "fetches the originals",
+        "The phone's SYSTEMS page shows what is playing on the PC and on the phone, with previous, pause and next for each. "
+        "\"Pause\" said to Jarvis reaches the phone's music when nothing plays on the PC",
+        "Move a conversation: \"carry on on my phone\" and \"carry on on my PC\", or the button on SYSTEMS. A PC without a "
+        "microphone keeps using the phone's",
+        "What you told Jarvis on the phone while the PC was away joins the conversation on the PC",
+        "Linking again no longer repeats old lines in the phone's conversation",
+    ]},
+    {"version": "CXIV", "date": "2026-12-22", "items": [
+        "Security: an alert one PC passes to the other can no longer be taken for a command from your phone, whatever the email "
+        "or event in it says",
+    ]},
+    {"version": "CXIII", "date": "2026-12-22", "items": [
+        "The research brief has an Economy part: Fed decisions, US inflation, jobs and GDP, with what came out and what is coming, in your own time",
+        "Ask \"when's the next CPI?\" or \"what did the Fed do?\", or say \"remind me before the next jobs report\": Jarvis knows the dates",
+    ]},
+    {"version": "CXII", "date": "2026-12-22", "items": [
+        "A home page: AC, TV and fan remotes, routines, lights, what needs attention, and how Jarvis itself is doing. Say \"open the "
+        "home dashboard\", press Home on the phone page, or SYSTEMS, Home hub, Open in the phone app",
+        "The AC, IR remotes and routines are one set wherever you ask: the hub keeps them and the laptop uses the hub's, or carries on "
+        "by itself when the hub is off",
+        "AC codes can be loaded whole: a SmartIR or Flipper file, a GitHub link or a pasted list, with a Try button for each code",
+        "When the phone switches the AC by itself, the PC hears of it, so \"is the AC on\" and the energy figures stay right",
+    ]},
+    {"version": "CXI", "date": "2026-12-22", "items": [
+        "When something about you changes, Jarvis updates the fact it had instead of keeping two that disagree, and remembers what it "
+        "was: \"where did I live before?\" has an answer",
+        "If two of your computers, or the phone, changed the same fact, the newer change counts everywhere. An old one arriving late "
+        "used to win",
+        "Mention somebody by name and Jarvis is reminded of what you told him about them, even long ago. Plans with a date coming up "
+        "are kept in mind first, and a trip whose date has passed is no longer talked about as a plan",
+        "Looking something up in memory understands ordinary questions better, no longer mixes up words such as car and career, says "
+        "how old a fact is, and is about ten times faster on a big memory without holding up the voice",
+        "\"Forget X\" removes exactly that, also from earlier values and the backup copy, and no longer stops Jarvis from learning "
+        "unrelated things that share a common word",
+        "Tidying duplicates no longer mistakes two people with the same city or birthday for one fact",
+        "Long conversations are read to the end for things worth remembering, dates are saved in full, and what a guest says is not "
+        "saved as being about you",
     ]},
     {"version": "CX", "date": "2026-12-22", "items": [
         "\"Sort out the email from Sarah\": Jarvis lists the meeting, to-dos and errands in it on one card. Say \"confirm\" once "

@@ -23,7 +23,7 @@ from pathlib import Path
 _DEPS_OK = False
 try:
     from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
-    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
     import uvicorn
     _DEPS_OK = True
 except ImportError:
@@ -752,6 +752,8 @@ def _read(name: str) -> str:
 _TOKEN_TTL_SECONDS = 12 * 3600
 _LOGIN_MAX_TRIES   = 6
 _PHONE_SEND_SECONDS = 3.0       # a phone that takes longer than this to accept a message is gone
+# How often a linked phone is told what changed here (memory, shopping, reminders).
+_PHONE_NEWS_SECONDS = 60.0
 _PORT_RETRY_SECONDS = 15.0
 _LOGIN_WINDOW      = 300.0      # seconds the counter looks back over
 _LOGIN_LOCKOUT     = 300.0      # seconds an address waits after using them up
@@ -809,6 +811,12 @@ class DashboardServer:
         self._audio_in: dict[WebSocket, dict] = {}    # desk-mic phones: microphone only, the PC speaks
         self._pending_calls: dict[str, "asyncio.Future"] = {}
         self._loop = None
+        # What this PC is playing, for phones that are showing it (core/pc_media.py).
+        from core.pc_media import Watcher
+        self._media = Watcher(self._send_media)
+        self._uploaded: dict[str, dict]   = {}   # X-File-Id → the answer it got, for a phone that asks again
+        self._presses: set                = set()
+        self._run_id, self._sent          = secrets.token_hex(4), 0
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
@@ -939,6 +947,30 @@ class DashboardServer:
             raise RuntimeError("the phone link isn't running")
         fut = asyncio.run_coroutine_threadsafe(self.call_phone(action, args, timeout), loop)
         return fut.result(timeout + 3)
+
+    # ── what this PC is playing ───────────────────────────────────────────
+
+    def _send_media(self, tracks: list) -> None:
+        """From the watcher's thread, to the phones that asked."""
+        loop = self._loop
+        if loop is None:
+            return
+
+        async def go():
+            for ws in self._media.watchers:
+                try:
+                    await asyncio.wait_for(ws.send_json({"type": "pc_media", "tracks": tracks}), _PHONE_SEND_SECONDS)
+                except Exception:
+                    await asyncio.to_thread(self._media.watch, ws, False)
+        asyncio.run_coroutine_threadsafe(go(), loop)
+
+    async def _media_press(self, data: dict) -> None:
+        from core import pc_media
+        try:
+            print(f"[Media] from the phone: "
+                  f"{await asyncio.to_thread(pc_media.press, str(data.get('key') or ''), str(data.get('id') or '')[:200])}")
+        except Exception as e:
+            print(f"[Media] {type(e).__name__}: {e}")
 
     # ── one-time key management ───────────────────────────────────────────
 
@@ -1075,6 +1107,9 @@ class DashboardServer:
         live_only = msg.get("type") in ("phone_wake", "pc_status") or (msg.get("type") == "card"
                                                          and msg.get("kind") in ("confirm", "confirm_done"))
         if not live_only:
+            # A phone that links again gets the last lines again: by this it knows the ones it has.
+            self._sent += 1
+            msg = {**msg, "seq": f"{self._run_id}-{self._sent}", "at": round(time.time(), 3)}
             self._history.append(msg)
         if len(self._history) > 300:
             self._history = self._history[-300:]
@@ -1232,6 +1267,51 @@ class DashboardServer:
                 return JSONResponse({"error": f"holo: {e}"}, status_code=500)
             return JSONResponse(data)
 
+        @app.get("/home", response_class=HTMLResponse)
+        async def home_page():
+            # The hub page: the house and Jarvis's own health (core/home/board.py). Like "/", the page
+            # itself holds nothing; everything on it comes from the two calls below, which check the login.
+            return HTMLResponse(_read("home.html"))
+
+        @app.get("/api/home/board")
+        async def home_board(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            try:
+                from core.home import board
+                return JSONResponse(await asyncio.to_thread(board.board))
+            except Exception as e:
+                print(f"[Dashboard] home board: {type(e).__name__}: {e}")
+                return JSONResponse({"error": "the home board is unavailable"}, status_code=500)
+
+        @app.post("/api/home/do")
+        async def home_do(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            try:
+                body = await req.json()
+            except Exception:
+                return JSONResponse({"ok": False, "text": "Bad request"}, status_code=400)
+            from core.home import board
+            return JSONResponse(await asyncio.to_thread(board.do, body))
+
+        @app.post("/api/home/link")
+        async def home_link(req: Request):
+            """Another of your computers asking the hub (core/home/link.py): sealed with the hub key, no login."""
+            who = _who(req)
+            if self._throttle.blocked_for(who) > 0:
+                return Response(status_code=429)
+            from core.home import link
+            body = b""
+            async for part in req.stream():
+                body += part
+                if len(body) > link.MAX_BYTES:
+                    return Response(status_code=413)
+            code, answer = await asyncio.to_thread(link.serve, body)
+            if code == 403:
+                self._throttle.record_failure(who)
+            return Response(answer, status_code=code, media_type="application/octet-stream")
+
         @app.get("/auto-login")
         async def auto_login(req: Request, key: str = "", next: str = ""):
             """QR code target — validates one-time key, creates session, redirects phone."""
@@ -1253,6 +1333,7 @@ class DashboardServer:
 </div></body></html>""")
 
             del self._pending_keys[key]
+            land    = {"holo": "/holo", "home": "/home"}.get(next, "/")
             tok     = secrets.token_urlsafe(32)
             dev_tok = secrets.token_urlsafe(32)
             self._tokens[tok] = time.time()
@@ -1279,7 +1360,7 @@ class DashboardServer:
   sessionStorage.setItem('jarvis_token','{tok}');
   sessionStorage.setItem('jarvis_key','{key}');
   localStorage.setItem('jarvis_device_token','{dev_tok}');
-  setTimeout(function(){{location.replace('{"/holo" if next == "holo" else "/"}')}},400);
+  setTimeout(function(){{location.replace('{land}')}},400);
 </script>
 <p>Connecting to JARVIS…</p>
 </body></html>""")
@@ -1476,6 +1557,12 @@ class DashboardServer:
                 if not _auth(req):
                     return JSONResponse({"error": "Unauthorized"}, status_code=401)
 
+                # The phone keeps a file until it hears it arrived. When only the answer got
+                # lost it sends the file again, under the same id: once is enough here.
+                fid = req.headers.get("x-file-id", "")[:80]
+                if fid and fid in self._uploaded:
+                    return JSONResponse(self._uploaded[fid])
+
                 safe = _safe_filename(file.filename or "upload")
                 dest = self._uploads_dir / safe
                 stem, suffix = Path(safe).stem, Path(safe).suffix
@@ -1514,7 +1601,14 @@ class DashboardServer:
                     "size": size,
                     "saved_to": str(self._uploads_dir),
                 }))
-                return JSONResponse({"ok": True, "name": dest.name, "size": size})
+                answer = {"ok": True, "name": dest.name, "size": size}
+                if fid:
+                    self._uploaded[fid] = answer
+                    while len(self._uploaded) > 200:
+                        self._uploaded.pop(next(iter(self._uploaded)))
+                from core import phone_files
+                await asyncio.to_thread(phone_files.received, dest, size)
+                return JSONResponse(answer)
         else:
             @app.post("/api/upload")
             async def upload_unavailable(req: Request):
@@ -1522,6 +1616,17 @@ class DashboardServer:
                     {"error": "File uploads require: pip install python-multipart"},
                     status_code=503,
                 )
+
+        @app.get("/api/drop/{fid}")
+        async def drop(fid: str, req: Request):
+            """A file this PC offered the phone (core/phone_files.py). The id alone opens nothing."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core import phone_files
+            path = await asyncio.to_thread(phone_files.offered, fid)
+            if path is None:
+                return JSONResponse({"error": "Not on offer any more"}, status_code=404)
+            return FileResponse(str(path), filename=path.name, media_type="application/octet-stream")
 
         @app.get("/api/files")
         async def list_files(req: Request):
@@ -1561,6 +1666,7 @@ class DashboardServer:
             self._clients.add(websocket)
             self._socket_tokens[websocket] = tok
             self._loop = asyncio.get_running_loop()
+            news = None
             for entry in self._history[-50:]:
                 try:
                     await websocket.send_json(entry)
@@ -1572,7 +1678,27 @@ class DashboardServer:
                     if data.get("type") == "hello":
                         self._phones[websocket] = {"name": str(data.get("name") or "phone")[:40],
                                                    "abilities": [str(a)[:30] for a in (data.get("abilities") or [])][:120]}
+                        if news is None:
+                            news = asyncio.create_task(self._keep_phone_current(websocket))
                         await self.broadcast({"type": "sys", "text": f"Phone linked: {self._phones[websocket]['name']}."})
+                        from core import phone_files
+                        phone_files.on_phone_linked()          # files that waited for it
+                    elif data.get("type") == "media_watch":
+                        if websocket in self._phones:
+                            await asyncio.to_thread(self._media.watch, websocket, bool(data.get("on")))
+                            if data.get("on") and self._media.last:
+                                await websocket.send_json({"type": "pc_media", "tracks": self._media.last})
+                    elif data.get("type") == "media_control":
+                        if websocket in self._phones:
+                            press = asyncio.create_task(self._media_press(data))
+                            self._presses.add(press)
+                            press.add_done_callback(self._presses.discard)
+                    elif data.get("type") == "carry_on_here":
+                        if websocket in self._phones:
+                            from core import addons
+                            a = addons.assistant()
+                            if a is not None:
+                                a.carry_on_here()
                     elif data.get("type") == "result":
                         fut = self._pending_calls.get(str(data.get("id") or ""))
                         if fut is not None and not fut.done():
@@ -1593,7 +1719,8 @@ class DashboardServer:
                                 from core import phone_events
                                 await asyncio.to_thread(phone_events.handle, {k: data.get(k) for k in
                                                                               ("type", "text", "event", "level",
-                                                                               "wifi", "ip")})
+                                                                               "wifi", "ip", "command", "at",
+                                                                               "device", "button", "code")})
                             except Exception as e:
                                 print(f"[Dashboard] phone event: {e}")
                     elif data.get("type") == "phone_memory":
@@ -1625,8 +1752,28 @@ class DashboardServer:
                 self._socket_tokens.pop(websocket, None)
                 self._clients.discard(websocket)
                 self._phones.pop(websocket, None)
+                if news is not None:
+                    news.cancel()
+                await asyncio.to_thread(self._media.watch, websocket, False)
 
         return app
+
+    async def _keep_phone_current(self, websocket) -> None:
+        """Pass on what changed here (memory, shopping, reminders), so the phone knows it when this PC goes off."""
+        from core import phone_brain
+        seen = ""
+        while True:
+            await asyncio.sleep(_PHONE_NEWS_SECONDS)
+            try:
+                seen, message = await asyncio.to_thread(phone_brain.news, seen)
+            except Exception as e:
+                print(f"[Dashboard] news for the phone: {type(e).__name__}: {e}")
+                continue
+            if message is not None:
+                try:
+                    await websocket.send_json(message)
+                except Exception:
+                    return
 
     # ── serve ─────────────────────────────────────────────────────────────
 
