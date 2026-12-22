@@ -287,6 +287,13 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 - [ ] "Add a call at <a time you're busy> and remind me 10 minutes before" → it says it
       overlaps; the event has a 10-minute pop-up on the phone.
 - [ ] "Move it to Friday at 3" → it says the old and new time; "move it back" works.
+- [ ] Send yourself an email with a meeting, a thing to send by a date and a parcel to collect.
+      "Sort out that email" → one card with all three. Nothing is on the calendar yet. Say
+      "confirm" → event, to-do, errand and reminders are there and a reply draft opens, not
+      sent. "Undo" → they are gone again.
+- [ ] The same with EDIT: change the time, clear one title → only the rest is added, at the new time.
+- [ ] "Put my errands in the calendar" → an "Errand run" event in a free stretch when the shops are open.
+- [ ] Two reminders for the same minute → both arrive. "Undo" right after setting one → it doesn't.
 - [ ] Morning briefing → mentions who needs a reply; then "draft a reply to the first one".
 
 ## 7h. The PC as the hub
