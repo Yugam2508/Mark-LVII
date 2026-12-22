@@ -1,0 +1,373 @@
+"""
+Self-tests for the conversation loop in main.py, against a scripted Live server.
+
+    python -m core._session_tests
+
+The real JarvisLive.run() is used; only the socket, the sound card and the window
+are stand-ins. No network, key, microphone or screen needed.
+"""
+from __future__ import annotations
+
+import asyncio
+import sys
+import tempfile
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest import mock
+
+import main
+from core import apihealth, gemini
+from core.plugin_loader import PluginRecord, PluginRegistry, discover_plugins
+from google.genai import errors
+
+QUOTA = "You exceeded your current quota, please check your plan"
+MODEL_A, MODEL_B = gemini.LIVE_MODELS[:2]
+
+
+def api_error(code, reason):
+    try:
+        errors.APIError.raise_error(code, reason, None)
+    except errors.APIError as e:
+        return e
+
+
+def msg(**kw):
+    base = dict(data=None, server_content=None, tool_call=None, go_away=None,
+                session_resumption_update=None, tool_call_cancellation=None)
+    return NS(**{**base, **kw})
+
+
+def content(**kw):
+    base = dict(output_transcription=None, input_transcription=None, interrupted=False,
+                turn_complete=False)
+    return NS(**{**base, **kw})
+
+
+def call(name, cid="c1", **args):
+    return msg(tool_call=NS(function_calls=[NS(id=cid, name=name, args=args)]))
+
+
+class Session:
+    """One scripted connection: items are messages, exceptions, or callables to await."""
+
+    def __init__(self, *script):
+        self.script, self.sent, self.responses = list(script), [], []
+        self.read = 0
+
+    async def receive(self):
+        if not self.script:
+            await asyncio.sleep(3600)
+        while self.script:
+            item = self.script.pop(0)
+            if callable(item):
+                await item()
+                continue
+            if isinstance(item, BaseException):
+                raise item
+            self.read += 1
+            yield item
+
+    async def send_client_content(self, **kw):
+        self.sent.append(kw)
+
+    async def send_realtime_input(self, **kw):
+        pass
+
+    async def send_tool_response(self, *, function_responses):
+        self.responses += function_responses
+
+
+class FakeStream:
+    active, latency, device = True, 0.05, None
+
+    def __init__(self, *a, **kw): ...
+    def __enter__(self): return self
+    def __exit__(self, *a): ...
+    def start(self): ...
+    def stop(self): ...
+    def abort(self): ...
+    def close(self): ...
+    def write(self, data): ...
+
+
+class NoDevice(FakeStream):
+    def __init__(self, *a, **kw):
+        raise main.sd.PortAudioError("Error querying device -1")
+
+
+def drive(sessions, until, seconds=8.0, tools=None, stream=FakeStream, prepare=None):
+    """Run the real loop over scripted sessions until `until(j, opened)` or time is up.
+    Returns (jarvis, [(model, resume handle) of each connect], finished)."""
+    ui = mock.MagicMock()
+    ui.muted, ui.current_file, ui._win._ready = False, None, True
+    records = {n: PluginRecord(name=n, description=n, run=f, valid=True)
+               for n, f in (tools or {}).items()}
+    registry = PluginRegistry(records, lambda m: None)
+    opened, finished = [], []
+    patches = [
+        mock.patch.object(main, "discover_plugins", lambda **kw: registry),
+        mock.patch.object(main, "get_wake_word_enabled", lambda: False),
+        mock.patch.object(main, "get_push_to_talk_enabled", lambda: False),
+        mock.patch.object(main, "_gemini_usable", lambda: True),
+        mock.patch.object(main.sd, "InputStream", stream),
+        mock.patch.object(main.sd, "RawOutputStream", stream),
+        mock.patch.object(main.audio_devices, "resolve", lambda *a: None),
+        mock.patch.object(main.audio_devices, "prefetch", lambda: None),
+        mock.patch("core.routines.desktop.attach", side_effect=RuntimeError("off in tests")),
+        mock.patch("core.tasks.desktop.attach"),
+        mock.patch("core.audio_watch.start"),
+        mock.patch("core.keepawake.start"),
+        mock.patch("core.handoff.publish"),
+        mock.patch("core.handoff.latest_other", lambda *a, **k: None),
+        mock.patch("core.transcript.append"),
+        mock.patch("dashboard.server.DashboardServer", side_effect=RuntimeError("off in tests")),
+        mock.patch.object(main.JarvisLive, "_save_session_summary", mock.AsyncMock()),
+    ]
+    for p in patches:
+        p.start()
+    gemini._cooldown.clear()
+    gemini._gone.clear()
+    apihealth.reset()
+    try:
+        j = main.JarvisLive(ui)
+        j._briefing_sent = True
+        if prepare:
+            prepare(j)
+        queue = list(sessions)
+
+        @asynccontextmanager
+        async def open_session(model, config):
+            opened.append((model, config.session_resumption.handle))
+            if not queue:
+                await asyncio.sleep(3600)
+            nxt = queue.pop(0)
+            if isinstance(nxt, BaseException):
+                raise nxt
+            yield nxt
+        j._open_session = open_session
+
+        async def go():
+            task = asyncio.create_task(j.run())
+            end = time.monotonic() + seconds
+            while time.monotonic() < end and not task.done():
+                if until(j, opened):
+                    finished.append(True)
+                    break
+                await asyncio.sleep(0.02)
+            # run() is built never to stop, so end it where a test may: a planned
+            # reconnect, and then a SystemExit instead of the next connect.
+            def leave():
+                raise SystemExit
+            j._ensure_executor = leave
+            j._seen_ui, j.ui = j.ui, mock.MagicMock()      # what follows is not the test's
+            j._is_speaking, j._reconnect_reason = False, "audio device"
+            if j.session is not None:
+                j._reconnect_event.set()
+            else:
+                task.cancel()
+            await asyncio.sleep(5)
+        loop = asyncio.new_event_loop()
+        loop.set_exception_handler(lambda *a: None)     # the SystemExit above, reported twice
+        with mock.patch("traceback.print_exc"):
+            try:
+                loop.run_until_complete(go())
+            except SystemExit:
+                pass
+            for t in asyncio.all_tasks(loop):
+                t.cancel()
+            loop.run_until_complete(asyncio.sleep(0))
+        return j, opened, bool(finished)
+    finally:
+        for p in reversed(patches):
+            p.stop()
+
+
+def said(j):
+    log = (getattr(j, "_seen_ui", None) or j.ui).write_log.call_args_list
+    return " | ".join(str(c.args[0]) for c in log)
+
+
+# ── what went wrong is read out of the TaskGroup's wrapper ───────────────────
+
+def test_quota_mid_session_moves_to_next_model():
+    j, opened, ok = drive([Session(api_error(1011, QUOTA)), Session()],
+                          lambda j, o: len(o) >= 2)
+    assert ok and opened[0][0] == MODEL_A and opened[1][0] == MODEL_B, opened
+    assert "out of quota" in said(j)
+
+
+def test_bad_key_asks_for_a_key():
+    j, _, ok = drive([Session(api_error(1007, "API key not valid. Please pass a valid API key."))],
+                     lambda j, o: j.ui.prompt_reconfig.called)
+    assert ok
+
+
+def test_invalid_argument_is_not_a_bad_key():
+    j, _, ok = drive([api_error(1007, "Request contains an invalid argument."), Session()],
+                     lambda j, o: len(o) >= 2)
+    assert ok and not j._seen_ui.prompt_reconfig.called
+
+
+def test_retired_models_are_stepped_over():
+    gone = api_error(1008, "models/x is not found for API version v1beta")
+    j, opened, ok = drive([gone, Session()], lambda j, o: len(o) >= 2)
+    assert ok and opened[1][0] == MODEL_B and "no longer available" in said(j), said(j)
+
+
+def test_local_trouble_is_not_the_models_fault():
+    e = PermissionError(13, "socket forbidden")
+    assert not gemini.note_live_failure(MODEL_A, main._server_error_text(e))
+    assert "OSError" in main._error_text(ExceptionGroup("x", [e]))
+
+
+# ── reconnects ───────────────────────────────────────────────────────────────
+
+def test_go_away_reconnects_with_the_conversation():
+    handle = msg(session_resumption_update=NS(resumable=True, new_handle="H1"))
+    first = Session(handle, msg(go_away=NS(time_left="50s")))
+    j, opened, ok = drive([first, Session()], lambda j, o: len(o) >= 2,
+                          prepare=lambda j: setattr(j, "_last_user_speech", 0.0))
+    assert ok and opened[1][1] == "H1", opened
+    assert said(j).count("online") == 1 and "Applying" not in said(j), said(j)
+
+
+# ── tools ────────────────────────────────────────────────────────────────────
+
+def test_server_is_heard_while_a_tool_works():
+    release = threading.Event()
+    s = Session(call("slow"), msg(server_content=content(
+        output_transcription=NS(text="still working on it"))), msg(server_content=content(
+            turn_complete=True)))
+    j, _, ok = drive([s], lambda j, o: "still working" in said(j),
+                     tools={"slow": lambda parameters: release.wait(6) and "ok"})
+    release.set()
+    assert ok and not s.responses
+
+
+def test_tool_result_goes_back():
+    s = Session(call("quick"))
+    _, _, ok = drive([s], lambda j, o: s.responses, tools={"quick": lambda parameters: "42"})
+    assert ok and s.responses[0].response == {"result": "42"} and s.responses[0].id == "c1"
+
+
+def test_withdrawn_call_gets_no_answer():
+    release, done = threading.Event(), threading.Event()
+
+    async def pause():
+        await asyncio.sleep(0.2)
+
+    async def let_go():
+        release.set()
+    s = Session(call("slow"), pause, msg(tool_call_cancellation=NS(ids=["c1"])), let_go)
+
+    def slow(parameters):
+        release.wait(6)
+        done.set()
+        return "late"
+    _, _, ok = drive([s], lambda j, o: done.is_set() and not j._tools_running,
+                     tools={"slow": slow})
+    assert ok and not s.responses, (ok, s.responses)
+
+
+def test_failed_capture_does_not_blind_it():
+    s = Session(call("screen_process", angle="camera", text="?"))
+    with mock.patch.object(main, "_capture_camera", side_effect=RuntimeError("no camera")):
+        j, _, ok = drive([s], lambda j, o: s.responses)
+    assert ok and not j._vision_busy
+
+
+def test_long_tool_is_not_a_dead_session():
+    release = threading.Event()
+    s = Session(call("slow"))
+
+    def arm(j):
+        j._rx_deadline = None
+
+    def until(j, o):
+        if j._tools_running and not getattr(j, "_armed", False):
+            j._armed, j._rx_deadline = time.monotonic(), time.monotonic() - 1
+        return getattr(j, "_armed", 0) and time.monotonic() - j._armed > 2.6
+    j, opened, ok = drive([s, Session()], until, prepare=arm,
+                          tools={"slow": lambda parameters: release.wait(6) and "ok"})
+    release.set()
+    assert ok and len(opened) == 1 and "stopped answering" not in said(j), said(j)
+
+
+# ── a PC with no microphone or speakers ──────────────────────────────────────
+
+def test_no_sound_devices_still_talks():
+    s = Session(msg(data=b"\0" * 4800), msg(server_content=content(
+        output_transcription=NS(text="hello there"), turn_complete=True)))
+    j, opened, ok = drive([s, Session()], lambda j, o: "hello there" in said(j) and
+                          "No microphone" in said(j) and "No speakers" in said(j), stream=NoDevice)
+    assert ok and len(opened) == 1, (opened, said(j))
+
+
+def test_interrupt_without_desk_mic_support():
+    with mock.patch("core.deskmic.make", return_value=None):
+        j, _, _ = drive([Session()], lambda j, o: j.session is not None)
+        assert j._desk_mic() is None and j._desk_mic() is None
+        j._barge_in_settings()
+        assert j._barge_enabled
+        j.interrupt()
+        j._seen_ui = j.ui
+    assert "Interrupted" in said(j)
+
+
+def test_mic_queue_drops_the_oldest():
+    j, _, _ = drive([Session()], lambda j, o: j.session is not None)
+    j.out_queue = asyncio.Queue(maxsize=2)
+    for i in range(4):
+        j._queue_mic({"data": i})
+    assert [j.out_queue.get_nowait()["data"] for _ in range(2)] == [2, 3]
+
+
+# ── what each model generation is sent ───────────────────────────────────────
+
+def test_setup_follows_the_model():
+    decls = [{"name": "a"}, {"name": "b", "behavior": "NON_BLOCKING"}]
+    new = gemini.live_tools("models/gemini-3.8-live", decls)
+    assert [d["behavior"] for d in new] == ["BLOCKING", "NON_BLOCKING"] and "behavior" not in decls[0]
+    assert gemini.live_tools("models/gemini-3.1-flash-live-preview", decls) is decls
+    assert not gemini.live_takes("models/gemini-3.8-live", "proactivity")
+    assert gemini.live_takes("models/gemini-3.1-flash-live-preview", "proactivity")
+
+
+# ── plugins load once ────────────────────────────────────────────────────────
+
+def test_plugins_load_once():
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "zz_once_test.py").write_text(
+            "import sys\nsys._once = getattr(sys, '_once', 0) + 1\n"
+            "PLUGIN = {'name': 'zz_once', 'description': 'x'}\ndef run(parameters): return 'ok'\n")
+        Path(d, "zz_quits_test.py").write_text("raise SystemExit('needs tkinter')\n")
+        with mock.patch("traceback.print_exc"):
+            for _ in range(2):
+                reg = discover_plugins(Path(d), set(), logger=lambda m: None)
+        assert reg.has("zz_once") and sys._once == 1
+        assert any("tkinter" in r.error for r in reg._all_records)
+        sys.modules.pop("plugins.zz_once_test", None)
+
+
+def _main() -> int:
+    failed = 0
+    tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
+    for name, fn in tests:
+        try:
+            fn()
+            print(f"PASS  {name}")
+        except Exception as e:
+            failed += 1
+            print(f"FAIL  {name}: {type(e).__name__}: {e}")
+    print(f"{len(tests) - failed} passed, {failed} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    import os
+    code = _main()
+    sys.stdout.flush()
+    os._exit(code)      # plugin and audio threads must not hold the exit

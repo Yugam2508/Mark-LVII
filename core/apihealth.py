@@ -9,7 +9,7 @@ import time
 
 # (words that must appear (lowercase), kind, message). First match wins.
 _RULES = (
-    (("api key not valid", "api_key_invalid", "1007"), "key",
+    (("api key not valid", "api_key_invalid", "invalid api key"), "key",
      "Your Gemini API key was rejected as invalid. Re-enter it in settings."),
     (("api key expired", "key expired"), "key",
      "Your Gemini API key has expired. Create a new one and enter it in settings."),

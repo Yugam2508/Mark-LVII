@@ -285,6 +285,17 @@ def _load_error(path: Path, plugins_dir: Path, exc: Exception) -> str:
     return f"Failed to load: {exc}"
 
 
+def _already_loaded(module_name: str, path: Path):
+    """The module if this very file is already running, else None."""
+    module = sys.modules.get(module_name)
+    try:
+        if module is not None and Path(module.__file__).resolve() == path.resolve():
+            return module
+    except (AttributeError, TypeError, OSError):
+        pass
+    return None
+
+
 def discover_plugins(plugins_dir: Path, core_tool_names: set[str],
                       logger: Callable[[str], None] = print,
                       notify: Callable[[str], None] | None = None) -> PluginRegistry:
@@ -305,16 +316,22 @@ def discover_plugins(plugins_dir: Path, core_tool_names: set[str],
             continue
         try:
             module_name = f"plugins.{path.stem}"
-            spec = importlib.util.spec_from_file_location(module_name, path)
-            if spec is None or spec.loader is None:
-                raise ImportError("could not build import spec")
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[module_name] = module
-            try:
-                spec.loader.exec_module(module)
-            except Exception:
-                sys.modules.pop(module_name, None)
-                raise
+            # A plugin runs once per process. Many start a background loop when
+            # they load; loading them again (the engine restarting after a crash,
+            # or another plugin having imported this one first) gave every one of
+            # those a twin: two reminders, two alerts, two halves of its state.
+            module = _already_loaded(module_name, path)
+            if module is None:
+                spec = importlib.util.spec_from_file_location(module_name, path)
+                if spec is None or spec.loader is None:
+                    raise ImportError("could not build import spec")
+                module = importlib.util.module_from_spec(spec)
+                sys.modules[module_name] = module
+                try:
+                    spec.loader.exec_module(module)
+                except BaseException:
+                    sys.modules.pop(module_name, None)
+                    raise
 
             rec = _validate(module, path.name)
 
@@ -326,7 +343,7 @@ def discover_plugins(plugins_dir: Path, core_tool_names: set[str],
                 rec = PluginRecord(name=rec.name, file=path.name,
                                     error=f"Name '{rec.name}' already used by plugin '{other}' — rejected.")
 
-        except Exception as e:
+        except (Exception, SystemExit) as e:      # SystemExit: pyautogui without tkinter
             rec = PluginRecord(name=path.stem, file=path.name,
                                 error=_load_error(path, plugins_dir, e))
             traceback.print_exc()
