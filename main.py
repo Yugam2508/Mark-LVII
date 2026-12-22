@@ -111,7 +111,9 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
-from core import outcome
+from core import offline_brain, outcome
+from core import quick_commands
+from core import toolset
 from core import voicectl as _vc
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
@@ -142,6 +144,9 @@ from core.wake_word            import (
 # How long the assistant stays awake with no user speech before it auto-sleeps
 # again (wake-word mode only).
 WAKE_SLEEP_TIMEOUT = 120.0   # seconds (2 minutes)
+
+# How long a rule waits for its tool before saying "On it" (core/quick_commands.py).
+QUICK_LIMIT = 6.0
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
@@ -737,6 +742,12 @@ class JarvisLive:
         self._session_tg: asyncio.TaskGroup | None = None
         self._tools_running        = 0
         self._cancelled_calls: set[str] = set()   # calls the server withdrew
+        # Abilities this user keeps using, declared in full (core/toolset.py). Read
+        # once: a resumed session expects the tools it began with.
+        self._favourite_tools      = toolset.learned()
+        self._quick                = quick_commands.Ledger()   # done by a voice rule just now
+        self._voice_rules          = None    # core/voice_rules.Listener; False = not available here
+        self._spoke_at             = -1e9    # when Jarvis last finished a sentence (monotonic)
         self._quiet_reconnect      = False   # the server's own ~10-minute rotation: no log lines
         self._no_audio_said: set[str] = set()     # "input"/"output" missing, said once
         # Transcript-driven mouth shapes for the avatar. Fed from the receive
@@ -1066,6 +1077,13 @@ class JarvisLive:
         except Exception as e:
             print(f"[ToolCatalog] {e}")
             return []
+
+    def _find_declaration(self, name: str) -> dict | None:
+        """One ability's declaration, wherever it lives; None when it is unknown or switched off."""
+        return next((d for d in TOOL_DECLARATIONS + self._tool_catalog() if d["name"] == name), None)
+
+    def _ability_names(self) -> list[str]:
+        return [d["name"] for d in TOOL_DECLARATIONS + self._tool_catalog()]
 
     def _run_tool_for_plugin(self, name: str, parameters: dict) -> str:
         """Run one of the assistant's tools on behalf of an orchestrating plugin.
@@ -1483,8 +1501,125 @@ class JarvisLive:
             from core import offline_brain
             offline_brain.note_user(text)
 
+    async def _run_quick(self, q: quick_commands.Quick) -> tuple[str | None, str]:
+        """Run a rule's tool. (the sentence for the user, the raw result); no sentence
+        means it did not work and the request belongs to the model."""
+        if not q.tool:
+            return q.say, ""
+        try:
+            from core import guest_guard
+            if guest_guard.check(q.tool, q.args):
+                return None, ""             # the model declines politely, as it always has
+        except Exception:
+            pass
+        if self._find_declaration(q.tool) is None:
+            return None, ""
+        t0 = time.monotonic()
+        job = asyncio.get_running_loop().run_in_executor(
+            None, self._run_tool_for_plugin, q.tool, dict(q.args))
+        done, _ = await asyncio.wait({job}, timeout=QUICK_LIMIT)
+        if not done:
+            # Still running, so nobody else may start it again. Say how it ended if it failed.
+            def _late(j):
+                if not j.cancelled() and not j.exception() and quick_commands.answer(q, j.result()) is None:
+                    self.ui.write_log(f"{self._asst_name}: {offline_brain.spoken(j.result())}")
+            job.add_done_callback(_late)
+            return "On it.", outcome.started(q.tool)
+        result = job.result()
+        print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
+        return quick_commands.answer(q, result), str(result)
+
+    async def _answer_text(self, text: str) -> None:
+        """A typed or phone request: by rule when it is a clear, common command
+        (core/quick_commands.py), by the model otherwise."""
+        self._session_log.append(f"User: {text}")
+        try:
+            q = quick_commands.match(text) if quick_commands.allowed() else None
+            if q is not None:
+                said, _result = await self._run_quick(q)
+                if said is not None:
+                    await self._note_quick(text, said)
+                    return
+        except Exception as e:
+            print(f"[Quick] {type(e).__name__}: {e}")
+        session = self.session
+        if session is None:
+            self.ui.write_log("SYS: Not connected right now, so I can only do simple commands "
+                              "(time, volume, timers, AC, opening apps).")
+            return
+        self._note_user(text)
+        await session.send_client_content(
+            turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+
+    async def _note_quick(self, text: str, said: str) -> None:
+        """What a rule did, everywhere a normal answer would show up: the log, the phone, the
+        conversation record, and the model, so "undo that" and "a bit lower" still make sense."""
+        self.ui.write_log(f"{self._asst_name}: {said}")
+        self._session_log.append(f"{self._asst_name}: {said}")
+        self._log_last_at = time.time()
+        try:
+            from core import transcript as _tr
+            await asyncio.to_thread(_tr.append, self._asst_name, said)
+        except Exception:
+            pass
+        self._publish_handoff()
+        if self._dashboard:
+            self._keep_task_of(self._dashboard.broadcast({
+                "type": "log", "speaker": "jarvis", "text": said, "ts": datetime.now().isoformat()}))
+        if self.session:
+            try:
+                await self.session.send_client_content(
+                    turns={"role": "user", "parts": [{"text":
+                        f"[ALREADY DONE - no reply needed] The user typed: {text}\nYou answered: {said}"}]},
+                    turn_complete=False)
+            except Exception as e:
+                print(f"[Quick] note not sent: {e}")
+
+    async def _quick_spoken(self, text: str) -> str | None:
+        """Speech recognised on this PC (a local engine): the sentence to say, or None."""
+        q = quick_commands.match(text) if quick_commands.allowed() else None
+        return (await self._run_quick(q))[0] if q is not None else None
+
+    # Speech that goes straight to Gemini. core/voice_rules.py recognises short requests on
+    # this PC as well, and a rule that is safe to run twice acts about a second before
+    # Gemini has decided the sentence is over. Gemini's own call then finds it done.
+    def _voice_rules_feed(self, item: dict) -> None:
+        if self._engine_caps is not None:
+            return
+        if self._voice_rules is None:
+            from core import voice_rules
+            self._voice_rules = voice_rules.make(self._heard_locally) or False
+        if self._voice_rules:
+            self._voice_rules.feed(item.get("data") or b"")
+
+    def _heard_locally(self, text: str) -> None:
+        """On the recogniser's thread."""
+        q = quick_commands.match(text)
+        if q is None or not q.voice or not q.tool or not quick_commands.allowed():
+            return
+        from core import addressee, guest_guard
+        if not (addressee.mentions_name(text) or time.monotonic() - self._spoke_at < 20.0):
+            return                          # not clearly said to Jarvis: Gemini judges
+        if guest_guard.is_guest() or self._loop is None:
+            return
+        asyncio.run_coroutine_threadsafe(self._voice_quick(q, text), self._loop)
+
+    async def _voice_quick(self, q: quick_commands.Quick, text: str) -> None:
+        if self._turn_open or self._tools_running or self.session is None:
+            return                          # Gemini was first
+        run = self._quick.begin(q)
+        said, result = None, ""
+        try:
+            said, result = await self._run_quick(q)
+        except Exception as e:
+            print(f"[Quick] {type(e).__name__}: {e}")
+        finally:
+            run.set_result(result if said is not None else None)
+        if said is not None:
+            self.ui.write_log(f"SYS: ⚡ {said}")
+
     def _on_text_command(self, text: str):
-        if not self._loop or not self.session:
+        if not self._loop:
             return
         # Respect wake-word sleep: a typed command must not be answered while
         # asleep either (the sleep gate is not just for the mic). Wake first with
@@ -1493,14 +1628,7 @@ class JarvisLive:
             self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
             return
         self._last_user_speech = time.monotonic()    # typing keeps it awake too
-        self._note_user(text)
-        asyncio.run_coroutine_threadsafe(
-            self.session.send_client_content(
-                turns={"role": "user", "parts": [{"text": text}]},
-                turn_complete=True
-            ),
-            self._loop
-        )
+        asyncio.run_coroutine_threadsafe(self._answer_text(text), self._loop)
 
     def _tail_active(self) -> bool:
         """True while the speakers may still be finishing our last sentence."""
@@ -1508,6 +1636,8 @@ class JarvisLive:
 
     def set_speaking(self, value: bool):
         with self._speaking_lock:
+            if self._is_speaking and not value:
+                self._spoke_at = time.monotonic()
             self._is_speaking = value
         wake_note_speaking(value)   # so "Jarvis" said by JARVIS doesn't wake it
         if not value and getattr(self, "_stopspot", None) is not None:
@@ -1872,10 +2002,20 @@ class JarvisLive:
 
         _names = {(d.get("name") if isinstance(d, dict) else getattr(d, "name", ""))
                   for d in _all_decls}
+
+        # Gemini gets the everyday tools in full and the rest as one line each,
+        # reached through use_ability (core/toolset.py). Declaring all of them
+        # filled half of the model's memory before the first word.
+        _capabilities = None
+        if self._engine_caps is None and toolset.smart():
+            _all_decls, _listed = toolset.split(_all_decls, self._favourite_tools)
+            _capabilities = toolset.describe(_all_decls, _listed)
+            if _listed:
+                _all_decls.append(toolset.declaration())
         sys_prompt = _render_prompt(sys_prompt, {
             "assistant_name": self._asst_name,
             "platform": f"{_platform.system()} {_platform.release()}".strip(),
-            "capabilities": _describe_tools(_all_decls),
+            "capabilities": _capabilities or _describe_tools(_all_decls),
             "limits": _describe_limits(
                 has_vision="screen_process" in _names,
                 has_mic=True,
@@ -2049,6 +2189,16 @@ class JarvisLive:
         name = fc.name
         args = dict(fc.args or {})
 
+        # A listed ability (core/toolset.py): from here on it is the real tool, so the
+        # guest check, the confirmations and the log all see its own name.
+        if name == toolset.NAME:
+            what, *rest = toolset.unwrap(args, self._find_declaration, self._ability_names)
+            if what == "tell":
+                print(f"[JARVIS] 🧰 {args.get('ability')}: options handed over")
+                return types.FunctionResponse(id=fc.id, name=name, response={"result": rest[0]})
+            done = await self._execute_tool(types.FunctionCall(id=fc.id, name=rest[0], args=rest[1]))
+            return types.FunctionResponse(id=fc.id, name=name, response=done.response)
+
         print(f"[JARVIS] 🔧 {name}  {args}")
         _t_tool = time.monotonic()
         self.ui.set_state("THINKING")
@@ -2071,6 +2221,20 @@ class JarvisLive:
             self._show_resting_state()
             return types.FunctionResponse(
                 id=fc.id, name=name, response={"result": _blocked, "silent": False})
+
+        # A voice rule did this a moment ago (core/quick_commands.py): report that, don't repeat it.
+        _claim = self._quick.claim(name, args)
+        _already = None
+        if _claim is not None:
+            try:
+                _already = await asyncio.wait_for(asyncio.wrap_future(_claim), 10)
+            except Exception:
+                _already = None             # it did not finish: do it the ordinary way
+        if _already is not None:
+            print(f"[JARVIS] ⚡ {name} was already done by a rule")
+            self._show_resting_state()
+            return types.FunctionResponse(id=fc.id, name=name, response={"result": _already})
+        toolset.note_use(name)
 
         if name == "save_memory":
             category = args.get("category", "notes")
@@ -2299,6 +2463,11 @@ class JarvisLive:
         while q.full():
             q.get_nowait()
         q.put_nowait(item)
+        try:
+            self._voice_rules_feed(item)
+        except Exception as e:
+            self._voice_rules = False
+            print(f"[VoiceRules] off: {type(e).__name__}: {e}")
 
     async def _send_realtime(self):
         while True:
@@ -3739,29 +3908,27 @@ class JarvisLive:
                 )
                 if not text:
                     continue
-                # Wait up to 8s for session to become ready after a wake
+                # Wait up to 8s for session to become ready after a wake. A command a
+                # rule can answer needs no session.
+                by_rule = quick_commands.allowed() and quick_commands.match(text) is not None
                 for _ in range(80):
-                    if self.session:
+                    if self.session or by_rule:
                         break
                     await asyncio.sleep(0.1)
-                if self.session:
+                if self.session or by_rule:
                     # A remote command is deliberate control and the phone user
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
                     self._last_user_speech = time.monotonic()
-                    self._note_user(text)
-                    await self.session.send_client_content(
-                        turns={"role": "user", "parts": [{"text": text}]},
-                        turn_complete=True,
-                    )
                     self.ui.write_log(f"[Web]: {text}")
-                    self._session_log.append(f"User: {text}")
                     try:
                         from core import transcript as _tr
                         _tr.append("You (typed)", text)
                     except Exception:
                         pass
+                    # Beside this loop: a slow tool must not hold up the next command.
+                    self._keep_task(asyncio.create_task(self._answer_text(text)))
                 else:
                     print(f"[Dashboard] Dropped command (no session): {text}")
             except asyncio.TimeoutError:
@@ -3945,6 +4112,7 @@ class JarvisLive:
             engine = PipelineEngine(plan.llm, plan.stt, plan.tts,
                                     config=config, log=self.ui.write_log)
             engine.auto_turn = not self._ptt_enabled
+            engine.quick = self._quick_spoken
             self._engine = engine
             try:
                 yield engine
@@ -3981,6 +4149,7 @@ class JarvisLive:
         # engine finds it in the audio. With push-to-talk the key release is the
         # signal and the detector stays out of the way.
         engine.auto_turn = not self._ptt_enabled
+        engine.quick = self._quick_spoken
         self._engine = engine
         try:
             yield engine
@@ -4134,7 +4303,8 @@ class JarvisLive:
 
                     async def _send_and_arm(*a, **kw):
                         result = await _orig_send(*a, **kw)
-                        self._arm_stall()
+                        if kw.get("turn_complete", True):   # a quiet note gets no answer
+                            self._arm_stall()
                         return result
 
                     session.send_client_content = _send_and_arm
