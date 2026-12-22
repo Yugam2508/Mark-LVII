@@ -245,6 +245,27 @@ def test_no_means_nothing():
     assert not (G.events_ or G.tasks_ or errands.open_errands() or G.drafts_ or G.sent)
 
 
+def test_a_correction_is_never_a_yes():
+    """Said to the card out loud. Nothing may be made, and no reply sent, on any of these."""
+    for said in ("No, send it to Mum instead", "no, make it four o'clock instead", "wait, send it to Bob",
+                 "don't do it", "send it to Mum instead", "not that one, the errand", "yes but change the time to four"):
+        fresh(ANSWER)
+        G.add_mail(BODY)
+        handle(query="from:sarah")
+        confirm._pending.at -= 5                       # past the moment in which speech is ignored
+        confirm.hear(said)
+        time.sleep(0.05)
+        assert not (G.events_ or G.tasks_ or errands.open_errands()), said
+        fresh()
+        G.add_mail(BODY)
+        gm.run({"action": "list"})
+        gm.run({"action": "reply", "message_number": 1, "body": "Yes"})
+        confirm._pending.at -= 5
+        confirm.hear(said)
+        time.sleep(0.05)
+        assert not G.sent, said
+
+
 def test_only_the_calendar():
     fresh(ANSWER)
     G.add_mail(BODY)
