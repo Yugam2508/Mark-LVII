@@ -293,6 +293,10 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
       sent. "Undo" → they are gone again.
 - [ ] The same with EDIT: change the time, clear one title → only the rest is added, at the new time.
 - [ ] "Put my errands in the calendar" → an "Errand run" event in a free stretch when the shops are open.
+- [ ] "Who hasn't answered me?" → a numbered list of your own unanswered emails. "Draft a nudge to
+      the first" → the draft is addressed to them, not to you.
+- [ ] "Tell me if <name> hasn't replied by today" (before 17:00) → at 17:00 Jarvis says so, or says
+      nothing if they answered.
 - [ ] Two reminders for the same minute → both arrive. "Undo" right after setting one → it doesn't.
 - [ ] Morning briefing → mentions who needs a reply; then "draft a reply to the first one".
 
@@ -423,6 +427,18 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       "which interview questions am I worst at?".
 - [ ] "Add Frieren, anime, from Sam" → "something light for tonight, 50 minutes"; "I'm on S2E5 of Severance";
       "finished Dune, 9 out of 10"; "watchlist stats".
+
+## 7u. Phone and PC together (Mark CXV)
+
+- [ ] On the phone, share a photo to Jarvis → "Sending … to your PC", a card on the PC, and "open what I just sent" opens it.
+- [ ] "Send my last download to my phone" → a notification on the phone; tap it → the file opens. It is in Download/Jarvis.
+- [ ] Turn the phone's Wi-Fi and data off, send another → Jarvis says it goes when the phone is back; turn them on → it arrives.
+- [ ] Put a file in Downloads\JARVIS To Phone → it goes within ten seconds and moves to "Sent".
+- [ ] "Get my last three photos off my phone" (allow Photos in the app first) → three cards.
+- [ ] Play something on the PC, open SYSTEMS on the phone → it shows with its position; pause and next work. The same for Spotify on the
+      phone, once "Read notifications" is allowed.
+- [ ] "Carry on on my phone" with the app open → the phone listens at once. With the app closed → tap "Carry on here".
+- [ ] On the phone: SYSTEMS → Carry on at PC → the PC says one line that shows it has the thread.
 
 ## 7t. Protocols that start by themselves, day plans, reviews, markets (Mark CII)
 

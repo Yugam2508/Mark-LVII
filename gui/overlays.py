@@ -1524,16 +1524,16 @@ class AudioDeviceOverlay(_HudOverlay):
 
 
 class MemoryOverlay(_HudOverlay):
-    """Everything JARVIS has stored about you, and when it learned it.
+    """What Jarvis remembers: search it, correct it, forget it.
 
-    Memory used to be a 2200-character store that deleted its oldest entries
-    when full and mentioned it only on stdout. The cap is gone; this panel is
-    the other half of that change — a memory you cannot inspect is a memory you
-    cannot trust, and 'delete' has to be something the person can do."""
+    Each fact opens to show where it came from and what it was before. A memory you cannot inspect
+    is a memory you cannot trust, so everything the assistant keeps about a person can be changed
+    or removed here. The rules are in memory/browse.py; this class only draws them."""
 
-    _OW = 520
+    _OW, _LIST_H, _SHOWN = 640, 430, 60
+    _origin_sig = pyqtSignal(str, str, object)      # category, key, {"said", "lines"}
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, search: str = ""):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
@@ -1544,179 +1544,244 @@ class MemoryOverlay(_HudOverlay):
             }}
         """)
         self.setFixedWidth(self._OW)
+        self._open: tuple[str, str] | None = None   # the fact that is unfolded
+        self._mode = ""                             # "", "edit" or "forget" for that fact
+        self._origin: dict | None = None
+        self._origin_sig.connect(self._on_origin)
 
-        self._lay = QVBoxLayout(self)
-        self._lay.setContentsMargins(20, 16, 20, 16)
-        self._lay.setSpacing(5)
-        self._rebuild()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 16, 20, 16)
+        lay.setSpacing(6)
+        lay.addWidget(self._label("🧠  WHAT JARVIS REMEMBERS", 12, C.PRI, bold=True))
 
-    def _clear_layout(self):
-        """Take every item out of the layout and detach it from the widget tree
-        in this call.
+        self._search = QLineEdit(search)
+        self._search.setPlaceholderText("Search: a name, a place, a topic…")
+        self._search.setClearButtonEnabled(True)
+        self._search.setFixedHeight(30)
+        self._search.setFont(hud_font(9))
+        self._search.setStyleSheet(self._field_css())
+        lay.addWidget(self._search)
+        # A short wait, so a long list isn't redrawn for every letter.
+        self._typing = QTimer(self)
+        self._typing.setSingleShot(True)
+        self._typing.setInterval(150)
+        self._typing.timeout.connect(self._searched)
+        self._search.textChanged.connect(lambda _t: self._typing.start())
 
-        deleteLater() on its own is not enough: it queues destruction for the
-        next event-loop pass, and until then the old rows are still children of
-        this widget and still paint — which is what drew half of the previous
-        panel over the new one. setParent(None) removes them from the tree now;
-        deleteLater() then frees them safely."""
-        while self._lay.count():
-            item = self._lay.takeAt(0)
-            w = item.widget()
-            if w is not None:
-                # hide() stops it painting in this frame; deleteLater() frees it
-                # safely afterwards. setParent(None) would also stop the paint,
-                # but it turns the widget into a top-level window for the moment
-                # between the two calls, which is not something to leave lying
-                # around inside a click handler.
-                w.hide()
-                w.deleteLater()
-                continue
-            sub = item.layout()
-            if sub is not None:
-                while sub.count():
-                    si = sub.takeAt(0)
-                    sw = si.widget()
-                    if sw is not None:
-                        sw.hide()
-                        sw.deleteLater()
-                sub.deleteLater()
+        self._count = self._label("", 7, C.TEXT_DIM)
+        lay.addWidget(self._count)
 
-    def _settle(self, before):
-        """Size the panel to its content, re-centre it, and repaint what the old
-        size covered.
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFixedHeight(self._LIST_H)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll.setStyleSheet(f"QScrollArea {{ border: 1px solid {C.BORDER}; border-radius: 3px; "
+                                   f"background: transparent; }}")
+        lay.addWidget(self._scroll)
+        lay.addWidget(self._button("CLOSE", self.hide))
+        self._fill()
 
-        The re-size has to happen here rather than at the end of _rebuild
-        because Qt has not polished the freshly-created children at that point,
-        so the size hint it would read is the empty-layout one. Measured: a
-        first adjustSize() returned 32 px for a panel whose content needed 155,
-        and a second call — after the same widgets had been through the event
-        loop — returned 155. So this runs twice: once now, once on the next
-        turn, from _rebuild.
+    # ── small parts ──
+    @staticmethod
+    def _field_css() -> str:
+        return (f"QLineEdit {{ background: {C.DARK}; color: {C.TEXT}; border: 1px solid {C.BORDER}; "
+                f"border-radius: 3px; padding: 3px 8px; }} QLineEdit:focus {{ border-color: {C.PRI}; }}")
 
-        The re-centre and the repaint are needed because the overlay is placed
-        by hand and is in no layout: shrinking it leaves it off-centre and
-        leaves its former pixels on screen, since nothing tells the parent that
-        region changed. The repaint has to cover the union of the old and new
-        rectangles."""
-        self._lay.invalidate()
-        self._lay.activate()
-        self.updateGeometry()
-        self.adjustSize()
+    @staticmethod
+    def _label(text: str, size: int, color: str, bold: bool = False) -> QLabel:
+        lb = QLabel(text)
+        lb.setTextFormat(Qt.TextFormat.PlainText)   # a stored value is never markup
+        lb.setWordWrap(True)
+        lb.setFont(hud_font(size, QFont.Weight.Bold) if bold else hud_font(size))
+        lb.setStyleSheet(f"color: {color}; background: transparent;")
+        return lb
 
-        p = self.parentWidget()
-        if p is None:
-            self.update()
-            return
-        self.move(max(0, (p.width()  - self.width())  // 2),
-                  max(0, (p.height() - self.height()) // 2))
-        p.update(before.united(self.geometry()))
-        self.update()
-
-    def _rebuild(self):
-        before = self.geometry()
-        self._clear_layout()
-
-        from memory.memory_manager import all_entries_for_ui
-
-        hdr = QLabel("🧠  WHAT JARVIS REMEMBERS")
-        hdr.setFont(hud_font(12, QFont.Weight.Bold))
-        hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
-        self._lay.addWidget(hdr)
-
-        sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
-        self._lay.addWidget(sep)
-
-        rows = all_entries_for_ui()
-
-        cap = QLabel(f"{len(rows)} stored facts — newest first. "
-                     f"Nothing here is sent anywhere; it lives in "
-                     f"memory/long_term.json on this machine.")
-        cap.setWordWrap(True)
-        cap.setFont(hud_font(7))
-        cap.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
-        self._lay.addWidget(cap)
-
-        if not rows:
-            empty = QLabel("Nothing stored yet.")
-            empty.setFont(hud_font(9))
-            empty.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-            self._lay.addWidget(empty)
-        else:
-            scroll = QScrollArea()
-            scroll.setWidgetResizable(True)
-            scroll.setFixedHeight(min(420, 34 * len(rows) + 10))
-            scroll.setStyleSheet(
-                f"QScrollArea {{ border: 1px solid {C.BORDER}; border-radius: 3px; "
-                f"background: transparent; }}"
-            )
-            inner = QWidget()
-            ilay  = QVBoxLayout(inner)
-            ilay.setContentsMargins(6, 6, 6, 6)
-            ilay.setSpacing(3)
-
-            for r in rows:
-                line = QHBoxLayout(); line.setSpacing(6)
-                txt = QLabel(f"<b>{r['key'].replace('_', ' ')}</b> "
-                             f"<span style='color:{C.TEXT_MED}'>— {r['value']}</span>")
-                txt.setWordWrap(True)
-                txt.setFont(hud_font(8))
-                txt.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
-                line.addWidget(txt, 1)
-
-                meta = QLabel(f"{r['category'][:4]} · {r['updated'] or '—'}")
-                meta.setFont(hud_font(7))
-                meta.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
-                line.addWidget(meta)
-
-                rm = QPushButton("✕")
-                rm.setFixedSize(20, 20)
-                rm.setFont(hud_font(8, QFont.Weight.Bold))
-                rm.setCursor(Qt.CursorShape.PointingHandCursor)
-                rm.setToolTip("Forget this")
-                rm.setStyleSheet(f"""
-                    QPushButton {{ background: transparent; color: {C.TEXT_DIM};
-                        border: 1px solid {C.BORDER}; border-radius: 3px; }}
-                    QPushButton:hover {{ color: {C.RED}; border-color: {C.RED}; }}
-                """)
-                rm.clicked.connect(
-                    lambda _=False, c=r["category"], k=r["key"]: self._forget(c, k))
-                line.addWidget(rm)
-
-                holder = QWidget()
-                holder.setLayout(line)
-                ilay.addWidget(holder)
-
-            ilay.addStretch()
-            scroll.setWidget(inner)
-            self._lay.addWidget(scroll)
-
-        close = QPushButton("CLOSE")
-        close.setFixedHeight(30)
-        close.setFont(hud_font(9))
-        close.setCursor(Qt.CursorShape.PointingHandCursor)
-        close.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+    @staticmethod
+    def _button(text: str, slot, hover: str = "", tip: str = "") -> QPushButton:
+        b = QPushButton(text)
+        b.setMinimumHeight(24)
+        b.setFont(hud_font(8))
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.setToolTip(tip)
+        b.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED}; padding: 2px 10px;
                 border: 1px solid {C.BORDER}; border-radius: 3px; }}
-            QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
+            QPushButton:hover {{ color: {hover or C.TEXT}; border-color: {hover or C.BORDER_B}; }}
         """)
-        close.clicked.connect(self.hide)
-        self._lay.addWidget(close)
+        b.clicked.connect(lambda _=False: slot())
+        return b
 
-        self._settle(before)
-        # …and again once Qt has polished the new children, because the size
-        # hint is not final until then. Harmless when the first pass already
-        # got it right: _settle is idempotent.
-        QTimer.singleShot(0, lambda g=before: self._settle(g))
+    def _later(self, fn) -> None:
+        """Redraw on the next turn of the event loop: a redraw destroys the button that was clicked."""
+        QTimer.singleShot(0, fn)
 
-    def _forget(self, category: str, key: str):
-        from memory.memory_manager import forget
-        forget(key, category)
-        # Rebuild on the NEXT event-loop turn, not inside this click handler.
-        # The rebuild destroys the very ✕ button that emitted this signal, and
-        # Qt is entitled to touch the sender after a slot returns; tearing it
-        # down mid-emission is how a widget ends up half-alive on screen.
-        QTimer.singleShot(0, self._rebuild)
+    # ── the list ──
+    def show_search(self, search: str) -> None:
+        self._search.setText(search)
+        self._typing.stop()
+        self._searched()
+
+    def _searched(self) -> None:
+        self._open, self._mode = None, ""
+        self._fill()
+        self._scroll.verticalScrollBar().setValue(0)
+
+    def _fill(self) -> None:
+        from memory import browse
+        at = self._scroll.verticalScrollBar().value()
+        search = self._search.text().strip()
+        try:
+            rows = browse.rows(search)
+            problem = ""
+        except Exception as e:
+            rows, problem = [], f"The memory can't be read right now ({type(e).__name__})."
+        if problem:
+            self._count.setText(problem)
+        elif search:
+            self._count.setText(f"{len(rows)} matching")
+        else:
+            self._count.setText(f"{len(rows)} facts, newest first. Click one to see where it came from, correct it or "
+                                f"forget it. If sync is on, a change reaches your other devices by itself.")
+        inner = QWidget()
+        inner.setStyleSheet("background: transparent;")
+        col = QVBoxLayout(inner)
+        col.setContentsMargins(8, 8, 8, 8)
+        col.setSpacing(4)
+        for r in rows[:self._SHOWN]:
+            col.addWidget(self._row(r))
+        if len(rows) > self._SHOWN:
+            col.addWidget(self._label(f"{len(rows) - self._SHOWN} more: search to narrow it down.", 8, C.TEXT_DIM))
+        if not rows and not problem:
+            col.addWidget(self._label("Nothing about that." if search else "Nothing stored yet.", 9, C.TEXT_MED))
+        col.addStretch()
+        self._scroll.setWidget(inner)               # the old list is deleted by Qt
+        QTimer.singleShot(0, lambda: self._scroll.verticalScrollBar().setValue(at))
+
+    def _row(self, r: dict) -> QWidget:
+        ref = (r["category"], r["key"])
+        opened = ref == self._open
+        box = QFrame()
+        box.setObjectName("fact")
+        box.setStyleSheet(f"QFrame#fact {{ border: 1px solid {C.PRI if opened else 'transparent'}; border-radius: 3px; }}")
+        col = QVBoxLayout(box)
+        col.setContentsMargins(6, 4, 6, 4)
+        col.setSpacing(4)
+
+        top = QHBoxLayout()
+        text = QVBoxLayout()
+        text.setSpacing(0)
+        text.addWidget(self._label(r["title"], 8, C.TEXT_MED))
+        text.addWidget(self._label(r["value"], 9, C.TEXT))
+        top.addLayout(text, 1)
+        meta = self._label(f"{r['label']}\n{r['updated'] or 'no date'}", 7, C.TEXT_DIM)
+        meta.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        meta.setFixedWidth(130)
+        top.addWidget(meta)
+        more = self._button("−" if opened else "+", lambda: self._toggle(ref), tip="Close" if opened else "Open")
+        more.setAccessibleName(f"{'Close' if opened else 'Open'} {r['title']}")
+        more.setFixedWidth(30)
+        top.addWidget(more)
+        col.addLayout(top)
+        # The whole line opens it, not only the button.
+        box.setCursor(Qt.CursorShape.PointingHandCursor)
+        box.mouseReleaseEvent = lambda e: self._toggle(ref) if not (opened and self._mode) else None
+        if opened:
+            self._details(col, r)
+        return box
+
+    def _details(self, col, r: dict) -> None:
+        cat, key = ref = (r["category"], r["key"])
+        col.addWidget(self._label(f"Source: {r['source']}. Last confirmed {r['updated'] or 'at an unknown date'}.",
+                                  8, C.TEXT_MED))
+        if self._origin is None:
+            col.addWidget(self._label("Looking for where it was said…", 8, C.TEXT_DIM))
+        elif self._origin["said"]:
+            col.addWidget(self._label("Probably from: " + self._origin["said"][:260], 8, C.TEXT_DIM))
+        else:
+            col.addWidget(self._label("No matching line in this computer's conversation log.", 8, C.TEXT_DIM))
+        if r["replaced_by_newer"]:
+            col.addWidget(self._label("There is a newer fact about the same thing, so Jarvis goes by that one.", 8, C.ACC2))
+        for old in r["earlier"]:
+            line = QHBoxLayout()
+            until = f" (until {old['until']})" if old.get("until") else ""
+            line.addWidget(self._label(f"Before: {old['value']}{until}", 8, C.TEXT_MED), 1)
+            rm = self._button("✕", lambda v=old["value"]: self._do("forget_earlier", ref, v), C.RED, "Forget this older value")
+            rm.setAccessibleName(f"Forget the older value {old['value']}")
+            rm.setFixedWidth(30)
+            line.addWidget(rm)
+            col.addLayout(line)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(6)
+        if self._mode == "edit":
+            field = QLineEdit(r["value"])
+            field.setMaxLength(380)
+            field.setFont(hud_font(9))
+            field.setStyleSheet(self._field_css())
+            col.addWidget(field)
+            QTimer.singleShot(0, field.setFocus)
+            field.returnPressed.connect(lambda: self._do("correct", ref, field.text(), False))
+            bar.addWidget(self._button("IT CHANGED", lambda: self._do("correct", ref, field.text(), False), C.PRI,
+                                       "Save, and keep the old value as history"))
+            bar.addWidget(self._button("IT WAS WRONG", lambda: self._do("correct", ref, field.text(), True), C.PRI,
+                                       "Save, and forget the old value"))
+            bar.addWidget(self._button("CANCEL", lambda: self._set_mode("")))
+        elif self._mode == "forget":
+            n = (self._origin or {}).get("lines", 0)
+            col.addWidget(self._label("Forget this and its older values? Jarvis won't pick it up again by himself. This "
+                                      "can't be undone.", 8, C.TEXT))
+            bar.addWidget(self._button("FORGET IT", lambda: self._do("forget", ref, False), C.RED))
+            if n:
+                bar.addWidget(self._button(f"ALSO {n} CONVERSATION LINE{'S' if n != 1 else ''}",
+                                           lambda: self._do("forget", ref, True), C.RED,
+                                           "Also blank the lines, day summaries and session notes that repeat it"))
+            bar.addWidget(self._button("CANCEL", lambda: self._set_mode("")))
+        else:
+            if r["editable"]:
+                bar.addWidget(self._button("CORRECT", lambda: self._set_mode("edit"), C.PRI))
+            bar.addWidget(self._button("FORGET", lambda: self._set_mode("forget"), C.RED))
+        bar.addStretch()
+        col.addLayout(bar)
+
+    # ── what the buttons do ──
+    def _toggle(self, ref: tuple[str, str]) -> None:
+        self._open, self._mode, self._origin = (None if ref == self._open else ref), "", None
+        if self._open:                              # the log can be long: read it beside the window
+            def look():
+                from memory import browse
+                try:
+                    found = browse.origin(*ref)
+                except Exception as e:
+                    print(f"[Memory] origin: {e}")
+                    found = {"said": "", "lines": 0}
+                try:
+                    self._origin_sig.emit(*ref, found)
+                except RuntimeError:
+                    pass                            # the panel was closed meanwhile
+            threading.Thread(target=look, name="memory-origin", daemon=True).start()
+        self._later(self._fill)
+
+    def _on_origin(self, cat: str, key: str, found: dict) -> None:
+        if (cat, key) == self._open:
+            self._origin = found
+            if self._mode != "edit":                # don't wipe what is being typed
+                self._fill()
+
+    def _set_mode(self, mode: str) -> None:
+        self._mode = mode
+        self._later(self._fill)
+
+    def _do(self, what: str, ref: tuple[str, str], *args) -> None:
+        from memory import browse
+        try:
+            getattr(browse, what)(*ref, *args)
+        except Exception as e:
+            self._count.setText(f"That didn't work, nothing was changed: {str(e)[:120]}")
+            return
+        self._mode = ""
+        if what != "forget_earlier":
+            self._open = None
+        self._later(self._fill)
 
 
 class _ScrollSafeCombo(QComboBox):

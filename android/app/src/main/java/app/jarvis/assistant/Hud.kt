@@ -37,10 +37,10 @@ object Hud {
     const val TEXT = 0xFFEAFCFF.toInt()
     const val SOFT = 0xFF8FC3D4.toInt()
     const val DIM = 0xFF4FB3CF.toInt()
-    const val FAINT = 0xFF2F7088.toInt()
+    const val FAINT = 0xFF5B9DB5.toInt()
     const val AMBER = 0xFFFFB547.toInt()
     const val AMBER_SOFT = 0xFFFFE3B8.toInt()
-    const val AMBER_DIM = 0xFFA67A3A.toInt()
+    const val AMBER_DIM = 0xFFC99A55.toInt()
     const val GREEN = 0xFF3DFFB0.toInt()
     const val RED = 0xFFFF5A4A.toInt()
 
@@ -48,6 +48,17 @@ object Hud {
     val thin: Typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
     val light: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+
+    /** 0 as first designed, 1 standard, 2 large: PROTOCOLS > Display > Text size. */
+    var size = 1
+        private set
+    fun load(c: Context) { size = Prefs(c).textSize }
+
+    /** The size a caption of [s] is really drawn at: the design's smallest ones are hard to read on a phone. */
+    fun small(s: Float): Float = when (size) { 0 -> s; 1 -> maxOf(s * 1.15f, 10.5f); else -> maxOf(s * 1.35f, 12.5f) }
+
+    /** Bigger letters need less air between them to keep their place. */
+    fun track(v: Float): Float = when (size) { 0 -> v; 1 -> v * 0.4f; else -> v * 0.2f }
 
     fun dp(c: Context, v: Float) = v * c.resources.displayMetrics.density
     fun dpi(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
@@ -61,19 +72,19 @@ object Hud {
 
     /** A tracked monospace caption: "BEDROOM AC", "TRANSCRIPT". */
     fun label(c: Context, text: String, color: Int = DIM, size: Float = 9f) = TextView(c).apply {
-        this.text = text.uppercase(); typeface = mono; textSize = size; letterSpacing = 0.25f; setTextColor(color)
+        this.text = text.uppercase(); typeface = mono; textSize = small(size); letterSpacing = track(0.25f); setTextColor(color)
         includeFontPadding = false
     }
 
     /** Body or display text. */
     fun text(c: Context, text: String = "", size: Float = 14f, color: Int = TEXT, face: Typeface = regular) = TextView(c).apply {
-        this.text = text; textSize = size; typeface = face; setTextColor(color); includeFontPadding = false
+        this.text = text; textSize = if (Hud.size == 2 && size < 20f) size * 1.15f else size; typeface = face; setTextColor(color); includeFontPadding = false
         setLineSpacing(0f, 1.18f)
     }
 
     /** A screen heading: thin, widely tracked, with a soft glow. */
     fun heading(c: Context, text: String = "") = TextView(c).apply {
-        this.text = text; typeface = thin; textSize = 15f; letterSpacing = 0.42f; setTextColor(ICE)
+        this.text = text; typeface = if (size == 0) thin else light; textSize = 15f; letterSpacing = if (size == 0) 0.42f else 0.3f; setTextColor(ICE)
         setShadowLayer(dp(c, 8f), 0f, 0f, alpha(CYAN, 0.6f)); includeFontPadding = false
     }
 
@@ -185,7 +196,12 @@ class HudButton(context: Context, label: String, private val accent: Int = Hud.C
         val pad = Hud.dpi(context, 14)
         setPadding(pad, Hud.dpi(context, 12), pad, Hud.dpi(context, 12))
         isClickable = true; isFocusable = true
+        minimumHeight = Hud.dpi(context, 44)                  // big enough for a thumb
     }
+
+    // Wherever a button asks for small text or wide tracking, the reader's text size decides.
+    override fun setTextSize(size: Float) = super.setTextSize(Hud.small(size))
+    override fun setLetterSpacing(v: Float) = super.setLetterSpacing(Hud.track(v))
 
     override fun onDraw(c: Canvas) {
         val s = Hud.dp(context, 1f)
@@ -240,7 +256,23 @@ class HoldButton(context: Context, private val accent: Int = Hud.AMBER, private 
     private var anim: ValueAnimator? = null
     private var spin = 0f
 
-    init { isClickable = true; contentDescription = "Press and hold to confirm" }
+    init {
+        isClickable = true; contentDescription = "Press and hold to confirm"
+        // With a screen reader a finger can't hold: double-tap and hold does it, which is as deliberate.
+        accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = "android.widget.Button"
+                info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                    android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, "confirm"))
+            }
+            override fun performAccessibilityAction(host: View, action: Int, args: android.os.Bundle?): Boolean {
+                if (action != android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK) return super.performAccessibilityAction(host, action, args)
+                if (!done) { anim?.cancel(); progress = 1f; done = true; invalidate(); onDone() }
+                return true
+            }
+        }
+    }
 
     fun reset() { anim?.cancel(); progress = 0f; done = false; invalidate() }
 
@@ -305,6 +337,12 @@ class HudToggle(context: Context, on: Boolean, private val onChange: (Boolean) -
         isClickable = true
         setOnClickListener { this.on = !this.on; performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); onChange(this.on) }
         minimumWidth = Hud.dpi(context, 52); minimumHeight = Hud.dpi(context, 28)
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = "android.widget.Switch"; info.isCheckable = true
+        @Suppress("DEPRECATION") info.isChecked = on
     }
 
     override fun onDraw(c: Canvas) {

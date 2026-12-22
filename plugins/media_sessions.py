@@ -29,8 +29,9 @@ from core import outcome
 
 WINDOWS = sys.platform.startswith("win")
 
-_PS_HEAD = r"""
+_PS_SETUP = r"""
 $ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
@@ -40,6 +41,9 @@ $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,
 $M = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]
 $P = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]
 $mgr = Await ($M::RequestAsync()) $M
+"""
+
+_PS_READ = r"""
 $cur = $mgr.GetCurrentSession()
 $curId = if ($cur) { $cur.SourceAppUserModelId } else { '' }
 $out = @()
@@ -49,9 +53,33 @@ foreach ($s in $mgr.GetSessions()) {
     status = ''; current = ($s.SourceAppUserModelId -eq $curId); position = 0; length = 0 }
   try { $p = Await ($s.TryGetMediaPropertiesAsync()) $P; $row.title = $p.Title; $row.artist = $p.Artist; $row.album = $p.AlbumTitle } catch {}
   try { $row.status = [string]$s.GetPlaybackInfo().PlaybackStatus } catch {}
-  try { $tl = $s.GetTimelineProperties(); $row.position = [int]$tl.Position.TotalSeconds; $row.length = [int]$tl.EndTime.TotalSeconds } catch {}
+  try { $tl = $s.GetTimelineProperties(); $row.position = [int]$tl.Position.TotalSeconds; $row.length = [int]$tl.EndTime.TotalSeconds
+    # Windows notes the position only now and then; a playing track has moved on since.
+    $gone = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
+    if ($row.status -eq 'Playing' -and $gone -gt 0 -and $gone -lt 36000) { $row.position = [int]($tl.Position.TotalSeconds + $gone) }
+    if ($row.length -gt 0 -and $row.position -gt $row.length) { $row.position = $row.length } } catch {}
   $out += [pscustomobject]$row
   $i++
+}
+"""
+
+_PS_HEAD = _PS_SETUP + _PS_READ
+
+# For a linked phone (core/pc_media.py): one line of JSON whenever something changed, for as long as
+# the Jarvis that started it lives. {PID} and {MS} are our own numbers.
+_PS_WATCH = _PS_SETUP + r"""
+$last = ''
+$n = 0
+while (Get-Process -Id {PID} -ErrorAction SilentlyContinue) {
+""" + _PS_READ + r"""
+  $key = ($out | ForEach-Object { "$($_.app)|$($_.title)|$($_.artist)|$($_.status)|$($_.length)" }) -join "`n"
+  if ($key -ne $last -or $n -eq 0 -or $n % 8 -eq 0) {
+    $last = $key
+    [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @($out)))
+    [Console]::Out.Flush()
+  }
+  $n++
+  Start-Sleep -Milliseconds {MS}
 }
 """
 
@@ -133,13 +161,46 @@ def describe(s: dict) -> str:
     return f"{friendly(s.get('app', ''))}: {what} ({str(s.get('status', '')).lower()}{when})"
 
 
+def _phone_call(action: str, args: dict) -> dict:
+    """The linked phone's answer about its own players, or {} (no phone, an older app, no access)."""
+    try:
+        from plugins.phone_control import _dashboard, phone
+        d = _dashboard()
+        info = d.phone_info() if d is not None else None
+        if not info or action not in info["abilities"]:
+            return {}
+        return phone(action, args, 6)
+    except Exception:
+        return {}
+
+
+def phone_tracks() -> list[dict]:
+    r = _phone_call("now_playing", {})
+    rows = (r.get("data") or {}).get("tracks") if r.get("ok") else None
+    return [t for t in rows if isinstance(t, dict)] if isinstance(rows, list) else []
+
+
+def _on_phone(action: str, app: str) -> str:
+    r = _phone_call("media_control", {"key": action, "app": app})
+    if not r:
+        return outcome.failed(f"media_{action}", "no phone with media control is linked")
+    if not r.get("ok"):
+        return outcome.failed(f"media_{action}", r.get("text") or "the phone didn't do it")
+    return outcome.done(f"media_{action}", where="phone") + "\n" + outcome.untrusted("media", r.get("text", ""))
+
+
+def _describe_phone(t: dict) -> str:
+    return describe({**t, "status": "Playing" if t.get("playing") else "Paused"}) + " on the phone"
+
+
 PLUGIN = {
     "name": "media_sessions",
     "description": (
-        "What is playing on this PC and play/pause/skip in ONE named app (Windows' media controls): now_playing "
+        "What is playing on this PC and on the linked phone, and play/pause/skip in ONE named app: now_playing "
         "('what's playing?', 'what song is this?') lists every app with its title, artist and whether it's playing; "
         "play / pause / toggle / next / previous / stop send to app (e.g. 'pause Spotify' while YouTube keeps "
-        "playing; empty = the one playing); pause_all pauses everything. Use this rather than media keys when the "
+        "playing; empty = the one playing, on this PC first, else on the phone); where = phone / pc when they say which; "
+        "pause_all pauses everything. Use this rather than media keys when the "
         "user names an app or asks what's playing."
     ),
     "parameters": {
@@ -148,6 +209,7 @@ PLUGIN = {
             "action": {"type": "STRING", "enum": ["now_playing", "play", "pause", "toggle", "next", "previous",
                                                   "stop", "pause_all"]},
             "app": {"type": "STRING", "description": "The app or site, e.g. 'Spotify', 'YouTube', 'Chrome'. Optional"},
+            "where": {"type": "STRING", "enum": ["pc", "phone"], "description": "Only when the user says which"},
         },
         "required": ["action"],
     },
@@ -159,6 +221,17 @@ PLUGIN = {
 def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(parameters.get("action") or "now_playing")
     app = str(parameters.get("app") or "")
+    where = str(parameters.get("where") or "").lower()
+    if where == "phone" or (not WINDOWS and where != "pc"):
+        if action == "now_playing":
+            tracks = phone_tracks()
+            if tracks or where == "phone":
+                return outcome.done("now_playing", playing=None if tracks else "nothing on the phone") + (
+                    "\n" + outcome.untrusted("media", "\n".join(map(_describe_phone, tracks))) if tracks else "")
+        else:
+            said = _on_phone("pause" if action == "pause_all" else action, app)
+            if where == "phone" or not outcome.is_problem(said):
+                return said
     if not WINDOWS:
         return outcome.failed("media_sessions", "media sessions are read from Windows")
     try:
@@ -167,9 +240,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return outcome.failed("media_sessions", f"Windows wouldn't list media: {out[:140]}")
         sessions = parse_sessions(out)
         if action == "now_playing":
-            if not sessions:
-                return outcome.done("now_playing", playing="nothing")
             shown = [describe(s) for s in sorted(sessions, key=lambda s: s.get("status") != "Playing")]
+            if where != "pc":
+                shown += [_describe_phone(t) for t in phone_tracks()]
+            if not shown:
+                return outcome.done("now_playing", playing="nothing")
             if player:
                 try:
                     player.write_log("NOW PLAYING: " + " | ".join(shown))
@@ -181,6 +256,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if not method:
             return outcome.failed("media_sessions", f"unknown action {action}")
         targets = pick(sessions, app, action)
+        # Nothing playing here that they could mean: then it is the phone's music, if any is on.
+        if where != "pc" and action in ("pause", "stop", "toggle", "next", "previous", "pause_all") \
+                and not any(s.get("status") == "Playing" for s in targets):
+            if any(t.get("playing") for t in phone_tracks()):
+                return _on_phone("pause" if action == "pause_all" else action, app)
         if not targets:
             return outcome.failed(f"media_{action}", f"nothing {'from ' + app if app else ''} is in Windows' media "
                                   "controls right now".replace("  ", " "))

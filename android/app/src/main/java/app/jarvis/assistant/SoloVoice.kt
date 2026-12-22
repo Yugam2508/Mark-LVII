@@ -30,6 +30,7 @@ object SoloVoice : LiveTalk.Events {
     @Volatile private var wake: WakeWord? = null
     @Volatile private var wakeReady = false
     private var gate = SpeechGate()
+    private var room = SpeechGate.forWakePhrase()
     private var gateWasOpen = false
 
     @Volatile private var activeAt = 0L          // the last time either side said something
@@ -55,7 +56,7 @@ object SoloVoice : LiveTalk.Events {
 
     fun begin(c: Context) {
         ctx = c; on = true
-        gate = SpeechGate(); gateWasOpen = false
+        gate = SpeechGate(); gateWasOpen = false; room = SpeechGate.forWakePhrase()
         if (Prefs(c).wakeWord) loadWake(c) else LiveAudio.onWake(nowAwake = false, available = true)
     }
 
@@ -95,7 +96,9 @@ object SoloVoice : LiveTalk.Events {
         if (t == null) {
             if (prefs.wakeWord) {
                 val w = wake ?: return                            // no phrase to listen for: tap the core to talk
-                val hit = try { synchronized(w) { if (on) w.feed(frame).also { if (it) w.reset() } else false } } catch (e: Exception) { false }
+                // The listener runs only while there is something to hear; it gets the sound from just before too.
+                val sound = room.feed(frame, level)
+                val hit = try { synchronized(w) { on && sound.any { f -> w.feed(f) }.also { if (it) w.reset() } } } catch (e: Exception) { false }
                 if (hit) wake()
             } else {
                 val out = gate.feed(frame, level)
@@ -130,7 +133,7 @@ object SoloVoice : LiveTalk.Events {
     private fun listenFirst(c: Context) {
         if (!Prefs(c).quickVoice || Solo.approvals.waiting() != null) return
         val f = FirstWords()
-        val e = QuickEar.open(c, partial = { if (first === f && !FirstWords.mayBeCommand(it)) release(f) }, done = { judged(c, f, it) }) ?: return
+        val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f) }, done = { judged(c, f, it) }) ?: return
         ear = e; first = f
     }
 
@@ -162,14 +165,20 @@ object SoloVoice : LiveTalk.Events {
 
     private fun judged(c: Context, f: FirstWords, text: String?) {
         if (first !== f) return
-        val hit = text?.let { FirstWords.command(it) } ?: return release(f)
+        // Without Gemini every rule is worth having: its answer is then read out in the phone's own voice.
+        val alone = pendingTrouble != null
+        val hit = text?.let { if (alone) CommandRules.onPhone(it) else FirstWords.command(it) } ?: return release(f)
         // Claimed: neither the time limit nor new words may send it to Gemini as well.
         synchronized(this) { if (first !== f) return; f.claimed = true; tools++ }
         Solo.background {
-            val r = try { PhoneTools.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
+            val r = try { if (hit.tool.isEmpty()) JSONObject().put("status", "done") else PhoneTools.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
             if (r.optString("status") == "failed") { f.claimed = false; release(f); return@background }     // Gemini may know another way
             Solo.said("user", CommandRules.clean(text).replaceFirstChar { it.uppercase() })
-            if (r.optString("status") == "done") { Solo.said("jarvis", hit.say.ifEmpty { r.optString("text") }); LiveAudio.doneCue() }
+            when (r.optString("status")) {
+                "done" -> { val line = hit.say.ifEmpty { r.optString("text") }; Solo.said("jarvis", line)
+                    if (alone && hit.tool !in FirstWords.SILENT && on && !LiveAudio.muted) Announcer.say(c, line) else LiveAudio.doneCue() }
+                "waiting" -> if (on && !LiveAudio.muted) Announcer.say(c, "Confirm it on the screen.")
+            }
             sleep()
         }
     }

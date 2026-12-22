@@ -57,6 +57,7 @@ object Hub {
 
     private fun emitConnection(ok: Boolean, detail: String) {
         connected = ok
+        if (!ok) NowPlaying.unlinked()
         main.post {
             Telemetry.connection(ok, detail); listeners.forEach { it.onConnection(ok, detail) }
             appContext?.let { HudWidget.refresh(it); LinkService.refresh(it) }
@@ -77,7 +78,7 @@ object Hub {
 
     private fun emit(e: Protocol.Event) {
         if (e is Protocol.Event.Said) synchronized(recentLines) {
-            lastSaidAt = System.currentTimeMillis()
+            lastSaidAt = maxOf(lastSaidAt, if (e.at > 0) minOf(e.at, System.currentTimeMillis()) else System.currentTimeMillis())
             recentLines.addLast(e); while (recentLines.size > 60) recentLines.removeFirst()
         }
         main.post {
@@ -89,13 +90,30 @@ object Hub {
             listeners.forEach { it.onEvent(e) }
             // outside the app: the widget, the lock-screen controls and (for replies) a notification follow along
             appContext?.let { c ->
-                if (e is Protocol.Event.Said) ReplyNote.onSaid(c, e)
-                if (e is Protocol.Event.Said || e is Protocol.Event.PcStatus || e is Protocol.Event.Card) {
+                if (e is Protocol.Event.Said && !old(e)) ReplyNote.onSaid(c, e)
+                // The PC's figures can wait until the display is on ([LinkService] draws them then).
+                if (e is Protocol.Event.Said || e is Protocol.Event.Card || (e is Protocol.Event.PcStatus && Power.displayOn(c))) {
                     HudWidget.refresh(c); LinkService.refresh(c)
                 }
             }
         }
     }
+
+    /** Said while this phone wasn't linked, and only now told: no reason to buzz. */
+    private fun old(e: Protocol.Event.Said) = e.at > 0 && System.currentTimeMillis() - e.at > 120_000
+
+    /** Lines of a conversation held elsewhere, oldest first: they join this one so the phone can carry on from them. */
+    fun adopt(lines: List<Protocol.Event.Said>) {
+        val new = synchronized(recentLines) {
+            lines.filter { l -> recentLines.none { it.speaker == l.speaker && it.text.take(200) == l.text.take(200) } }.onEach {
+                recentLines.addLast(it); while (recentLines.size > 60) recentLines.removeFirst()
+            }
+        }
+        if (lines.isNotEmpty()) lastSaidAt = System.currentTimeMillis()
+        main.post { new.forEach { history.addLast(it) }; while (history.size > 60) history.removeFirst() }
+    }
+
+    private val seen = Protocol.Seen()
 
     /** The shared HTTP client (the audio socket uses it too). */
     val client: OkHttpClient get() = http
@@ -189,12 +207,20 @@ object Hub {
                             webSocket.send(Protocol.helloBody(Build.MODEL, PhoneActions.abilities))
                             flushOutbox(webSocket)
                             HomeWatch.resend { webSocket.send(it) }
+                            toldWatching = null; main.post(tellWatching)
                             shareMemory()
                             flushPcQueue(webSocket)
+                            NowPlaying.linked()
+                            appContext?.let { c -> main.postDelayed({ FileDrop.flush(c) }, 1500) }
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             heardPcAt = System.currentTimeMillis()
+                            if (!seen.fresh(text)) return
+                            if (text.startsWith("{") && text.contains("\"pc_media\"")) {
+                                val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
+                                if (o?.optString("type") == "pc_media") { NowPlaying.fromPc(o); return }
+                            }
                             if (text.startsWith("{") && text.contains("\"phone_memory\"")) {
                                 val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
                                 if (o?.optString("type") == "phone_memory") { appContext?.let { c -> worker.execute { try { PhoneMemory.onPc(c, o) } catch (e: Exception) { } } }; return }
@@ -235,9 +261,42 @@ object Hub {
     private fun scheduleRetry(why: String) {
         emitConnection(false, why)
         if (!wantConnected) return
-        main.postDelayed({ if (wantConnected && socket == null) openSocket() }, retry)
-        // With the phone answering by itself there is no hurry, and the battery is better off.
-        retry = (retry * 2).coerceAtMost(if (appContext?.let { Solo.ready(it) } == true) 120_000L else 30_000L)
+        // The longer the PC is away the rarer the tries; [nudge] ends the wait when something changes.
+        val cap = appContext?.let { Power.retryCap(it) } ?: 30_000L
+        main.removeCallbacks(tryAgain)
+        main.postDelayed(tryAgain, retry.coerceAtMost(cap))
+        retry = (retry * 2).coerceAtMost(cap)
+    }
+
+    private val tryAgain = Runnable { if (wantConnected && socket == null) openSocket() }
+    private var nudgedAt = 0L
+
+    /** The network changed, the phone was unlocked or Jarvis was opened: look for the PC now, not when the wait is over. */
+    fun nudge(context: Context) {
+        main.post {
+            if (!wantConnected || socket != null || opening || prefs?.paired != true) return@post
+            val now = System.currentTimeMillis()
+            if (now - nudgedAt in 0 until 5_000L) return@post
+            nudgedAt = now; retry = 2000L
+            main.removeCallbacks(tryAgain)
+            openSocket()
+        }
+    }
+
+    private var toldWatching: Boolean? = null
+    private val tellWatching: Runnable = object : Runnable {
+        override fun run() {
+            val on = Power.watching
+            if (toldWatching == on) return
+            if (sendRaw(Protocol.watchingBody(on))) toldWatching = on
+            else if (connected) main.postDelayed(this, 500L)          // the socket has only just opened
+        }
+    }
+
+    /** Tells the PC whether a Jarvis screen is open, so it sends its status often only while someone is looking. */
+    fun watching(on: Boolean) {
+        main.removeCallbacks(tellWatching)
+        main.postDelayed(tellWatching, if (on) 0L else 1500L)        // changing tabs closes and opens a screen
     }
 
     // ── sending ──────────────────────────────────────────────────────────────

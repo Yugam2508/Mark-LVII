@@ -133,6 +133,21 @@ sixty seventy eighty ninety hundred thousand point
 """.split())
 
 
+# Words nobody finishes on, even when Whisper puts a full stop after them. It does
+# that to a voice that merely paused: "I was thinking that maybe we could."
+_HANGING = frozenset("""
+um uh uhm er erm hmm and or but because cause the a an my your his their our
+could saying called named whether
+""".split())
+_THINKING = re.compile(r"\b(?:let me (?:think|see)|give me a (?:second|moment)|hold on|hang on|"
+                       r"what i (?:want|need|mean)(?: you to do)? is|the thing is)\W*$", re.I)
+
+# Whole answers that Whisper often leaves without punctuation.
+_ANSWERS = frozenset("""
+yes yeah yep yup no nope nah sure okay ok thanks correct right exactly please
+""".split())
+
+
 def silence_needed(text: Optional[str]) -> int:
     """How many ms of quiet should end a turn that sounded like `text`.
 
@@ -144,11 +159,17 @@ def silence_needed(text: Optional[str]) -> int:
     words = re.findall(r"[\w']+", t.lower())
     last_word = words[-1] if words else ""
 
+    if _THINKING.search(t):
+        return HOLD_MS
+    if len(words) == 1 and last_word in _ANSWERS and last not in ",;:-–—…" and not t.endswith("..."):
+        return QUICK_MS
+    if t.endswith("...") or (last == "." and last_word in _HANGING):
+        return HOLD_MS
     if last in ".?!。？！":
         # "Open Spotify." is done. A decimal or abbreviation ("version 2.") is
         # not worth special-casing: it just ends the turn at the quick wait.
         return QUICK_MS
-    if last in ",;:-–—…" or t.endswith("..."):
+    if last in ",;:-–—…":
         return HOLD_MS
     if last_word in _TRAILING:
         return HOLD_MS

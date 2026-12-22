@@ -88,7 +88,7 @@ class ConversationPanel(
         // the hologram with its four readouts
         val stage = FrameLayout(context).apply { clipChildren = false }
         stage.addView(holo, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val sw = Hud.dpi(context, 112); val sh = Hud.dpi(context, 62)
+        val sw = Hud.dpi(context, if (Hud.size == 2) 140 else 128); val sh = Hud.dpi(context, if (Hud.size == 2) 78 else 70)
         stage.addView(satLoad, FrameLayout.LayoutParams(sw, sh, Gravity.TOP or Gravity.START))
         stage.addView(satPower, FrameLayout.LayoutParams(sw, sh, Gravity.TOP or Gravity.END))
         stage.addView(satVoice, FrameLayout.LayoutParams(sw, sh, Gravity.BOTTOM or Gravity.START))
@@ -185,7 +185,8 @@ class ConversationPanel(
         Hub.connect(context)
         LiveAudio.add(this)
         // Listening is the default: the app and the assistant overlay both open the microphone.
-        if (prefs.openMic || listenOnShow) LinkService.start(context, listen = true)
+        if (listenOnShow) prefs.openMic = true               // asked for just now, also after "Stop listening"
+        if (prefs.openMic) LinkService.start(context, listen = true)
         onState(LiveAudio.state, 0f)
     }
 
@@ -203,7 +204,13 @@ class ConversationPanel(
         meta.text = SimpleDateFormat("EEE dd MMM", Locale.getDefault()).format(Date()).uppercase() + "\n" +
             "PC · ${(pc?.mark?.ifBlank { null } ?: "JARVIS").uppercase()}\n" + if (Solo.active(context)) "PHONE BRAIN" else if (Hub.connected) "SYS NOMINAL" else "LINK DOWN"
         meta.setTextColor(if (Hub.connected || Solo.active(context)) Hud.FAINT else Hud.AMBER_DIM)
-        postDelayed({ if (isAttachedToWindow) refreshClock() }, 15_000)
+        removeCallbacks(clockTick); if (isShown) postDelayed(clockTick, 15_000)
+    }
+    private val clockTick: Runnable = Runnable { refreshClock() }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        removeCallbacks(clockTick); if (isVisible) post(clockTick)
     }
 
     // ── Hub ──────────────────────────────────────────────────────────────────
@@ -216,7 +223,7 @@ class ConversationPanel(
         satLink.set(if (solo) "SOLO" else if (connected) "ON" else "OFF", when {
             solo -> if (connected) "PHONE BRAIN · PC UP" else "PHONE BRAIN"
             connected -> "TAILSCALE · PC"
-            vpnOff -> "TAP: TAILSCALE OFF"
+            vpnOff -> "TAILSCALE IS OFF"
             else -> detail.uppercase().take(22)
         })
         shell?.setLink(connected)
@@ -300,7 +307,7 @@ class ConversationPanel(
                     !LiveAudio.running -> "TAP THE CORE"
                     LiveAudio.muted -> "TAP MIC TO UNMUTE"
                     state == LiveAudio.State.SPEAKING -> if (prefs.duplex) "TALK TO INTERRUPT" else "SPEAKING"
-                    waiting && !LiveAudio.wakeAvailable -> "TAP THE CORE TO TALK"
+                    waiting && !LiveAudio.wakeAvailable -> "TAP CORE TO TALK"
                     waiting -> "SAY “HEY JARVIS”"
                     LiveAudio.wakeMode && !LiveAudio.wakeAvailable -> "NO WAKE WORD ON PC"
                     else -> "JUST TALK"
@@ -397,7 +404,7 @@ class ConversationPanel(
         init {
             setPadding(Hud.dpi(context, 10), Hud.dpi(context, 7), Hud.dpi(context, 8), Hud.dpi(context, 6))
             addView(cap); addView(value); addView(detail)
-            detail.maxLines = 1; detail.ellipsize = TextUtils.TruncateAt.END
+            detail.letterSpacing = 0f; detail.maxLines = 1; detail.ellipsize = TextUtils.TruncateAt.END
         }
 
         fun set(v: String, d: String) {
@@ -413,9 +420,8 @@ class VoiceWave(context: Context) : View(context) {
     private var t = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = android.graphics.Path()
-    private val ticker = object : Runnable { override fun run() { t += 0.016f; level *= 0.94f; invalidate(); postOnAnimation(this) } }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
-    override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+    private val ticker = Ticker(this, busy = { level > 0.05f }) { dt -> t += dt; level *= Math.pow(0.94, dt / 0.016).toFloat() }
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val mid = height / 2f; val amp = height * 0.45f
@@ -443,11 +449,10 @@ class ReactorButton(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
     private var t = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ticker = object : Runnable { override fun run() { t += 0.016f; invalidate(); postOnAnimation(this) } }
+    private val ticker = Ticker(this, busy = { mode == LIVE || send }) { dt -> t += dt }
 
     init { isClickable = true; isFocusable = true }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
-    override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f; val r = min(cx, cy) - Hud.dp(context, 2f); val d = Hud.dp(context, 1f)

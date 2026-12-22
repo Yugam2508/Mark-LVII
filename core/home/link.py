@@ -30,6 +30,7 @@ import json
 import secrets
 import threading
 import time
+from collections import deque
 
 from core import hub_role, outcome
 
@@ -207,16 +208,35 @@ def routine(name: str) -> dict | None:
 
 
 def tell(op: str, **data) -> None:
-    """Something the hub should know, sent in the background. Nothing depends on it arriving."""
+    """Something the hub should know, sent in the background. Nothing depends on it arriving.
+    One at a time, in the order it happened: "off" and then "24" must not arrive the other way round."""
     if not client():
         return
+    global _teller
+    with _tell_lock:
+        _to_tell.append((op, data))
+        if _teller is None:
+            _teller = threading.Thread(target=_tell_all, name="home-link", daemon=True)
+            _teller.start()
 
-    def go():
+
+def _tell_all() -> None:
+    global _teller
+    while True:
+        with _tell_lock:
+            if not _to_tell:
+                _teller = None
+                return
+            op, data = _to_tell.popleft()
         try:
             ask(op, timeout=8, **data)
-        except (Unavailable, Unsure) as e:
+        except Exception as e:
             print(f"[Home] the hub didn't hear about it: {e}")
-    threading.Thread(target=go, name="home-link", daemon=True).start()
+
+
+_to_tell: deque = deque(maxlen=50)
+_teller: threading.Thread | None = None
+_tell_lock = threading.Lock()
 
 
 def ran(name: str, source: str, results: list) -> None:
