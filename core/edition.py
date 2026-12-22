@@ -35,7 +35,8 @@ CHANGELOG = [
     {"version": "CXVIII", "date": "2026-12-22", "items": [
         "Reminders, briefings and typed questions no longer get lost when the connection to Gemini drops or is renewed (about "
         "every ten minutes): Jarvis asks again on the next connection, and says a reminder word for word if there is no model",
-        "Two PCs: one that stayed on now hears what you said on the other, so \"where were we?\" works on either",
+        "Two PCs: one that stayed on now hears what you said on the other, so \"where were we?\" works on either, also when one of "
+        "them just made a remark by itself",
         "Check-ins back off when nobody answers, instead of talking to an empty room all day",
         "A one-off reminder that fell due while the PC was off is said when it is back, with the time it was due",
         "\"Wake me up tomorrow at 7\", said during the day, means 7 in the morning again (it was set for 7 in the evening), on the "

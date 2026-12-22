@@ -751,6 +751,7 @@ class JarvisLive:
         self._rx_deadline          = None
         # The last turn that must not get lost, until the model answers it (see _ask_model).
         self._owed_turns: list[dict] = []
+        self._user_last_at = 0.0           # wall clock: their last words here, spoken or typed
         # Tools run beside the receive loop, not inside it (see _run_tool_calls).
         self._session_tg: asyncio.TaskGroup | None = None
         self._tools_running        = 0
@@ -1362,6 +1363,8 @@ class JarvisLive:
                 if not user and not self.can_phrase():
                     return bool(plain) and self.say_plain(plain)
                 turn = {"text": text, "plain": plain, "user": user, "at": time.monotonic()}
+                if not user:
+                    self._last_app_prompt = time.time()
                 if not again:
                     self._owed_turns = (self._owed_turns + [turn])[-10:]
                 try:
@@ -1762,6 +1765,7 @@ class JarvisLive:
         """These words are the user's, not something the app injected: a new request
         (core/injection_guard.py), and what the offline command matcher answers."""
         injection_guard.user_typed(text)
+        self._user_last_at = time.time()
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)
@@ -3465,7 +3469,7 @@ class JarvisLive:
                                     _tr.append("Guest" if _guest else "You", full_in)
                                 except Exception:
                                     pass
-                                self._log_last_at = time.time()
+                                self._log_last_at = self._user_last_at = time.time()
                                 self._publish_handoff()
                                 if not _guest:
                                     self._keep_task(asyncio.create_task(self._memory_hint(full_in)))
@@ -3522,8 +3526,10 @@ class JarvisLive:
                                     _tr.append(self._asst_name, full_out)
                                 except Exception:
                                     pass
-                                self._log_last_at = time.time()
-                                self._publish_handoff()
+                                if self._user_last_at >= getattr(self, "_last_app_prompt", 0.0):
+                                    # A remark to an empty room is not "we were just talking here".
+                                    self._log_last_at = time.time()
+                                    self._publish_handoff()
                                 if self._dashboard:
                                     self._keep_task_of(self._dashboard.broadcast({
                                         "type": "log", "speaker": "jarvis",
