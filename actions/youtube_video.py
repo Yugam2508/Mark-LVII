@@ -1,5 +1,6 @@
 #youtube_video.py
 import json
+import os
 import re
 import sys
 import time
@@ -69,7 +70,7 @@ def _open_url(url: str) -> None:
         elif is_linux():
             subprocess.Popen(["xdg-open", url])
         else:
-            subprocess.Popen(["cmd", "/c", "start", "", url], shell=False)
+            os.startfile(url)        # `cmd /c start` cut the address off at its first "&"
     except Exception as e:
         print(f"[YouTube] ⚠️ open_url failed: {e}")
 
@@ -116,28 +117,31 @@ def _is_valid_youtube_url(url: str) -> bool:
     return bool(re.search(r"(youtube\.com|youtu\.be)", url or ""))
 
 
-def _ask_for_url(prompt_text: str = "YouTube video URL:") -> str | None:
+def _which_video(parameters: dict) -> str:
+    """The link to work on: the one given, else a YouTube link on the clipboard, else ''.
+
+    This used to open a small window asking for the link, and ignore one that was given. The
+    window waited for ever, usually behind everything else, and the tool waited with it."""
+    url = str(parameters.get("url") or parameters.get("query") or "").strip()
+    if _is_valid_youtube_url(url):
+        return url
     try:
-        import tkinter as tk
-        from tkinter import simpledialog
-
-        root = tk._default_root
-        if root is None:
-            root = tk.Tk()
-            root.withdraw()
-
-        url = simpledialog.askstring("J.A.R.V.I.S", prompt_text, parent=root)
-        return url.strip() if url else None
-    except Exception as e:
-        print(f"[YouTube] ⚠️ URL dialog failed: {e}")
-        return None
+        import pyperclip
+        copied = (pyperclip.paste() or "").strip()
+    except Exception:
+        copied = ""
+    return copied if _is_valid_youtube_url(copied) and len(copied) < 300 else ""
 
 
 def _get_transcript(video_id: str) -> str | None:
     if not _TRANSCRIPT_OK:
         return None
     try:
-        transcript_list = YouTubeTranscriptApi.list_transcripts(video_id)
+        # 1.0 made this an instance method and removed the old class methods.
+        if hasattr(YouTubeTranscriptApi, "list_transcripts"):
+            transcript_list = YouTubeTranscriptApi.list_transcripts(video_id)
+        else:
+            transcript_list = YouTubeTranscriptApi().list(video_id)
         transcript      = None
 
         lang_priority = ["en", "tr", "de", "fr", "es", "it", "pt", "ru", "ja", "ko", "ar", "zh"]
@@ -159,7 +163,7 @@ def _get_transcript(video_id: str) -> str | None:
             return None
 
         fetched = transcript.fetch()
-        return " ".join(entry["text"] for entry in fetched)
+        return " ".join(e["text"] if isinstance(e, dict) else e.text for e in fetched)
 
     except Exception as e:
         print(f"[YouTube] ⚠️ Transcript fetch failed: {e}")
@@ -312,11 +316,9 @@ def _handle_summarize(parameters: dict, player, speak) -> str:
     if not _TRANSCRIPT_OK:
         return "youtube-transcript-api is not installed. Run: pip install youtube-transcript-api"
 
-    url = _ask_for_url("Please paste the YouTube video URL:")
+    url = _which_video(parameters)
     if not url:
-        return "No URL provided, sir. Summary cancelled."
-    if not _is_valid_youtube_url(url):
-        return "That doesn't appear to be a valid YouTube URL, sir."
+        return "Which video? Ask the user to copy its YouTube link, then ask again."
 
     video_id = _extract_video_id(url)
     if not video_id:
@@ -339,22 +341,18 @@ def _handle_summarize(parameters: dict, player, speak) -> str:
     except Exception as e:
         return f"Summary generation failed, sir: {e}"
 
-    if speak:
-        speak(summary)
-
+    # Returned, not also spoken from here: that said the whole summary twice.
     if parameters.get("save", False):
         saved_path = _save_summary(summary, url)
-        return f"Summary complete and saved to Desktop: {saved_path}"
+        return f"{summary}\n\n(Saved to Desktop: {saved_path})"
 
     return summary
 
 
 def _handle_get_info(parameters: dict, player, speak) -> str:
-    url = parameters.get("url", "").strip()
+    url = _which_video(parameters)
     if not url:
-        url = _ask_for_url("Please paste the YouTube video URL:")
-    if not url or not _is_valid_youtube_url(url):
-        return "Please provide a valid YouTube URL, sir."
+        return "Which video? Ask the user to copy its YouTube link, then ask again."
 
     video_id = _extract_video_id(url)
     if not video_id:
@@ -374,9 +372,6 @@ def _handle_get_info(parameters: dict, player, speak) -> str:
     ]
     result = "\n".join(lines)
 
-    if speak:
-        speak(f"Here's the video info, sir. {result.replace(chr(10), '. ')}")
-
     return result
 
 
@@ -393,13 +388,6 @@ def _handle_trending(parameters: dict, player, speak) -> str:
     lines  = [f"Top trending videos in {region}:"]
     lines += [f"{v['rank']}. {v['title']} — {v['channel']}" for v in trending]
     result = "\n".join(lines)
-
-    if speak:
-        top3   = trending[:3]
-        spoken = "Here are the top trending videos, sir. " + ". ".join(
-            f"Number {v['rank']}: {v['title']} by {v['channel']}" for v in top3
-        )
-        speak(spoken)
 
     return result
 
@@ -466,7 +454,7 @@ TOOL = {
             },
             "url": {
                 "type": "STRING",
-                "description": "Video URL for get_info action"
+                "description": "Video link, for summarize and get_info. Leave empty to use the link the user copied"
             }
         },
         "required": []

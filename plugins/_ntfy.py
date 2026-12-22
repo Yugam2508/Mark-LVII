@@ -118,6 +118,7 @@ def poll(topic_kind: str, since: str) -> list[dict]:
     topic = s["alert_topic"] if topic_kind == "alert" else s["command_topic"]
     r = requests.get(f"{s['server']}/{topic}/json", params={"poll": "1", "since": since},
                      headers=_headers(s), timeout=15)
+    r.raise_for_status()
     out = []
     for line in r.text.splitlines():
         try:
@@ -141,6 +142,7 @@ def listen(topic_kind: str, on_message: Callable[[dict], None], stop: threading.
             params = {"since": since} if since else {}
             with requests.get(f"{s['server']}/{topic}/json", params=params, stream=True,
                               headers=_headers(s), timeout=(10, 90)) as r:
+                r.raise_for_status()      # refused (too many requests, wrong token): back off
                 backoff = 5
                 for line in r.iter_lines(decode_unicode=True):
                     if stop.is_set():

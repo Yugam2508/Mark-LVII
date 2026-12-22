@@ -353,7 +353,8 @@ def handle(msg: dict) -> None:
                                                  "to": sender, "lines": results}))
             addons.log(f"SYS: Remote command from {sender}: {data.get('cmd')} → {'; '.join(results)}")
         elif data.get("kind") == "reply" and data.get("to") == me():
-            _state.setdefault("replies", {})[sender] = {"lines": data.get("lines", []), "at": time.time()}
+            _state.setdefault("replies", {})[sender] = {"lines": [str(l) for l in data.get("lines") or []],
+                                                        "at": time.time()}
         return
 
     # Plain text: from the phone.
@@ -383,9 +384,9 @@ def handle(msg: dict) -> None:
         addons.log(f"SYS: Phone command: {command} → {'; '.join(lines) or 'nothing to run here'}")
 
 
-def _hello() -> None:
+def _hello() -> bool:
     net = _network()
-    _ntfy.publish("command", json.dumps({"jarvis": 1, "kind": "hello", "from": me(), **net}))
+    return _ntfy.publish("command", json.dumps({"jarvis": 1, "kind": "hello", "from": me(), **net}))
 
 
 def _run() -> None:
@@ -393,22 +394,27 @@ def _run() -> None:
     time.sleep(10)
     _state = _load_state()
     _state.setdefault("done", [])
+    since = f"{int(float(_cfg().get('max_age_hours') or 3))}h"
     try:
-        _hello()
-        hours = int(float(_cfg().get("max_age_hours") or 3))
-        missed = _ntfy.poll("command", f"{hours}h")
-        for m in missed:
+        # Right after sign-in the Wi-Fi is often not up yet. Asking once and giving up lost
+        # every command that was waiting for this PC, and the "I'm on" message.
+        for pause in (5, 10, 20, 40, 60, 120, 0):
+            if _hello() or _stop.wait(pause):
+                break
+        for m in _ntfy.poll("command", since):
             handle(m)
+        since = "1m"
         if _perm("announce_on", True):
             _ntfy.publish("alert", f"{me().title()} is on — Jarvis is ready.", tags=["computer"],
                           priority=2)
     except Exception as e:
+        # Still offline: the listener below asks for the same hours once it gets through.
         print(f"[DeviceLink] start-up: {e}")
     def _say_hello_every_6h():
         while not _stop.wait(6 * 3600):
             _hello()
     threading.Thread(target=_say_hello_every_6h, daemon=True).start()
-    _ntfy.listen("command", handle, _stop, since="1m")
+    _ntfy.listen("command", handle, _stop, since=since)
 
 
 # ── tool ──────────────────────────────────────────────────────────────────────
@@ -417,15 +423,23 @@ def _send(target: str, command: str, wait: float = 12.0) -> list[str]:
     target = target.lower()
     if target == me():
         return execute(command, "voice")
-    _state.setdefault("replies", {}).pop(target, None)
-    _ntfy.publish("command", json.dumps({"jarvis": 1, "kind": "command", "from": me(),
-                                         "to": target, "cmd": command}))
-    deadline = time.time() + wait
-    while time.time() < deadline:
-        r = _state.get("replies", {}).get(target)
-        if r:
-            return r["lines"]
-        time.sleep(0.5)
+    asked = time.time()
+    if not _ntfy.publish("command", json.dumps({"jarvis": 1, "kind": "command", "from": me(),
+                                                "to": target, "cmd": command})):
+        raise RuntimeError(f"couldn't reach the message service (no internet?), so nothing was sent to {target}")
+    everyone = target == "all"
+    waiting = set(_state.get("peers", {})) - {me()} if everyone else {target}
+    lines: list[str] = []
+    while waiting and time.time() < asked + wait:
+        for name, r in list(_state.get("replies", {}).items()):
+            if name in waiting and r["at"] >= asked:
+                waiting.discard(name)
+                lines += [f"{name}: {l}" for l in r["lines"]] if everyone else r["lines"]
+        time.sleep(0.25)
+    if not waiting:
+        return lines
+    if everyone:
+        return lines + [f"No answer from {', '.join(sorted(waiting))} yet."]
     return [f"No answer from {target} yet — if it is off or asleep the command waits and "
             f"runs when it starts (for the next {_cfg().get('max_age_hours') or 3} hours)."]
 
