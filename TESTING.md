@@ -291,6 +291,9 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
       "Sort out that email" → one card with all three. Nothing is on the calendar yet. Say
       "confirm" → event, to-do, errand and reminders are there and a reply draft opens, not
       sent. "Undo" → they are gone again.
+- [ ] "Sort out the email with my ticket" (or a bill) → the card has the flight at the right local time with
+      the booking reference, or "pay ..." with the amount and due date, and names the file it came from.
+      Try one PDF, one photo of a letter and one bank statement with a password (it says it's locked).
 - [ ] The same with EDIT: change the time, clear one title → only the rest is added, at the new time.
 - [ ] "Put my errands in the calendar" → an "Errand run" event in a free stretch when the shops are open.
 - [ ] "Who hasn't answered me?" → a numbered list of your own unanswered emails. "Draft a nudge to
