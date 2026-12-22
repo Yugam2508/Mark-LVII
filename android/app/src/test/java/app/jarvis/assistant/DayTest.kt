@@ -49,8 +49,20 @@ class DayTest {
     }
 
     @Test fun remindersFromThePc() {
-        val l = Reminders.pcItems(JSONArray("""[{"what":"Call mum","at":1798016400},{"what":"","at":5},{"what":"x"}]"""), java.time.ZoneOffset.UTC)
-        assertEquals(listOf(Reminders.Item(9000, "Call mum", at("2026-12-23T09:00"))), l)
+        fun take(old: List<Reminders.Item>, json: String, pc: String, now: String) = Reminders.fromPc(old, JSONArray(json), pc, at(now), java.time.ZoneOffset.UTC)
+        val both = """[{"what":"Call mum","at":1798016400},{"what":"Bins","at":1798020000},{"what":"","at":5},{"what":"x"}]"""
+        val two = take(emptyList(), both, "desktop", "2026-12-23T08:00")
+        assertEquals(listOf("Call mum", "Bins"), two.map { it.what }); assertEquals(at("2026-12-23T09:00"), two[0].at)
+        assertTrue(two.all { it.id in 9000 until 16000 } && two[0].id != two[1].id)
+        assertEquals(two, Reminders.fromJson(Reminders.toJson(two))); assertEquals(two, take(two, both, "desktop", "2026-12-23T08:01"))
+        // Another PC with nothing to say leaves them alone.
+        assertEquals(two, take(two, "[]", "laptop", "2026-12-23T08:01"))
+        // Due now: the PC has dropped it, but the alarm on the phone may be late.
+        val later = """[{"what":"Bins","at":1798020000}]"""
+        assertEquals(two, take(two, later, "desktop", "2026-12-23T09:01"))
+        val shown = two.drop(1)
+        assertEquals(shown, take(shown, both, "desktop", "2026-12-23T09:00:30"))                        // shown once, and the number stays
+        assertEquals(shown, take(two, later, "desktop", "2026-12-23T09:11")); assertTrue(take(two, "[]", "desktop", "2026-12-23T08:01").isEmpty())
     }
 
     @Test fun aPlanToConfirmIsNotAConfirmation() {

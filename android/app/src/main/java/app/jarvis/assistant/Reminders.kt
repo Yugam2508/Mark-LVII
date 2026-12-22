@@ -52,7 +52,7 @@ object Reminders {
     val REPEATS = listOf("none", "daily", "weekdays", "weekly", "monthly", "yearly")
 
     /** [first] is the date it was made for: a monthly one on the 31st comes back to the 31st after February. */
-    data class Item(val id: Int, val what: String, val at: LocalDateTime, val repeat: String = "none", val first: LocalDate = at.toLocalDate())
+    data class Item(val id: Int, val what: String, val at: LocalDateTime, val repeat: String = "none", val first: LocalDate = at.toLocalDate(), val pc: String = "")
 
     /** The time after [now] when a repeating reminder comes round again; null for one that doesn't. */
     fun next(i: Item, now: LocalDateTime): LocalDateTime? {
@@ -74,11 +74,11 @@ object Reminders {
     fun say(i: Item, today: LocalDate): String = "${i.what}, " + Days.whole(i.at, today) + if (i.repeat == "none") "" else " (${i.repeat})"
 
     fun toJson(l: List<Item>): String = JSONArray().apply { l.forEach { put(JSONObject().put("id", it.id).put("what", it.what).put("at", it.at.toString())
-        .put("repeat", it.repeat).put("first", it.first.toString())) } }.toString()
+        .put("repeat", it.repeat).put("first", it.first.toString()).put("pc", it.pc)) } }.toString()
 
     fun fromJson(s: String?): List<Item> = try {
         val a = JSONArray(s ?: "[]")
-        (0 until a.length()).mapNotNull { n -> try { a.getJSONObject(n).let { o -> Item(o.getInt("id"), o.getString("what"), LocalDateTime.parse(o.getString("at")), o.optString("repeat", "none"), LocalDate.parse(o.getString("first"))) } } catch (e: Exception) { null } }
+        (0 until a.length()).mapNotNull { n -> try { a.getJSONObject(n).let { o -> Item(o.getInt("id"), o.getString("what"), LocalDateTime.parse(o.getString("at")), o.optString("repeat", "none"), LocalDate.parse(o.getString("first")), o.optString("pc")) } } catch (e: Exception) { null } }
     } catch (e: Exception) { emptyList() }
 
     /** The reminders [words] mean: by number, or by the words in them. */
@@ -89,17 +89,31 @@ object Reminders {
         return l.filter { i -> val have = i.what.lowercase().split(Regex("[^\\p{L}\\p{N}]+")); w.all { it in have } }
     }
 
-    /** The PC's coming reminders, [{"what", "at": epoch seconds}], with numbers of their own so they never meet the phone's. */
-    fun pcItems(a: JSONArray, zone: ZoneId = ZoneId.systemDefault()): List<Item> = (0 until minOf(a.length(), 50)).mapNotNull { n ->
-        val o = a.optJSONObject(n) ?: return@mapNotNull null
-        val what = o.optString("what").trim(); val at = o.optLong("at")
-        if (what.isEmpty() || at <= 0) null else Item(PC_FIRST + n, what, LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond(at), zone))
+    /**
+     * The copies to keep after [pc] sent its coming reminders [a], [{"what", "at": epoch seconds}]. Those of other PCs stay.
+     * A PC drops a reminder from its list the moment it is due, so one that is due about now stays until its alarm has run.
+     * The number comes from the text and the time, in a range of its own: it is the same each time, and the next
+     * reminder never takes over a notification that is still unread.
+     */
+    fun fromPc(old: List<Item>, a: JSONArray, pc: String, now: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): List<Item> {
+        val out = old.filter { it.pc != pc || (it.at.isAfter(now.minusMinutes(10)) && it.at.isBefore(now.plusMinutes(2))) }.toMutableList()
+        for (n in 0 until minOf(a.length(), 50)) {
+            val o = a.optJSONObject(n) ?: continue
+            val what = o.optString("what").trim(); if (what.isEmpty() || o.optLong("at") <= 0) continue
+            val at = LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond(o.getLong("at")), zone)
+            if (!at.isAfter(now) || out.any { it.what == what && it.at == at }) continue        // shown already, or known
+            var id = PC_FIRST + Math.floorMod("$what|$at".hashCode(), PC_COUNT)
+            while (out.any { it.id == id }) id = PC_FIRST + (id - PC_FIRST + 1) % PC_COUNT
+            out += Item(id, what, at, pc = pc)
+        }
+        return out.sortedWith(compareBy({ it.at }, { it.id }))
     }
 
     // ── on the phone ─────────────────────────────────────────────────────────
 
     private const val CHANNEL = "reminders"
     private const val PC_FIRST = 9000
+    private const val PC_COUNT = 7000
     const val FIRE = "app.jarvis.assistant.REMIND"
     const val SNOOZE = "app.jarvis.assistant.SNOOZE"
     const val DONE = "app.jarvis.assistant.REMIND_DONE"
@@ -112,12 +126,12 @@ object Reminders {
     /** Copies of the PC's reminders, for when you are away from that PC or it is off. */
     fun pc(c: Context): List<Item> = fromJson(sp(c).getString("pc_reminders", "[]"))
 
-    @Synchronized fun fromPc(c: Context, a: JSONArray) {
-        val fresh = pcItems(a); val old = pc(c)
+    @Synchronized fun fromPc(c: Context, a: JSONArray, name: String) {
+        val old = pc(c); val fresh = fromPc(old, a, name, LocalDateTime.now())
         if (fresh == old) return
-        old.forEach { alarms(c)?.cancel(pending(c, it.id, FIRE)) }
+        (old - fresh.toSet()).forEach { alarms(c)?.cancel(pending(c, it.id, FIRE)) }
         sp(c).edit().putString("pc_reminders", toJson(fresh)).commit()
-        fresh.forEach { arm(c, it) }
+        (fresh - old.toSet()).forEach { arm(c, it) }
     }
 
     @Synchronized fun add(c: Context, what: String, at: LocalDateTime, repeat: String): Item {
