@@ -1,6 +1,7 @@
 package app.jarvis.assistant
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,5 +29,14 @@ class UpdaterTest {
     @Test fun badJsonIsNoReleases() {
         assertTrue(UpdateParse.releases("not json").isEmpty())
         assertTrue(UpdateParse.releases("{\"message\":\"API rate limit exceeded\"}").isEmpty())
+    }
+
+    @Test fun checksWhenDueOrWhenAFoundBuildIsStillNotInstalled() {
+        val six = 6 * 60 * 60 * 1000L; val now = 100 * six
+        assertTrue(UpdateParse.due(now, 0L, six, 0, 87020))                 // never checked
+        assertFalse(UpdateParse.due(now, now - 1000, six, 87020, 87020))    // just checked, up to date
+        assertTrue(UpdateParse.due(now, now - six, six, 87020, 87020))      // six hours later
+        assertTrue(UpdateParse.due(now, now - 1000, six, 87024, 87020))     // restarted with an update waiting
+        assertTrue(UpdateParse.due(now, now + six, six, 87020, 87020))      // the clock was set back
     }
 }

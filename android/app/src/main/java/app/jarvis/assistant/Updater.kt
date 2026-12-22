@@ -61,30 +61,44 @@ object Updater {
 
     val installed: Int get() = BuildConfig.VERSION_CODE
 
-    /** Looks for a newer build. Without [force], at most every six hours. */
+    /**
+     * Looks for a newer build. Without [force], at most every six hours, unless a build found earlier is still
+     * waiting to be installed. The app calls this when it comes to the screen, and [LinkService] while it doesn't.
+     */
     fun check(context: Context, force: Boolean = false) {
         val app = context.applicationContext
         val sp = app.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
         val last = sp.getLong("updateCheckedAt", 0L)
-        if (!force && System.currentTimeMillis() - last < CHECK_EVERY_MS) {
-            if (state is State.Idle) set(State.UpToDate(last))
+        val before = state
+        if (before is State.Checking || before is State.Downloading || before is State.Installing) return
+        val recent = System.currentTimeMillis() - last in 0 until CHECK_EVERY_MS
+        // Something to install (or retry) is already on the screen: leave it there until the next real check.
+        if (!force && recent && (before is State.Available || before is State.Failed)) return
+        if (!force && !UpdateParse.due(System.currentTimeMillis(), last, CHECK_EVERY_MS, sp.getInt("updateLatest", 0), installed)) {
+            if (before is State.Idle) set(State.UpToDate(last))
             return
         }
-        if (state is State.Checking || state is State.Downloading || state is State.Installing) return
+        // A check nobody asked for that fails (no signal, say) must not hide an update that was already found.
+        fun failed(message: String) = set(if (!force && before is State.Available) before else State.Failed(message))
         set(State.Checking)
         val req = Request.Builder().url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=20")
             .header("Accept", "application/vnd.github+json").header("User-Agent", "jarvis-android").build()
         Hub.client.newCall(req).enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) = set(State.Failed("Couldn't reach GitHub to check for updates"))
+            override fun onFailure(call: Call, e: IOException) = failed("Couldn't reach GitHub to check for updates")
             override fun onResponse(call: Call, response: Response) {
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) { set(State.Failed("GitHub answered ${response.code} while checking for updates")); return }
+                val body = try { response.use { it.body?.string().orEmpty() } } catch (e: IOException) {
+                    failed("Lost the connection to GitHub while checking for updates"); return
+                }
+                if (!response.isSuccessful) { failed("GitHub answered ${response.code} while checking for updates"); return }
                 val newest = UpdateParse.releases(body).maxByOrNull { it.code }
-                sp.edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
+                sp.edit().putLong("updateCheckedAt", System.currentTimeMillis()).putInt("updateLatest", newest?.code ?: 0).apply()
                 if (newest != null && newest.code > installed) {
                     set(State.Available(newest))
-                    Telemetry.note("OTA", "update ready · build ${newest.code}")
-                    notifyAvailable(app, newest)
+                    if (sp.getInt("updateNotified", 0) != newest.code) {       // one notification per build
+                        sp.edit().putInt("updateNotified", newest.code).apply()
+                        Telemetry.note("OTA", "update ready · build ${newest.code}")
+                        notifyAvailable(app, newest)
+                    }
                 } else set(State.UpToDate(System.currentTimeMillis()))
             }
         })
@@ -129,7 +143,10 @@ object Updater {
         })
     }
 
+    @Volatile private var installing: Release? = null      // outlives State.Installing while Android's prompt is up
+
     private fun commit(app: Context, apk: File, r: Release) {
+        installing = r
         set(State.Installing(r))
         val installer = app.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -150,12 +167,14 @@ object Updater {
 
     internal fun result(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        val r = (state as? State.Installing)?.release
+        val r = installing
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                     else intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                // Android silently drops the prompt if Jarvis isn't on the screen, so keep the button usable.
+                set(State.Failed("Tap Update in Android's prompt. No prompt? Tap Install again.", r))
                 try { confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } catch (e: Exception) {
                     set(State.Failed("Android wants you to approve the update: open Jarvis and tap Install again", r))
                 }
