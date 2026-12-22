@@ -1,3 +1,0 @@
-- After the research brief, a paper search or your reading list: "save the second one", "summarise it", "I've read it". Every paper tool now means the same paper
-- Summaries are kept as a note beside the PDF, with a place for your own remarks ("note on that paper: ..."), and later questions about your papers use them
-- Papers you've saved or read no longer come back in the brief, and "which papers have I read?" has an answer

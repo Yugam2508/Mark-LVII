@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 124                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 125                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXV", "date": "2026-12-23", "items": [
+        "After the research brief, a paper search or your reading list: \"save the second one\", \"summarise it\", \"I've read it\". Every paper tool now means the same paper",
+        "Summaries are kept as a note beside the PDF, with a place for your own remarks (\"note on that paper: ...\"), and later questions about your papers use them",
+        "Papers you've saved or read no longer come back in the brief, and \"which papers have I read?\" has an answer",
+    ]},
     {"version": "CXXIV", "date": "2026-12-23", "items": [
         "\"Get ready to work offline\" now does everything after one yes: installs Ollama, picks the AI model that suits this PC, downloads it and tries it out",
         "When the Gemini voice runs out of quota Jarvis carries on with a backup, Google's text models or the one on this PC, and goes back to its usual voice by itself at a pause",
