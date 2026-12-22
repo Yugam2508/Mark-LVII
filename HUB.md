@@ -19,7 +19,8 @@ So today there are several Jarvises that share notes. The hub makes them one.
 ## Decisions (made)
 * **For now the hub is a PC that is simply left on** (Mark LIX). "Hub mode" (⚙ → CONVERSATION & PRESENCE, or
   say "this PC is my hub") keeps it awake while plugged in, keeps Jarvis in the tray, and the phone reaches it
-  over Tailscale; "hub status" says what is linked. The small always-on box below stays the plan for when the
+  over Tailscale; "hub status" says what is linked. Since Mark XCI `hub-setup.ps1` does the Windows side in one
+  go (see "The desktop as the hub" below). The small always-on box below stays the plan for when the
   hardware is bought; nothing built now is thrown away by it.
 * **The desktop sleeps, shuts down or is locked most of the day**, so it can't be the hub. The hub is a
   small **always-on Linux box** (see "Hardware"). The desktop becomes the *heavy worker*: the hub wakes
@@ -29,6 +30,26 @@ So today there are several Jarvises that share notes. The hub makes them one.
   Piper out), so trying a local voice is a settings change, and a fine-tuned voice model can be
   slotted in later. Judge by feel after living with each for a week.
 * **Phone: a real Android assistant** built in Android Studio. Design in `ANDROID.md`.
+
+## The desktop as the hub (Mark XCI)
+`powershell -ExecutionPolicy Bypass -File hub-setup.ps1`, in the Jarvis folder with Jarvis closed. `-Undo` reverts it.
+
+| Part | Where |
+|---|---|
+| Never sleeps while plugged in | `powercfg`, plus `core/keepawake.py` while Jarvis runs |
+| Starts when you sign in | the AUTO-START entry (HKCU Run) |
+| Restarts if it crashes or freezes | task "JARVIS hub watchdog" → `core/watchdog.py`, every 5 minutes; a Quit is respected |
+| Never two copies | `core/single.py`: an OS lock on `config/jarvis.lock` |
+| Who is the hub | `core/hub_role.py`: a record in the synced settings, always encrypted |
+| Clients | background agents (price watches, digest, prep) pause on the others while the hub answers; "open the hub" |
+| What's missing | `core/hub_check.py`, shown by "hub status" and the setup checklist |
+
+What it cannot do: after a power cut or a Windows update restart, Jarvis runs only once somebody is signed in.
+Windows can do that itself after updates (Settings → Accounts → Sign-in options → "Use my sign-in info to
+automatically finish setting up after an update"). Tailscale is up before sign-in either way.
+
+Settings that stay on each PC: hub mode, its name, remote-command permissions, the default mode, audio devices
+(`PER_MACHINE` in `plugins/device_sync.py`). Everything else follows you.
 
 ## The architecture
 ```

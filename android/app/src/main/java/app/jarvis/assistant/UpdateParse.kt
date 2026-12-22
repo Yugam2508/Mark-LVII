@@ -21,4 +21,8 @@ object UpdateParse {
                 apk.optString("browser_download_url"), apk.optLong("size"))
         }
     } catch (e: Exception) { emptyList() }
+
+    /** Whether to ask GitHub now: every [everyMs], or at once if the last look found a build that still isn't installed. */
+    fun due(now: Long, last: Long, everyMs: Long, latestSeen: Int, installed: Int): Boolean =
+        latestSeen > installed || now - last >= everyMs || last > now
 }

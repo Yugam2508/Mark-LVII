@@ -5,7 +5,7 @@ Work down the list on the G14 first, then the desktop. Each line is **what to do
 *Known issues* (or tell Claude Code — paste the log lines from the COMMUNICATIONS panel).
 
 Update first: say **"update yourself"**, or run the installer once more. After the
-restart the header should read **MARK LXII** and the What's new panel should open.
+restart the header shows the newest Mark and the What's new panel opens.
 
 ---
 
@@ -291,11 +291,17 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
 
 ## 7h. The PC as the hub
 
-- [ ] Say "this PC is my hub" → it says what's still needed (plug in, AUTO-START). Press AUTO-START.
-- [ ] "Hub status" → hub mode on, phones linked, the Tailscale address, holding awake, starts at login.
-- [ ] Leave the PC plugged in and idle for an hour (screen off is fine) → the phone still connects and answers.
-- [ ] Reboot the PC → Jarvis comes back in the tray by itself and the phone relinks without touching anything.
-- [ ] Unplug it → the log/status says it can sleep again (it only stays awake on mains power).
+Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the Jarvis folder, Jarvis closed.
+
+- [ ] The script ends with "This PC is ready to be the hub." Run `python setup.py --check` later for the same answer.
+- [ ] "Hub status" → this PC is the hub, phones linked, the Tailscale address, nothing still needed.
+- [ ] Click the desktop shortcut while Jarvis is in the tray → his window comes up; there is still one tray icon.
+- [ ] Task Manager → end the Jarvis `pythonw.exe` → within 5 minutes he is back (`logs/watchdog.log` says so).
+- [ ] Tray → Quit → he stays closed. Open him again.
+- [ ] Restart the PC and sign in → Jarvis comes up and the phone relinks without touching anything.
+- [ ] On the laptop (updated and synced): "hub status" → the desktop is the hub and it answers. "Open the hub" → its
+      page opens in the browser with no key.
+- [ ] Leave the PC idle for an hour (screen off is fine) → the phone still connects and answers.
 
 ## 7i. Life tools (Mark LXIV)
 

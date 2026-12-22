@@ -37,6 +37,7 @@ WHAT IS SHARED
 
 WHAT IS NOT SHARED, ON PURPOSE
     * Microphone and speakers, voice sensitivity, window scale — they belong to the machine.
+    * Being the hub, this computer's name, and what it lets remote commands do — per machine too.
     * Anything that names a folder, path or drive — another computer has other ones.
     * Routines — a briefing that lives on both machines would be said twice.
     * The word-for-word conversation log, screen time, task workspaces and caches.
@@ -91,7 +92,22 @@ PER_MACHINE = (
     ("input_device",), ("output_device",), ("ui_scale",),
     ("start_sensitivity",), ("end_sensitivity",), ("turn_tuning",),
     ("plugin_config", NAMESPACE),                 # how THIS computer syncs, passphrase included
-    ("plugin_config", "device_link", "device_name"),
+    ("camera_index",), ("os_system",),
+    # PHONE & DEVICES (plugins/device_link.py saves under "phone_link"): the name and the
+    # permissions are per PC. The topics, server and Tailscale choices are shared.
+    ("plugin_config", "phone_link", "device_name"),
+    ("plugin_config", "phone_link", "accept_remote"),
+    ("plugin_config", "phone_link", "handle_untargeted"),
+    ("plugin_config", "phone_link", "allow_apps"),
+    ("plugin_config", "phone_link", "allow_spotify"),
+    ("plugin_config", "phone_link", "allow_lock"),
+    ("plugin_config", "phone_link", "allow_power"),
+    ("plugin_config", "phone_link", "allow_freeform"),
+    ("plugin_config", "conversation", "hub_mode"),    # one PC is the hub, not all of them
+    ("plugin_config", "agent_watch", "run_here"),     # "only one PC should"
+    ("plugin_config", "modes", "default_mode"),
+    ("plugin_config", "voice_interrupt", "output_kind"),
+    ("plugin_config", "edition", "last_seen"),        # each PC shows its own What's new
     ("plugin_config", "backup"),                  # backup folder and schedule are per machine
     ("plugin_config", "voicectl", "gain"),        # speakers differ per machine; pace and quiet hours follow you
 )
@@ -100,7 +116,12 @@ _PATHISH = ("folder", "path", "dir", "drive", "exe", "install")
 # Same rule as plugins/backup.py: a name that looks like a secret is treated as one.
 import re as _re  # noqa: E402
 _SECRET = _re.compile(r"(token|secret|password|passwd|api_?key|key$|_key|credential|refresh|cookie|"
-                      r"session|client_id|private|auth)", _re.I)
+                      r"session|client_id|private|auth|topic|_mac$|vip_senders|home_city|home_networks)", _re.I)
+# ...and so is a value that is an address: an email, or a link to something of yours.
+_PRIVATE_VALUE = _re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+|\w+://")
+# The ntfy topics are passwords: whoever knows the command topic can send this PC commands. They
+# used to travel in the readable settings.json; one that did is replaced (_replace_public_topics).
+_TOPICS = {"alert_topic": "jarvis-alerts2-", "command_topic": "jarvis-cmd2-"}
 
 _lock = threading.Lock()
 _status = {"last_run": None, "last_result": "not run yet", "changes_in": 0, "changes_out": 0}
@@ -270,7 +291,43 @@ def _is_per_machine(path: tuple) -> bool:
 def _is_secret(path: tuple, value) -> bool:
     if isinstance(value, bool) or value in (None, "", [], {}):
         return False
-    return "creds" in path or any(_SECRET.search(p) for p in path)
+    return ("creds" in path or any(_SECRET.search(p) for p in path)
+            or (isinstance(value, str) and bool(_PRIVATE_VALUE.search(value))))
+
+
+def _readable(flat: dict) -> dict:
+    """What may stay in the readable settings.json. A shared copy written by an older Jarvis can
+    hold per-machine settings and things that count as private now; they must not come back in."""
+    return {k: v for k, v in flat.items()
+            if not _is_per_machine(_unk(k)) and not _is_secret(_unk(k), v)}
+
+
+def _replace_public_topics(shared: dict, base: dict, passphrase: str) -> bool:
+    """Replace phone topics that were readable in a public shared copy.
+
+    The new name is derived from the old one and the sync passphrase, so every computer arrives at
+    the same new topic by itself. `shared` and `base` are settings as last read / last agreed."""
+    if not passphrase:
+        return False
+    new = {}
+    for name, prefix in _TOPICS.items():
+        key = _k(("plugin_config", "phone_link", name))
+        old = str(shared.get(key) or base.get(key) or "")
+        if not old or old.startswith(prefix):      # already replaced once: an older Jarvis on
+            continue                               # another PC put it back; don't chase it
+        digest = hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), old.encode("utf-8"), 200_000)
+        new[name] = prefix + digest.hex()[:32]
+    if not new:
+        return False
+    if _method() == "git":
+        from core import gitsync
+        if gitsync.is_public_github(_remote()) is False:
+            return False                           # a private repository: nobody else read them
+    cur = config_manager.get_plugin_config("phone_link")
+    if all(cur.get(k) == v for k, v in new.items()):
+        return False
+    config_manager.save_plugin_config("phone_link", new)
+    return True
 
 
 def classify(data: dict) -> tuple[dict, dict]:
@@ -451,6 +508,9 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     note = ""
     base = _load_base()
     passphrase = _passphrase()
+    raw_set = _read_json(folder / SETTINGS_NAME) or {}
+    if _crypto_ok() and _replace_public_topics(raw_set, base.get("settings", {}), passphrase):
+        _status["topics_replaced"] = True
 
     # ours
     ours_mem = memory_manager.load_memory()
@@ -468,7 +528,7 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
         theirs_mem = {}
         base = dict(base)
         base.pop("memory", None)
-    theirs_set = _read_json(folder / SETTINGS_NAME) or {}
+    theirs_set = _readable(raw_set)
     theirs_files = _read_shared_files(folder, passphrase)
 
     sync_secrets = bool(passphrase) and _crypto_ok()
@@ -488,9 +548,14 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     elif not passphrase:
         note = " Keys stay on each computer (no sync passphrase set)."
 
+    if sync_secrets:       # private settings an older Jarvis left readable: take them in as secrets
+        for k, v in raw_set.items():
+            if k not in theirs_set and not _is_per_machine(_unk(k)):
+                theirs_sec.setdefault(k, v)
+
     # merge
     mem, i1, o1 = merge(base.get("memory", {}), ours_mem, theirs_mem)
-    st, i2, o2 = merge_flat(base.get("settings", {}), ours_set, theirs_set)
+    st, i2, o2 = merge_flat(_readable(base.get("settings", {})), ours_set, theirs_set)
     fl, i3, o3 = merge_flat(base.get("files", {}), ours_files, theirs_files)
     sec, i4, o4 = (merge_flat(base.get("secrets", {}), ours_sec, theirs_sec)
                    if sync_secrets else ({}, 0, 0))
@@ -509,7 +574,7 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
             _write_atomic(shared_mem, MEMORY_STUB)
     elif mem != theirs_mem:
         _write_atomic(shared_mem, mem)
-    if st != theirs_set:
+    if st != raw_set:
         _write_atomic(folder / SETTINGS_NAME, st)
     for name in set(fl) | set(theirs_files):
         p = folder / FILES_DIR / name
@@ -575,6 +640,19 @@ def _own_device_files(folder: Path) -> dict[str, str]:
     return out
 
 
+TOPICS_NOTE = ("Your phone-notification topics were readable in the public data repository, so they "
+               "were replaced. If you use the ntfy app, subscribe to the two new ones shown in "
+               "PLUGIN SETTINGS > PHONE & DEVICES. The Jarvis phone app is not affected.")
+
+
+def _tell_topics_replaced() -> None:
+    try:
+        from core import addons
+        addons.notice("Phone topics replaced", TOPICS_NOTE, "warn")
+    except Exception:
+        pass
+
+
 def sync_once(interactive: bool = False) -> str:
     folder = _folder()
     if folder is None:
@@ -617,6 +695,9 @@ def sync_once(interactive: bool = False) -> str:
                 break
             _status.update(changes_in=taken_in, changes_out=sent_out)
             result = (f"in sync ({taken_in} from other devices, {sent_out} sent)." + note).strip()
+            if _status.pop("topics_replaced", False):
+                result += " " + TOPICS_NOTE
+                _tell_topics_replaced()
             break
         else:
             result = "The other computer kept pushing at the same moment; trying again in a minute."

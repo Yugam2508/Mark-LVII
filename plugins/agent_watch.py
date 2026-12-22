@@ -43,7 +43,13 @@ def _cfg() -> dict:
         laptop = psutil.sensors_battery() is not None
     except Exception:
         laptop = False
-    return {"run_here": c.get("run_here", not laptop),
+    run_here = bool(c.get("run_here", not laptop))
+    try:                                  # with a hub, the hub does this work (core/hub_role.py)
+        from core import hub_role
+        run_here = hub_role.background_here(run_here)
+    except Exception:
+        pass
+    return {"run_here": run_here,
             "prep": str(c.get("prep") or "ask"),
             "prep_days": int(str(c.get("prep_days") or "3")),
             "digest_time": str(c.get("digest_time") or "").strip(),

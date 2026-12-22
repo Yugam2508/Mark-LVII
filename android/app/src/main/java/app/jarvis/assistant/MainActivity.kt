@@ -32,7 +32,6 @@ class MainActivity : Activity() {
         PhoneActions.stopRinging()
         tab = intent?.getIntExtra(EXTRA_TAB, TAB_CORE) ?: TAB_CORE
         show()
-        Updater.check(this)
         Shortcuts.publish(this)
         if (savedInstanceState == null) runShortcut(intent)
     }
@@ -48,6 +47,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        Updater.check(this)                       // here, not in onCreate: the app often stays open for days
         setup?.refresh()                          // back from a settings page: show what changed
     }
 

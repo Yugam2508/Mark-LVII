@@ -620,7 +620,7 @@ def phone_link_setting() -> str:
     """'auto' | 'tailscale' | 'home wi-fi' — ⚙ → PLUGIN SETTINGS → PHONE & DEVICES."""
     try:
         from memory.config_manager import get_plugin_setting
-        v = str(get_plugin_setting("device_link", "phone_link", "auto") or "auto").lower()
+        v = str(get_plugin_setting("phone_link", "phone_link", "auto") or "auto").lower()
         return v if v in ("auto", "tailscale", "home wi-fi") else "auto"
     except Exception:
         return "auto"
@@ -630,7 +630,7 @@ def tailnet_trust_enabled() -> bool:
     """Devices on the PC's own Tailscale account may pair without a key (default on)."""
     try:
         from memory.config_manager import get_plugin_setting
-        return bool(get_plugin_setting("device_link", "trust_tailnet", True))
+        return bool(get_plugin_setting("phone_link", "trust_tailnet", True))
     except Exception:
         return True
 
@@ -638,7 +638,7 @@ def tailnet_trust_enabled() -> bool:
 def tailscale_https_wanted() -> bool:
     try:
         from memory.config_manager import get_plugin_setting
-        return bool(get_plugin_setting("device_link", "tailscale_https", False))
+        return bool(get_plugin_setting("phone_link", "tailscale_https", False))
     except Exception:
         return False
 

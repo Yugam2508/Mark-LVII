@@ -1,99 +1,117 @@
 """
-plugins/hub.py — this PC as the always-on hub.
+plugins/hub.py — one PC as the always-on hub, the others as clients.
 
     "This PC is my hub" / "stop being the hub"     enable / disable
-    "Hub status"                                   which phones are linked, address, what keeps it awake
+    "Hub status"                                   on the hub: who is linked and what is missing
+                                                   on another PC: which one is the hub, is it up
+    "Open the hub"                                 on another PC: the hub's page in the browser
 
 Hub mode is the decision to run Jarvis on one PC that is simply left on (HUB.md): it never sleeps
-while plugged in, closing the window keeps it in the tray, and the phone reaches it over Tailscale. It
-cannot start a PC that is off or on battery, so Jarvis says what is missing instead of pretending.
+while plugged in, closing the window keeps it in the tray, a scheduled task restarts it if it dies,
+background agents run there and nowhere else, and phone and laptop reach it over Tailscale. It
+cannot start a PC that is off, so Jarvis says what is missing instead of pretending. hub-setup.ps1
+does the Windows side in one go.
 """
 from __future__ import annotations
 
+import threading
 import time
 
-from core import addons, outcome
+from core import addons, hub_check, hub_role, outcome
 
 _started = time.time()
 
 
-def _autostart_on(ui) -> bool:
-    try:
-        return bool(ui._win._check_autostart())
-    except Exception:
-        return False
-
-
 def startup_check(ui) -> None:
     """At launch, in hub mode, say what still stops this PC from being a hub."""
-    from core import keepawake
-    if not keepawake.hub_mode():
+    if hub_role.flag() and hub_role.other():
+        ui.write_log(f"SYS: '{hub_role.other().get('name')}' is the hub now, so hub mode is resting here. "
+                     "Say \"this PC is my hub\" to move it back.")
         return
-    problems = []
-    if not _autostart_on(ui):
-        problems.append("Jarvis doesn't start at login yet: press AUTO-START in the controls")
-    if not keepawake.on_mains():
-        problems.append("it's on battery, so it can still sleep: plug it in")
-    if problems:
-        ui.write_log("SYS: Hub mode is on, but " + "; and ".join(problems) + ".")
+    if not hub_role.is_hub():
+        return
+
+    def look():
+        time.sleep(30)                 # Tailscale and the restart task come up after sign-in
+        try:
+            found = hub_check.problems()
+        except Exception as e:
+            print(f"[Hub] check skipped: {e}")
+            return
+        if found:
+            ui.write_log("SYS: Hub mode is on, but " + "; ".join(f"{w} ({fix})" for w, fix in found) + ".")
+    threading.Thread(target=look, name="hub-check", daemon=True).start()
+
+
+def _left_to_do() -> str:
+    return "; ".join(f"{w}: {fix}" for w, fix in hub_check.problems()) or "nothing"
 
 
 def _set(on: bool) -> str:
-    from memory.config_manager import save_plugin_config
-    save_plugin_config("conversation", {"hub_mode": on})
-    from core import keepawake
-    ui = getattr(addons.assistant(), "ui", None)
-    todo = []
-    if on:
-        if not keepawake.on_mains():
-            todo.append("plug it in (it only stays awake on mains power)")
-        if ui is not None and not _autostart_on(ui):
-            todo.append("press AUTO-START in the controls so it starts at login")
-    return outcome.done("hub_mode", enabled=on, still_needed="; ".join(todo) or "nothing")
+    hub_role.set_hub(on)
+    return outcome.done("hub_mode", enabled=on, still_needed=_left_to_do() if on else "nothing")
 
 
 def _status() -> str:
+    client_of = hub_role.other()
+    if client_of:
+        up = hub_role.reachable(refresh=True)
+        return outcome.done("hub_status", this_pc="client", hub=client_of.get("name") or "another PC",
+                            hub_reachable=up, hub_address=client_of.get("ip") or client_of.get("lan"),
+                            background_agents="run on the hub" if up else
+                            "the hub does not answer: check that it is on and Tailscale is connected")
     from core import keepawake, tailnet
-    a = addons.assistant()
-    d = getattr(a, "_dashboard", None)
+    d = getattr(addons.assistant(), "_dashboard", None)
     phones = [p.get("name", "phone") for p in (getattr(d, "_phones", {}) or {}).values()]
     ts = tailnet.status()
-    mins = int((time.time() - _started) / 60)
-    ui = getattr(a, "ui", None)
-    facts = dict(
-        hub_mode=keepawake.hub_mode(), on_mains=keepawake.on_mains(),
-        holding_awake=keepawake.wanted(), starts_at_login=_autostart_on(ui) if ui is not None else "unknown",
+    hub = hub_role.is_hub()
+    return outcome.done(
+        "hub_status", this_pc="hub" if hub else "not a hub (say 'this PC is my hub')",
+        holding_awake=keepawake.wanted(), phones_linked=", ".join(phones) or "none",
         tailscale=("running at " + ts["ip"]) if ts.get("running") and ts.get("ip") else "not running",
-        phones_linked=", ".join(phones) or "none", up_minutes=mins,
-        dashboard="running" if d is not None else "off")
-    return outcome.done("hub_status", **facts)
+        up_minutes=int((time.time() - _started) / 60), dashboard="running" if d is not None else "off",
+        still_needed=_left_to_do() if hub else None)
+
+
+def _open() -> str:
+    r = hub_role.other()
+    if not r:
+        return outcome.failed("hub_open", "this PC is the hub itself" if hub_role.is_hub() else
+                              "no hub is set up yet; on the PC that stays on, say 'this PC is my hub'")
+    if not hub_role.reachable(refresh=True):
+        return outcome.failed("hub_open", f"{r.get('name') or 'the hub'} doesn't answer; check that it is on "
+                              "and that Tailscale is connected on both computers")
+    import webbrowser
+    url = r.get("url") or f"http://{r.get('ip') or r.get('lan')}:{hub_role.PORT}"
+    if not webbrowser.open(url):
+        return outcome.failed("hub_open", f"no browser opened; the address is {url}")
+    return outcome.done("hub_open", hub=r.get("name"), address=url)
 
 
 PLUGIN = {
     "name": "hub",
     "description": (
-        "Makes this PC the always-on hub that the phone connects to (action enable/disable) or reports "
-        "its state (status): is hub mode on, which phones are linked, Tailscale address, whether it "
-        "starts at login and is being kept awake. Use for 'this PC is my hub', 'hub status', "
+        "The always-on hub PC that the phone and the other computers connect to. enable/disable: make THIS "
+        "PC the hub or stop. status: is this the hub or a client, is the hub reachable, which phones are "
+        "linked, what still needs setting up. open: from another PC, open the hub's page in the browser. "
+        "Use for 'this PC is my hub', 'hub status', 'is my desktop's Jarvis up', 'open the hub', "
         "'is my phone connected', 'why can't my phone reach you'."
     ),
     "parameters": {
         "type": "OBJECT",
-        "properties": {"action": {"type": "STRING", "enum": ["status", "enable", "disable"]}},
+        "properties": {"action": {"type": "STRING", "enum": ["status", "enable", "disable", "open"]}},
         "required": ["action"],
     },
     "tier": "extra",
-    "brief": "Hub: this PC always on for the phone; status.",
+    "brief": "Hub: the always-on PC; status, enable, open it from another PC.",
 }
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(parameters.get("action") or "status")
     try:
-        if action == "enable":
-            return _set(True)
-        if action == "disable":
-            return _set(False)
-        return _status()
+        if action in ("enable", "disable"):
+            return _set(action == "enable")
+        return _open() if action == "open" else _status()
     except Exception as e:
         return outcome.failed("hub", str(e)[:160])
