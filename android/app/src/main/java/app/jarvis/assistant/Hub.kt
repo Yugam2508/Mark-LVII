@@ -194,6 +194,7 @@ object Hub {
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {
+                            heardPcAt = System.currentTimeMillis()
                             if (text.startsWith("{") && text.contains("\"phone_memory\"")) {
                                 val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
                                 if (o?.optString("type") == "phone_memory") { appContext?.let { c -> worker.execute { try { PhoneMemory.onPc(c, o) } catch (e: Exception) { } } }; return }
@@ -317,7 +318,26 @@ object Hub {
         val c = appContext
         if (!pcOnly && c != null && Solo.active(c)) { Solo.send(c, text); return true }
         val s = socket ?: return false
-        if (!connected) return false
-        return s.send(Protocol.commandBody(text))
+        if (!connected || !s.send(Protocol.commandBody(text))) return false
+        if (!pcOnly && c != null && Solo.ready(c)) watch(c, s, text)
+        return true
+    }
+
+    @Volatile private var heardPcAt = 0L
+
+    /**
+     * A PC that was switched off a moment ago still looks connected for up to a minute. When it says nothing at all
+     * after a command and doesn't answer the door either, the phone takes over and answers instead.
+     */
+    private fun watch(c: Context, s: WebSocket, text: String) {
+        val at = System.currentTimeMillis()
+        main.postDelayed({
+            if (socket === s && heardPcAt < at) freshToken(c) { token ->
+                if (token == null && socket === s && heardPcAt < at) {
+                    s.cancel()
+                    Solo.send(c, text)
+                }
+            }
+        }, 5000)
     }
 }

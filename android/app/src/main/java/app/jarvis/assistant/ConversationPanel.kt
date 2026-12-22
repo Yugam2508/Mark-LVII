@@ -337,9 +337,26 @@ class ConversationPanel(
     /** The mic starts the open microphone; then it mutes and unmutes without hanging up. */
     private fun toggleMic() {
         when {
+            !LiveAudio.running && !mayHear() -> askForMic()
             !LiveAudio.running -> { prefs.openMic = true; LinkService.start(context, listen = true) }
             else -> { LiveAudio.muted = !LiveAudio.muted; refreshMic(); onState(LiveAudio.state, 0f) }
         }
+    }
+
+    private fun mayHear() = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    private var askedMic = false
+
+    /** Without the microphone permission a tap would do nothing: ask, or open the app's page once Android stops asking. */
+    private fun askForMic() {
+        Hud.decode(reply, "I can't hear you yet. Allow the microphone for Jarvis, then tap again.")
+        val a = context as? android.app.Activity
+        if (a != null && (!askedMic || a.shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO))) {
+            askedMic = true; prefs.openMic = true
+            a.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+        } else try {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) { }
     }
 
     fun startListening() { if (!LiveAudio.running) LinkService.start(context, listen = true) }

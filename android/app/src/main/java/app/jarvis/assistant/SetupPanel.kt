@@ -194,6 +194,8 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             voice.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         fun restart() { LiveAudio.stop(); if (prefs.openMic) LinkService.start(activity, listen = true) }
+        if (prefs.hasKey && Build.VERSION.SDK_INT >= 33) toggle("Quick spoken commands", if (prefs.quickVoice) "“Torch on”, “AC off” run at once on this phone, without Gemini" else "Everything you say goes to Gemini", prefs.quickVoice) {
+            prefs.quickVoice = it; refresh() }
         if (prefs.hasKey && prefs.paired) toggle("Always answer on this phone", if (prefs.phoneOnly) "The PC is left alone even when it is on" else "The PC answers when it is on", prefs.phoneOnly) {
             prefs.phoneOnly = it; LiveAudio.routeCheck(); LinkService.refresh(activity, force = true); shell?.setLink(Hub.connected); refresh() }
         toggle("Always listening", "Open mic, also in the background", prefs.openMic) {

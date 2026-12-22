@@ -71,6 +71,24 @@ class GeminiTalkTest {
         assertEquals("KEY", seen.ends.next())
     }
 
+    @Test fun aModelThatRefusesTheSetupIsLeftAloneNextTime() {
+        val got = LinkedBlockingQueue<String>(); val seen = Seen(); val resting = HashMap<String, Long>()
+        socket(got) { ws, m -> if (m.has("setup")) ws.close(1007, "Request contains an invalid argument.") }
+        repeat(2) { socket(got) { ws, m -> if (m.has("setup")) ws.say("""{"setupComplete":{}}""") } }
+        repeat(2) {
+            val t = LiveTalk(http, "k-test", "Charon", JSONArray(), { "hi" }, null, seen, server.url("/live").toString(), wait = { _, go -> go() }, resting = resting)
+            t.open(); assertTrue(seen.live.next() is Gemini.Live.Ready); t.close()
+        }
+        assertTrue(got.next().contains(Gemini.LIVE_MODELS[0])); assertTrue(got.next().contains(Gemini.LIVE_MODELS[1])); assertTrue(got.next().contains(Gemini.LIVE_MODELS[1]))
+    }
+
+    @Test fun anEmptyAnswerIsNotCalledDone() {
+        TextTalk.urlFor = { server.url("/$it").toString() }
+        server.enqueue(MockResponse().setResponseCode(400).setBody("invalid argument"))
+        server.enqueue(MockResponse().setBody("""{"candidates":[{"finishReason":"SAFETY"}]}"""))
+        assertTrue(TextTalk.converse("k-test", "sys", Gemini.contents(listOf("user" to "hm")), JSONArray()) { JSONObject() }.startsWith("I got no answer"))
+    }
+
     @Test fun anExpiredHandleStartsAfresh() {
         val got = LinkedBlockingQueue<String>(); val seen = Seen()
         socket(got) { ws, m -> if (m.has("setup")) ws.close(1007, "Invalid session handle") }

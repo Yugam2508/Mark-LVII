@@ -67,28 +67,30 @@ class BrainPanel(context: Context, private val onReady: () -> Unit) : HudPanel(c
         said.setTextColor(Hud.AMBER); Hud.decode(said, if (k.isNotEmpty()) "CHECKING THE KEY WITH GOOGLE…" else "OPENING THE SYNC COPY…")
         val c = context.applicationContext
         Solo.background {
-            val had = prefs.hasKey
+            val had = prefs.hasKey; var fine = true
             val result: String = try {
                 val lines = ArrayList<String>()
                 if (k.isNotEmpty()) {
                     val bad = TextTalk.check(k)
+                    fine = bad == null
                     lines += when { bad != null -> bad; secrets.set(SecretStore.GEMINI, k) -> "Key saved."; else -> "This phone couldn't store the key securely." }
                 }
                 if (p.isNotEmpty()) {
                     val r = PhoneMemory.pull(c, p, useKey = k.isEmpty())
+                    fine = fine && r.ok
                     if (r.ok) secrets.set(SecretStore.SYNC, p)
                     lines += r.said
                 }
                 lines.joinToString(" ")
-            } catch (e: Exception) { "That didn't work. Try again." }
+            } catch (e: Exception) { fine = false; "That didn't work. Try again." }
             post {
                 save.isEnabled = true
                 said.text = result.uppercase()
-                val ok = prefs.hasKey
+                val ok = prefs.hasKey && fine
                 said.setTextColor(if (ok) Hud.GREEN else Hud.AMBER)
                 if (ok) { key.setText(""); pass.setText(""); if (name.text.isBlank()) name.setText(PhoneMemory.userName(c)) }
                 refresh()
-                if (ok && !had) { LiveAudio.routeCheck(); onReady() }
+                if (prefs.hasKey && !had) { LiveAudio.routeCheck(); onReady() }
             }
         }
     }

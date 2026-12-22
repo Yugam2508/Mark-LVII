@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 104                     # <- the only number to change at each update
+MARK_NUMBER = 105                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CIV", "date": "2026-12-22", "items": [
+    {"version": "CV", "date": "2026-12-22", "items": [
         "Reminders and home announcements set as routines are read out while the internet is down. Without a local model they were "
         "silently lost",
         "A protocol that should start by itself while Jarvis is offline without a local model waits, and tells you if it couldn't "
@@ -41,6 +41,14 @@ CHANGELOG = [
         "is left on GitHub",
         "Installing the always-on cloud server works again: its file list was missing two files and asked for two that don't exist",
         "The phone page says so when a typed request can't be answered because Jarvis isn't connected",
+    ]},
+    {"version": "CIV", "date": "2026-12-22", "items": [
+        "On the phone, clear spoken commands (torch, volume, timers, AC, open an app) can run at once without Gemini, on Android 13 and later "
+        "where the phone has its own speech recognition. Anything else goes to Gemini as before",
+        "When the phone can't reach Gemini, or the key or its quota is refused, Jarvis says so aloud instead of staying silent",
+        "If the PC was just switched off, the phone notices and answers itself instead of losing what you typed",
+        "Fixes on the phone: a wrong replacement key no longer looks accepted, the wake phrase download retries by itself, the microphone "
+        "comes back after another app used it, a muted conversation ends, and a missing microphone permission is asked for when you tap",
     ]},
     {"version": "CIII", "date": "2026-12-22", "items": [
         "Market prices checked against the live services: company names in capitals such as DBS are found, small exchange "

@@ -176,7 +176,6 @@ object LiveAudio {
 
     private fun startSolo(c: Context) {
         solo = true
-        retry = 2000L
         awake = false
         startPlayback()
         SoloVoice.begin(c)
@@ -228,11 +227,13 @@ object LiveAudio {
             AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, IN_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 4096) * 2)
         } catch (e: SecurityException) { return }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return }
+        // Another app or a call has the microphone: try again shortly instead of sitting there deaf.
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); main.post { if (wanted && record == null) dropped() }; return }
         if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.enabled = true
         if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.enabled = true
         record = rec
-        rec.startRecording()
+        try { rec.startRecording() } catch (e: IllegalStateException) { main.post { if (record === rec) dropped() }; return }
+        if (ws == null) retry = 2000L
         emit(State.LISTENING)
         val gate = if (ctx?.let { Prefs(it).saveData } != false) SpeechGate() else null
         captureThread = Thread {
@@ -244,7 +245,7 @@ object LiveAudio {
                 if (ws == null) {
                     if (!solo || record !== rec) break
                     val now = playing
-                    if (!muted) SoloVoice.onFrame(buf.copyOf(n), level, now)
+                    if (!muted) SoloVoice.onFrame(buf.copyOf(n), level, now) else SoloVoice.expire()
                     emit(if (now) State.SPEAKING else State.LISTENING, if (now) 0.6f else (level * 4f).coerceAtMost(1f))
                     continue
                 }
@@ -258,6 +259,7 @@ object LiveAudio {
                 val speaking = System.currentTimeMillis() - lastVoiceAt < 400
                 emit(if (speaking) State.SPEAKING else State.LISTENING, if (speaking) 0.6f else (level * 4f).coerceAtMost(1f))
             }
+            main.post { if (wanted && record === rec) dropped() }        // the microphone was taken away: get it back
         }.apply { name = "jarvis-capture"; isDaemon = true; start() }
     }
 
@@ -325,15 +327,22 @@ object LiveAudio {
     }
 
     /** Tap on the orb: wake Jarvis without saying the phrase. */
-    fun wakeNow() { if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
+    fun wakeNow() { muted = false; if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
     fun sleepNow() { if (solo) { flush(); SoloVoice.sleep() } else socket?.send("""{"type":"sleep_now"}""") }
 
     /** Tap while Jarvis is talking: silence the speaker here at once and tell the PC to stop. */
     fun interruptNow() {
         flush()
         lastVoiceAt = 0L
+        Announcer.stop()
         if (solo) SoloVoice.cut() else socket?.send("""{"type":"interrupt"}""")
         emit(State.LISTENING)
+    }
+
+    /** A spoken command was done by rule: two short low notes instead of an answer. */
+    fun doneCue() {
+        val c = ctx ?: return
+        if (Prefs(c).chime) try { android.media.ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60).startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 200) } catch (e: Exception) { }
     }
 
     private fun cue() {
