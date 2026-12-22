@@ -23,13 +23,16 @@ import android.widget.Toast
  * with AUTHORISE when not, one tap to fix), the voice switches, over-the-air updates, and — behind a
  * press-and-hold — forgetting the PC. Rows refresh when you come back from a settings page.
  */
-class SetupPanel(private val activity: Activity, private val shell: HudShell? = null, private val onForget: () -> Unit) :
+class SetupPanel(private val activity: Activity, private val shell: HudShell? = null, private val onLook: () -> Unit = {}, private val onForget: () -> Unit) :
     ScrollView(activity), Updater.Listener {
     private val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val clearances = HudPanel(activity)
     private val voice = HudPanel(activity)
     private val brain = BrainPanel(activity) { onForgetOrRefresh() }
+    private val display = HudPanel(activity)
+    private val home = HomeKit(activity)
     private val update = HudPanel(activity)
+    private var allClearances = false
     private val automation = HudPanel(activity, Hud.AMBER)
     private val ruleList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val autoHead = Hud.label(activity, "", Hud.AMBER_DIM, 8f)
@@ -49,6 +52,8 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         col.addView(brain, lp(4))
         col.addView(clearances, lp(10))
         col.addView(voice, lp(10))
+        col.addView(home, lp(10))
+        col.addView(display, lp(10))
         buildAutomation(lp)
         col.addView(automation, lp(10))
 
@@ -68,7 +73,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         })
         col.addView(sever, lp(14))
         refresh()
-        listOf(brain, clearances, voice, automation, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
+        listOf(brain, clearances, voice, home, display, automation, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
         booted = true
     }
 
@@ -157,7 +162,9 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             Hud.label(activity, "$granted/${rows.size} granted", if (granted == rows.size) Hud.GREEN else Hud.DIM)))
         clearances.addView(Integrity(activity, granted / rows.size.toFloat()),
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(activity, 10)).apply { topMargin = Hud.dpi(activity, 8); bottomMargin = Hud.dpi(activity, 4) })
-        rows.forEachIndexed { i, r ->
+        // What still needs you comes first; the rest is a tap away, so the page isn't twenty green rows long.
+        val pending = rows.filter { !it.ok }
+        (if (allClearances) pending + rows.filter { it.ok } else pending).forEachIndexed { i, r ->
             val led = View(activity).apply {
                 rotation = 45f
                 background = android.graphics.drawable.GradientDrawable().apply { setColor(if (r.ok) Hud.GREEN else Hud.AMBER) }
@@ -178,21 +185,25 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             if (!booted) Hud.bootIn(row, 2 + i, dx = -Hud.dp(activity, 10f))
         }
 
+        if (granted > 0) clearances.addView(HudButton(activity, if (allClearances) "Hide the $granted granted" else "Show the $granted granted").apply {
+            textSize = 8.5f; setOnClickListener { allClearances = !allClearances; refresh() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, 8) })
+
         val prefs = Prefs(activity)
         voice.removeAllViews()
         voice.addView(Hud.label(activity, "Voice protocols"))
-        fun toggle(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit) {
+        fun toggle(title: String, detail: String, on: Boolean, panel: HudPanel = voice, change: (Boolean) -> Unit) {
             val text = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(Hud.text(activity, title, 14f, Hud.TEXT))
                 addView(Hud.label(activity, detail, Hud.FAINT, 7f).apply { setPadding(0, Hud.dpi(activity, 3), 0, 0) })
             }
-            val sw = HudToggle(activity, on, change)
+            val sw = HudToggle(activity, on, change).apply { contentDescription = title }
             val row = hrow(activity, text, sw)
             text.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             row.setPadding(0, Hud.dpi(activity, 8), 0, Hud.dpi(activity, 8))
             row.setOnClickListener { sw.performClick() }
-            voice.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            panel.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         fun restart() { LiveAudio.stop(); if (prefs.openMic) LinkService.start(activity, listen = true) }
         if (prefs.hasKey && Build.VERSION.SDK_INT >= 33) toggle("Quick spoken commands", if (prefs.quickVoice) "“Torch on”, “AC off” run at once on this phone, without Gemini" else "Everything you say goes to Gemini", prefs.quickVoice) {
@@ -209,6 +220,20 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         toggle("Chime on wake", "A chime and a buzz when Jarvis wakes", prefs.chime) { prefs.chime = it }
         toggle("Save mobile data", "Send the mic only while you talk", prefs.saveData) { prefs.saveData = it; restart() }
         toggle("Replies to lock screen & watch", "Every answer as a notification when the app is closed", prefs.replyNotes) { prefs.replyNotes = it }
+        display.removeAllViews()
+        display.addView(Hud.label(activity, "Display & lock screen"))
+        display.addView(Hud.text(activity, "Text size", 14f, Hud.TEXT).apply { setPadding(0, Hud.dpi(activity, 10), 0, Hud.dpi(activity, 6)) })
+        display.addView(hrow(activity).apply {
+            listOf("Compact", "Standard", "Large").forEachIndexed { i, name ->
+                addView(HudButton(activity, name, filled = prefs.textSize == i).apply {
+                    textSize = 9f; isSelected = prefs.textSize == i
+                    setPadding(Hud.dpi(activity, 4), Hud.dpi(activity, 8), Hud.dpi(activity, 4), Hud.dpi(activity, 8))
+                    setOnClickListener { if (prefs.textSize != i) { prefs.textSize = i; Hud.load(activity); onLook() } }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = Hud.dpi(activity, 6) })
+            }
+        })
+        toggle("Private lock screen", if (prefs.privateLock) "Replies hidden, buttons ask you to unlock" else "Replies and buttons work without unlocking", prefs.privateLock, display) {
+            prefs.privateLock = it; LinkService.refresh(activity, force = true); refresh() }
         refreshRules()
 
         onUpdate(Updater.state)

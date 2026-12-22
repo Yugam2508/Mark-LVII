@@ -144,11 +144,22 @@ switch — press WhatsApp's Send, take a screenshot, lock the phone. Each needs 
 PROTOCOLS to show GRANTED.
 
 ## Outside the app (Mark LXIX)
-- **HUD widget**: long-press the home screen → Widgets → *Jarvis HUD*. Link and voice state, the PC's Mark and battery,
-  missions, the last answer (tap it for the digest), and TALK / FOCUS 60 / MY DAY / AC.
-- **Quick Settings tiles**: pencil in the pull-down panel → drag in *Jarvis*, *Focus 60*, *AC* and *Desk mic*.
+- **Adding them**: PROTOCOLS → *Home Screen & tiles* places the widgets and the tiles for you (Android asks once for each).
+- **HUD widget**: voice and link state, what's next (reminders, and the calendar once it is allowed), the last answer (tap it
+  for the digest), what is playing here or on the PC with play and pause,
+  missions, the PC's Mark and battery, and four buttons. Make it taller for more lines and a second row of
+  buttons. Choose the eight buttons in the same panel.
+- **Small widget**: tap to talk, plus TYPE, or STOP while it is listening.
+- **Quick Settings tiles**: pencil in the pull-down panel → drag in *Jarvis*, *Ask Jarvis* (type to it over any
+  app), *Focus 60*, *AC* and *Desk mic*.
 - **Lock screen**: the Jarvis notification has an **Ask** box (type a command without opening the app), Talk and
   Focus 60, or Mute and Stop while listening. Answers to anything started outside the app come back as a notification.
+  Anyone holding the locked phone can use these; PROTOCOLS → *Display & lock screen* → *Private lock screen* hides the
+  replies and makes the buttons ask for an unlock first.
+- **Text size**: Compact, Standard or Large, in the same panel.
+- **Battery**: animations stop when the screen is off or the app is hidden, the PC sends its status only to a phone somebody
+  is looking at, a missing PC is looked for less often (and at once when the screen or the network comes back), and the wake
+  phrase model runs only when there is sound. The rules are in `Power.kt`.
 - **Smartwatch**: those answers are ordinary notifications, so a paired watch mirrors them; on Wear OS the Ask box
   takes your voice. PROTOCOLS → *Replies to lock screen & watch* sends every answer there while the app is closed.
 - **Notification digest**: SYSTEMS → *Signal intercepts*, a notification with *Brief me* / *Clear*, and the PC can

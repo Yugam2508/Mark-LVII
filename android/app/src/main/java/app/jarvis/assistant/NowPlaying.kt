@@ -29,6 +29,8 @@ object NowPlaying {
     data class Track(val where: String, val id: String, val app: String, val title: String, val artist: String,
                      val playing: Boolean, val position: Int, val length: Int, val at: Long) {
         fun positionAt(now: Long): Int = (if (playing) position + ((now - at) / 1000).toInt() else position).coerceIn(0, if (length > 0) length else Int.MAX_VALUE)
+        /** One line for a widget or a notification: "Title · Artist", or the app when it doesn't say. */
+        fun words(): String = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { app }
         /** The same but for how far along it is. */
         fun sameAs(o: Track) = copy(position = 0, at = 0) == o.copy(position = 0, at = 0)
     }
