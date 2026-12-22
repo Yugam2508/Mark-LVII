@@ -26,12 +26,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 109                     # <- the only number to change at each update
+MARK_NUMBER = 110                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CX", "date": "2026-12-22", "items": [
+        "The phone app uses less battery: nothing animates while nobody is looking, the PC stops messaging a phone that is asleep, "
+        "and the wake phrase rests while the room is silent",
+        "Home Screen widgets show what's next and your own choice of eight buttons, with more lines the taller you make them",
+        "New \"Ask Jarvis\" tile: type a command over any app",
+        "Add the widgets and tiles from inside the app, under PROTOCOLS",
+        "Bigger, clearer text and buttons on the phone, with three text sizes and an optional private lock screen",
+    ]},
     {"version": "CIX", "date": "2026-12-22", "items": [
         "A daily research brief: the few new papers closest to your work and why, unusual market moves, your own data and your deadlines. "
         "Ask \"what's my research brief?\". It is prepared quietly each morning and the opening briefing gives one line of it",
