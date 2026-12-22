@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import re
 import sys
 import tempfile
 import time
@@ -167,7 +168,7 @@ def _fake_reminder(p, undo_out=None, **k):
 def fresh(answer=None):
     global G
     G = Google()
-    for x in (SAID, SHOWN, PROMPTS, REMINDERS, gm._last, cal._last):
+    for x in (SAID, SHOWN, PROMPTS, REMINDERS, gm._last, gm._offered, gm._list_then, cal._last):
         x.clear()
     undo.clear()
     confirm._pending = None
@@ -571,6 +572,41 @@ def test_watch_survives_no_connection_and_can_be_undone():
     assert not fu.watched()
     answer(sent_mail(day=20))
     assert gm.run({"action": "watch", "message_number": 1}).startswith(("status=failed", "status=ask"))
+
+
+def _alert(subject, **h):
+    """An important email arrives in the background; returns (its id, what Jarvis is told)."""
+    told, state = [], {"email_primed": True, "seen": list(G.mail)}
+    i = G.add_mail("See you there?", Subject=subject, **h)
+    G.mail[i]["labelIds"] = ["INBOX", "UNREAD", "IMPORTANT"]
+    keep, pa._deliver = pa._deliver, lambda title, text, instruction, **k: told.append(instruction) or "said"
+    try:
+        pa.check_email(state, {"suggest_replies": True, "offer_calendar": True, "vip": [], "keywords": []})
+    finally:
+        pa._deliver = keep
+    assert len(told) == 1, told
+    return i, told[0]
+
+
+def test_an_alert_leaves_the_list_on_screen_alone():
+    fresh()
+    listed = [{"id": x, "thread_id": "t" + x, "from": "a@x.com", "subject": x} for x in ("one", "two")]
+    gm._last[:] = listed
+    i, told = _alert("Dinner")
+    assert gm._last == listed
+    assert gm._pick({"message_number": 2})["id"] == "two"
+    n = int(re.search(r"message_number=(\d+)", told)[1])
+    assert n > 2 and gm._pick({"message_number": n})["id"] == i
+    # "it" is the email just mentioned, and archiving "it" is not archiving the list
+    assert gm._pick({})["id"] == i and [m["id"] for m in gm._targets({})] == [i]
+    assert len(gm._targets({"group": "all"})) == 2
+    # a second alert doesn't change what the first one's number means
+    j, _ = _alert("Lunch")
+    assert gm._pick({"message_number": n})["id"] == i and gm._pick({})["id"] == j
+    # a list shown later is what counts from then on
+    gm._last[:] = [dict(x) for x in listed]
+    assert gm._pick({}) is None and len(gm._targets({})) == 2
+    assert gm._pick({"message_number": n})["id"] == i
 
 
 def test_errand_run_goes_in_the_first_open_gap():

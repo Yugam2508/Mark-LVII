@@ -1,0 +1,2 @@
+- When Jarvis tells you about a new email while you're looking at a list, "archive the second one" still means the list you're looking at
+- "Archive it" straight after an email alert archives that one email
