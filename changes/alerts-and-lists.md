@@ -1,2 +1,5 @@
 - When Jarvis tells you about a new email while you're looking at a list, "archive the second one" still means the list you're looking at
 - "Archive it" straight after an email alert archives that one email
+- Nothing in an email or web page can switch off the home watch, your voice print, the network or USB watch, or roll Jarvis back, without your yes
+- Someone else speaking to Jarvis (once your voice print is set up) can only use general things: questions, weather, sums and music. Newer abilities such as the file finder, sleep log and home watch had been left open to them
+- Notes about your life say so when they came from something Jarvis read and not from you
