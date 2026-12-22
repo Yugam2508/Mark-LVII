@@ -5,8 +5,8 @@ plugins {
 
 // The app follows the PC's Mark (core/edition.py). Each CI build adds its run number, so every build that
 // GitHub Actions publishes is newer than the last and the app's self-updater can tell (Updater.kt).
-val mark = 87
-val markName = "Mark LXXXVII"
+val mark = 100
+val markName = "Mark C"
 val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 0
 
 // One signing key for every build, so an update always installs over the app already on the phone.
@@ -24,6 +24,8 @@ android {
         targetSdk = 34
         versionCode = mark * 1000 + buildNumber
         versionName = if (buildNumber > 0) "$markName · build $buildNumber" else markName
+        // The wake phrase runs in native code, for the phone's own processor only (keeps the download small).
+        ndk { abiFilters += "arm64-v8a" }
         // Where the app looks for its own updates: GitHub releases tagged android-<versionCode>.
         buildConfigField("String", "UPDATE_REPO", "\"${project.findProperty("updateRepo") ?: "Yugam2508/Mark-LVII"}\"")
     }
@@ -60,8 +62,11 @@ android {
 
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // "Hey Jarvis" on the phone itself (WakeWord.kt)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     // Unit tests run on a plain JVM, where Android's org.json is only a stub.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

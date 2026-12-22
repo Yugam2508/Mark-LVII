@@ -32,10 +32,12 @@ class HudWidget : AppWidgetProvider() {
                 LiveAudio.state == LiveAudio.State.SPEAKING -> "SPEAKING"
                 LiveAudio.state == LiveAudio.State.CONNECTING -> "LINKING"
                 LiveAudio.wakeMode && LiveAudio.wakeAvailable && !LiveAudio.awake -> "STANDBY · HEY JARVIS"
+                LiveAudio.solo && LiveAudio.wakeMode && !LiveAudio.awake -> "STANDBY · TAP TO TALK"
                 else -> "LISTENING"
             } + if (prefs.pcSpeakers) " · DESK MIC" else ""
             val pc = Telemetry.pc
             val pcLine = when {
+                Solo.active(c) -> "PHONE BRAIN · ${if (Hub.connected) "PC UP" else "PC AWAY"} · PHONE ${phoneBattery(c)}%"
                 !Hub.connected -> "PC · LINK DOWN · ${if (prefs.paired) "RETRYING" else "NOT PAIRED"}"
                 pc == null -> "PC · ONLINE · AWAITING TELEMETRY"
                 else -> "PC · ${pc.mark.ifBlank { "JARVIS" }.uppercase()} · " +
@@ -54,8 +56,8 @@ class HudWidget : AppWidgetProvider() {
             val views = RemoteViews(c.packageName, R.layout.jarvis_hud_widget).apply {
                 setTextViewText(R.id.hud_title, "JARVIS · ${Mark.short}")
                 setTextViewText(R.id.hud_state, "◂ $voice ▸")
-                setTextViewText(R.id.hud_link, if (Hub.connected) "◆ LINK" else "◇ NO LINK")
-                setTextColor(R.id.hud_link, if (Hub.connected) Hud.GREEN else Hud.AMBER)
+                setTextViewText(R.id.hud_link, if (Solo.active(c)) "◆ SOLO" else if (Hub.connected) "◆ LINK" else "◇ NO LINK")
+                setTextColor(R.id.hud_link, if (Hub.connected || Solo.active(c)) Hud.GREEN else Hud.AMBER)
                 setTextViewText(R.id.hud_pc, pcLine)
                 setTextViewText(R.id.hud_missions, missions)
                 setViewVisibility(R.id.hud_missions, if (missions.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)

@@ -57,6 +57,11 @@ jobs:
             printf '%s' "$PC_ADDRESS" > app/src/main/assets/default_address.txt
           fi
 
+      # The Gemini key belongs on the phone only. A key in the code, or in the finished app, stops the build.
+      - name: No API keys in the code
+        run: |
+          if git grep -nIlE 'AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_-]{40,}' -- ':/'; then echo "::error::Something that looks like a Google API key is in the files above."; exit 1; fi
+
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest -PbuildNumber=${{ github.run_number }}
 
@@ -76,6 +81,9 @@ jobs:
           code=$((mark * 1000 + ${{ github.run_number }}))
           cp "app/build/outputs/apk/$out" "$RUNNER_TEMP/jarvis-$code.apk"
           echo "CODE=$code" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/apk" && unzip -q "$RUNNER_TEMP/jarvis-$code.apk" -d "$RUNNER_TEMP/apk"
+          if grep -raqE 'AIza[0-9A-Za-z_-]{35}' "$RUNNER_TEMP/apk"; then echo "::error::The app contains something that looks like a Google API key."; exit 1; fi
+          ls -l "$RUNNER_TEMP/jarvis-$code.apk"
 
       - uses: actions/upload-artifact@v4
         with:

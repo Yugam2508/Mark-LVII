@@ -90,12 +90,13 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
 
     fun setLink(ok: Boolean) {
         linked = ok
+        val solo = Solo.active(context)
         val mark = Mark.short
         linkText.text = android.text.SpannableStringBuilder("$mark  ").apply {
             val start = length
-            append(if (ok) "◉" else "○")
-            setSpan(android.text.style.ForegroundColorSpan(if (ok) Hud.GREEN else Hud.AMBER), start, length, 0)
-            append(if (ok) " UPLINK" else " NO LINK")
+            append(if (ok || solo) "◉" else "○")
+            setSpan(android.text.style.ForegroundColorSpan(if (solo) Hud.CYAN else if (ok) Hud.GREEN else Hud.AMBER), start, length, 0)
+            append(if (solo) " SOLO" else if (ok) " UPLINK" else " NO LINK")
         }
     }
 

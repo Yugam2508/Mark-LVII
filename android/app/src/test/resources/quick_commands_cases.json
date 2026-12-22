@@ -1,0 +1,484 @@
+{
+ "note": "now = Tuesday 2026-12-22 14:30:20. tool null = leave it to the AI model; tool \"\" = answer with `say`. `voice` and `say` are checked where given. Shared with the phone app (CommandRules.kt).",
+ "now": "2026-12-22T14:30:20",
+ "cases": [
+  {
+   "text": "What time is it?",
+   "tool": "",
+   "args": {},
+   "say": "It's 2:30 PM."
+  },
+  {
+   "text": "Jarvis, what's the date",
+   "tool": "",
+   "args": {},
+   "say": "It's Tuesday, 22 December 2026."
+  },
+  {
+   "text": "Hey Jarvis, turn on the AC",
+   "tool": "aircon",
+   "args": {
+    "action": "send",
+    "command": "on"
+   },
+   "voice": true
+  },
+  {
+   "text": "ac off",
+   "tool": "aircon",
+   "args": {
+    "action": "send",
+    "command": "off"
+   },
+   "voice": true
+  },
+  {
+   "text": "switch the aircon off please",
+   "tool": "aircon",
+   "args": {
+    "action": "send",
+    "command": "off"
+   },
+   "voice": true
+  },
+  {
+   "text": "set the AC to 24 degrees",
+   "tool": "aircon",
+   "args": {
+    "action": "send",
+    "temperature": 24
+   },
+   "voice": true
+  },
+  {
+   "text": "turn the AC off in 2 hours",
+   "tool": "aircon",
+   "args": {
+    "action": "schedule",
+    "command": "off",
+    "in_minutes": 120
+   }
+  },
+  {
+   "text": "turn on the aircon at 6pm",
+   "tool": "aircon",
+   "args": {
+    "action": "schedule",
+    "command": "on",
+    "at": "2026-12-22T18:00"
+   }
+  },
+  {
+   "text": "turn off the bedroom lights",
+   "tool": "home_assistant",
+   "args": {
+    "action": "turn_off",
+    "target": "bedroom lights"
+   },
+   "voice": true
+  },
+  {
+   "text": "turn the desk lamp on",
+   "tool": "home_assistant",
+   "args": {
+    "action": "turn_on",
+    "target": "desk lamp"
+   },
+   "voice": true
+  },
+  {
+   "text": "switch on the lights",
+   "tool": "home_assistant",
+   "args": {
+    "action": "turn_on",
+    "target": "lights"
+   },
+   "voice": true
+  },
+  {
+   "text": "set the volume to 30%",
+   "tool": "computer_settings",
+   "args": {
+    "action": "volume_set",
+    "value": "30"
+   },
+   "voice": true
+  },
+  {
+   "text": "volume max",
+   "tool": "computer_settings",
+   "args": {
+    "action": "volume_set",
+    "value": "100"
+   },
+   "voice": true
+  },
+  {
+   "text": "brightness 40",
+   "tool": "computer_settings",
+   "args": {
+    "action": "brightness_set",
+    "value": "40"
+   },
+   "voice": true
+  },
+  {
+   "text": "turn the volume up",
+   "tool": "computer_settings",
+   "args": {
+    "action": "volume_up",
+    "value": "10"
+   },
+   "voice": false
+  },
+  {
+   "text": "lower the volume by twenty",
+   "tool": "computer_settings",
+   "args": {
+    "action": "volume_down",
+    "value": "20"
+   }
+  },
+  {
+   "text": "mute",
+   "tool": "computer_settings",
+   "args": {
+    "action": "mute"
+   },
+   "voice": true
+  },
+  {
+   "text": "unmute the pc",
+   "tool": "computer_settings",
+   "args": {
+    "action": "unmute"
+   },
+   "voice": true
+  },
+  {
+   "text": "pause the music",
+   "tool": "computer_settings",
+   "args": {
+    "action": "media_play_pause"
+   },
+   "voice": false
+  },
+  {
+   "text": "next song",
+   "tool": "computer_settings",
+   "args": {
+    "action": "media_next"
+   }
+  },
+  {
+   "text": "skip this track",
+   "tool": "computer_settings",
+   "args": {
+    "action": "media_next"
+   }
+  },
+  {
+   "text": "take a screenshot",
+   "tool": "computer_settings",
+   "args": {
+    "action": "screenshot"
+   }
+  },
+  {
+   "text": "lock my pc",
+   "tool": "computer_settings",
+   "args": {
+    "action": "lock_screen"
+   },
+   "voice": true
+  },
+  {
+   "text": "set a timer for ten minutes",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-22",
+    "time": "14:41",
+    "message": "Your timer is up"
+   },
+   "say": "Timer set, ends at 2:41 PM."
+  },
+  {
+   "text": "20 minute timer",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-22",
+    "time": "14:51",
+    "message": "Your timer is up"
+   }
+  },
+  {
+   "text": "remind me in 20 minutes to check the oven",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-22",
+    "time": "14:51",
+    "message": "check the oven"
+   }
+  },
+  {
+   "text": "remind me to call mum at 5pm",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-22",
+    "time": "17:00",
+    "message": "call mum"
+   }
+  },
+  {
+   "text": "remind me to stretch tomorrow at 7:15 am",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "07:15",
+    "message": "stretch"
+   },
+   "say": "I'll remind you at 7:15 AM tomorrow."
+  },
+  {
+   "text": "wake me up at 7am",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "07:00",
+    "message": "Alarm"
+   }
+  },
+  {
+   "text": "add milk and eggs to the shopping list",
+   "tool": "shopping_list",
+   "args": {
+    "action": "add",
+    "items": "milk and eggs"
+   }
+  },
+  {
+   "text": "what's 12% of 340?",
+   "tool": "physics_calc",
+   "args": {
+    "expression": "12/100 * 340"
+   }
+  },
+  {
+   "text": "convert 65 mph to km/hr",
+   "tool": "physics_calc",
+   "args": {
+    "expression": "65 mph",
+    "unit": "km/hr"
+   }
+  },
+  {
+   "text": "open Visual Studio Code",
+   "tool": "open_app",
+   "args": {
+    "app_name": "Visual Studio Code"
+   },
+   "voice": true
+  },
+  {
+   "text": "can you open spotify for me",
+   "tool": "open_app",
+   "args": {
+    "app_name": "spotify"
+   },
+   "voice": true
+  },
+  {
+   "text": "close Spotify",
+   "tool": "computer_control",
+   "args": {
+    "action": "close_app",
+    "app_name": "Spotify"
+   },
+   "voice": false
+  },
+  {
+   "text": "open Spotify and play some jazz",
+   "tool": null
+  },
+  {
+   "text": "open the report I wrote yesterday",
+   "tool": null
+  },
+  {
+   "text": "open my thesis",
+   "tool": null
+  },
+  {
+   "text": "open the door",
+   "tool": null
+  },
+  {
+   "text": "open the blinds",
+   "tool": null
+  },
+  {
+   "text": "open youtube",
+   "tool": null
+  },
+  {
+   "text": "open it",
+   "tool": null
+  },
+  {
+   "text": "close the window",
+   "tool": null
+  },
+  {
+   "text": "close all windows",
+   "tool": null
+  },
+  {
+   "text": "remind me to take my medicine every day at 9am",
+   "tool": null
+  },
+  {
+   "text": "remind me to submit the form on Friday at 5pm",
+   "tool": null
+  },
+  {
+   "text": "remind me at 5pm to call mum if it rains",
+   "tool": null
+  },
+  {
+   "text": "remind me to call mum",
+   "tool": null
+  },
+  {
+   "text": "set a timer",
+   "tool": null
+  },
+  {
+   "text": "what time is it in Tokyo",
+   "tool": null
+  },
+  {
+   "text": "what's the meaning of life",
+   "tool": null
+  },
+  {
+   "text": "what's on my calendar today",
+   "tool": null
+  },
+  {
+   "text": "what's 5",
+   "tool": null
+  },
+  {
+   "text": "next",
+   "tool": null
+  },
+  {
+   "text": "skip",
+   "tool": null
+  },
+  {
+   "text": "play",
+   "tool": null
+  },
+  {
+   "text": "pause",
+   "tool": null
+  },
+  {
+   "text": "stop",
+   "tool": null
+  },
+  {
+   "text": "yes",
+   "tool": null
+  },
+  {
+   "text": "louder",
+   "tool": null
+  },
+  {
+   "text": "shut down",
+   "tool": null
+  },
+  {
+   "text": "turn on the AC when I get home",
+   "tool": null
+  },
+  {
+   "text": "set the AC to 50",
+   "tool": null
+  },
+  {
+   "text": "turn off all the lights except the desk lamp",
+   "tool": null
+  },
+  {
+   "text": "turn off the lights and lock the door",
+   "tool": null
+  },
+  {
+   "text": "the lights in the kitchen are flickering",
+   "tool": null
+  },
+  {
+   "text": "volume to 300",
+   "tool": null
+  },
+  {
+   "text": "don't turn on the AC",
+   "tool": null
+  },
+  {
+   "text": "why is the volume so low",
+   "tool": null
+  },
+  {
+   "text": "is the AC on",
+   "tool": null
+  },
+  {
+   "text": "note that the gain is 40 dB",
+   "tool": null
+  },
+  {
+   "text": "remember that I like tea",
+   "tool": null
+  },
+  {
+   "text": "start working mode",
+   "tool": null
+  },
+  {
+   "text": "lock the front door",
+   "tool": null
+  },
+  {
+   "text": "convert this file to pdf",
+   "tool": null
+  },
+  {
+   "text": "[GUEST] turn off the AC",
+   "tool": null
+  },
+  {
+   "text": "[SYSTEM_ALERT] mute",
+   "tool": null
+  },
+  {
+   "text": "",
+   "tool": null
+  },
+  {
+   "text": "add eggs to my to-do list",
+   "tool": null
+  },
+  {
+   "text": "cancel the 10 minute timer",
+   "tool": null
+  },
+  {
+   "text": "he said turn off the lights",
+   "tool": null
+  }
+ ]
+}

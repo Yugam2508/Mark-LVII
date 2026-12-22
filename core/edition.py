@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 99                      # <- the only number to change at each update
+MARK_NUMBER = 101                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "XCIX", "date": "2026-12-22", "items": [
+    {"version": "CI", "date": "2026-12-22", "items": [
         "Clear, common commands run straight away by rules, without waiting for Gemini: time and date, timers, reminders, "
         "AC, lights, volume, brightness, media keys, opening apps, shopping list, sums and conversions. Anything less than "
         "clear still goes to Gemini. They also work from the phone page and while Jarvis is reconnecting",
@@ -43,6 +43,15 @@ CHANGELOG = [
         "The window rests when nobody is there: far less processor use while asleep or untouched, full speed the moment you speak",
         "Fixed for running all day and night: \"are you at the PC\" broke after 25 days without a restart, a local model's "
         "conversation (screenshots included) grew without end in memory, and a failing connection was retried every 3 seconds forever",
+    ]},
+    {"version": "C", "date": "2026-12-22", "items": [
+        "The phone app works on its own: with your Gemini key on the phone, Jarvis talks, answers typed questions, searches the "
+        "web and runs the phone while every PC is off, and hands back to the PC when it is on",
+        "\"Hey Jarvis\" is recognised on the phone itself in that mode; nothing is sent anywhere until you say it",
+        "Clear commands on the phone (timers, alarms, volume, torch, AC, open an app, sums, the time) run at once by rule, without a Gemini call, "
+        "when typed or sent from a widget or trigger",
+        "What you tell Jarvis on the phone reaches the PC's memory, with the conversation, the next time they are linked",
+        "Calls, messages and replies from the phone still wait for your yes, and text in messages or web pages can't set things off",
     ]},
     {"version": "XCVIII", "date": "2026-12-22", "items": [
         "An email, web page or document can't give Jarvis orders any more: right after reading one, he asks you before "

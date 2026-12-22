@@ -20,7 +20,7 @@ object ConfirmNote {
         val c = context ?: return
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
         if (card.kind == "confirm_done") { nm.cancel(ID); return }
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Confirmations from your PC", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Confirmations", NotificationManager.IMPORTANCE_HIGH))
         fun answer(ok: Boolean, code: Int) = PendingIntent.getBroadcast(c, code,
             Intent(c, ConfirmReceiver::class.java).putExtra("title", card.title).putExtra("ok", ok),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -44,7 +44,7 @@ object ConfirmNote {
 class ConfirmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val title = intent.getStringExtra("title") ?: return
-        Hub.sendRaw(Protocol.confirmBody(title, intent.getBooleanExtra("ok", false)))
+        Hub.confirm(title, intent.getBooleanExtra("ok", false))
         ConfirmNote.clear(context)
     }
 }
