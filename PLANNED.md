@@ -49,8 +49,8 @@ Build step 1 first: nearly everything else gets simpler once there is one brain.
 - [ ] **Phone link** — ntfy app on the OnePlus, subscribe to both topics (ADDONS.md §21);
       Wake-on-LAN on the desktop and "sleep instead of shut down" (§22). Tailscale is now
       only needed for the full phone dashboard (§9).
-- [ ] **Install on the desktop** (Aftershock, 9800X3D + RTX 5070) — the PyQt6 pin is
-      on `main` now; set Whisper to GPU if using the pipeline engine.
+- [ ] **Install on the desktop** (Aftershock, 9800X3D + RTX 5070) as the hub — `install-windows.ps1`,
+      then `hub-setup.ps1` (HUB.md, TESTING.md 7h); set Whisper to GPU if using the pipeline engine.
 - [ ] **Interrupt by voice** — try with headphones and with speakers; pick normal or
       careful.
 

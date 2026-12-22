@@ -39,6 +39,8 @@ def _shared_file() -> Path | None:
     """link.json in the device-sync folder, when device sync is on."""
     try:
         from plugins import device_sync
+        if device_sync._method() == "git":
+            return None        # may be a public repository; the topics travel in secrets.enc
         folder = device_sync._folder()
         return folder / "link.json" if folder else None
     except Exception:
@@ -149,6 +151,11 @@ def listen(topic_kind: str, on_message: Callable[[dict], None], stop: threading.
                         m = json.loads(line)
                     except ValueError:
                         continue
+                    if m.get("event") == "keepalive":
+                        now = settings()        # the topic was replaced: listen to the new one
+                        if now["alert_topic" if topic_kind == "alert" else "command_topic"] != topic:
+                            since = ""
+                            break
                     if m.get("event") == "message":
                         since = m.get("id", since)
                         try:
