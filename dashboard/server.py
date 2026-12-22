@@ -799,6 +799,7 @@ class DashboardServer:
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
         self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
         self._clients: set[WebSocket]     = set()
+        self._socket_tokens: dict[WebSocket, str] = {}   # open socket → the token it came in with
         # The Android app registers itself over the same socket ("hello") so the PC can ask the
         # phone to do things (plugins/phone_control.py) and get an answer ("result").
         self._phones: dict[WebSocket, dict] = {}
@@ -1088,7 +1089,9 @@ class DashboardServer:
     # ── FastAPI app ───────────────────────────────────────────────────────
 
     def _build_app(self) -> "FastAPI":
-        app = FastAPI(docs_url=None, redoc_url=None)
+        app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+        from core.web_guard import WebGuard
+        app.add_middleware(WebGuard)
 
         def _valid(tok: str) -> bool:
             """Is this token live? Expired ones are dropped as they are found,
@@ -1111,10 +1114,11 @@ class DashboardServer:
         def _who(req: Request) -> str:
             """The client address a throttle counts against. Through `tailscale
             serve` every request arrives from 127.0.0.1; the phone's own tailnet
-            address is in X-Forwarded-For (only trusted from loopback)."""
+            address is in X-Forwarded-For (only trusted from loopback). The LAST entry is
+            the one the proxy added; anything before it was sent by the client itself."""
             host = getattr(getattr(req, "client", None), "host", "") or "unknown"
             if host in ("127.0.0.1", "::1"):
-                fwd = req.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                fwd = req.headers.get("x-forwarded-for", "").split(",")[-1].strip()
                 if fwd:
                     return fwd
             return host
@@ -1229,10 +1233,14 @@ class DashboardServer:
             return JSONResponse(data)
 
         @app.get("/auto-login")
-        async def auto_login(key: str = "", next: str = ""):
+        async def auto_login(req: Request, key: str = "", next: str = ""):
             """QR code target — validates one-time key, creates session, redirects phone."""
             now = time.time()
-            if not key or key not in self._pending_keys or self._pending_keys[key] <= now:
+            who = _who(req)
+            blocked = self._throttle.blocked_for(who) > 0
+            if blocked or key not in self._pending_keys or self._pending_keys[key] <= now:
+                if key and not blocked:
+                    self._throttle.record_failure(who)
                 return HTMLResponse("""<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width">
 <style>
@@ -1324,6 +1332,13 @@ class DashboardServer:
             self._token_keys = {k: v for k, v in self._token_keys.items() if k == mine}
             if keep is not None:
                 self._tokens[mine] = keep
+            # A socket is checked once, when it opens: close the ones already open.
+            for ws, tok in list(self._socket_tokens.items()):
+                if tok != mine:
+                    try:
+                        await asyncio.wait_for(ws.close(code=4001), 2)
+                    except Exception:
+                        pass
             return JSONResponse({"ok": True, "revoked": count, "sessions_ended": live})
 
         @app.post("/api/command")
@@ -1403,6 +1418,7 @@ class DashboardServer:
                 return
             await websocket.accept()
             self._loop = asyncio.get_running_loop()
+            self._socket_tokens[websocket] = tok
             if out:
                 self._audio_out[websocket] = {"duplex": bool(duplex), "wake": bool(wake)}
             else:
@@ -1440,6 +1456,7 @@ class DashboardServer:
             except (WebSocketDisconnect, RuntimeError):
                 pass
             finally:
+                self._socket_tokens.pop(websocket, None)
                 self._audio_out.pop(websocket, None)
                 self._audio_in.pop(websocket, None)
                 asyncio.create_task(self.broadcast(
@@ -1542,6 +1559,7 @@ class DashboardServer:
                 return
             await websocket.accept()
             self._clients.add(websocket)
+            self._socket_tokens[websocket] = tok
             self._loop = asyncio.get_running_loop()
             for entry in self._history[-50:]:
                 try:
@@ -1604,6 +1622,7 @@ class DashboardServer:
             except WebSocketDisconnect:
                 pass
             finally:
+                self._socket_tokens.pop(websocket, None)
                 self._clients.discard(websocket)
                 self._phones.pop(websocket, None)
 

@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 98                      # <- the only number to change at each update
+MARK_NUMBER = 100                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "XCVIII", "date": "2026-12-22", "items": [
+    {"version": "C", "date": "2026-12-22", "items": [
         "The phone app works on its own: with your Gemini key on the phone, Jarvis talks, answers typed questions, searches the "
         "web and runs the phone while every PC is off, and hands back to the PC when it is on",
         "\"Hey Jarvis\" is recognised on the phone itself in that mode; nothing is sent anywhere until you say it",
@@ -40,6 +40,18 @@ CHANGELOG = [
         "when typed or sent from a widget or trigger",
         "What you tell Jarvis on the phone reaches the PC's memory, with the conversation, the next time they are linked",
         "Calls, messages and replies from the phone still wait for your yes, and text in messages or web pages can't set things off",
+    ]},
+    {"version": "XCVIII", "date": "2026-12-22", "items": [
+        "An email, web page or document can't give Jarvis orders any more: right after reading one, he asks you before "
+        "sending, typing, running, deleting or changing a routine. Say what you want in a new sentence and he won't ask. "
+        "You can switch this off in PLUGIN SETTINGS, under the conversation settings",
+        "A fact Jarvis picks up from outside text is saved as \"read\", never as something you said",
+        "While a confirmation is on screen Jarvis can't click or type, a guest's \"yes\" doesn't count, and a \"yes\" "
+        "meant for the last question no longer answers the next one",
+        "Phone page: other websites can no longer reach it through your browser, and \"revoke all devices\" now ends "
+        "connections that are already open",
+        "Jarvis's file tools leave passwords, SSH keys, browser data and his own folder alone, and he only opens web "
+        "links and known apps' links",
     ]},
     {"version": "XCVII", "date": "2026-12-22", "items": [
         "Device sync encrypts everything when a passphrase is set. Until now the general settings stayed readable in the "

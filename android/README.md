@@ -100,7 +100,7 @@ keeps the link while the PC is on, awake and running Jarvis (Jarvis keeps a main
 while a phone is connected). If the app says "The PC no longer knows this phone", press Remote
 Control on the PC and enter the new key: the address is kept.
 
-## On its own, without the PC (Mark XCVIII)
+## On its own, without the PC (Mark C)
 With a Gemini key on the phone, Jarvis answers here whenever the PC can't be reached, and hands back to the PC when it is
 on. On the connect screen or in **PROTOCOLS → Phone brain**:
 1. Press **Get a key** (Google AI Studio, free tier available), copy the key, paste it and press **Save**. Or, if your PC already
