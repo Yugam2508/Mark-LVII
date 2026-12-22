@@ -42,6 +42,10 @@ CHANGELOG = [
         "Jarvis keeps stopping. The laptop says when the hub has gone quiet",
         "No opening briefing to an empty room when the hub starts by itself",
     ]},
+    {"version": "CXIII", "date": "2026-12-22", "items": [
+        "The research brief has an Economy part: Fed decisions, US inflation, jobs and GDP, with what came out and what is coming, in your own time",
+        "Ask \"when's the next CPI?\" or \"what did the Fed do?\", or say \"remind me before the next jobs report\": Jarvis knows the dates",
+    ]},
     {"version": "CXII", "date": "2026-12-22", "items": [
         "A home page: AC, TV and fan remotes, routines, lights, what needs attention, and how Jarvis itself is doing. Say \"open the "
         "home dashboard\", press Home on the phone page, or SYSTEMS, Home hub, Open in the phone app",
