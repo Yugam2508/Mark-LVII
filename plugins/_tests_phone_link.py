@@ -89,6 +89,82 @@ def test_taken_port_is_reported_then_used_when_free():
         asyncio.run(go())
 
 
+def test_only_this_pcs_own_pages_get_an_answer():
+    from core import web_guard as wg
+    for host in ("192.168.1.8:8000", "100.64.0.1:8000", "[::1]:8000", "localhost:8000", "desktop:8000",
+                 "desktop.tail1234.ts.net", "desktop.local:8000"):
+        assert wg.host_allowed(host), host
+    for host in ("evil.example.com:8000", "", "evil.com.", "ts.net.evil.com"):
+        assert not wg.host_allowed(host), host
+    assert wg.origin_allowed("http://100.64.0.1:8000", "100.64.0.1:8000")
+    assert wg.origin_allowed("https://pc.tail1.ts.net", "pc.tail1.ts.net")
+    for origin in ("null", "http://evil.com", "http://100.64.0.1:9000", "http://100.64.0.1.evil.com:8000"):
+        assert not wg.origin_allowed(origin, "100.64.0.1:8000"), origin
+
+
+async def _http(port: int, method: str, path: str, body: str = "", **headers) -> tuple[int, str]:
+    r, w = await asyncio.open_connection("127.0.0.1", port)
+    head = {"Host": f"127.0.0.1:{port}", "Content-Length": str(len(body)), "Connection": "close",
+            **{k.replace("_", "-"): v for k, v in headers.items()}}
+    w.write((f"{method} {path} HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in head.items())
+             + "\r\n" + body).encode())
+    raw = (await asyncio.wait_for(r.read(), 10)).decode("utf-8", "replace")
+    w.close()
+    return int(raw.split()[1]), raw
+
+
+def test_page_refuses_strangers_and_revoking_ends_open_connections():
+    from core import tailnet
+    port = _free_port()
+
+    async def go():
+        import websockets
+        d = _server()
+        d._save_devices = lambda: None
+        task = asyncio.create_task(d.serve())
+        assert await _answers(port)
+        mine = lambda who: "phone" if who == "100.64.0.9" else ""
+        with mock.patch.object(tailnet, "owned_device", mine), \
+             mock.patch.object(ds, "tailnet_trust_enabled", lambda: True):
+            fwd = {"X_Forwarded_For": "100.64.0.9"}
+            assert (await _http(port, "POST", "/api/pair", "{}", **fwd))[0] == 200, "the app still pairs"
+            # a web page on a trusted device, by address and through its own domain
+            assert (await _http(port, "POST", "/api/pair", "{}", Origin="http://evil.com", **fwd))[0] == 403
+            assert (await _http(port, "POST", "/api/pair", "{}", Host="evil.com:8000",
+                                Origin="http://evil.com:8000", **fwd))[0] == 403
+            # a stranger claiming to be the phone: the proxy's own entry comes last
+            assert (await _http(port, "POST", "/api/pair", "{}",
+                                X_Forwarded_For="100.64.0.9, 203.0.113.5"))[0] == 401
+        code, raw = await _http(port, "GET", "/login")
+        assert code == 200 and "x-frame-options: DENY" in raw, raw[:300]
+
+        for _ in range(ds._LOGIN_MAX_TRIES):
+            await _http(port, "GET", "/auto-login?key=WRONG", X_Forwarded_For="203.0.113.7")
+        good = d.new_key()
+        assert "Link Expired" in (await _http(port, "GET", f"/auto-login?key={good}",
+                                              X_Forwarded_For="203.0.113.7"))[1], "guessing is slowed"
+
+        d._tokens.update(me=time.time(), lost=time.time())
+        url = f"ws://127.0.0.1:{port}/ws?token="
+        try:
+            async with websockets.connect(url + "me", origin="http://evil.com"):
+                raise AssertionError("a foreign page opened the command socket")
+        except websockets.exceptions.InvalidStatus:
+            pass
+        async with websockets.connect(url + "me") as keep, websockets.connect(url + "lost") as lost:
+            assert (await _http(port, "POST", "/api/revoke-devices", Authorization="Bearer me"))[0] == 200
+            try:
+                while True:
+                    await asyncio.wait_for(lost.recv(), 5)
+            except websockets.exceptions.ConnectionClosed:
+                pass
+            await keep.ping()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    with _page(port):
+        asyncio.run(go())
+
+
 def test_lost_phone_does_not_hold_up_the_voice():
     class Gone:
         async def send_bytes(self, _b):
