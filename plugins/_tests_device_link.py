@@ -2,6 +2,7 @@
 
     python -m plugins._tests_device_link
 """
+import itertools
 import json
 import sys
 import time
@@ -13,6 +14,7 @@ from core import attention  # noqa: E402
 from plugins import _ntfy, device_link as dl, phone_alerts  # noqa: E402
 
 sent, ran, me = [], [], ["laptop"]
+ids = itertools.count()                 # Windows' clock gives two messages in a row the same time
 _ntfy.publish = lambda topic, body, **k: (sent.append(body), True)[1]
 phone_alerts._cfg = lambda: {"detail": "full", "when": "away"}
 dl.me = lambda: me[0]
@@ -25,7 +27,7 @@ dl._state = {"peers": {"laptop": {}, "desktop": {}}, "done": []}
 
 def deliver(body: str, to: str = "desktop") -> None:
     me[0] = to
-    dl.handle({"id": str(time.time_ns()), "time": time.time(), "message": body})
+    dl.handle({"id": f"m{next(ids)}", "time": time.time(), "message": body})
 
 
 def alert(title: str, text: str = "hello") -> str:
