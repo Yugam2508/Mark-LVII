@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 109                     # <- the only number to change at each update
+MARK_NUMBER = 113                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CIX", "date": "2026-12-22", "items": [
+    {"version": "CXIII", "date": "2026-12-22", "items": [
         "Files between the phone and the PC, both ways: \"send that PDF to my phone\" saves it in the phone's Download/Jarvis folder, "
         "and Share, then Jarvis, on the phone sends photos, documents and anything else to the PC. A file waits when the other one is away",
         "Files put in Downloads / JARVIS To Phone go to the phone by themselves, and \"get my last three photos off my phone\" "
@@ -43,6 +43,48 @@ CHANGELOG = [
         "microphone keeps using the phone's",
         "What you told Jarvis on the phone while the PC was away joins the conversation on the PC",
         "Linking again no longer repeats old lines in the phone's conversation",
+    ]},
+    {"version": "CXII", "date": "2026-12-22", "items": [
+        "A home page: AC, TV and fan remotes, routines, lights, what needs attention, and how Jarvis itself is doing. Say \"open the "
+        "home dashboard\", press Home on the phone page, or SYSTEMS, Home hub, Open in the phone app",
+        "The AC, IR remotes and routines are one set wherever you ask: the hub keeps them and the laptop uses the hub's, or carries on "
+        "by itself when the hub is off",
+        "AC codes can be loaded whole: a SmartIR or Flipper file, a GitHub link or a pasted list, with a Try button for each code",
+        "When the phone switches the AC by itself, the PC hears of it, so \"is the AC on\" and the energy figures stay right",
+    ]},
+    {"version": "CXI", "date": "2026-12-22", "items": [
+        "When something about you changes, Jarvis updates the fact it had instead of keeping two that disagree, and remembers what it "
+        "was: \"where did I live before?\" has an answer",
+        "If two of your computers, or the phone, changed the same fact, the newer change counts everywhere. An old one arriving late "
+        "used to win",
+        "Mention somebody by name and Jarvis is reminded of what you told him about them, even long ago. Plans with a date coming up "
+        "are kept in mind first, and a trip whose date has passed is no longer talked about as a plan",
+        "Looking something up in memory understands ordinary questions better, no longer mixes up words such as car and career, says "
+        "how old a fact is, and is about ten times faster on a big memory without holding up the voice",
+        "\"Forget X\" removes exactly that, also from earlier values and the backup copy, and no longer stops Jarvis from learning "
+        "unrelated things that share a common word",
+        "Tidying duplicates no longer mistakes two people with the same city or birthday for one fact",
+        "Long conversations are read to the end for things worth remembering, dates are saved in full, and what a guest says is not "
+        "saved as being about you",
+    ]},
+    {"version": "CX", "date": "2026-12-22", "items": [
+        "\"Sort out the email from Sarah\": Jarvis lists the meeting, to-dos and errands in it on one card. Say \"confirm\" once "
+        "(or press EDIT first) and they go on your calendar and lists with reminders, and a reply draft opens. Nothing is sent. "
+        "\"Undo\" takes it all back",
+        "The card warns about clashes, a weekday that doesn't match its date, other time zones and words he couldn't find in the "
+        "email. Attached calendar invites are read exactly, and what is already on your lists isn't added twice",
+        "\"Put my errands in the calendar\" books the whole run in the first free stretch when every stop is open",
+        "Two reminders for the same minute both arrive (the second used to replace the first), and \"undo\" cancels a reminder",
+        "Dates in new mail count from the day it was sent, and a suggested reply saved as a draft stays in its conversation",
+        "Confirmation cards show all of what you're agreeing to (long ones were cut off) and scroll when the window is small",
+    ]},
+    {"version": "CIX", "date": "2026-12-22", "items": [
+        "A daily research brief: the few new papers closest to your work and why, unusual market moves, your own data and your deadlines. "
+        "Ask \"what's my research brief?\". It is prepared quietly each morning and the opening briefing gives one line of it",
+        "\"Anything unusual in markets?\" judges each move against that asset's own habits, and reads the VIX slope, yield curve and credit spreads",
+        "The arXiv watch finds papers again: it was missing nearly every new one, because arXiv shows papers a day or more after "
+        "they are submitted. It also tries again later if arXiv couldn't be reached in the morning",
+        "The data lab notices when a file you analysed has changed",
     ]},
     {"version": "CVIII", "date": "2026-12-22", "items": [
         "Everything Jarvis brings up by itself now goes through one judge: it waits for a pause instead of cutting "

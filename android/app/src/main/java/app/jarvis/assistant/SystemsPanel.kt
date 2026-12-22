@@ -18,8 +18,8 @@ import kotlin.math.sin
 
 /**
  * SYSTEMS: everything Jarvis runs on, live. The workstation's gauges and CPU history, the link from this
- * phone through Tailscale to the PC with packets moving along it, this phone's own state, the home hub
- * slot (waiting for the Raspberry Pi), and the running event log.
+ * phone through Tailscale to the PC with packets moving along it, this phone's own state, the way into the
+ * home dashboard ([HomePage]), and the running event log.
  */
 class SystemsPanel(context: Context, private val shell: HudShell? = null) : ScrollView(context), Hub.Listener {
     private val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -91,10 +91,13 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         phone.addView(Hud.label(context, "This phone"))
         phone.addView(cells, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 30)).apply { topMargin = Hud.dpi(context, 8) })
         phone.addView(phoneState, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(context, 6) })
-        val hub = HudPanel(context, Hud.AMBER).apply { alpha = 0.85f }
-        hub.addView(Hud.label(context, "Home hub · Pi", Hud.AMBER))
-        hub.addView(Hud.text(context, "Awaiting\nhardware", 18f, Hud.AMBER_SOFT, Hud.thin).apply { setPadding(0, Hud.dpi(context, 8), 0, 0) })
-        hub.addView(Hud.label(context, "Slot reserved · 0/1", Hud.AMBER_DIM, 8f).apply { setPadding(0, Hud.dpi(context, 8), 0, 0) })
+        val hub = HudPanel(context, Hud.AMBER)
+        hub.addView(Hud.label(context, "Home hub", Hud.AMBER))
+        hub.addView(Hud.label(context, "AC · remotes\nroutines · health", Hud.AMBER_SOFT, 8f).apply { setLineSpacing(0f, 1.6f); setPadding(0, Hud.dpi(context, 8), 0, Hud.dpi(context, 8)) })
+        hub.addView(HudButton(context, "Open", Hud.AMBER).apply {
+            textSize = 8.5f; setPadding(Hud.dpi(context, 10), Hud.dpi(context, 7), Hud.dpi(context, 10), Hud.dpi(context, 7))
+            setOnClickListener { HomePage.open(context) { why -> android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_SHORT).show() } }
+        })
         val pair = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         pair.addView(phone, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = Hud.dpi(context, 10) })
         pair.addView(hub, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))

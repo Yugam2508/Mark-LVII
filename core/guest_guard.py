@@ -119,6 +119,15 @@ def is_guest(label: Optional[str] = None) -> bool:
     return (label if label is not None else current_label()) == "other"
 
 
+def guest_talking() -> bool:
+    """The last words were a guest's: not to be learnt as the owner's, nor answered with a note
+    from the owner's memory."""
+    try:
+        return enabled() and is_guest()
+    except Exception:
+        return False
+
+
 def category(name: str, cfg: Optional[dict] = None) -> Optional[str]:
     """'private', 'outward' or None (fine for anyone) for a tool name."""
     cfg = cfg if cfg is not None else _cfg()
