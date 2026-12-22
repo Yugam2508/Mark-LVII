@@ -90,6 +90,7 @@ import time
 import json
 import sys
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -704,6 +705,11 @@ class _SilentSpeaker:
     def stop(self) -> None: ...
     def abort(self) -> None: ...
     def close(self) -> None: ...
+
+
+# Saving and looking up facts, one at a time and in the order asked: tool calls run side by side,
+# so "it's Delft… no, Singapore" could otherwise be stored the wrong way round.
+_memory_line = ThreadPoolExecutor(1, thread_name_prefix="memory")
 
 
 class JarvisLive:
@@ -1461,7 +1467,6 @@ class JarvisLive:
 
         The loop owns a pool of our own rather than asyncio's default, sized so
         a long coding job or a slow tool cannot starve address lookups."""
-        from concurrent.futures import ThreadPoolExecutor
         loop = asyncio.get_running_loop()
         ex = getattr(loop, "_default_executor", None)
         dead = ex is not None and (getattr(ex, "_shutdown", False)
@@ -2328,7 +2333,8 @@ class JarvisLive:
                 _mem_result = {"result": "NOT SAVED: a key and a value are both needed", "silent": False}
             else:
                 try:
-                    _saved = await asyncio.to_thread(save_fact, category, key, value)
+                    _saved = await asyncio.get_running_loop().run_in_executor(
+                        _memory_line, save_fact, category, key, value)
                     _stored_v = _saved["stored"]
                     if not _stored_v:
                         _mem_result = {"result": "NOT SAVED: the memory store did not keep it", "silent": False}
@@ -2354,7 +2360,8 @@ class JarvisLive:
                 # Local search, but not always instant: a big memory, or a local
                 # embedding model (Ollama) answering over HTTP, would hold up the
                 # voice if it ran on this loop.
-                result = await asyncio.to_thread(search_memory, str(args.get("query") or ""), 8)
+                result = await loop.run_in_executor(
+                    _memory_line, search_memory, str(args.get("query") or ""), 8)
 
             elif name == "undo":
                 if str(args.get("action", "")).lower().strip() == "list":

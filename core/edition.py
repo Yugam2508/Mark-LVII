@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 107                     # <- the only number to change at each update
+MARK_NUMBER = 108                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CVII", "date": "2026-12-22", "items": [
+    {"version": "CVIII", "date": "2026-12-22", "items": [
         "When something about you changes, Jarvis updates the fact it had instead of keeping two that disagree, and remembers what it "
         "was: \"where did I live before?\" has an answer",
         "If two of your computers, or the phone, changed the same fact, the newer change counts everywhere. An old one arriving late "
@@ -46,6 +46,15 @@ CHANGELOG = [
         "Tidying duplicates no longer mistakes two people with the same city or birthday for one fact",
         "Long conversations are read to the end for things worth remembering, dates are saved in full, and what a guest says is not "
         "saved as being about you",
+    ]},
+    {"version": "CVII", "date": "2026-12-22", "items": [
+        "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "
+        "it all together",
+        "Reminders on the phone for any date, once or repeating, or on arriving at or leaving a place it knows, with \"10 more minutes\"",
+        "Shopping lists on the phone, in step with the PC's list whenever the two are linked",
+        "\"What does this screenshot say?\": Jarvis can look at a photo or screenshot on the phone",
+        "\"Where were we?\" works on the phone while the PC is off, from the encrypted sync copy",
+        "Something you told the phone no longer disappears for a while when the sync copy is older than your last talk with the PC",
     ]},
     {"version": "CVI", "date": "2026-12-22", "items": [
         "A new PC says what it can already see of you: the setup checklist now lists a OneDrive sync folder or daily "

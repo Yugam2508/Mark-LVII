@@ -8,9 +8,10 @@ import org.json.JSONObject
  *
  * The PC is where memory lives. The phone holds a copy, and what you tell it on its own is applied here at once
  * and kept in [outbox] until a PC says it has it. So taking a fresh copy ([replace]) is always safe: the PC's copy
- * plus everything it hasn't heard yet. No Android types; [PhoneMemory] does the storing.
+ * plus everything it hasn't heard yet. The encrypted sync copy can be hours behind the PC, so what the PC already
+ * has is kept in [heard] for two days as well, for [replaceFromCopy]. No Android types; [PhoneMemory] does the storing.
  */
-class MemoryBook(var facts: JSONObject = JSONObject(), var outbox: JSONArray = JSONArray(), var nextId: Int = 1) {
+class MemoryBook(var facts: JSONObject = JSONObject(), var outbox: JSONArray = JSONArray(), var nextId: Int = 1, var heard: JSONArray = JSONArray()) {
 
     fun remember(category: String, key: String, value: String, today: String): String {
         val cat = if (category in CATEGORIES) category else "notes"
@@ -29,7 +30,7 @@ class MemoryBook(var facts: JSONObject = JSONObject(), var outbox: JSONArray = J
     }
 
     private fun change(c: JSONObject) {
-        c.put("id", nextId++)
+        c.put("id", nextId++).put("at", System.currentTimeMillis() / 1000)
         outbox.put(c)
         apply(c)
     }
@@ -38,20 +39,40 @@ class MemoryBook(var facts: JSONObject = JSONObject(), var outbox: JSONArray = J
         val cat = c.getString("cat"); val key = c.getString("key")
         if (c.getString("op") == "del") { facts.optJSONObject(cat)?.remove(key); return }
         val box = facts.optJSONObject(cat) ?: JSONObject().also { facts.put(cat, it) }
-        box.put(key, JSONObject().put("value", c.getString("value")).put("updated", c.optString("updated")).put("source", "phone"))
+        // Fields only the PC knows about stay as they are.
+        val entry = box.optJSONObject(key) ?: JSONObject().also { box.put(key, it) }
+        entry.put("value", c.getString("value")).put("updated", c.optString("updated")).put("source", "phone")
+        if (c.has("at")) entry.put("at", c.getLong("at"))
     }
 
     /** A fresh copy from the PC, with what the PC hasn't heard yet put back on top. */
     fun replace(fresh: JSONObject) {
         facts = JSONObject(fresh.toString())
+        // The PC is right about what it has heard; only what it kept exactly as told still needs guarding.
+        heard = keep(heard) { c -> val v = valueIn(fresh, c); if (c.getString("op") == "del") v == null else v == c.optString("value") }
         for (i in 0 until outbox.length()) apply(outbox.getJSONObject(i))
     }
 
+    /** The sync copy, which may be from before the last talk with the PC: told changes go back on top unless it has a newer value. */
+    fun replaceFromCopy(copy: JSONObject, now: Long = System.currentTimeMillis()) {
+        heard = keep(heard) { now / 1000 - it.optLong("at") < HEARD_S }
+        facts = JSONObject(copy.toString())
+        for (i in 0 until heard.length()) heard.getJSONObject(i).let { c ->
+            val e = copy.optJSONObject(c.getString("cat"))?.optJSONObject(c.getString("key"))
+            val newer = e != null && if (e.optLong("at") > 0) e.optLong("at") > c.optLong("at") else e.optString("updated") > day(c)
+            if (!newer) apply(c)
+        }
+        for (i in 0 until outbox.length()) apply(outbox.getJSONObject(i))
+    }
+
+    private fun day(c: JSONObject) = c.optString("updated").ifEmpty { java.time.Instant.ofEpochSecond(c.optLong("at")).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() }
+    private fun valueIn(o: JSONObject, c: JSONObject): String? = o.optJSONObject(c.getString("cat"))?.opt(c.getString("key"))?.let { if (it is JSONObject) it.optString("value") else it.toString() }
+    private fun keep(a: JSONArray, test: (JSONObject) -> Boolean) = JSONArray().also { out -> for (i in 0 until a.length()) a.getJSONObject(i).let { if (test(it)) out.put(it) } }
+
     /** The PC has everything up to change number [id]. */
     fun acknowledged(id: Int) {
-        val left = JSONArray()
-        for (i in 0 until outbox.length()) outbox.getJSONObject(i).let { if (it.getInt("id") > id) left.put(it) }
-        outbox = left
+        for (i in 0 until outbox.length()) outbox.getJSONObject(i).let { if (it.getInt("id") <= id) heard.put(it) }
+        outbox = keep(outbox) { it.getInt("id") > id }
     }
 
     class Entry(val category: String, val key: String, val value: String, val updated: String)
@@ -94,10 +115,11 @@ class MemoryBook(var facts: JSONObject = JSONObject(), var outbox: JSONArray = J
         return out.toString()
     }
 
-    fun toJson(): String = JSONObject().put("facts", facts).put("outbox", outbox).put("next", nextId).toString()
+    fun toJson(): String = JSONObject().put("facts", facts).put("outbox", outbox).put("next", nextId).put("heard", heard).toString()
 
     companion object {
         const val MAX_VALUE = 380
+        private const val HEARD_S = 2 * 86_400L
         /** What may be shown or changed; the PC's bookkeeping (episodes, forgotten…) isn't among them. */
         val CATEGORIES = listOf("core_self", "core_user", "identity", "preferences", "projects", "relationships", "wishes", "notes")
         private val FILLER = setOf("the", "a", "an", "my", "is", "about", "what", "that", "of", "to", "and", "do", "you", "know", "me", "i")
@@ -105,7 +127,7 @@ class MemoryBook(var facts: JSONObject = JSONObject(), var outbox: JSONArray = J
         private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it !in FILLER }.toSet()
 
         fun fromJson(s: String): MemoryBook = try {
-            val o = JSONObject(s); MemoryBook(o.getJSONObject("facts"), o.getJSONArray("outbox"), o.getInt("next"))
+            val o = JSONObject(s); MemoryBook(o.getJSONObject("facts"), o.getJSONArray("outbox"), o.getInt("next"), o.optJSONArray("heard") ?: JSONArray())
         } catch (e: Exception) { MemoryBook() }
     }
 }

@@ -346,6 +346,41 @@ def add_items(items: list[str], source: str = "", list_name: str = DEFAULT_LIST)
         return 0
 
 
+def from_phone(changes) -> int:
+    """What the phone added or took off while it was on its own (core/phone_brain.py):
+    [{"op": "add" | "off", "list", "items": [text]}]. The same change may arrive twice, so an item that is
+    still to buy is not added again, and one that is gone already is no error. "off" ticks, it doesn't delete."""
+    n = 0
+    with store.lock():
+        data = store.load(FILE, EMPTY)
+        for c in (changes if isinstance(changes, list) else [])[:500]:
+            if not isinstance(c, dict) or not isinstance(c.get("items"), list):
+                continue
+            lname = _list_name(c.get("list"))
+            lname = next((i["list"] for i in data["items"] if _same_list(i["list"], lname)), lname)
+            for raw in c["items"][:100]:
+                k = key(parse_item(str(raw)[:80])[0])
+                open_ = [i for i in data["items"] if i["key"] == k and _same_list(i["list"], lname) and not i.get("checked")]
+                if c.get("op") == "add" and not open_ and _add_one(data, str(raw)[:80], lname, source="phone"):
+                    n += 1
+                elif c.get("op") == "off":
+                    for i in open_:
+                        i.update(checked=True, checked_at=_now())
+                        n += 1
+        if n:
+            store.save(FILE, data)
+    return n
+
+
+def still_to_buy() -> dict[str, list[str]]:
+    """{"groceries": ["2 l milk", "eggs"]} for the phone."""
+    out: dict[str, list[str]] = {}
+    for i in store.load(FILE, EMPTY)["items"]:
+        if not i.get("checked"):
+            out.setdefault(i["list"], []).append(_label(i))
+    return out
+
+
 def render(items: list[dict], list_name: str, phone: bool = False) -> str:
     rows = [i for i in items if _same_list(i["list"], list_name)]
     if not rows:

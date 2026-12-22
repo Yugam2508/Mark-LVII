@@ -313,7 +313,12 @@ def test_tool_result_goes_back():
 
 def test_a_changed_fact_is_saved_over_the_old_one():
     from memory import memory_manager as mm
-    with tempfile.TemporaryDirectory() as d, mock.patch.object(mm, "MEMORY_PATH", Path(d) / "long_term.json"):
+
+    def slowly(*a):                         # the lookup that follows must still see it
+        time.sleep(0.2)
+        return mm.save_fact(*a)
+    with tempfile.TemporaryDirectory() as d, mock.patch.object(mm, "MEMORY_PATH", Path(d) / "long_term.json"), \
+            mock.patch.object(main, "save_fact", slowly):
         mm.update_memory({"identity": {"city": "Delft"}})
         s = Session(call("save_memory", category="identity", key="lives_in", value="Singapore"),
                     call("recall_memory", "c2", query="where do I live"))
