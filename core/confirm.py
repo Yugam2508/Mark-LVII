@@ -82,6 +82,11 @@ _NOT_YET = re.compile(r"\b(?:i'?ll|i will|let me|need to|have to|going to|gonna|
                       r"(?:just |also )?(?:confirm|send it|do it|go ahead|approve)\b", re.I)
 _SHORT_YES = re.compile(r"^\W*(yes|yeah|yep|yup|sure|ok(?:ay)?)\W*(?:please\W*)?$", re.I)
 _SHORT_NO = re.compile(r"^\W*(no|nope|nah)\W*$", re.I)
+# "No, send it to Mum instead"
+_NO_FIRST = re.compile(r"^\W*(?:no|nope|nah)\b(?!\s*(?:problem|worries|objection|issue))", re.I)
+# "Send it to Mum instead" or "go ahead, but tomorrow" asks for something other than what is on screen.
+_CHANGED = re.compile(r"\b(?:instead|but|rather|later|tomorrow|tonight|after|before|until|unless|once|when|if|first|change|"
+                      r"(?:send|do) it (?:at|in|on))\b", re.I)
 _heard: list = []
 _heard_at = 0.0
 _heard_n = 0                 # which piece was last: two can share one tick of the Windows clock
@@ -173,8 +178,10 @@ def verdict(text: str) -> Optional[bool]:
     t = (text or "").strip()
     if not t:
         return None
-    if _NO.search(t) or _SHORT_NO.match(t):
+    if _NO.search(t) or _SHORT_NO.match(t) or _NO_FIRST.match(t):
         return False
+    if _CHANGED.search(t):
+        return None
     t = _NOT_YET.sub(" ", t)
     if _YES.search(t) or _SHORT_YES.match(t):
         return True

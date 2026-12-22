@@ -173,10 +173,9 @@ def test_a_spoken_yes_counts_when_they_have_finished():
         talking[0] = True
         confirm.hear("send it")
         assert settle() == ["plain"], "the voice goes on, the words are still coming"
-        with mock.patch.object(confirm, "verdict", lambda t: None if "instead" in t else True):
-            confirm.hear("to Mum instead")
-            talking[0] = False
-            assert settle() == ["plain"] and confirm.pending_title(), "it asks for something else"
+        confirm.hear("to Mum instead")
+        talking[0] = False
+        assert settle() == ["plain"] and confirm.pending_title(), "it asks for something else"
         ask("first")
         confirm.hear("send it")
         ask("second")
@@ -186,6 +185,16 @@ def test_a_spoken_yes_counts_when_they_have_finished():
             time.sleep(0.2)
             confirm.hear("okay")
             assert settle() == ["plain", "second"], "an earlier remark is not part of the answer"
+
+
+def test_a_changed_mind_is_not_a_yes():
+    for said in ("No, send it to Mum instead", "nope, do it by email", "no, make it four o'clock instead", "wait, send it to Bob", "don't do it"):
+        assert confirm.verdict(said) is False, said
+    for said in ("send it to Mum instead", "go ahead but say eight", "send it at five", "do it tomorrow", "not that one, the errand",
+                 "yes but change the time to four"):
+        assert confirm.verdict(said) is None, said
+    for said in ("No problem, go ahead", "yes, send it to her", "okay"):
+        assert confirm.verdict(said) is True, said
 
 
 def test_outside_text_is_marked():
