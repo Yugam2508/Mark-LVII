@@ -128,6 +128,97 @@ def test_shared_copy_losing_files_deletes_nothing():
                 assert pc.setting("gemini_api_key") == KEY and pc.setting("user_name") == "Sam", victim
 
 
+def everything_in(shared: Path) -> str:
+    return "\n".join(f"{p.name}\n{p.read_text()}" for p in shared.rglob("*") if p.is_file())
+
+
+def test_passphrase_leaves_nothing_readable():
+    with pair("correct horse battery") as (a, b, shared):
+        (shared / "handoff_old.json").write_text('{"device": "old", "at": 1, "turns": ["User: my exam"]}')
+        a.sync()
+        text = everything_in(shared)
+        for private in ("Mina", "Sam", "user_name", "gym", KEY, "my exam"):
+            assert private not in text, private
+        with a.on():
+            cm.save_assistant_config("JARVIS", "Samira")
+        a.sync(), b.sync()
+        assert b.setting("user_name") == "Samira"
+        assert "(0 from other devices, 0 sent)" in a.sync(), "it settles"
+
+
+def test_readable_settings_from_an_older_jarvis_are_taken_in():
+    with pair("correct horse battery") as (a, b, shared):
+        # as Mark XCVI and before left it: settings readable, and agreed as such on both sides
+        for pc in (a, b):
+            snap = pc.base / "config" / "device_sync_base.json"
+            data = json.loads(snap.read_text())
+            name = ds._k(("user_name",))
+            data["settings"] = {name: data["secrets"].pop(name)}
+            snap.write_text(json.dumps(data))
+        opened, salt = ds.decrypt_secrets((shared / "secrets.enc").read_text(), "correct horse battery")
+        opened.pop(name)
+        (shared / "secrets.enc").write_text(ds.encrypt_secrets(opened, "correct horse battery", salt))
+        (shared / "settings.json").write_text(json.dumps({name: "Samuel"}))      # changed elsewhere
+        for pc in (a, b):
+            assert "in sync" in pc.sync()
+            assert pc.setting("user_name") == "Samuel" and pc.setting("gemini_api_key") == KEY
+        assert "Samuel" not in everything_in(shared)
+
+
+def test_no_encryption_means_no_sync_at_all():
+    with pair("correct horse battery") as (a, _, shared):
+        before = everything_in(shared)
+        a.learn(secret="plans")
+        with mock.patch.object(ds.vault, "available", lambda: False):
+            assert "cannot encrypt" in a.sync()
+        assert everything_in(shared) == before
+        (shared / "secrets.enc").write_text('{"half')
+        assert "trying again" in a.sync() and "plans" not in everything_in(shared)
+
+
+def test_wrong_or_missing_passphrase_changes_nothing():
+    with pair("correct horse battery") as (a, _, shared):
+        before = everything_in(shared)
+        for other in ("", "another passphrase"):
+            c = PC(a.base.parent, f"c{len(other)}", shared, other)
+            c.learn(pet="cat")
+            assert "Nothing was changed" in c.sync()
+            assert everything_in(shared) == before and c.notes() == {"pet": "cat"}
+
+
+def test_git_history_names_nobody():
+    from core import gitsync
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        remote = root / "remote.git"
+        gitsync._run(["init", "--bare", "--quiet", str(remote)], None)
+        (root / "gitconfig").write_text("[user]\n\tname = Real Name\n\temail = me@example.edu\n")
+        home = {"GIT_CONFIG_GLOBAL": str(root / "gitconfig"), "GIT_AUTHOR_EMAIL": "me@example.edu"}
+        a = PC(root, "a", root / "clone", "correct horse battery")
+        a.learn(sister="Mina")
+        with a.on():
+            cm.save_plugin_config("device_sync", {"method": "git", "remote": str(remote), "branch": "data"})
+        with mock.patch.dict(os.environ, home), mock.patch.object(ds.platform, "node", lambda: "SAMS-LAPTOP"):
+            assert "in sync" in a.sync()
+            import jarvis_sync
+            with a.on(), mock.patch("builtins.print"):
+                assert jarvis_sync.scrub_history(yes=True) == 0
+            log = gitsync._run(["log", "--all", "-p", "--format=%an %ae %cn %ce %B"], remote).stdout
+        assert "jarvis@localhost" in log
+        for private in ("example.edu", "Real Name", "SAMS-LAPTOP", "Mina"):
+            assert private not in log, private
+
+
+def test_public_repository_needs_a_passphrase():
+    from core import gitsync
+    with pair() as (a, _, _s):
+        with a.on():
+            cm.save_plugin_config("device_sync", {"method": "git", "remote": "https://github.com/x/y.git"})
+        with mock.patch.object(gitsync, "is_public_github", lambda url: True), \
+             mock.patch.dict(ds._public, clear=True):
+            assert "public" in a.sync()
+
+
 def test_half_synced_settings_wait():
     with pair() as (a, _, shared):
         (shared / "settings.json").write_text('{"half')

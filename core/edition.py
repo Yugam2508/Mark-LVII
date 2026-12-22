@@ -26,12 +26,22 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 96                      # <- the only number to change at each update
+MARK_NUMBER = 97                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "XCVII", "date": "2026-12-22", "items": [
+        "Device sync encrypts everything when a passphrase is set. Until now the general settings stayed readable in the "
+        "shared copy: names, projects, city, budgets and which features are on",
+        "If this PC can't encrypt, or can't open the shared keys, sync stops and says why. It used to carry on and could "
+        "write your memory in plain text",
+        "The shared history no longer records your git name, your email address or the PC's name, and a public repository "
+        "is refused without a passphrase",
+        "Every PC needs this version before it can sync again. After updating, run \"python jarvis_sync.py scrub-history\" "
+        "once to remove the older readable copies",
+    ]},
     {"version": "XCVI", "date": "2026-12-22", "items": [
         "Offline mode: when the internet goes, Jarvis says so and keeps working on this PC instead of retrying "
         "forever, then switches back by himself when it returns",
