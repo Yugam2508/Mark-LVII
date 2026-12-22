@@ -175,7 +175,7 @@ object PhoneTools {
             when (val p = pick(who, (0 until found.length()).map { found.getJSONObject(it).let { o -> o.optString("name") to o.optString("number") } })) {
                 is Pick.One -> p.name to p.number.filter { it.isDigit() || it == '+' }
                 is Pick.Many -> return failed("Several people match. Ask which: " + p.names.joinToString(", "))
-                Pick.None -> return failed("Nobody called $who in the contacts")
+                Pick.None -> return failed("Nobody called $who in the contacts. If that is a relation, like a sister, look up the name with recall and try that")
             }
         }
         val args = JSONObject().put("number", number).put("message", message)

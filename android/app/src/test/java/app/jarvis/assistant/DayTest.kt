@@ -151,6 +151,18 @@ class DayTest {
         assertNull(SyncVault.latest(listOf(other, t), 1000 + 3600)); assertNull(SyncVault.turns("""{"device":"x"}""", ""))
     }
 
+    @Test fun theConversationOutlivesTheApp() {
+        val l = TurnLog(); val t = 1_000_000_000L
+        l.add("user", "hi", t); l.add("jarvis", "Evening.", t + 1000); l.sent(1); l.add("user", "bin day?", t + 2000)
+        val back = TurnLog.fromJson(l.toJson())
+        assertEquals(listOf("jarvis" to "Evening.", "user" to "bin day?"), back.unsent())
+        assertEquals(3, back.recent(12, t + 60_000).size); assertEquals(listOf("user" to "bin day?"), back.recent(1, t + 60_000))
+        assertTrue(back.recent(12, t + TurnLog.FRESH_MS + 5000).isEmpty())
+        back.sent(9); assertTrue(back.unsent().isEmpty())
+        repeat(100) { back.add("user", "$it", t) }; assertEquals(TurnLog.KEEP, back.unsent().size)
+        assertTrue(TurnLog.fromJson("{broken").unsent().isEmpty())
+    }
+
     @Test fun placesOnAMapLink() {
         assertEquals(1.29 to 103.85, Triggers.position("the car was left at https://maps.google.com/?q=1.29,103.85"))
         assertNull(Triggers.position("the car was left at home")); assertEquals("Reminder: bins", Triggers.describeAction("remind:bins"))
