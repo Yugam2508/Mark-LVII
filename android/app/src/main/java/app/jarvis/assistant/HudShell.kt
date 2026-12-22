@@ -67,7 +67,7 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
                 .forEachIndexed { i, (name, glyph) ->
                     val tab = NavTab(context, name, glyph).apply { setOnClickListener { onTab?.invoke(i) } }
                     tabs += tab
-                    nav.addView(tab, LinearLayout.LayoutParams(0, Hud.dpi(context, 50), 1f).apply {
+                    nav.addView(tab, LinearLayout.LayoutParams(0, Hud.dpi(context, 54), 1f).apply {
                         if (i > 0) marginStart = Hud.dpi(context, 6)
                     })
                 }
@@ -76,7 +76,7 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
         addView(col, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(HudOverlay(context, withNav), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         setLink(Hub.connected)
-        tickClock()
+        drawClock()
     }
 
     fun setScreen(titleText: String, subtitle: String, index: Int) {
@@ -100,20 +100,28 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
         }
     }
 
-    private fun tickClock() {
+    private val tick: Runnable = object : Runnable { override fun run() { drawClock(); postDelayed(this, 1000L - System.currentTimeMillis() % 1000L) } }
+    private var onShow = false
+
+    private fun drawClock() {
         clock.text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
         val bm = context.getSystemService(BatteryManager::class.java)
         val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
         power.text = if (pct >= 0) "PHONE ${if (bm?.isCharging == true) "⚡" else ""}$pct%" else ""
-        postDelayed({ if (isAttachedToWindow) tickClock() }, 1000)
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); tickClock() }
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible == onShow) return
+        onShow = isVisible
+        removeCallbacks(tick); if (isVisible) post(tick)
+        Power.screenShown(context, isVisible)
+    }
 
     /** One tab of the bottom rail, with its own little line-drawn glyph. */
     class NavTab(context: Context, private val name: String, private val glyph: Int) : View(context) {
         var active = false
-            set(v) { field = v; invalidate() }
+            set(v) { field = v; isSelected = v; invalidate() }        // selected: a screen reader says which tab is open
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
         private val r = RectF()
@@ -153,7 +161,7 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
                     path.quadTo(gx + s * 0.8f, gy + s * 0.8f, gx, gy + s); path.quadTo(gx - s * 0.8f, gy + s * 0.8f, gx - s, gy + s * 0.1f)
                     path.lineTo(gx - s, gy - s * 0.6f); path.close(); c.drawPath(path, p) }
             }
-            p.style = Paint.Style.FILL; p.typeface = Hud.mono; p.textSize = Hud.dp(context, 7.5f); p.letterSpacing = 0.24f
+            p.style = Paint.Style.FILL; p.typeface = Hud.mono; p.textSize = Hud.dp(context, minOf(Hud.small(7.5f), 11.5f)); p.letterSpacing = Hud.track(0.24f)
             p.textAlign = Paint.Align.CENTER
             c.drawText(name, width / 2f, height * 0.82f, p)
         }
@@ -201,12 +209,10 @@ class HudOverlay(context: Context, private val withNav: Boolean) : View(context)
 
     init { isClickable = false; isFocusable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    private val ticker = object : Runnable {
-        override fun run() { t += 0.033f; born = kotlin.math.min(1f, born + 0.05f); invalidate(); postDelayed(this, 33) }
-    }
+    private val ticker = Ticker(this, busy = { false }) { dt -> t += dt; born = kotlin.math.min(1f, born + dt * 1.5f) }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); born = 0f; post(ticker) }
-    override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+    override fun onAttachedToWindow() { born = 0f; super.onAttachedToWindow() }
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         glass?.recycle(); glass = null
@@ -296,9 +302,8 @@ class LatticeView(context: Context) : View(context) {
         e.forEachIndexed { i, k -> edges[i * 2] = (k shr 16).toInt(); edges[i * 2 + 1] = (k and 0xFFFF).toInt() }
     }
 
-    private val ticker = object : Runnable { override fun run() { t += 0.016f; level *= 0.94f; invalidate(); postOnAnimation(this) } }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
-    override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+    private val ticker = Ticker(this, busy = { level > 0.05f }) { dt -> t += dt; level *= Math.pow(0.94, dt / 0.016).toFloat() }
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f; val R = kotlin.math.min(cx, cy) * 0.62f; val d = Hud.dp(context, 1f)
