@@ -202,6 +202,24 @@ def standing_in() -> None:
         check("nor a picture it cannot see", gemini.text(pic, default="-") == "-" and len(asked) == n)
         llm.caps["vision"] = True
         check("a picture it can", gemini.text(pic) == "from here")
+        waits = []
+        llm.complete = lambda m, **k: waits.append(k["timeout"]) or ("from here", [])
+        for ms in (1500, 9000, 15_000, 20_000, 120_000):
+            gemini.text("q", timeout_ms=ms)
+        check("somebody waiting for a short answer doesn't wait long", waits == [25.0, 25.0, 90.0, 120.0], waits)
+        saved_short, gemini._STANDIN_SHORT_S = gemini._STANDIN_SHORT_S, 0.01
+
+        def slow(m, **k):
+            waits.append(k["timeout"])
+            time.sleep(0.02)
+            raise TimeoutError("timed out")
+        llm.complete, waits[:] = slow, []
+        got = [gemini.text("q", timeout_ms=9000, default="-") for _ in range(3)]
+        check("a model too slow for that is asked once, not for every item", got == ["-"] * 3 and len(waits) == 1, waits)
+        gemini.text("q", timeout_ms=60_000)
+        check("but still for work that can wait", waits[-1] == 90.0, waits)
+        gemini._STANDIN_SHORT_S, gemini._standin_slow_until = saved_short, 0.0
+        llm.complete = lambda m, **k: ("from here", [])
         check("nor a search, which needs sources", gemini.text("news", tier=gemini.SEARCH, default="-") == "-")
     finally:
         (gemini.api_key, gemini._live_call, gemini.client, offline.local_llm, gemini._provider_rungs,

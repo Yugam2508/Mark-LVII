@@ -797,12 +797,30 @@ def live_answers() -> bool:
     return True
 
 
+_STANDIN_S = 90.0               # it may have to be loaded first, and writes slower than a data centre
+_STANDIN_SHORT_S = 25.0         # for a caller that asked for 15 s or less: somebody is waiting, and it has
+_STANDIN_SHORT_REST_S = 120.0   # its own answer without a model. One that proved too slow is left alone a while,
+_standin_slow_until = 0.0       # so a list of ten papers doesn't wait ten times.
+
+
+def _standin_wait(timeout_ms: int) -> float:
+    """Seconds a local model gets; 0 = don't ask it."""
+    if timeout_ms < 5000:       # a yes/no in the middle of a turn: useless when late
+        return 0.0
+    if timeout_ms <= 15_000:
+        return 0.0 if time.monotonic() < _standin_slow_until else _STANDIN_SHORT_S
+    return max(_STANDIN_S, timeout_ms / 1000.0)
+
+
 def _standin(contents, config, timeout_ms: int):
     """A model on this PC, when nothing hosted answered. None when there is none, or when
     the request is longer than it can read: half a document summarised as if it were all of
     it is worse than no summary."""
-    if _carries_recording(contents):
+    global _standin_slow_until
+    wait = _standin_wait(timeout_ms)
+    if not wait or _carries_recording(contents):
         return None
+    t0 = time.monotonic()
     try:
         from core import offline
         if not offline.enabled():
@@ -821,13 +839,15 @@ def _standin(contents, config, timeout_ms: int):
         if size > ((llm.caps.get("context") or 4096) - 1000) * 3:
             print(f"[Gemini] {label} cannot read {size:,} characters at once")
             return None
-        # It may have to be loaded first, and it writes slower than a data centre.
-        answer, _calls = llm.complete(messages, timeout=max(90.0, timeout_ms / 1000.0), temperature=temperature)
+        t0 = time.monotonic()
+        answer, _calls = llm.complete(messages, timeout=wait, temperature=temperature)
         if (answer or "").strip():
             print(f"[Gemini] answered by {label}")
             return _Reply(answer)
     except Exception as e:
         print(f"[Gemini] no local answer: {type(e).__name__}: {str(e)[:120]}")
+        if wait == _STANDIN_SHORT_S and time.monotonic() - t0 >= wait * 0.9:
+            _standin_slow_until = time.monotonic() + _STANDIN_SHORT_REST_S
     return None
 
 
