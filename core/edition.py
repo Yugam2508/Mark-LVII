@@ -26,12 +26,27 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 106                     # <- the only number to change at each update
+MARK_NUMBER = 107                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CVII", "date": "2026-12-22", "items": [
+        "When something about you changes, Jarvis updates the fact it had instead of keeping two that disagree, and remembers what it "
+        "was: \"where did I live before?\" has an answer",
+        "If two of your computers, or the phone, changed the same fact, the newer change counts everywhere. An old one arriving late "
+        "used to win",
+        "Mention somebody by name and Jarvis is reminded of what you told him about them, even long ago. Plans with a date coming up "
+        "are kept in mind first, and a trip whose date has passed is no longer talked about as a plan",
+        "Looking something up in memory understands ordinary questions better, no longer mixes up words such as car and career, says "
+        "how old a fact is, and is about ten times faster on a big memory without holding up the voice",
+        "\"Forget X\" removes exactly that, also from earlier values and the backup copy, and no longer stops Jarvis from learning "
+        "unrelated things that share a common word",
+        "Tidying duplicates no longer mistakes two people with the same city or birthday for one fact",
+        "Long conversations are read to the end for things worth remembering, dates are saved in full, and what a guest says is not "
+        "saved as being about you",
+    ]},
     {"version": "CVI", "date": "2026-12-22", "items": [
         "A new PC says what it can already see of you: the setup checklist now lists a OneDrive sync folder or daily "
         "backups from your other PC and the exact step to use them, instead of only \"sync is off\"",
