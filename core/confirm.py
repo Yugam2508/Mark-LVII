@@ -76,7 +76,7 @@ _lock = threading.Lock()
 # confirm anything. Only speech that arrives after the banner went up counts.
 _YES = re.compile(r"\b(confirm(?:ed)?|yes,? (?:send|do|go|confirm|please)|send it|go ahead|do it|"
                   r"approved?|that'?s fine|ship it)\b", re.I)
-_NO = re.compile(r"\b(cancel|don'?t|do not|no,? (?:don'?t|stop|cancel|wait)|stop|abort|never ?mind)\b", re.I)
+_NO = re.compile(r"\b(cancel|don'?t|do not|no,? (?:don'?t|stop|cancel|wait)|stop|abort|wait|never ?mind)\b", re.I)
 # "I'll confirm with her first" and "why would you do it" are not a yes.
 _NOT_YET = re.compile(r"\b(?:i'?ll|i will|let me|need to|have to|going to|gonna|did (?:you|i)|should i|why would (?:you|i))\s+"
                       r"(?:just |also )?(?:confirm|send it|do it|go ahead|approve)\b", re.I)

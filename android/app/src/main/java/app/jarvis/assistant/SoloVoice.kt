@@ -49,9 +49,7 @@ object SoloVoice : LiveTalk.Events {
     private var fetchTries = 0
     private val resting = HashMap<String, Long>()                       // voice models that just refused
 
-    private var restingFor = ""                                         // what one key may not use, another may
-
-    val talking: Boolean get() = talk != null || first != null
+    val talking: Boolean get() = talk != null
 
     // ── the microphone is on or off ──────────────────────────────────────────
 
@@ -129,13 +127,11 @@ object SoloVoice : LiveTalk.Events {
 
     // ── the first sentence, held for the rules ───────────────────────────────
 
-    /** False when the phone can't: then speech goes straight to Gemini. */
-    private fun listenFirst(c: Context): Boolean {
-        if (!Prefs(c).quickVoice || Solo.approvals.waiting() != null) return false
+    private fun listenFirst(c: Context) {
+        if (!Prefs(c).quickVoice || Solo.approvals.waiting() != null) return
         val f = FirstWords()
-        val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f) }, done = { judged(c, f, it) }) ?: return false
+        val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f) }, done = { judged(c, f, it) }) ?: return
         ear = e; first = f
-        return true
     }
 
     private fun hold(f: FirstWords, frame: ByteArray, level: Float) {
@@ -173,12 +169,11 @@ object SoloVoice : LiveTalk.Events {
         synchronized(this) { if (first !== f) return; f.claimed = true; tools++ }
         Solo.background {
             val r = try { if (hit.tool.isEmpty()) JSONObject().put("status", "done") else PhoneTools.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
-            if (r.optString("status") == "failed" && !alone) { f.claimed = false; release(f); return@background }     // Gemini may know another way
+            if (r.optString("status") == "failed") { f.claimed = false; release(f); return@background }     // Gemini may know another way
             Solo.said("user", CommandRules.clean(text).replaceFirstChar { it.uppercase() })
             when (r.optString("status")) {
                 "done" -> { val line = hit.say.ifEmpty { r.optString("text") }; Solo.said("jarvis", line)
                     if (alone && hit.tool !in FirstWords.SILENT && on && !LiveAudio.muted) Announcer.say(c, line) else LiveAudio.doneCue() }
-                "failed" -> { Solo.said("jarvis", r.optString("text")); if (on && !LiveAudio.muted) Announcer.say(c, r.optString("text")) }
                 "waiting" -> if (on && !LiveAudio.muted) Announcer.say(c, "Confirm it on the screen.")
             }
             sleep()
@@ -189,17 +184,13 @@ object SoloVoice : LiveTalk.Events {
 
     // ── a talk starts and ends ───────────────────────────────────────────────
 
-    /** [held]: the caller deals with there being no network. */
-    @Synchronized private fun start(held: Boolean = false) {
+    @Synchronized private fun start() {
         val c = ctx ?: return
         val now = System.currentTimeMillis()
         activeAt = now; answeredAt = now; dropAudio = false; loud = 0
         if (talk != null) return
         val key = SecretStore(c).get(SecretStore.GEMINI)
         if (key.isEmpty()) { Solo.said("jarvis", "There's no Gemini key on this phone yet. Add it in PROTOCOLS, under Phone brain."); return }
-        // Without a network there is nothing to try: waiting for it to fail would only cost ten seconds.
-        if (!Solo.online(c)) { if (!held) ended(Gemini.Trouble.OFFLINE); return }
-        if (restingFor != key) { synchronized(resting) { resting.clear() }; restingFor = key }
         val h = handle?.takeIf { now - handleAt < KEEP_CONVERSATION_MS }
         synchronized(this) { heard.clear(); spoke.clear(); cancelled.clear() }
         Solo.guard.userSpoke()
@@ -214,14 +205,8 @@ object SoloVoice : LiveTalk.Events {
         val c = ctx ?: return
         Announcer.stop()
         val fresh = talk == null && first == null
-        gate = SpeechGate(); gateWasOpen = false; start(held = fresh); gate.hold(); gateWasOpen = true
-        if (!fresh) return
-        if (talk != null) { listenFirst(c); return }
-        if (Solo.online(c) || !Prefs(c).hasKey) return
-        // The phone still understands and carries out commands by itself.
-        pendingTrouble = Gemini.Trouble.OFFLINE
-        if (Prefs(c).wakeWord) LiveAudio.onWake(nowAwake = true, available = LiveAudio.wakeAvailable)
-        if (!listenFirst(c)) ended(Gemini.Trouble.OFFLINE)
+        gate = SpeechGate(); gateWasOpen = false; start(); gate.hold(); gateWasOpen = true
+        if (fresh && talk != null) listenFirst(c)
     }
 
     fun sleep() {
@@ -249,7 +234,7 @@ object SoloVoice : LiveTalk.Events {
     }
 
     /** Something Jarvis should know or say. False when no talk is open. */
-    fun tell(note: String): Boolean = talk?.up == true && say(note)
+    fun tell(note: String): Boolean = say(note)
 
     // ── what comes back ──────────────────────────────────────────────────────
 
@@ -310,7 +295,7 @@ object SoloVoice : LiveTalk.Events {
         if (trouble == null) return                                // we closed it
         talk = null
         // The phone may still be working out whether this was a command, which needs no Gemini.
-        synchronized(this) { if (first != null) { pendingTrouble = trouble; return } }
+        if (first != null) { pendingTrouble = trouble; return }
         ended(trouble)
     }
 
@@ -324,9 +309,6 @@ object SoloVoice : LiveTalk.Events {
             told = trouble; toldAt = now
             Solo.said("jarvis", Gemini.say(trouble))
             if (on && !LiveAudio.muted) Announcer.say(c, Gemini.say(trouble))
-        }
-        if (c != null && trouble == Gemini.Trouble.KEY) Solo.background {
-            if (PhoneMemory.newerKey(c)) "Your PC has a newer key, so I'm using that now. Ask me again.".let { Solo.said("jarvis", it); if (on && !LiveAudio.muted) Announcer.say(c, it) }
         }
         LiveAudio.onWake(nowAwake = false, available = LiveAudio.wakeAvailable)
         LiveAudio.routeCheck()

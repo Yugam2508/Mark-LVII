@@ -142,22 +142,6 @@ object PhoneMemory {
         return Pulled(true, if (got.isEmpty()) "Nothing new in the sync copy." else "Got: ${got.joinToString(", ")}.")
     }
 
-    /**
-     * Gemini refused the key: perhaps it was replaced on the PC. True when the sync copy had a different one, which is
-     * now this phone's. Call off the main thread.
-     */
-    fun newerKey(c: Context): Boolean {
-        val store = SecretStore(c)
-        val pass = store.get(SecretStore.SYNC); val refused = store.get(SecretStore.GEMINI)
-        synchronized(lock) {
-            if (pass.isEmpty() || refused == keyTried) return false
-            keyTried = refused
-        }
-        pull(c, pass, useKey = true)
-        return store.get(SecretStore.GEMINI).let { it.isNotEmpty() && it != refused }
-    }
-    private var keyTried = ""                                // looked up once for each key that was refused
-
     /** A quiet refresh before a conversation when the PC hasn't been around for an hour. */
     fun refreshIfStale(c: Context) {
         if (Hub.connected || System.currentTimeMillis() - Prefs(c).memorySyncedAt < 60 * 60 * 1000L) return

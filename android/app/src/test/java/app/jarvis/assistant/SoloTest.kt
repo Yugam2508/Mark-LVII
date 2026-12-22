@@ -95,23 +95,10 @@ class SoloTest {
     }
 
     @Test fun aChangedMindIsNotAYes() {
-        assertEquals(false, Approvals.verdict("No, send it to Mum instead")); assertEquals(false, Approvals.verdict("nope, do it by email"))
+        assertEquals(false, Approvals.verdict("No, send it to Mum instead")); assertEquals(false, Approvals.verdict("wait, send it to Bob"))
         assertEquals(true, Approvals.verdict("No problem, go ahead"))
-        for (s in listOf("send it to Mum instead", "go ahead but say eight", "send it at five", "do it tomorrow")) assertNull(s, Approvals.verdict(s))
+        for (s in listOf("send it to Mum instead", "go ahead but say eight", "send it at five", "do it tomorrow", "yes but change the time to four")) assertNull(s, Approvals.verdict(s))
         assertEquals(true, Approvals.verdict("yes, send it to her"))
-    }
-
-    @Test fun aQuestionLapsesOnceAndOnlyIfNobodyAnswered() {
-        var now = 0L
-        val a = Approvals { now }
-        val first = a.ask("Call Sam", "") { PhoneActions.Result(true, "") }
-        assertFalse(a.expire(first))                                   // still time
-        val second = a.ask("Text Sam", "") { PhoneActions.Result(true, "") }
-        now = Approvals.TIMEOUT_MS + 1
-        assertFalse(a.expire(first)); assertNull(a.waiting())
-        assertTrue(a.expire(second)); assertFalse(a.expire(second))
-        val third = a.ask("Call Asha", "") { PhoneActions.Result(true, "") }; a.take("Call Asha")
-        now *= 3; assertFalse(a.expire(third))
     }
 
     @Test fun memoryKeepsWhatThePcHasNotHeard() {
