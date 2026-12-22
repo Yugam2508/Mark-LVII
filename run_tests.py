@@ -4,6 +4,8 @@ run_tests.py — every automatic check this project has, in one command.
     python run_tests.py            everything (about two minutes)
     python run_tests.py --quick    skip the test suites (compile, imports, tools)
     python run_tests.py wake home  only suites whose name contains one of these
+    python run_tests.py --jobs 4   four suites at a time, each in its own copy of the
+                                   project (they write to config/ and memory/)
 
 What it checks, in order:
 
@@ -31,9 +33,12 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -333,29 +338,51 @@ def _counts(text: str) -> str:
     return ""
 
 
-def run_suites(filters: list[str]) -> list[str]:
+def _run_suite(module: str, where: Path) -> tuple:
+    """(exit code or 'timeout', output, seconds)"""
+    t0 = time.monotonic()
+    try:
+        r = subprocess.run([sys.executable, "-m", module], cwd=where, env=_ENV, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=SUITE_TIMEOUT)
+        out, code = (r.stdout or "") + (r.stderr or ""), r.returncode
+    except subprocess.TimeoutExpired as e:
+        out, code = str(e.stdout or "")[-3000:] if e.stdout else "", "timeout"
+    return code, out, time.monotonic() - t0
+
+
+def _run_in_copy(module: str) -> tuple:
+    folder = Path(tempfile.mkdtemp(prefix="jarvis-test-")).resolve()     # not Windows' short RUNNER~1 name
+    try:
+        shutil.copytree(ROOT, folder / "jarvis", ignore=shutil.ignore_patterns(
+            ".git", "android", "__pycache__", "node_modules", ".venv", "venv", "env"))
+        return _run_suite(module, folder / "jarvis")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _report(module: str, code, out: str, secs: float) -> list[str]:
+    if code == 0:
+        _say("PASS", module, f"{_counts(out)} {secs:.0f}s".strip())
+        return []
+    fails = [l for l in out.splitlines() if re.search(r"\bFAIL|Error|Traceback|assert", l)]
+    _say("FAIL", module, f"exit {code} after {secs:.0f}s")
+    print("\n".join("        " + l for l in (fails[-25:] or out.splitlines()[-25:])))
+    return [f"suite {module} ({code})"]
+
+
+def run_suites(filters: list[str], jobs: int = 1) -> list[str]:
     failures = []
     mods = [m for m in suite_modules() if not filters or any(f in m for f in filters)]
     if not mods:
         _say("SKIP", "no suites match " + " ".join(filters))
-    for m in mods:
-        t0 = time.monotonic()
-        try:
-            r = subprocess.run([sys.executable, "-m", m], cwd=ROOT, env=_ENV, capture_output=True,
-                               text=True, encoding="utf-8", errors="replace", timeout=SUITE_TIMEOUT)
-            out = (r.stdout or "") + (r.stderr or "")
-            code = r.returncode
-        except subprocess.TimeoutExpired as e:
-            out = str(e.stdout or "")[-3000:] if e.stdout else ""
-            code = "timeout"
-        secs = time.monotonic() - t0
-        if code == 0:
-            _say("PASS", m, f"{_counts(out)} {secs:.0f}s".strip())
-        else:
-            failures.append(f"suite {m} ({code})")
-            fails = [l for l in out.splitlines() if re.search(r"\bFAIL|Error|Traceback|assert", l)]
-            _say("FAIL", m, f"exit {code} after {secs:.0f}s")
-            print("\n".join("        " + l for l in (fails[-25:] or out.splitlines()[-25:])))
+    if jobs <= 1:
+        for m in mods:
+            failures += _report(m, *_run_suite(m, ROOT))
+        return failures
+    with ThreadPoolExecutor(jobs) as pool:
+        running = {pool.submit(_run_in_copy, m): m for m in mods}
+        for done in as_completed(running):
+            failures += _report(running[done], *done.result())
     return failures
 
 
@@ -364,6 +391,7 @@ def main(argv=None) -> int:
     ap.add_argument("filters", nargs="*", help="only suites whose module name contains one of these")
     ap.add_argument("--quick", action="store_true", help="skip the test suites")
     ap.add_argument("--suites-only", action="store_true", help="only the test suites")
+    ap.add_argument("--jobs", type=int, default=1, metavar="N", help="run N suites at a time, each in its own copy")
     a = ap.parse_args(argv)
     t0 = time.monotonic()
     failures: list[str] = []
@@ -371,7 +399,7 @@ def main(argv=None) -> int:
     if not a.suites_only and not a.filters:
         steps += [("compile", check_compile), ("imports", check_imports), ("tools", check_tools)]
     if not a.quick:
-        steps.append(("suites", lambda: run_suites(a.filters)))
+        steps.append(("suites", lambda: run_suites(a.filters, a.jobs)))
     for name, fn in steps:
         print(f"\n── {name} " + "─" * (60 - len(name)))
         failures += fn()

@@ -99,6 +99,15 @@ didn't and it goes into the next Mark.
 - [ ] Phone app: SYSTEMS → Home hub → Open shows the page signed in. An AC press there updates the widget.
 - [ ] With the hub off, "AC off" said to the laptop still works while the phone is linked to the laptop.
 
+## 8. Offline and local models
+
+A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was tried; these need the PC.
+
+- [ ] "Get ready to work offline", then confirm: Ollama installs, a model downloads (the desktop should get qwen3.5:9b, 6.6 GB), and Jarvis says it is ready.
+- [ ] "Practise being offline", then "open notepad", "add milk to my shopping list", "what's 12 plus 30": each answered within a few seconds on the desktop.
+- [ ] Turn the Wi-Fi off in the middle of a talk and on again: one sentence when it switches, and back to the usual voice at a pause.
+- [ ] When the Gemini voice runs out of quota (nothing to do but notice): Jarvis says it is using a backup, keeps answering, and returns by itself.
+
 ## 4. Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
@@ -107,6 +116,7 @@ didn't and it goes into the next Mark.
 - Marks LXII to CV were built in other sessions and are not listed here.
 - Economic releases were tried live against FRED for dates and results. Release dates for 2027 are built in from the official schedules (read 22 Dec 2026) and change by themselves only once FRED lists that year. Fed meeting dates are built in up to January 2028.
 - The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
+- Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
 
 ## Memory: facts that change
@@ -120,3 +130,9 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] "Forget <a topic>" names what will go before it does. Something with a similar word (car / career) must not be on the list.
 - [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
 - [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".
+
+## The MEMORY panel
+
+- [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
+- [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
+- [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.

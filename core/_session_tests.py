@@ -139,7 +139,7 @@ def drive(sessions, until, seconds=8.0, tools=None, stream=FakeStream, prepare=N
         mock.patch.object(offline, "confirm_down", lambda: bool(down and down[0])),
         mock.patch.object(offline, "enabled", lambda: down is not None),
         mock.patch.object(offline, "setup_is_local", lambda: False),
-        mock.patch.object(offline, "make_plan", lambda log=None: offline.Plan(llm=OfflineBrain())),
+        mock.patch.object(offline, "make_plan", lambda log=None, reason="offline": offline.Plan(llm=OfflineBrain(), reason=reason)),
         mock.patch.object(offline, "WATCH_S", 0.1),
         mock.patch.object(offline, "RECHECK_S", 0.1),
     ]
@@ -275,6 +275,35 @@ def test_an_outage_and_back():
     assert opened[1][1] is None and opened[2][1] is None, opened
     assert j._offline_plan is None and "No internet" in said(j) and "internet is back" in said(j), said(j)
     assert "black holes" in str(third.sent), third.sent
+
+
+def test_out_of_quota_and_back():
+    """Every voice model refuses the key: a stand-in takes over, and hands back when one answers."""
+    plans, tries = [], []
+
+    def answers():
+        tries.append(1)
+        gemini._cooldown.clear()
+        return len(tries) > 1
+
+    async def note():
+        plans.append(j_box[0]._offline_plan)
+        await asyncio.sleep(3600)
+
+    def ready(j):
+        j_box.append(j)
+        j._last_user_speech = -1e9
+    j_box = []
+    quota = RuntimeError("1011 You exceeded your current quota")
+    with mock.patch.object(offline, "QUOTA_WAITS_S", (0.1,)), mock.patch.object(gemini, "live_answers", answers):
+        try:
+            j, opened, ok = drive([quota] * len(gemini.LIVE_MODELS) + [Session(note), Session()],
+                                  lambda j, o: len(o) >= len(gemini.LIVE_MODELS) + 2, prepare=ready, down=[False])
+        finally:
+            offline.note_quota(False)
+    assert ok and plans[0] is not None and plans[0].reason == "quota", (opened, said(j))
+    assert len(tries) == 2 and j._offline_plan is None, (tries, said(j))
+    assert "out of reach" in said(j) and "voice is back" in said(j) and "No internet" not in said(j), said(j)
 
 
 def test_repeated_setup_failures_wait_longer():

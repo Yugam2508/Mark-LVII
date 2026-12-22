@@ -1,0 +1,3 @@
+- "Sort out this email" also reads what is attached: a ticket becomes a calendar event in your own time zone with its booking reference, and an unpaid bill a to-do with the amount and due date. PDFs, Word files, scans and photos work; as before, nothing is added until you say yes, and Jarvis never pays anything
+- "Summarise that email" covers its attached files
+- "Time to leave" allows two hours at the airport before a flight

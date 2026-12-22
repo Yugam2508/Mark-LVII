@@ -459,7 +459,9 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 
 - [ ] "Watch arXiv for rough volatility", then "what's my research brief?". The first one takes up to a minute; it
       lists papers with a reason for each, market moves, your data and your deadlines. Ask again: it's instant.
-- [ ] "Summarise the first one", "save number two" refer to the brief's papers.
+- [ ] After the brief: "save the second one", "summarise it", "what's on my reading list?", then "I've read it, the data
+      was thin". The paper leaves the list, and `Papers/Library/` has its PDF and one note with the summary and your words.
+- [ ] "Which papers have I read?", and after a restart "what did that paper on … find?" is answered from the notes.
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
 - [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
 - [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are

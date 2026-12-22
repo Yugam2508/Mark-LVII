@@ -62,10 +62,7 @@ jobs:
         run: |
           if git grep -nIlE 'AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_-]{40,}' -- ':/'; then echo "::error::Something that looks like a Google API key is in the files above."; exit 1; fi
 
-      - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest -PbuildNumber=${{ github.run_number }}
-
-      - name: Build APK
+      - name: Unit tests and APK
         env:
           JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
           JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
@@ -75,10 +72,10 @@ jobs:
           [ -z "$JARVIS_KEYSTORE_PASSWORD" ] && unset JARVIS_KEYSTORE_PASSWORD
           [ -z "$JARVIS_KEY_ALIAS" ] && unset JARVIS_KEY_ALIAS
           [ -z "$JARVIS_KEY_PASSWORD" ] && unset JARVIS_KEY_PASSWORD
-          if [ "$SIGNED" = "1" ]; then task=assembleRelease; out=release/app-release.apk; else task=assembleDebug; out=debug/app-debug.apk; fi
-          ./gradlew --no-daemon "$task" -PbuildNumber=${{ github.run_number }}
-          mark=$(sed -n 's/^val mark = \([0-9]*\).*/\1/p' app/build.gradle.kts)
-          code=$((mark * 1000 + ${{ github.run_number }}))
+          if [ "$SIGNED" = "1" ]; then kind=Release; out=release/app-release.apk; else kind=Debug; out=debug/app-debug.apk; fi
+          # the tests run on the code that goes into the app, so it is compiled once
+          ./gradlew --no-daemon "test${kind}UnitTest" "assemble$kind" -PbuildNumber=${{ github.run_number }}
+          code=$(jq -er '.elements[0].versionCode' "app/build/outputs/apk/$(dirname "$out")/output-metadata.json")
           cp "app/build/outputs/apk/$out" "$RUNNER_TEMP/jarvis-$code.apk"
           echo "CODE=$code" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/apk" && unzip -q "$RUNNER_TEMP/jarvis-$code.apk" -d "$RUNNER_TEMP/apk"

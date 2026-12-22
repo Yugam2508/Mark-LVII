@@ -643,27 +643,6 @@ def search_memory(query: str, limit: int = 8) -> str:
     return head + "\n" + "\n".join(lines) + more
 
 
-def all_entries_for_ui() -> list[dict]:
-    """Flat list for the memory panel: what JARVIS knows, and when it learned it.
-    Sorted newest first so the panel opens on what changed most recently."""
-    memory = load_memory()
-    rows = []
-    for cat, items in memory.items():
-        if not isinstance(items, dict) or cat in HIDDEN_CATEGORIES:
-            continue
-        for key, entry in items.items():
-            val = _entry_value(entry)
-            if not val:
-                continue
-            rows.append({
-                "category": cat,
-                "key":      key,
-                "value":    val,
-                "updated":  (entry.get("updated", "") if isinstance(entry, dict) else ""),
-            })
-    rows.sort(key=lambda r: (r["updated"] or "0000-00-00"), reverse=True)
-    return rows
-
 def remember(key: str, value: str, category: str = "notes") -> str:
     got = save_fact(category, key, value)
     return f"Remembered: {got['category']}/{got['key']} = {got['stored']}"
