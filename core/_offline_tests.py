@@ -301,6 +301,27 @@ async def notices() -> None:
         check("a local model gets the instruction", addons.tell("x", "say x"))
         await asyncio.sleep(0.05)
         check("as before", len(sent) == 1 and len(announced) == 2)
+
+        # Unprompted remarks (core/attention.py): given back when there is no pause, never said anyway.
+        lost = []
+
+        async def no_pause(*a, **k):
+            return False
+
+        async def pause(*a, **k):
+            return True
+        j._wait_quiet = no_pause
+        check("accepted while someone talks", j.say_unprompted("tell", "plain", lambda: lost.append(1)))
+        await asyncio.sleep(0.1)
+        check("not said over them, handed back", lost == [1] and len(sent) == 1 and len(announced) == 2)
+        j._wait_quiet = pause
+        j.say_unprompted("tell", "plain", lambda: lost.append(1))
+        await asyncio.sleep(0.05)
+        check("said at the pause", len(sent) == 2 and lost == [1])
+        j._offline_plan = offline.Plan(has_model=False)
+        j.say_unprompted("tell", "plain words", lambda: lost.append(1))
+        await asyncio.sleep(0.05)
+        check("offline: the plain words", announced[-1] == "plain words" and len(sent) == 2)
     finally:
         addons._player, addons._say, addons._assistant = saved
 

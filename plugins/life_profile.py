@@ -203,11 +203,12 @@ def _offer_once() -> None:
     try:
         if areas() or get_plugin_setting(NAMESPACE, "offered", False):
             return
-        save_plugin_config(NAMESPACE, {"offered": True})
-        addons.say("[SYSTEM] You don't know much about the user's life yet. In one short "
+        addons.notify("ABOUT YOU", "Jarvis would like to get to know you properly. Say \"set up my profile\".",
+                   "[SYSTEM] You don't know much about the user's life yet. In one short "
                    "sentence, offer to get to know them properly — their studies, work, "
                    "hobbies and goals — whenever they have five minutes (they can say "
-                   "'set up my profile').")
+                   "'set up my profile').", phone=False,
+                   on_told=lambda: save_plugin_config(NAMESPACE, {"offered": True}))
     except Exception as e:
         print(f"[Life] offer skipped: {e}")
 

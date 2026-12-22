@@ -26,19 +26,27 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 108                     # <- the only number to change at each update
+MARK_NUMBER = 109                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CVIII", "date": "2026-12-22", "items": [
+    {"version": "CIX", "date": "2026-12-22", "items": [
         "A home page: AC, TV and fan remotes, routines, lights, what needs attention, and how Jarvis itself is doing. Say \"open the "
         "home dashboard\", press Home on the phone page, or SYSTEMS, Home hub, Open in the phone app",
         "The AC, IR remotes and routines are one set wherever you ask: the hub keeps them and the laptop uses the hub's, or carries on "
         "by itself when the hub is off",
         "AC codes can be loaded whole: a SmartIR or Flipper file, a GitHub link or a pasted list, with a Try button for each code",
         "When the phone switches the AC by itself, the PC hears of it, so \"is the AC on\" and the energy figures stay right",
+    ]},
+    {"version": "CVIII", "date": "2026-12-22", "items": [
+        "Everything Jarvis brings up by itself now goes through one judge: it waits for a pause instead of cutting "
+        "in, says what piled up together and once, and leaves out what is no longer true",
+        "Quiet hours now hold for every feature: silent cards at night and one summary in the morning",
+        "You're told on the device you're using: the other PC if you're at that one, otherwise the phone, and never twice",
+        "Ask \"why did you tell me that?\", \"what did I miss?\", or say \"stop telling me about X\" and \"speak up less\"",
+        "Remarks you keep cutting off turn into silent cards by themselves",
     ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
         "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "

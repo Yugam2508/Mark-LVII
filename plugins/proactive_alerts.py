@@ -18,6 +18,10 @@ RESPECTING YOU
       start) and keep the rest for a summary when the mode ends.
     * Quiet hours (set by voice: "don't talk to me between 23:00 and 07:00") hold
       everything back except what is on screen.
+    * When exactly something is said, or whether it waits, goes to another device
+      or is a repeat, is core/attention.py's decision, for these and every other
+      feature. "Why did you tell me that?", "stop telling me about X" and "what did
+      I miss?" are answered here.
     * Nothing is announced twice. The first run marks existing mail as already
       seen, so you do not get a flood of old email.
     * When no voice session is connected, alerts still go on screen.
@@ -40,6 +44,7 @@ from plugins import _google_auth as gauth
 
 NAMESPACE = "proactive"
 STATE_FILE = CONFIG_DIR / "proactive_state.json"
+PACES = ("calm", "balanced", "chatty")          # core/attention.PACE
 SKIP_QUERY = "-category:promotions -category:social -category:updates -category:forums"
 _DATEISH = re.compile(
     r"\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b|\b\d{1,2}(:\d{2})?\s?(am|pm)\b|\b\d{1,2}[:.]\d{2}\b|"
@@ -89,21 +94,8 @@ def _policy() -> dict:
 
 
 def _quiet_hours() -> bool:
-    """The user's own quiet-hours window (modes are handled separately)."""
-    try:
-        from core.routines import desktop
-        from core.routines import rules as R
-        eng = desktop.engine()
-        q = eng.quiet_hours() if eng else ""
-        if not q:
-            return False
-        first, _, last = q.partition("-")
-        start, end = R.parse_hhmm(first), R.parse_hhmm(last)
-        now = dt.datetime.now()
-        n = (now.hour, now.minute)
-        return start <= n < end if start < end else (n >= start or n < end)
-    except Exception:
-        return False
+    from core import attention
+    return attention.quiet_now()
 
 
 def _hold(text: str) -> None:
@@ -114,56 +106,22 @@ def _hold(text: str) -> None:
         pass
 
 
-def _push_to_phone(phone: tuple | None, urgent: bool, quiet: bool) -> None:
-    """Also send it to the phone when the user is away (plugins/phone_alerts.py).
-    Quiet hours mean asleep: only urgent things get through then."""
-    if not phone or (quiet and not urgent):
-        return
-    try:
-        from plugins import phone_alerts
-        if phone_alerts.should_push(urgent):
-            kind, title, detail = phone
-            phone_alerts.push(kind, title, detail, urgent=urgent)
-    except Exception as e:
-        print(f"[Proactive] phone push skipped: {e}")
+_KINDS = {"NEW EMAIL": "email", "COMING UP": "event", "DUE TODAY": "todo"}
 
 
 def _deliver(title: str, screen: str, instruction: str, *, urgent: bool, summary: str,
-             editor: dict | None = None, phone: tuple | None = None) -> str:
-    """Show and/or say an alert according to mode and quiet hours. With `editor`
-    ({"fields", "actions", "note", "copy"}) it is shown as an editable panel.
-    Returns what happened: 'said', 'shown', or 'held'."""
-    pol = _policy()
-    quiet = _quiet_hours()
-    allowed = urgent or pol.get("email_alerts") == "important" or pol.get("reminders") is True
-    _push_to_phone(phone, urgent, quiet)
+             editor: dict | None = None, phone: tuple | None = None, key: str = "",
+             expires_min: float | None = None) -> str:
+    """Hand an alert to core/attention.py, which picks the moment and the device. With `editor`
+    ({"fields", "actions", "note", "copy"}) it is shown as an editable panel."""
+    def show() -> None:
+        if not addons.edit(title, editor["fields"], editor["actions"],
+                           note=editor.get("note", ""), copy=editor.get("copy", "")):
+            addons.show(title, screen)
 
-    def put_on_screen():
-        if editor and addons.edit(title, editor["fields"], editor["actions"],
-                                  note=editor.get("note", ""), copy=editor.get("copy", "")):
-            return
-        addons.show(title, screen)
-
-    if quiet or not allowed:
-        _hold(summary)
-        if pol.get("popups", True) and not quiet:
-            put_on_screen()
-        return "held"
-    if pol.get("popups", True):
-        put_on_screen()
-    try:
-        from core import presence
-        where, _why = presence.state()
-    except Exception:
-        where = "free"
-    if where == "free" and addons.say(instruction):
-        return "said"
-    # Busy (talking to someone, on a call) or away: a card that stays until dismissed.
-    addons.notice(title, screen, kind="email" if title == "NEW EMAIL" else
-                  "event" if title == "COMING UP" else "todo")
-    with addons._lock:
-        addons._missed.append(f"{title}: {screen.splitlines()[0][:120]}")
-    return "card"
+    kind, card, detail = phone or (_KINDS.get(title, "info"), title, "")
+    return addons.notify(card, screen, instruction, urgent=urgent, kind=kind, summary=summary, phone_text=detail,
+                         key=key, expires_min=expires_min, show=show if editor else None)
 
 
 # ── email ─────────────────────────────────────────────────────────────────────
@@ -315,7 +273,7 @@ def check_email(state: dict, cfg: dict) -> list[str]:
         editor = _reply_editor(m, h, reply) if reply else None
         how = _deliver("NEW EMAIL", screen, instruction, urgent=urgent,
                        summary=f"Email from {who}: {subject}", editor=editor,
-                       phone=("email", f"Email from {who}", subject))
+                       phone=("email", f"Email from {who}", subject), key=f"mail:{m['id']}")
         done.append(f"{how}: {subject}")
     return done
 
@@ -346,6 +304,7 @@ def check_calendar(state: dict, cfg: dict) -> list[str]:
         t = dt.datetime.fromisoformat(start.replace("Z", "+00:00")).astimezone()
         mins = max(0, round((t - now).total_seconds() / 60))
         title = ev.get("summary") or "(no title)"
+        from core import attention
         where = f" at {ev['location']}" if ev.get("location") else ""
         screen = f"{title}\n{t.strftime('%H:%M')}{where} — in {mins} min"
         instruction = ("[SYSTEM] Remind the user in one short sentence that this calendar "
@@ -353,7 +312,8 @@ def check_calendar(state: dict, cfg: dict) -> list[str]:
                        + outcome.untrusted("calendar", f"{title}{where}"))
         how = _deliver("COMING UP", screen, instruction, urgent=True,
                        summary=f"{title} at {t.strftime('%H:%M')}",
-                       phone=("event", f"In {mins} min", f"{title}{where} at {t.strftime('%H:%M')}"))
+                       phone=("event", f"In {mins} min", f"{title}{where} at {t.strftime('%H:%M')}"),
+                       key=attention.event_key(title, t, "soon"), expires_min=mins + 2)
         done.append(f"{how}: {title}")
     return done
 
@@ -383,7 +343,7 @@ def check_todos(state: dict, cfg: dict) -> list[str]:
                    "today from their to-do list:\n" + outcome.untrusted("todo", "\n".join(lines)))
     how = _deliver("DUE TODAY", "\n".join(lines), instruction,
                    urgent=False, summary=f"{len(due)} to-do(s) due today",
-                   phone=("todo", "Due today", "\n".join(lines)))
+                   phone=("todo", "Due today", "\n".join(lines)), key=f"todo:{today}")
     return [f"{how}: {len(due)} to-dos"]
 
 
@@ -406,13 +366,33 @@ def check_once() -> list[str]:
     return results
 
 
+def _offer_research(now: dt.datetime | None = None) -> str:
+    """The day's research brief, offered once at a quiet moment if the opening briefing didn't
+    get to it (plugins/_research_brief.py prepares it and never speaks)."""
+    now = now or dt.datetime.now()
+    if not 10 <= now.hour < 20:
+        return ""
+    try:
+        from plugins import _research_brief as rb
+    except ImportError:
+        return ""
+    line = rb.headline()
+    if not line:
+        return ""
+    return addons.notify("RESEARCH BRIEF", line, "[SYSTEM] Today's research brief is ready. In one short sentence "
+                         "give its headline and offer to go through it:\n" + outcome.untrusted("research", line),
+                         kind="research", level="low", phone=False, key=f"research:{now:%Y-%m-%d}",
+                         expires_min=5, on_told=rb.mark_told)
+
+
 def _loop() -> None:
     time.sleep(45)  # let the session connect first
     while True:
-        try:
-            check_once()
-        except Exception as e:
-            _status["last_error"] = str(e)
+        for check in (check_once, _offer_research):
+            try:
+                check()
+            except Exception as e:
+                _status["last_error"] = str(e)
         time.sleep(max(1, _cfg()["check_minutes"]) * 60)
 
 
@@ -429,28 +409,34 @@ def _test(values: dict) -> tuple[bool, str]:
 PLUGIN = {
     "name": "proactive_alerts",
     "description": (
-        "Controls the assistant's own alerts about new important email (with suggested "
-        "replies), calendar reminders and to-dos due. Use when the user asks to check "
-        "for new mail now, to turn these alerts on or off, or asks what you are "
-        "watching for."
+        "Everything you bring up on your own. 'why' for 'why did you tell me that', 'why didn't "
+        "you tell me about X'; 'missed' for 'what did I miss'; 'mute' for 'stop telling me about "
+        "X', 'show_only' for 'just show me X, don't say it', 'unmute' for 'tell me about X "
+        "again' (topic = X); 'calmer' / 'chattier' for speaking up less or more. Also the "
+        "email, calendar and to-do alerts: 'check_now', 'turn_on', 'turn_off', 'status'."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["check_now", "status", "turn_on", "turn_off"]},
+            "action": {"type": "STRING", "enum": ["check_now", "status", "turn_on", "turn_off", "why", "missed",
+                                                  "mute", "show_only", "unmute", "calmer", "chattier"]},
+            "topic": {"type": "STRING", "description": "For why, mute, show_only, unmute: what it was about, "
+                      "in the user's words, e.g. 'phone battery', 'weather', 'habits'"},
         },
         "required": ["action"],
     },
     "behavior": "NON_BLOCKING",
     "scheduling": "WHEN_IDLE",
     "tier": "extra",
-    "brief": "Proactive email/calendar/to-do alerts: check_now/status/on/off.",
+    "brief": "What Jarvis brings up on its own: why, missed, mute/unmute a topic, calmer/chattier; email alerts.",
 }
 
 PLUGIN_SETTINGS = {
     "namespace": NAMESPACE,
     "title": "PROACTIVE ALERTS (EMAIL, REMINDERS)",
     "fields": [
+        {"key": "how_often", "label": "How often Jarvis may bring things up by itself", "type": "choice",
+         "options": list(PACES), "default": "balanced"},
         {"key": "enabled", "label": "Tell me about new email, events and to-dos", "type": "toggle",
          "default": True},
         {"key": "check_minutes", "label": "Check every (minutes)", "type": "choice",
@@ -469,9 +455,68 @@ PLUGIN_SETTINGS = {
 }
 
 
+def _find_topic(words: str) -> str:
+    """The topic the user means ("the battery thing" -> "phone battery"), or ''."""
+    from core import attention
+    known = attention.topics()
+    said = set(re.findall(r"[a-z0-9]+", words.lower())) - {"the", "my", "about", "a", "thing", "things", "stuff"}
+    said |= {w[:-1] for w in said if w.endswith("s") and len(w) > 3}
+    if not said:
+        return ""
+    synonyms = {"weather": {"rain"}, "event": {"calendar", "meeting", "appointment", "reminder"},
+                "email": {"mail"}, "leave": {"travel", "leaving"}, "todo": {"task", "do"},
+                "checkin": {"check"}, "news": {"headline"}, "late_night": {"bed", "bedtime", "sleep"},
+                "long_stretch": {"break"}, "hot_day": {"heat"}, "message": {"text", "whatsapp"}}
+
+    def score(topic: str) -> int:
+        return len(said & (set(re.findall(r"[a-z0-9]+", topic)) | synonyms.get(topic, set())))
+    best = max(list(known) + [t for t in synonyms if t not in known], key=score, default="")
+    if best and score(best):
+        return best
+    for r in attention.recent(60):                     # a word from what was actually said
+        if said & set(re.findall(r"[a-z0-9]+", r["line"].lower())):
+            return r["topic"]
+    return ""
+
+
+def _attention_action(action: str, topic_words: str) -> str:
+    from core import attention
+    if action in ("calmer", "chattier"):
+        from memory.config_manager import save_plugin_config
+        now = str(get_plugin_config(NAMESPACE).get("how_often") or "balanced")
+        i = PACES.index(now) if now in PACES else 1
+        new = PACES[max(0, i - 1) if action == "calmer" else min(len(PACES) - 1, i + 1)]
+        save_plugin_config(NAMESPACE, {"how_often": new})
+        return outcome.done("proactive_" + action, pace=new, note="already at the limit" if new == now else None)
+    if action == "missed":
+        lines = attention.take_missed()
+        return outcome.done("missed", count=len(lines)) + \
+            ("\n" + outcome.untrusted("missed", "\n".join(lines)) if lines else "")
+    topic = _find_topic(topic_words) if topic_words else ""
+    if action == "why":
+        rows = attention.recent(60)
+        rows = [r for r in rows if r["topic"] == topic] if topic else rows if not topic_words else []
+        if not rows:
+            return outcome.done("why", found=0, note="nothing about that came up recently")
+        # With no topic it is about the last thing said; the rest shows what was kept quiet.
+        first = next((r for r in rows if r["what"] == "said"), rows[0]) if not topic_words else rows[0]
+        rows = [first] + [r for r in rows if r is not first][:4]
+        return outcome.done("why", note="answer from the first line; the others are only context") + "\n" + \
+            outcome.untrusted("alerts", "\n".join(
+                f"{time.strftime('%a %H:%M', time.localtime(r['at']))} {r['line']} — {r['what']}, because {r['why']}"
+                for r in rows))
+    if not topic:
+        return outcome.ask("proactive_" + action, "About what? Lately I brought up: "
+                           + (", ".join(attention.topics()[:8]) or "nothing yet") + ".")
+    attention.set_preference(topic, {"mute": "mute", "show_only": "card", "unmute": "normal"}[action])
+    return outcome.done("proactive_" + action, topic=topic)
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(parameters.get("action") or "status")
     try:
+        if action in ("why", "missed", "mute", "show_only", "unmute", "calmer", "chattier"):
+            return _attention_action(action, str(parameters.get("topic") or "").strip())
         if action in ("turn_on", "turn_off"):
             from memory.config_manager import save_plugin_config
             save_plugin_config(NAMESPACE, {"enabled": action == "turn_on"})
@@ -483,8 +528,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return outcome.done("proactive_check", found=len(res),
                                 note="anything new has already been announced or shown")
         cfg = _cfg()
+        from core import attention
         return outcome.done("proactive_status", enabled=cfg["enabled"],
                             every_minutes=cfg["check_minutes"],
+                            muted=", ".join(f"{t} ({h})" for t, h in attention.preferences().items()) or None,
                             last_check=_status["last_check"], mode=_policy().get("mode"),
                             last_error=_status["last_error"] or None)
     except Exception as e:

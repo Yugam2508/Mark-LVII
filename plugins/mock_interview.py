@@ -582,7 +582,7 @@ def _feedback(p: dict, player) -> str:
                 print(f"[mock_interview] late feedback: {e}")
             addons.notify("Interview feedback", _feedback_text(fb),
                           "[SYSTEM] Interview answer feedback is ready. Read it to the user briefly: "
-                          + outcome.untrusted("coach", _feedback_text(fb)))
+                          + outcome.untrusted("coach", _feedback_text(fb)), asked=True)
         threading.Thread(target=late, daemon=True).start()
         return outcome.started("interview feedback", note="scoring the answer; the result will be announced")
     fb = box.get("fb") or heuristic_feedback(question, answer, kind)
