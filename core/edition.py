@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 109                     # <- the only number to change at each update
+MARK_NUMBER = 110                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CIX", "date": "2026-12-22", "items": [
+    {"version": "CX", "date": "2026-12-22", "items": [
         "\"Sort out the email from Sarah\": Jarvis lists the meeting, to-dos and errands in it on one card. Say \"confirm\" once "
         "(or press EDIT first) and they go on your calendar and lists with reminders, and a reply draft opens. Nothing is sent. "
         "\"Undo\" takes it all back",
@@ -42,6 +42,14 @@ CHANGELOG = [
         "Two reminders for the same minute both arrive (the second used to replace the first), and \"undo\" cancels a reminder",
         "Dates in new mail count from the day it was sent, and a suggested reply saved as a draft stays in its conversation",
         "Confirmation cards show all of what you're agreeing to (long ones were cut off) and scroll when the window is small",
+    ]},
+    {"version": "CIX", "date": "2026-12-22", "items": [
+        "A daily research brief: the few new papers closest to your work and why, unusual market moves, your own data and your deadlines. "
+        "Ask \"what's my research brief?\". It is prepared quietly each morning and the opening briefing gives one line of it",
+        "\"Anything unusual in markets?\" judges each move against that asset's own habits, and reads the VIX slope, yield curve and credit spreads",
+        "The arXiv watch finds papers again: it was missing nearly every new one, because arXiv shows papers a day or more after "
+        "they are submitted. It also tries again later if arXiv couldn't be reached in the morning",
+        "The data lab notices when a file you analysed has changed",
     ]},
     {"version": "CVIII", "date": "2026-12-22", "items": [
         "Everything Jarvis brings up by itself now goes through one judge: it waits for a pause instead of cutting "

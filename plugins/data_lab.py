@@ -85,12 +85,38 @@ def _state() -> dict:
         return {}
 
 
-def _remember(path: str) -> None:
+def _remember(path: str, rows: int = 0) -> None:
     try:
+        files = {k: v for k, v in (_state().get("files") or {}).items() if k != path}
+        if path != "clipboard":
+            files[path] = {"when": time.time(), "rows": rows}
         STATE.parent.mkdir(parents=True, exist_ok=True)
-        STATE.write_text(json.dumps({"last": path, "when": time.time()}), encoding="utf-8")
+        STATE.write_text(json.dumps({"last": path, "when": time.time(),
+                                     "files": dict(list(files.items())[-20:])}), encoding="utf-8")
     except OSError:
         pass
+
+
+def changed_files(max_mb: float = 20) -> list[str]:
+    """One line per file analysed here before that has been written to since. Only those: nothing else on the
+    disk is opened without being asked."""
+    out = []
+    for path, seen in (_state().get("files") or {}).items():
+        p = Path(path)
+        try:
+            st = p.stat()
+            if st.st_mtime <= float(seen.get("when") or 0) or st.st_size > max_mb * 1e6:
+                continue
+            t = load_table(p)
+        except Exception as e:
+            print(f"[data_lab] {p.name}: {e}")
+            continue
+        was = int(seen.get("rows") or 0)
+        flagged = [t.names[i] for i in t.numeric() if nx.outliers(t.cols[i])]
+        out.append(f"{p.name} has changed since you analysed it: {t.n} rows"
+                   + (f" ({t.n - was:+d})" if was and t.n != was else "")
+                   + (f"; possible outliers in {', '.join(flagged[:3])}" if flagged else ""))
+    return out
 
 
 def _search_dirs() -> list[Path]:
@@ -518,7 +544,7 @@ def analyse(parameters: dict) -> tuple[str, str, Path | None, str]:
         raise ValueError("I couldn't find that data file" if parameters.get("file")
                          else "I didn't find a data file in Downloads, Desktop or Documents. Which file?")
     t = load_table(where, str(parameters.get("sheet") or ""))
-    _remember(str(where))
+    _remember(str(where), t.n)
     if not t.numeric():
         raise ValueError(f"{t.source} has no numeric columns")
     x, y = str(parameters.get("x") or ""), str(parameters.get("y") or "")
