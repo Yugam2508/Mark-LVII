@@ -26,12 +26,22 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 103                     # <- the only number to change at each update
+MARK_NUMBER = 104                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CIV", "date": "2026-12-22", "items": [
+        "Reminders and home announcements set as routines are read out while the internet is down. Without a local model they were "
+        "silently lost",
+        "A protocol that should start by itself while Jarvis is offline without a local model waits, and tells you if it couldn't "
+        "run, instead of being counted as done. Alerts show as a card in that case",
+        "scrub-history refuses to run while Jarvis is open on the same PC, and only says \"Done\" after checking that a single commit "
+        "is left on GitHub",
+        "Installing the always-on cloud server works again: its file list was missing two files and asked for two that don't exist",
+        "The phone page says so when a typed request can't be answered because Jarvis isn't connected",
+    ]},
     {"version": "CIII", "date": "2026-12-22", "items": [
         "Market prices checked against the live services: company names in capitals such as DBS are found, small exchange "
         "rates keep their digits, and the backup source answers when Yahoo doesn't",

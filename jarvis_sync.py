@@ -119,6 +119,10 @@ def scrub_history(yes: bool = False) -> int:
         print("Set a sync passphrase first (python jarvis_sync.py connect ...): without one the\n"
               "scrubbed branch would hold your memory in plain text again.")
         return 1
+    from core import single
+    if single.running():                  # its own sync round could put the old history back
+        print("Jarvis is running on this computer. Close it (tray icon, Quit), then run this again.")
+        return 1
     result = device_sync.sync_once(interactive=True)      # make sure what's there now is sealed
     print(result)
     if not result.startswith("in sync"):
@@ -140,6 +144,11 @@ def scrub_history(yes: bool = False) -> int:
             repo.squash_history("Jarvis data (history scrubbed; memory encrypted)", interactive=True)
     except gitsync.GitError as e:
         print(f"Not scrubbed: {e}")
+        return 1
+    left = repo.remote_commits()
+    if left != 1:
+        print(f"Not finished: GitHub now has {left if left else 'an unknown number of'} commits on that branch "
+              "instead of 1.\nClose Jarvis on every computer, check the connection, and run this again.")
         return 1
     print("Done. GitHub may still serve old commits to someone who already has their exact\n"
           "address for a while; anything that was in them should be treated as seen.")

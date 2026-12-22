@@ -914,7 +914,7 @@ class JarvisLive:
                 ready=self._routine_ready,
                 idle_seconds=lambda: time.monotonic() - self._last_user_speech,
                 say=self._routine_say,
-                prompt=self.plugin_say,
+                prompt=self._routine_prompt,
                 builtin=self._routine_builtin,
                 log=self.ui.write_log,
             ))
@@ -1190,11 +1190,19 @@ class JarvisLive:
         return True
 
     def _routine_say(self, text: str) -> None:
+        if not self.can_phrase():
+            self.say_plain(f"Reminder: {text}")
+            return
         self.plugin_say(
             "[REMINDER — the user asked earlier to be reminded of this now]\n"
             f"{text}\n"
             "Remind them now, briefly, in the language they speak with you. Do not call any tools."
         )
+
+    def _routine_prompt(self, text: str) -> None:
+        if not self.can_phrase():
+            raise RuntimeError("no internet, and no local model to carry it out")
+        self.plugin_say(text)
 
     def _routine_builtin(self, name: str, options: dict) -> None:
         loop = getattr(self, "_loop", None)
@@ -1212,7 +1220,7 @@ class JarvisLive:
 
     async def _routine_checkin(self, options: dict) -> None:
         """The proactive check-in, when the routine says the moment has come."""
-        if not self.session:
+        if not self.session or not self.can_phrase():
             return
         self._proactive.mark_triggered()
         try:
@@ -1327,6 +1335,32 @@ class JarvisLive:
             asyncio.run_coroutine_threadsafe(_say(), loop)
         except Exception as e:
             print(f"[PluginSay] {e}")
+
+    def can_phrase(self) -> bool:
+        """False while the internet is gone and only the command matcher answers: it
+        ignores everything the app asks for (core/offline_brain.py)."""
+        plan = self._offline_plan
+        return plan is None or plan.has_model
+
+    def say_plain(self, text: str) -> bool:
+        """Thread-safe: say these exact words without a model. False when nothing can."""
+        loop, engine = getattr(self, "_loop", None), getattr(self, "_engine", None)
+        if not loop or engine is None or not self.session or not hasattr(engine, "announce"):
+            return False
+
+        async def _tell():
+            try:
+                await self._wait_quiet(30.0, hold_quiet=False)
+                await engine.announce(text)
+            except Exception as e:
+                print(f"[SayPlain] {e}")
+
+        try:
+            asyncio.run_coroutine_threadsafe(_tell(), loop)
+            return True
+        except Exception as e:
+            print(f"[SayPlain] {e}")
+            return False
 
     # ── stall watchdog ───────────────────────────────────────────────────────
 
@@ -1550,8 +1584,12 @@ class JarvisLive:
             print(f"[Quick] {type(e).__name__}: {e}")
         session = self.session
         if session is None:
-            self.ui.write_log("SYS: Not connected right now, so I can only do simple commands "
-                              "(time, volume, timers, AC, opening apps).")
+            note = ("Not connected right now, so I can only do simple commands "
+                    "(time, volume, timers, AC, opening apps).")
+            self.ui.write_log(f"SYS: {note}")
+            if self._dashboard:             # the phone is waiting for an answer too
+                self._keep_task_of(self._dashboard.broadcast({
+                    "type": "log", "speaker": "jarvis", "text": note, "ts": datetime.now().isoformat()}))
             return
         self._note_user(text)
         await session.send_client_content(
