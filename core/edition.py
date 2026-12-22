@@ -26,12 +26,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 106                     # <- the only number to change at each update
+MARK_NUMBER = 107                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CVII", "date": "2026-12-22", "items": [
+        "A daily research brief: the few new papers closest to your work and why, unusual market moves, your own data and your deadlines. "
+        "Ask \"what's my research brief?\". It is prepared quietly each morning and the opening briefing gives one line of it",
+        "\"Anything unusual in markets?\" judges each move against that asset's own habits, and reads the VIX slope, yield curve and credit spreads",
+        "The arXiv watch finds papers again: it was missing nearly every new one, because arXiv shows papers a day or more after "
+        "they are submitted. It also tries again later if arXiv couldn't be reached in the morning",
+        "The data lab notices when a file you analysed has changed",
+    ]},
     {"version": "CVI", "date": "2026-12-22", "items": [
         "A new PC says what it can already see of you: the setup checklist now lists a OneDrive sync folder or daily "
         "backups from your other PC and the exact step to use them, instead of only \"sync is off\"",

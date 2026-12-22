@@ -68,4 +68,5 @@ didn't and it goes into the next Mark.
 - Screen recording and a few Windows settings are "unverified": Jarvis presses the key and says so rather than claiming success.
 - The Android app is checked for compile errors but has never been installed from here.
 - Marks LXII to CV were built in other sessions and are not listed here.
+- The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
