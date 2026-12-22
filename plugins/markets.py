@@ -89,7 +89,10 @@ class NoData(RuntimeError):
 def _get(url: str, params: dict):
     """One GET with a deadline. The tests replace this."""
     import requests
-    r = requests.get(url, params=params, timeout=TIMEOUT, headers={"User-Agent": "Mozilla/5.0"})
+    # Yahoo turns away the library's own name. FRED is the opposite: it drops anything that claims
+    # to be a browser and answers the plain library.
+    head = {"User-Agent": "Mozilla/5.0"} if url.startswith(YAHOO) else None
+    r = requests.get(url, params=params, timeout=TIMEOUT, headers=head)
     if r.status_code == 404:
         raise NoData("there is no such symbol")
     if r.status_code == 429:
@@ -216,8 +219,16 @@ def resolve(text: str) -> str:
         return known
     if not raw:
         raise NoData("which one?")
-    if raw.upper() == raw and re.match(r"^[\^A-Z0-9.=\-]{1,12}$", raw):
+    if _is_ticker(raw):
         return raw
+    return _search(raw)
+
+
+def _is_ticker(raw: str) -> bool:
+    return raw.upper() == raw and bool(re.match(r"^[\^A-Z0-9.=\-]{1,12}$", raw))
+
+
+def _search(raw: str) -> str:
     try:
         hits = _get(f"{YAHOO}/v1/finance/search", {"q": raw, "quotesCount": 6, "newsCount": 0}).json().get("quotes") or []
     except NoData:
@@ -228,6 +239,22 @@ def resolve(text: str) -> str:
     if not hits:
         raise NoData(f"nothing trades under the name {raw}")
     return hits[0]["symbol"]
+
+
+def look_up(text: str, rng: str = "5d") -> dict:
+    """Prices for what the user said. Capitals can be a ticker (NVDA) or just a name (DBS, whose
+    ticker is D05.SI), so one that doesn't exist is searched for before giving up."""
+    raw = str(text or "").strip()
+    symbol = resolve(raw)
+    try:
+        return history(symbol, rng)
+    except NoData:
+        if symbol != raw or not _is_ticker(raw):
+            raise
+        found = _search(raw)
+        if found == symbol:
+            raise
+        return history(found, rng)
 
 
 # ── sums ──────────────────────────────────────────────────────────────────────
@@ -252,6 +279,8 @@ def change(d: dict) -> float | None:
 
 
 def fmt(v: float) -> str:
+    if 0 < abs(v) < 1:                       # a rupee in Singapore dollars: 0.0140 would hide the moves
+        return f"{v:.4g}"
     return f"{v:,.4f}" if abs(v) < 10 else f"{v:,.2f}" if abs(v) < 10000 else f"{v:,.0f}"
 
 
@@ -279,7 +308,8 @@ def line(d: dict) -> str:
 
 
 def vol_report(symbol: str) -> tuple[list[str], dict]:
-    d = history(symbol, "1y")
+    d = look_up(symbol, "1y")
+    symbol = d["symbol"]
     rv = realised(d["c"])
     if not rv:
         raise NoData("there isn't enough price history for a volatility")
@@ -405,7 +435,7 @@ def _quote(p, player) -> str:
     lines, missing = [], []
     for name in asked:
         try:
-            lines.append(line(history(resolve(name))))
+            lines.append(line(look_up(name)))
         except NoData as e:
             missing.append(f"{name}: {e}")
     if not lines:
@@ -432,7 +462,7 @@ def _overview(player) -> str:
 def _chart(p, player) -> str:
     from plugins import _plot
     rng = RANGES.get(str(p.get("range") or "6mo").lower(), "6mo")
-    d = history(resolve(p.get("symbol") or ""), rng)
+    d = look_up(p.get("symbol"), rng)
     if len(d["c"]) < 3:
         return outcome.failed("markets_chart", "there isn't enough history to draw")
     REPORTS.mkdir(parents=True, exist_ok=True)
@@ -457,7 +487,7 @@ def _add_alert(p) -> str:
     kind, level = given[0][0], float(given[0][1])
     if not (level > 0 and math.isfinite(level)):
         return outcome.ask("markets_alert", "What level? It has to be a positive number.")
-    d = history(resolve(p.get("symbol") or ""))
+    d = look_up(p.get("symbol"))
     if (kind == "above" and d["price"] >= level) or (kind == "below" and d["price"] <= level):
         return outcome.failed("markets_alert", f"it is already {kind} that", now=fmt(d["price"]), level=fmt(level))
     a = {"id": uuid.uuid4().hex[:8], "symbol": d["symbol"], "name": d["name"], "kind": kind, "level": level,
@@ -486,7 +516,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if action == "quote":
             return _quote(p, player)
         if action == "vol":
-            lines, facts = vol_report(resolve(p.get("symbol") or "^GSPC"))
+            lines, facts = vol_report(p.get("symbol") or "^GSPC")
             store.show(player, "VOLATILITY", "\n".join(lines))
             return outcome.done("markets_vol", **facts, note="explain in two sentences; not advice") \
                 + "\n" + outcome.untrusted("market", "\n".join(lines))
@@ -500,7 +530,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             store.show(player, "MARKET ALERTS", text)
             return outcome.done("markets_alerts", count=len(data["alerts"])) + "\n" + outcome.untrusted("alerts", text)
         if action == "watch":
-            d = history(resolve(p.get("symbol") or ""))
+            d = look_up(p.get("symbol"))
             with store.lock():
                 data = _load()
                 if not any(w["symbol"] == d["symbol"] for w in data["watch"]):

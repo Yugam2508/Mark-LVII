@@ -55,7 +55,8 @@ def fake(url, params):
     if not yahoo_up[0]:
         raise OSError("refused")
     if "search" in url:
-        return R({"quotes": [{"symbol": "NVDA"}] if "nvidia" in params["q"].lower() else []})
+        return R({"quotes": [{"symbol": {"Nvidia": "NVDA", "DBS": "D05.SI"}[params["q"]]}]
+                  if params["q"] in ("Nvidia", "DBS") else []})
     from urllib.parse import unquote
     sym = unquote(url.rsplit("/", 1)[1])
     if sym not in PRICES:
@@ -66,7 +67,7 @@ def fake(url, params):
 def reset(**prices):
     mk._cache.clear()
     PRICES.clear()
-    PRICES.update({"^GSPC": chart("^GSPC", [100, 101, None, 102]), "NVDA": chart("NVDA", [200, 210]),
+    PRICES.update({"^GSPC": chart("^GSPC", [100, 101, None, 102]), "NVDA": chart("NVDA", [200, 210]), "D05.SI": chart("D05.SI", [50, 51]),
                    "^VIX": chart("^VIX", [18, 20])})
     yahoo_up[0] = True
     mk._get = fake
@@ -92,6 +93,9 @@ def test_quotes():
     check("one found, one not", "NVDA Inc: 210.00 USD  +5.00%" in r and "nonsense" in r and "status=done" in r, r)
     check("all missing is a failure", "status=failed" in mk.run({"action": "quote", "symbol": "nonsense"}))
     check("the VIX moves in points", mk.line(mk.history("^VIX")) == "VIX: 20.00  +2.00", mk.line(mk.history("^VIX")))
+    check("capitals that aren't a ticker are looked up by name", mk.look_up("DBS")["symbol"] == "D05.SI")
+    check("a real ticker is taken as typed", mk.look_up("NVDA")["symbol"] == "NVDA")
+    check("small prices keep their digits", mk.fmt(0.0140040004) == "0.014" and mk.fmt(0.014137) == "0.01414")
     d = {**d, "at": time.time() - 86400 * 9}
     check("an old price is called old", "old: from" in mk.line(d), mk.line(d))
     mk._cache.clear()
@@ -160,6 +164,7 @@ def live() -> None:
     """Not part of the automatic run: the services are other people's and may refuse a test machine."""
     mk._get = REAL_GET
     mk._cache.clear()
+    print(mk.run({"action": "quote", "symbol": "DBS; rupee to sing dollar"}))
     for fn in (mk._yahoo, mk._fred):
         for sym in ("^GSPC", "^VIX", "USDSGD=X"):
             try:

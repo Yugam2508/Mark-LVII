@@ -26,12 +26,16 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 102                     # <- the only number to change at each update
+MARK_NUMBER = 103                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CIII", "date": "2026-12-22", "items": [
+        "Market prices checked against the live services: company names in capitals such as DBS are found, small exchange "
+        "rates keep their digits, and the backup source answers when Yahoo doesn't",
+    ]},
     {"version": "CII", "date": "2026-12-22", "items": [
         "Protocols can start by themselves: \"run the study protocol whenever I open VS Code\", when you get home or leave, "
         "10 minutes before a meeting, when someone emails you, on low battery, or when a mode starts",
