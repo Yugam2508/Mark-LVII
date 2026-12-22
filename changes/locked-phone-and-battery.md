@@ -1,2 +1,0 @@
-- A locked phone asks for an unlock before Jarvis does anything personal from its buttons, tiles, widget or Ask box. Timers, music, sound, torch, lights and the AC still work at once. Loosen it under PROTOCOLS, "Ask for an unlock"
-- "How much battery do you use on my phone?": Jarvis measures how fast it drops with the screen off, with and without him listening
