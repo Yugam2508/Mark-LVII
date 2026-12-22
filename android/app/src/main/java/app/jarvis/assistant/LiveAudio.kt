@@ -247,7 +247,7 @@ object LiveAudio {
                 if (ws == null) {
                     if (!solo || record !== rec) break
                     val now = playing
-                    if (!muted) SoloVoice.onFrame(buf.copyOf(n), level, now) else SoloVoice.expire()
+                    if (!muted) SoloVoice.onFrame(buf.copyOf(n), level, now) else SoloVoice.muted()
                     emit(if (now) State.SPEAKING else State.LISTENING, if (now) 0.6f else (level * 4f).coerceAtMost(1f))
                     continue
                 }
@@ -278,15 +278,17 @@ object LiveAudio {
             .setBufferSizeInBytes(maxOf(minBuf, OUT_RATE / 2) * 2)        // about a second of cushion for network jitter
             .build()
         track = t
-        written = 0L
+        written = 0L; held = false
         t.play()
         playThread = Thread {
             while (wanted && !Thread.currentThread().isInterrupted) {
+                if (held) { try { Thread.sleep(20) } catch (e: InterruptedException) { break }; continue }
                 val chunk = try { playQueue.poll(200, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { break } ?: continue
                 // In 40 ms pieces, so "stop" silences it within one of them.
                 val turn = flushes
                 var at = 0
                 while (at < chunk.size && turn == flushes && wanted && track === t) {
+                    if (held) { try { Thread.sleep(20) } catch (e: InterruptedException) { return@Thread }; continue }
                     val n = t.write(chunk, at, minOf(OUT_RATE / 1000 * 2 * 40, chunk.size - at))
                     if (n <= 0) break
                     at += n
@@ -301,22 +303,25 @@ object LiveAudio {
     @Volatile private var written = 0L                     // samples given to the speaker since it was last emptied
 
     /** Jarvis's voice is coming out of the speaker now (Gemini sends it faster than it is spoken). */
-    val playing: Boolean get() {
+    val playing: Boolean get() = !held && pending
+
+    /** There is something left to play, even if it is held back now. */
+    val pending: Boolean get() {
         if (playQueue.isNotEmpty()) return true
         val t = track ?: return false
         return try { written - (t.playbackHeadPosition.toLong() and 0xFFFFFFFFL) > OUT_RATE / 20 } catch (e: Exception) { false }
     }
 
-    /** For [SoloVoice]: play this, be silent now, or turn down for a moment because somebody is speaking. */
+    /** For [SoloVoice]: play this, or be silent now and forget the rest. */
     fun play(pcm: ByteArray) { playQueue.offer(pcm) }
     fun hush() = flush()
-    fun duck() {
-        val t = track ?: return
-        try { t.setVolume(0.15f) } catch (e: Exception) { return }
-        main.removeCallbacks(unduck)
-        main.postDelayed(unduck, 900)
+    /** Silent while somebody speaks, and on from the same place afterwards. */
+    @Synchronized fun hold(on: Boolean) {
+        if (on == held) return
+        held = on
+        try { if (on) track?.pause() else track?.play() } catch (e: Exception) { }
     }
-    private val unduck = Runnable { try { track?.setVolume(1f) } catch (e: Exception) { } }
+    @Volatile private var held = false
 
     /** The PC heard "Hey Jarvis" (or went back to waiting): chime, buzz, and show it. */
     fun onWake(nowAwake: Boolean, available: Boolean) {
@@ -367,10 +372,10 @@ object LiveAudio {
     }
 
     /** Jarvis was interrupted: drop everything queued and whatever the speaker still holds. */
-    private fun flush() {
+    @Synchronized private fun flush() {
         playQueue.clear()
         flushCount.incrementAndGet()
         val t = track ?: return
-        try { t.pause(); t.flush(); written = 0L; t.setVolume(1f); t.play() } catch (e: Exception) { }
+        try { t.pause(); t.flush(); written = 0L; if (!held) t.play() } catch (e: Exception) { }
     }
 }

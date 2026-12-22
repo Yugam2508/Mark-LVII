@@ -50,6 +50,9 @@ didn't and it goes into the next Mark.
 - [ ] Notification access on, Accessibility on, Jarvis set as assistant, battery set to unrestricted.
 - [ ] "Hey Jarvis" with the app open, then the whole conversation by voice. Tapping the orb wakes it; long-press sleeps it.
 - [ ] Talking over Jarvis stops it (interrupt). With "talk over Jarvis" off it must not hear itself.
+- [ ] Mark CXVIII, phone without the PC, with the loudspeaker and again with earphones: "What's the time?" is answered quickly;
+      "Open Spotify and..." waits for the rest; "stop" while he speaks silences him at once with no "okay"; a cough only pauses him.
+      If he keeps pausing himself, that is his own echo: turn *Talk over Jarvis* off and say so. Only tried with synthetic voices.
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
 - [ ] Widget, quick-settings tile, and Share → Jarvis from another app.
 - [ ] Confirmation cards: answer one on the phone (only when away from the desk or the phone is the mic).

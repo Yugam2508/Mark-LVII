@@ -19,12 +19,16 @@ class SpeechGate(
     private var quiet = 0
     var open = false
         private set
+    /** The last frame was speech, not the pause after it. */
+    var voice = false
+        private set
 
     /** The frames to send now for this 40 ms frame and its loudness (0..1). Often none. */
     fun feed(frame: ByteArray, level: Float): List<ByteArray> {
         // The room's noise level: follows quiet moments quickly, loud ones only slowly.
         floor = if (level < floor) floor * 0.6f + level * 0.4f else floor * 0.998f + level * 0.002f
         val speech = level > maxOf(floor * overFloor, minLevel)
+        voice = speech
         if (open) {
             if (speech) quiet = 0 else quiet++
             if (quiet > hangFrames) { open = false; quiet = 0; pre.clear() }
@@ -45,4 +49,7 @@ class SpeechGate(
 
     /** Let everything through for a while (e.g. right after Jarvis asks a question). */
     fun hold() { open = true; quiet = 0 }
+
+    /** Closed until somebody speaks again. */
+    fun shut() { open = false; quiet = 0; pre.clear() }
 }
