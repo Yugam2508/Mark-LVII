@@ -5,3 +5,4 @@
 - "Wake me up tomorrow at 7", said during the day, means 7 in the morning again (it was set for 7 in the evening), on the PC and the phone
 - A used-up Gemini quota is called that, not a billing problem
 - Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change
+- When the voice quota runs out and the backup model fails too, a reminder is still said in its own words, and a question is asked again once the voice is back.

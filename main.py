@@ -759,6 +759,7 @@ class JarvisLive:
         self._rx_deadline          = None
         # The last turn that must not get lost, until the model answers it (see _ask_model).
         self._owed_turns: list[dict] = []
+        self._failed_turns: list[dict] = []      # asked, and the model itself could not be reached
         self._user_last_at = 0.0           # wall clock: their last words here, spoken or typed
         # Tools run beside the receive loop, not inside it (see _run_tool_calls).
         self._session_tg: asyncio.TaskGroup | None = None
@@ -1358,9 +1359,10 @@ class JarvisLive:
     # either gap was gone without a word.
 
     async def _ask_model(self, text: str, plain: str = "", user: bool = False,
-                         wait_s: float = 90.0, again: bool = False) -> bool:
+                         wait_s: float = 90.0, again: dict | None = None) -> bool:
         """Give the model a turn and make sure it gets there: wait out a reconnect, and if
-        the connection dies without an answer, ask once more on the next one.
+        the connection dies without an answer, ask again on the next one (`again` is that
+        turn, asked three times at most).
 
         `plain` is said word for word when there is no model to phrase it (offline).
         False when nothing could take it within `wait_s`."""
@@ -1370,11 +1372,13 @@ class JarvisLive:
             if session is not None:
                 if not user and not self.can_phrase():
                     return bool(plain) and self.say_plain(plain)
-                turn = {"text": text, "plain": plain, "user": user, "at": time.monotonic()}
+                turn = {"text": text, "plain": plain, "user": user, "tries": 1,
+                        "at": time.monotonic()}
+                if again:
+                    turn.update(at=again["at"], tries=again["tries"] + 1)
                 if not user:
                     self._last_app_prompt = time.time()
-                if not again:
-                    self._owed_turns = (self._owed_turns + [turn])[-10:]
+                self._owed_turns = (self._owed_turns + [turn])[-10:]
                 try:
                     await session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
@@ -1389,14 +1393,27 @@ class JarvisLive:
 
     async def _repeat_owed_turns(self) -> None:
         """On a new connection: what the last one took and never answered."""
-        turns, self._owed_turns = self._owed_turns, []
+        # An answer cut off by the drop may have been heard, so those are repeated only once.
+        turns = self._failed_turns + [t for t in self._owed_turns if t["tries"] < 2]
+        self._failed_turns, self._owed_turns = [], []
         for turn in turns:
-            if time.monotonic() - turn["at"] > 300:
+            if time.monotonic() - turn["at"] > 300 or turn["tries"] >= 3:
                 continue
             print(f"[JARVIS] asking again, the last connection never answered: {turn['text'][:80]!r}")
             if turn["user"]:
                 self._note_user(turn["text"])   # the offline matcher answers only the user's words
-            await self._ask_model(turn["text"], turn["plain"], turn["user"], again=True)
+            await self._ask_model(turn["text"], turn["plain"], turn["user"], again=turn)
+
+    def _model_failed(self, line: str) -> str:
+        """The engine could not get an answer and is about to say `line`: what to say instead.
+
+        A reminder has its own words, which need no model. A question is kept for the
+        next connection, as the voice model may be back by then."""
+        turns, self._owed_turns = self._owed_turns, []
+        ready = [t["plain"] for t in turns if t["plain"] and not t["user"]]
+        kept = [t for t in turns if t["user"] or not t["plain"]]
+        self._failed_turns = (self._failed_turns + kept)[-10:]
+        return " ".join(ready + ([line] if not ready or any(t["user"] for t in kept) else []))
 
     def plugin_say(self, instruction: str, plain: str = "") -> None:
         """
@@ -4623,14 +4640,18 @@ class JarvisLive:
         """Out of quota: go back when the voice model answers again, in a pause of the
         conversation; or to the offline plan if the internet goes as well."""
         from core import offline
-        due = time.monotonic() + offline.quota_wait()
+        due, tried_for = time.monotonic() + offline.quota_wait(), None
         while True:
             await asyncio.sleep(offline.WATCH_S)
             if await asyncio.to_thread(offline.confirm_down):
                 self.request_reconnect(reason="the internet is gone")
                 return
             busy = (self._is_speaking or self._turn_open or self._tools_running
+                    or self._rx_deadline is not None    # a turn is out, its answer is not in
                     or time.monotonic() - self._last_user_speech < 20.0)
+            asked = next((t for t in reversed(self._failed_turns) if t["user"]), None)
+            if asked is not tried_for:
+                due, tried_for = 0.0, asked     # the stand-in failed a question: look right away
             if time.monotonic() < due or busy:
                 continue
             if await asyncio.to_thread(_gemini.live_answers):
@@ -4679,6 +4700,7 @@ class JarvisLive:
                                     small_config=self._small_config)
             engine.auto_turn = not self._ptt_enabled
             engine.quick = self._quick_spoken
+            engine.on_failure = self._model_failed
             self._engine = engine
             try:
                 yield engine
@@ -4720,6 +4742,7 @@ class JarvisLive:
         # signal and the detector stays out of the way.
         engine.auto_turn = not self._ptt_enabled
         engine.quick = self._quick_spoken
+        engine.on_failure = self._model_failed
         self._engine = engine
         try:
             yield engine

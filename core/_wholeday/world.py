@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import random
 import socket
 import subprocess
 import sys
@@ -560,13 +561,19 @@ class World:
             print(f"kept for a look: {self.dir}")
 
     def free_port(self) -> int:
+        """Below the ports the system hands out itself, and at random: other days run beside this one."""
         while True:
-            with socket.socket() as s:
-                s.bind(("127.0.0.1", 0))
-                port = s.getsockname()[1]
-            if not {port, port + 1} & set(self._ports):
-                self._ports += [port, port + 1]
-                return port
+            port = random.SystemRandom().randrange(10000, 30000, 2)
+            if port in self._ports:
+                continue
+            try:
+                for p in (port, port + 1):
+                    with socket.socket() as s:
+                        s.bind(("127.0.0.1", p))
+            except OSError:
+                continue
+            self._ports += [port, port + 1]
+            return port
 
     def hub_port(self) -> int:
         return self.hub.port if self.hub else 9

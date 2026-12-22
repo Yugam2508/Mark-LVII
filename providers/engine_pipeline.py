@@ -207,6 +207,7 @@ class PipelineEngine:
         self.auto_turn = False
         self._on_turn_end = None          # set by main.py: what to do on a flush
         self.quick = None                 # set by main.py: async (text) -> a finished answer | None
+        self.on_failure = None            # set by main.py: (failure line) -> what to say instead
         self._vad_floor = _VAD_ABSOLUTE_MIN
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
@@ -860,7 +861,11 @@ class PipelineEngine:
         # sits in THINKING for ever and the stall watchdog reconnects an
         # engine whose only problem was one bad request.
         self._report("the language model", llm, e)
-        await self._emit(Msg.said(_failure_line("the language model", e)))
+        line = _failure_line("the language model", e)
+        said = self.on_failure(line) if self.on_failure is not None else line
+        await self._emit(Msg.said(said))
+        if said != line:                    # a reminder's own words: worth hearing, not only reading
+            await self._speak(said)
         await self._emit(Msg.turn_end())
 
     async def _generate_with(self, llm) -> None:

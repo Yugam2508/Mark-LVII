@@ -78,7 +78,9 @@ def no_pile_up(w: World, pc, before: Counter) -> None:
 def healthy(w: World) -> None:
     """True after any day, whatever happened in it."""
     for pc in w.pcs.values():
-        crashes = [t for t in pc.tracebacks() if not (w.gemini.refused and "exceeded your current quota" in t)]
+        # Out of quota, the stand-in model is out of reach too: nothing outside is, in here.
+        crashes = [t for t in pc.tracebacks() if not (w.gemini.refused and (
+            "exceeded your current quota" in t or "All connection attempts failed" in t))]
         assert not crashes, f"{len(crashes)} tracebacks on {pc.name}, the first:\n{crashes[0]}"
     assert not w.gemini.errors, w.gemini.errors
     assert w.gemini.cut_off == 0, "a conversation was cut off instead of moved to a new connection in time"
@@ -284,13 +286,18 @@ def day_quota(w: World) -> None:
     w.until(9, 20)
     w.gemini.refuse = {"": full}
     w.until(9, 40)
+    assert len(pc.reminded("call the bank")) == 1, pc.shown[-8:]
     assert pc.saw("usage limit") and not pc.saw("billing is the problem"), pc.shown[-8:]
     tries = len(w.gemini.refused)
     w.until(11)
     assert len(w.gemini.refused) - tries < 250, f"{len(w.gemini.refused) - tries} attempts in 80 minutes"
     w.gemini.refuse = {}
     w.minutes(15)
-    assert "I heard" in pc.ask("and now"), pc.shown[-5:]
+    pc.ask("and now")                           # the stand-in may fail this; the voice then answers it
+    w.minutes(2)
+    w.eventually(lambda: [s for _, s in pc.spoken if "I heard" in s and "and now" in s],
+                 "the voice to answer what the stand-in could not")
+    assert "I heard" in pc.ask("still there"), pc.shown[-5:]
     w.minutes(5)
     assert len(pc.reminded("call the bank")) == 1, "the reminder that fell due meanwhile"
 
