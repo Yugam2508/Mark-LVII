@@ -268,7 +268,7 @@ object Hub {
         retry = (retry * 2).coerceAtMost(cap)
     }
 
-    private val tryAgain = Runnable { if (wantConnected && socket == null) openSocket() }
+    private val tryAgain = Runnable { if (wantConnected && socket == null) { PowerLog.tries++; openSocket() } }
     private var nudgedAt = 0L
 
     /** The network changed, the phone was unlocked or Jarvis was opened: look for the PC now, not when the wait is over. */

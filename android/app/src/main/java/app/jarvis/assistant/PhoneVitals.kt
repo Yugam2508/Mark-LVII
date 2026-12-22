@@ -206,7 +206,7 @@ object PhoneVitals {
         parts += "storage ${"%.1f".format(freeGb)} GB free of ${"%.0f".format(totalGb)} GB" + if (freeGb < 3) " — nearly full" else ""
         parts += "RAM ${mem.availMem / 1_000_000} MB free"
         parts += "up ${if (upH >= 48) "${upH / 24} days" else "$upH h"}"
-        return PhoneActions.Result(true, parts.joinToString(", "), JSONObject().put("battery", pct).put("health", healthName)
+        return PhoneActions.Result(true, parts.joinToString(", ") + ". " + PowerLog.words(context) + ".", JSONObject().put("battery", pct).put("health", healthName)
             .put("temp_c", tempC ?: JSONObject.NULL).put("cycles", cycles).put("storage_free_gb", freeGb).put("storage_total_gb", totalGb)
             .put("ram_free_mb", mem.availMem / 1_000_000).put("uptime_h", upH).put("charging", plugged))
     }

@@ -42,8 +42,9 @@ class LinkService : Service() {
     private val display = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> showMusic(false)
-                Intent.ACTION_SCREEN_ON -> { showMusic(true); HudWidget.refresh(c); refresh(c); Hub.nudge(c) }
+                Intent.ACTION_SCREEN_OFF -> { showMusic(false); PowerLog.displayOff(c) }
+                Intent.ACTION_POWER_CONNECTED -> PowerLog.ended(c)
+                Intent.ACTION_SCREEN_ON -> { PowerLog.ended(c); showMusic(true); HudWidget.refresh(c); refresh(c); Hub.nudge(c) }
                 Intent.ACTION_USER_PRESENT -> Hub.nudge(c)
             }
         }
@@ -73,7 +74,7 @@ class LinkService : Service() {
         try {
             registerReceiver(batteryLow, android.content.IntentFilter(Intent.ACTION_BATTERY_LOW))
             watching = true
-            registerReceiver(display, android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) })
+            registerReceiver(display, android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_USER_PRESENT) })
             NowPlaying.listeners += playing
             showMusic(Power.displayOn(this))
             getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
@@ -158,8 +159,8 @@ class LinkService : Service() {
             b.addAction(Notification.Action.Builder(null, "Stop", stop).build())
         } else {
             b.addAction(Notification.Action.Builder(null, "Talk", Quick.talk(this, 10)).build())
-            if (song != null) b.addAction(Notification.Action.Builder(null, if (song.playing) "Pause PC" else "Play PC", Quick.pending(this, 51, "local:music", "Music")).locked(this).build())
-            else b.addAction(Notification.Action.Builder(null, "Focus 60", Quick.pending(this, 50, "Start a 60 minute focus session", "Focus 60")).locked(this).build())
+            if (song != null) b.addAction(Notification.Action.Builder(null, if (song.playing) "Pause PC" else "Play PC", Quick.pending(this, 51, "local:music", "Music")).build())
+            else b.addAction(Notification.Action.Builder(null, "Focus 60", Quick.pending(this, 50, "Start a 60 minute focus session", "Focus 60", unlocks = true)).locked(this).build())
         }
         if (prefs.privateLock) b.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(
             Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.CYAN)
