@@ -34,6 +34,12 @@ class LinkService : Service() {
     }
     private var watching = false
 
+    // Looks for a new build of the app while it isn't on the screen (the Updater decides if a check is due).
+    private val handler = Handler(Looper.getMainLooper())
+    private val updateTick = object : Runnable {
+        override fun run() { Updater.check(this@LinkService); handler.postDelayed(this, 60 * 60 * 1000L) }
+    }
+
     private var micNote = false
     private var lastNote = ""
 
@@ -47,10 +53,12 @@ class LinkService : Service() {
         PhoneVitals.StepWatch.start(this)   // keeps today's step tally right across midnight
         PhoneVitals.ChargeWatch.start(this) // "tell me when the phone is at 80%"
         HomeWatch.start(this)          // home Wi-Fi joined / left -> home routines on the PC
+        handler.postDelayed(updateTick, 60 * 1000L)
     }
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        handler.removeCallbacks(updateTick)
         if (watching) try { unregisterReceiver(batteryLow) } catch (e: Exception) { }
         PhoneVitals.StepWatch.stop(this)
         PhoneVitals.ChargeWatch.stop(this)

@@ -23,7 +23,8 @@ can't happen by an accidental tap. It's also on the lock screen as a notificatio
 
 ## Updates (no cable, no USB debugging)
 Every change to `android/` on `main` is built by GitHub Actions (`.github/workflows/android.yml`) and published
-as a release tagged `android-<build>`. The app checks for one when it opens (at most every six hours) and under
+as a release tagged `android-<build>`. The app checks for one when it comes to the screen, in the background while
+it is linked to your PC (both at most every six hours), and under
 **PROTOCOLS → System update** (*Check now*), shows a notification when one is ready, and installs it with
 Android's own installer. The first time, Android asks you to allow "Install unknown apps" for Jarvis and to
 confirm the update; after Jarvis has updated itself once, Android 12+ lets later updates go straight through.
