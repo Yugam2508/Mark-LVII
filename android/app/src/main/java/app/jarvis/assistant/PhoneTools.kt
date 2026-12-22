@@ -27,7 +27,7 @@ object PhoneTools {
         Tool("recent_calls", "The latest calls: missed, incoming, outgoing.", listOf(i("limit", "How many", false))),
         Tool("texts", "Read the latest SMS messages.", listOf(s("from", "Only from this person", false), i("limit", "How many", false))),
         Tool("notifications", "Read what is in the notifications now, such as WhatsApp messages and emails.", listOf(s("app", "Only from this app", false), i("limit", "How many", false))),
-        Tool("notification_digest", "A summary of what piled up in the notifications, by app.", listOf(b("clear", "Start the next digest from now", false))),
+        Tool("notification_digest", "What did I miss: a short summary of the notifications still waiting, most important first, ready to be read out as it is.", listOf(s("app", "Only from this app", false), b("clear", "Start the next digest from now", false))),
         Tool("reply_notification", "Reply to a message through its notification. The app asks the user to confirm first.", listOf(s("app", "The app, e.g. WhatsApp", false), s("from", "Who it is from"), s("text", "The reply, in the user's words"))),
         Tool("dismiss_notification", "Clear a notification.", listOf(s("app", "The app", false), s("from", "Title or sender", false))),
         Tool("answer_call", "Answer the call that is ringing.", listOf()),
@@ -125,7 +125,7 @@ object PhoneTools {
         when (name) {
             "web_search" -> TextTalk.search(c, a.optString("query"))
             "call", "text", "whatsapp" -> reach(c, name, a)
-            "reply_notification" -> ask("Reply to ${a.optString("from").ifBlank { a.optString("app") }}", a.optString("text")) { PhoneActions.run(c, name, a) }
+            "reply_notification" -> replyTo(c, a)
             "tap" -> if (risky(a.optString("text"))) ask("Tap “${a.optString("text")}”", "In the app open on your phone") { PhoneActions.run(c, name, a) } else of(PhoneActions.run(c, name, a))
             "remote" -> remote(c, a)
             "remotes" -> Prefs(c).irCodes.let { ir -> done(if (ir.length() == 0) "None saved yet" else ir.keys().asSequence().joinToString("; ") { d -> "$d: " + ir.getJSONObject(d).keys().asSequence().joinToString(", ") }) }
@@ -189,6 +189,20 @@ object PhoneTools {
             "call" -> ask("Call $name", shown) { PhoneActions.run(c, "call", args) }
             "text" -> ask("Text $name", "$shown\n“$message”") { PhoneActions.run(c, "text", args) }
             else -> ask("WhatsApp $name", "$shown\n“$message”") { PhoneActions.run(c, "whatsapp", args) }
+        }
+    }
+
+    /** The question names the exact conversation, and a yes answers that notification and no other. */
+    private fun replyTo(c: Context, a: JSONObject): JSONObject {
+        val text = a.optString("text").trim()
+        if (text.isEmpty()) return failed("What should the reply say?")
+        if (!NotifyService.enabled(c)) return failed("Notification access is off. In the Jarvis app menu choose \"Let Jarvis read notifications\".")
+        return when (val p = PhoneActions.whom(a.optString("from"), a.optString("app"))) {
+            is Missed.Pick.One -> ask("Reply to ${Missed.place(p.note)}", "“$text”" + (if (p.note.text.isBlank()) "" else "\nTo: ${Missed.clip(p.note.text)}")) {
+                PhoneActions.run(c, "reply_notification", JSONObject().put("key", p.note.key).put("chat", Missed.chat(p.note.title)).put("text", text))
+            }
+            is Missed.Pick.Many -> failed("Several people match. Ask which: " + p.names.joinToString(", "))
+            is Missed.Pick.None -> failed(p.why + ". A new message can go out with text or whatsapp instead")
         }
     }
 

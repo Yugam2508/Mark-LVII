@@ -1,0 +1,3 @@
+- Ask your phone "What did I miss?", also when the PC is off: missed calls first, then people, then the rest, in a few sentences
+- "Reply to Sarah that I'm on my way" answers her message from the phone after your yes, and the question shows exactly which chat it goes to
+- One-time codes and bank messages are no longer read out or sent from the phone to the PC; Jarvis only says there were some

@@ -169,6 +169,12 @@ PROTOCOLS to show GRANTED.
   (or see SYSTEMS → *This phone*): it measures the drop with the screen off, with and without Jarvis listening.
 - **Smartwatch**: those answers are ordinary notifications, so a paired watch mirrors them; on Wear OS the Ask box
   takes your voice. PROTOCOLS → *Replies to lock screen & watch* sends every answer there while the app is closed.
+- **"What did I miss?"** (typed or spoken, without the PC): missed calls first, then people, then the rest, in a few
+  sentences. With the PC linked, the PC reads the same list, without the private ones, and sums it up. What you have read or cleared isn't repeated. "What did I miss on WhatsApp?" keeps to one app.
+- **"Reply to Sarah that I'm on my way"**: goes through the notification's own Reply button after your yes. The question names
+  the person or the group and the app. If two people match, Jarvis asks which one. Needs Notification access.
+- **One-time codes and bank messages** are never read out, remembered or sent to the PC. Jarvis only says that there were
+  some. It goes by wording, so a message that merely looks like one may be left out too. The rules are in `Missed.kt`.
 - **Notification digest**: SYSTEMS → *Signal intercepts*, a notification with *Brief me* / *Clear*, and the PC can
   ask for it ("what's on my phone?"). Needs Notification access.
 - **Automation triggers**: PROTOCOLS → *Automation triggers*. At a time ("weekdays 07:30" → "Show me my day") or on
