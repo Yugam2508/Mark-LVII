@@ -147,6 +147,7 @@ while (@(Get-RunningJarvis).Count) {
 
 $config = Join-Path $Dir "config/api_keys.json"
 $isLaptop = $false
+$isHub = $false
 if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) {
     $isLaptop = @(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue).Count -gt 0
 }
@@ -154,7 +155,10 @@ if (-not $CodeOnly) {
     if (-not $WithTailscale -and -not (Find-Tailscale)) {
         $WithTailscale = Ask "Install Tailscale, so your phone can use JARVIS away from home?" $false
     }
-    if (-not $Hub -and -not $update -and -not $isLaptop) {
+    if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
+        $isHub = [bool](Get-ScheduledTask -TaskName "JARVIS hub watchdog" -ErrorAction SilentlyContinue)   # made by hub-setup.ps1
+    }
+    if (-not $Hub -and -not $isHub -and -not $isLaptop) {
         $Hub = Ask "Will this PC stay on all day, as the hub your phone and laptop talk to?" $false
     }
     # hub-setup.ps1 connects the shared memory itself.
@@ -296,7 +300,7 @@ if (-not (Test-Path $config)) {
 }
 Write-Host " In Jarvis: F1 shows everything you can say, Ctrl+K every command."
 Write-Host " Later updates: say `"update yourself`", or run this same command again."
-if (-not $isLaptop) {
+if (-not $isLaptop -and -not $isHub) {
     Write-Host " Should this PC stay on as the hub? With Jarvis closed, run:"
     Write-Host "     powershell -ExecutionPolicy Bypass -File `"$Dir\hub-setup.ps1`""
 }
