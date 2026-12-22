@@ -4,6 +4,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -289,7 +290,11 @@ def reminder(
     response=None,
     player=None,
     session_memory=None,
+    undo_out: list | None = None,
 ) -> str:
+    """`undo_out`, when given, receives one function per part that was set up, each
+    taking that part away again. Without it, saying "undo" cancels the reminder."""
+    mine: list = [] if undo_out is None else undo_out
 
     date_str = parameters.get("date", "").strip()
     time_str = parameters.get("time", "").strip()
@@ -308,7 +313,9 @@ def reminder(
 
     os_name    = _get_os()
     safe_msg   = _sanitise(message)
-    task_name  = f"JARVISReminder_{target_dt.strftime('%Y%m%d_%H%M%S')}"
+    # The random end keeps two reminders for the same minute apart: with the time
+    # alone, the second one silently replaced the first.
+    task_name  = f"JARVISReminder_{target_dt.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
 
     # The phone copy is made first and independently: if this machine's
     # scheduler fails, the reminder still reaches the phone, and the other way
@@ -316,7 +323,9 @@ def reminder(
     phone = _mirror_to_cloud(message, target_dt)
     # The assistant also says it aloud at that moment when it is running — a
     # routine (core/routines), independent of the system notification below.
-    phone += _add_spoken_routine(message, target_dt)
+    phone += _add_spoken_routine(message, target_dt, mine)
+    if undo_out is None and mine:
+        _offer_undo(mine)
 
     try:
         script_path = _write_notify_script(task_name, safe_msg, os_name)
@@ -337,6 +346,9 @@ def reminder(
 
     if not job_id:
         return f"I couldn't register the reminder with the system scheduler.{phone}"
+    mine.append(lambda: _unschedule(os_name, job_id, script_path))
+    if undo_out is None and len(mine) == 1:
+        _offer_undo(mine)
 
     if player:
         player.write_log(f"[Reminder] ✅ {date_str} {time_str} — {safe_msg[:40]}")
@@ -345,15 +357,49 @@ def reminder(
     return f"Reminder set for {friendly_time}.{phone}"
 
 
-def _add_spoken_routine(message: str, target_dt: datetime) -> str:
+def _offer_undo(parts: list) -> None:
+    def cancel() -> str:
+        for part in list(parts):
+            part()
+        return "The reminder is cancelled on this computer."
+    try:
+        from core.undo import push_undo
+        push_undo("the reminder", cancel)
+    except Exception as e:
+        print(f"[Reminder] undo not offered: {e}")
+
+
+def _unschedule(os_name: str, job_id: str, script_path: Path) -> None:
+    """Take one reminder off the system scheduler. The script goes first: without it a
+    job that could not be removed has nothing to show."""
+    script_path.unlink(missing_ok=True)
+    if os_name == "windows":
+        cmd = ["schtasks", "/Delete", "/TN", job_id, "/F"]
+    elif os_name == "mac":
+        plist = Path.home() / "Library" / "LaunchAgents" / f"{job_id}.plist"
+        cmd = ["launchctl", "unload", str(plist)]
+    elif shutil.which("systemctl"):
+        cmd = ["systemctl", "--user", "stop", f"{job_id}.timer"]
+    else:
+        return
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **_CNW)
+    if r.returncode != 0:
+        print(f"[Reminder] not removed from the scheduler: {(r.stderr or r.stdout).strip()}")
+    if os_name == "mac":
+        plist.unlink(missing_ok=True)
+
+
+def _add_spoken_routine(message: str, target_dt: datetime, undo_out: list | None = None) -> str:
     try:
         from core.routines import desktop
         eng = desktop.engine()
         if eng is None:
             return ""
-        eng.add(name=message[:60] or "Reminder", kind="say", text=message,
-                trigger={"type": "time", "rule": {"type": "once", "at_ts": target_dt.timestamp()}},
-                source="reminder")
+        made = eng.add(name=message[:60] or "Reminder", kind="say", text=message,
+                       trigger={"type": "time", "rule": {"type": "once", "at_ts": target_dt.timestamp()}},
+                       source="reminder")
+        if undo_out is not None:
+            undo_out.append(lambda: eng.remove(made["id"]))
         return " It will also be said aloud at that time while the assistant is running."
     except Exception as e:
         print(f"[Reminder] spoken copy not set: {e}")
