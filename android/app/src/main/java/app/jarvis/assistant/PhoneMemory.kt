@@ -43,7 +43,8 @@ object PhoneMemory {
     fun message(c: Context): String = use(c) { b ->
         val turns = JSONArray()
         val fresh = Solo.unsentTurns()
-        fresh.forEach { (who, text) -> turns.put(JSONObject().put("who", who).put("text", text.take(500))) }
+        val now = System.currentTimeMillis()
+        fresh.forEach { turns.put(JSONObject().put("who", it.who).put("text", it.text.take(500)).put("ago", (now - it.at).coerceAtLeast(0) / 1000)) }
         JSONObject().put("type", "phone_memory").put("changes", b.outbox).put("last", b.nextId - 1).put("turns", turns)
             .also { o -> PhoneLists.use(c) { l -> o.put("list_changes", l.outbox).put("list_last", l.nextId - 1) } }.toString()
     }

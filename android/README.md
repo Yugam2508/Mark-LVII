@@ -70,7 +70,12 @@ One Jarvis, not two. While the app is paired and listening:
 - Pairs with a PC (address + the key from **Remote Control**), and remembers the phone.
 - The MK HUD above: the core, the conversation (long-press to copy it), a box to type in, and a press-and-hold
   ring when something you asked for needs your OK (also as a lock-screen notification).
-- **Share → Jarvis (to my PC)** from any app: text goes on the PC clipboard, links open on the PC.
+- **Share → Jarvis (to my PC)** from any app: text goes on the PC clipboard, links open on the PC, and photos,
+  documents and any other files (up to 500 MB each) land in its uploads folder. They wait on the phone until the PC is there.
+- **From the PC**: "send that to my phone" saves the file in Download/Jarvis; a notification opens it.
+- **SYSTEMS → Now playing**: what the PC and the phone are playing, with buttons. The phone's own players need notification access.
+- **Carry on here / at the PC**: "carry on on my phone" moves the talk here (one tap when the app is closed, because Android
+  keeps the microphone closed for apps in the background); **Carry on at PC** moves it back.
 - Replies are Jarvis's own voice, played on the phone (see above), and shown as text.
 - Registers as an assistant: Settings → Apps → Default apps → **Digital assistant app** → Jarvis.
   Long-press power (or your assist gesture) then opens it over whatever you're doing and starts listening.

@@ -167,7 +167,7 @@ class DayTest {
         val l = TurnLog(); val t = 1_000_000_000L
         l.add("user", "hi", t); l.add("jarvis", "Evening.", t + 1000); l.sent(1); l.add("user", "bin day?", t + 2000)
         val back = TurnLog.fromJson(l.toJson())
-        assertEquals(listOf("jarvis" to "Evening.", "user" to "bin day?"), back.unsent())
+        assertEquals(listOf("jarvis" to t + 1000, "user" to t + 2000), back.unsent().map { it.who to it.at })
         assertEquals(3, back.recent(12, t + 60_000).size); assertEquals(listOf("user" to "bin day?"), back.recent(1, t + 60_000))
         assertTrue(back.recent(12, t + TurnLog.FRESH_MS + 5000).isEmpty())
         back.sent(9); assertTrue(back.unsent().isEmpty())

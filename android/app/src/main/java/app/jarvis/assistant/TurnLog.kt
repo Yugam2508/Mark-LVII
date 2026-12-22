@@ -20,7 +20,7 @@ class TurnLog {
         unsent = minOf(unsent, lines.size)
     }
 
-    fun unsent(): List<Pair<String, String>> = lines.takeLast(unsent).map { it.who to it.text }
+    fun unsent(): List<Line> = lines.takeLast(unsent)
 
     /** The PC has the oldest [n] of the lines it was missing. */
     fun sent(n: Int) { unsent = (unsent - n).coerceIn(0, lines.size) }

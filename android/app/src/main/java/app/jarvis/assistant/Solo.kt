@@ -57,7 +57,7 @@ object Solo {
     fun note(text: String) = Hub.publish(Protocol.Event.Card("", text, "notice"))
 
     /** Said here while the PC was away: it gets them when the link is back, so it can carry on. */
-    fun unsentTurns(): List<Pair<String, String>> = turns { it.unsent() }
+    fun unsentTurns(): List<TurnLog.Line> = turns { it.unsent() }
     fun turnsSent(n: Int) = turns(change = true) { it.sent(n) }
 
     // ── typed text and commands ──────────────────────────────────────────────
@@ -139,7 +139,7 @@ object Solo {
 
         companion object {
             /** Tools that bring in text somebody else wrote. */
-            val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "calendar", "my_day", "look_at_photo", "pc_conversation")
+            val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "now_playing", "calendar", "my_day", "look_at_photo", "pc_conversation")
             val ACTS = setOf("open_url", "trigger_add", "trigger_remove", "calendar_add", "reminder_remove", "leave_for_pc", "remember", "forget", "save_remote", "dismiss_notification", "dnd", "ringer")
             val HANDS = setOf("tap", "type_text")
         }

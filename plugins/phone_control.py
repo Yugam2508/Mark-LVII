@@ -31,6 +31,11 @@ def _dashboard():
 
 def phone(action: str, args: dict | None = None, timeout: float = 25.0) -> dict:
     d = _dashboard()
+    if d is None or not getattr(d, "phone_info", lambda: True)():   # no phone here: the hub's phone can do the home things
+        from core.home import link
+        r = link.phone(action, args or {}, timeout)
+        if r is not None:
+            return r
     if d is None:
         raise RuntimeError("the phone link isn't running — turn on Remote Control in Jarvis")
     return d.call_phone_sync(action, args or {}, timeout)

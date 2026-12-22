@@ -27,6 +27,7 @@ import time
 from datetime import datetime
 
 from core.home import alexa as A
+from core.home import link
 from core.home import presence as P
 from core.home import runner
 from core.home import store
@@ -131,10 +132,21 @@ def run_routine(name: str, source: str = "voice", host_factory=None, wait: float
     """Start a routine in the background. Returns {ok, name, results?, error?}.
 
     With `wait`, waits that long for it to finish so a voice reply can say how it went.
+
+    With another computer as the hub, its version of the routine runs, but here: "lock the pc" is about the
+    PC you are at, while the AC, remotes and phone steps go through the hub by themselves (core/home/link.py).
     """
+    shared = link.routine(name) if source in ("voice", "manual") else None
+    if shared is not None and not shared.get("found"):
+        return {"ok": False, "error": f"no home routine called '{name}'", "have": shared.get("have") or []}
     with _lock:
         routines = store.load()
-        k = store.find(name, routines)
+        if shared is not None:
+            k = str(shared["name"])
+            routines[k] = {**shared["routine"], "from_hub": True}
+            store.save(routines)                # so it still works here by name when the hub is away
+        else:
+            k = store.find(name, routines)
         if k is None:
             k2 = store.key(name)
             tpl = store.from_template(k2)
@@ -163,12 +175,9 @@ def run_routine(name: str, source: str = "voice", host_factory=None, wait: float
             res += [{"text": t, "ok": False, "note": "skipped: the phone (the AC remote) isn't in the room"}
                     for t in skipped]
             box["results"] = res
-            with _lock:
-                d = store.load()
-                if k in d:
-                    d[k].update(runs=int(d[k].get("runs") or 0) + 1, last_run=time.time(),
-                                last_source=source, last_results=res)
-                    store.save(d)
+            record_run(k, source, res)
+            if shared is not None:
+                link.ran(k, source, res)
             text = runner.summary(k, res)
             _log("[Home] " + text)
             try:
@@ -191,6 +200,29 @@ def run_routine(name: str, source: str = "voice", host_factory=None, wait: float
     if skipped:
         out["skipped"] = skipped
     return out
+
+
+def record_run(name: str, source: str, results: list) -> None:
+    with _lock:
+        d = store.load()
+        if name not in d:
+            tpl = store.from_template(name)
+            if tpl is None:
+                return
+            d[name] = tpl
+        d[name].update(runs=int(d[name].get("runs") or 0) + 1, last_run=time.time(),
+                       last_source=source, last_results=results)
+        store.save(d)
+
+
+def running() -> list[str]:
+    with _lock:
+        return sorted(_running)
+
+
+def next_run(name: str) -> float | None:
+    """When the timed run of a routine is next due (epoch), or None."""
+    return _next.get(name) or None
 
 
 def cancel(name: str = "") -> list[str]:
@@ -228,7 +260,10 @@ def on_network(wifi: bool, ip: str) -> str:
 
 
 def _fire_presence(event: str) -> None:
-    for k in store.by_presence(event, store.load()):
+    routines = store.load()
+    for k in store.by_presence(event, routines):
+        if routines[k].get("from_hub"):         # the hub's own copy is the one that starts by itself
+            continue
         run_routine(k, source=event)
 
 
@@ -269,7 +304,7 @@ def tick(now: float | None = None) -> None:
     routines = store.load()
     dt = datetime.fromtimestamp(now).astimezone()
     for k, r in routines.items():
-        if not r.get("enabled", True) or not r.get("at"):
+        if not r.get("enabled", True) or not r.get("at") or r.get("from_hub"):
             _next.pop(k, None)
             continue
         due = _next.get(k)

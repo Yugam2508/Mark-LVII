@@ -4,11 +4,12 @@ core/phone_brain.py — what this PC and a phone that can answer by itself tell 
 The phone app talks to Gemini on its own while no PC is reachable (android/, Solo.kt). Each time its link
 comes up, and whenever it learns something while linked, it sends:
 
-    {"type": "phone_memory", "changes": [{"id", "op": "set"|"del", "cat", "key", "value"}], "last": id,
-     "turns": [{"who": "user"|"jarvis", "text"}]}
+    {"type": "phone_memory", "changes": [{"id", "op": "set"|"del", "cat", "key", "value", "updated", "at"}], "last": id,
+     "turns": [{"who": "user"|"jarvis", "text", "ago": seconds since it was said, optional}]}
 
 and exchange() answers with this PC's memory now ("memory"), how far it has heard the phone ("ack", "turns"),
 the voice in use, and the IR remote codes, so the phone knows the same things and can run the same remotes.
+A change carries the time it was made, so one from days ago doesn't undo what this PC heard since (memory/facts.py).
 API keys are never part of the answer. A change may arrive twice (the answer was lost); applying it again
 changes nothing.
 
@@ -19,7 +20,8 @@ plugins/shopping_list.py keeps them), and "city" tells the phone where the weath
 While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
 is up to date when this PC is switched off.
 
-The turns go into the conversation log and are left as a hand-off (core/handoff.py), so "where were we?" works here.
+The turns go into the conversation log, are left as a hand-off (core/handoff.py), and recent ones go into the
+conversation that is running here, so it simply carries on.
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ from memory import memory_manager as mm
 
 SHARED = ("core_self", "core_user", "identity", "preferences", "projects", "relationships", "wishes", "notes")
 MAX_CHANGES = 500
+_last_lines: list = []
 
 
 def _apply(changes) -> int:
@@ -45,24 +48,42 @@ def _apply(changes) -> int:
             mm.forget(key, cat)
             done += 1
         elif str(c.get("value") or "").strip():
-            mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone"}}})
+            mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone",
+                                          "updated": c.get("updated"), "at": c.get("at")}}})
             done += 1
     return done
 
 
 def _turns(turns) -> int:
-    kept = [(("user" if t.get("who") == "user" else "jarvis"), str(t.get("text") or "")[:500].strip())
+    kept = [(("user" if t.get("who") == "user" else "jarvis"), " ".join(str(t.get("text") or "")[:500].split()))
             for t in (turns if isinstance(turns, list) else [])[:40] if isinstance(t, dict)]
     lines = [(w, t) for w, t in kept if t]
-    if lines:
+    global _last_lines
+    again, _last_lines = lines == _last_lines, lines or _last_lines
+    if lines and not again:                # the same batch twice: only our answer got lost
         try:
             from core import handoff, transcript
             for who, text in lines:
                 transcript.append("You (on the phone)" if who == "user" else "Jarvis (on the phone)", text)
-            handoff.publish([f"{'User' if w == 'user' else 'Jarvis'}: {t}" for w, t in lines], name="phone")
+            said = [f"{'User' if w == 'user' else 'Jarvis'}: {t}" for w, t in lines]
+            ago = _ago(turns)
+            handoff.publish(said, name="phone", at=time.time() - ago)
+            if ago < handoff.FRESH_SECONDS:
+                from core import addons
+                a = addons.assistant()
+                if a is not None and hasattr(a, "heard_on_phone"):
+                    a.heard_on_phone(said)
         except Exception as e:
             print(f"[Phone] conversation from the phone not logged: {e}")
     return len(turns) if isinstance(turns, list) else 0
+
+
+def _ago(turns: list) -> float:
+    """Seconds since the newest line was said; an app that doesn't tell counts as just now."""
+    try:
+        return max(0.0, float(turns[-1].get("ago") or 0))
+    except (TypeError, ValueError, AttributeError, IndexError):
+        return 0.0
 
 
 def _ir() -> dict:
