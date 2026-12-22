@@ -76,13 +76,24 @@ _lock = threading.Lock()
 # confirm anything. Only speech that arrives after the banner went up counts.
 _YES = re.compile(r"\b(confirm(?:ed)?|yes,? (?:send|do|go|confirm|please)|send it|go ahead|do it|"
                   r"approved?|that'?s fine|ship it)\b", re.I)
-_NO = re.compile(r"\b(cancel|don'?t|do not|no,? (?:don'?t|stop|cancel|wait)|stop|abort|never ?mind)\b", re.I)
+_NO = re.compile(r"\b(cancel|don'?t|do not|no,? (?:don'?t|stop|cancel|wait)|stop|abort|wait|never ?mind)\b", re.I)
 # "I'll confirm with her first" and "why would you do it" are not a yes.
 _NOT_YET = re.compile(r"\b(?:i'?ll|i will|let me|need to|have to|going to|gonna|did (?:you|i)|should i|why would (?:you|i))\s+"
                       r"(?:just |also )?(?:confirm|send it|do it|go ahead|approve)\b", re.I)
 _SHORT_YES = re.compile(r"^\W*(yes|yeah|yep|yup|sure|ok(?:ay)?)\W*(?:please\W*)?$", re.I)
 _SHORT_NO = re.compile(r"^\W*(no|nope|nah)\W*$", re.I)
+# "No, send it to Mum instead"
+_NO_FIRST = re.compile(r"^\W*(?:no|nope|nah)\b(?!\s*(?:problem|worries|objection|issue))", re.I)
+# "Send it to Mum instead" or "go ahead, but tomorrow" asks for something other than what is on screen.
+_CHANGED = re.compile(r"\b(?:instead|but|rather|later|tomorrow|tonight|after|before|until|unless|once|when|if|first|change|"
+                      r"(?:send|do) it (?:at|in|on))\b", re.I)
 _heard: list = []
+_heard_at = 0.0
+_heard_n = 0                 # which piece was last: two can share one tick of the Windows clock
+# A yes counts once they have finished: "send it" may go on as "to Mum instead". A no counts at once.
+DONE_S = 0.9
+MAX_WAIT_S = 8.0             # a microphone that never falls silent (music, a fan) can't hold a yes up for ever
+NEW_SENTENCE_S = 2.5         # what was said before a pause this long is not part of the answer
 
 # Set once at startup by main.py. Signature: (title, detail) -> None for show,
 # and () -> None for hide. Both are marshalled onto the Qt thread by the UI.
@@ -167,8 +178,10 @@ def verdict(text: str) -> Optional[bool]:
     t = (text or "").strip()
     if not t:
         return None
-    if _NO.search(t) or _SHORT_NO.match(t):
+    if _NO.search(t) or _SHORT_NO.match(t) or _NO_FIRST.match(t):
         return False
+    if _CHANGED.search(t):
+        return None
     t = _NOT_YET.sub(" ", t)
     if _YES.search(t) or _SHORT_YES.match(t):
         return True
@@ -176,8 +189,9 @@ def verdict(text: str) -> Optional[bool]:
 
 
 def hear(piece: str) -> Optional[bool]:
-    """A piece of the USER's transcribed speech. Resolves the waiting confirmation
-    when it is a clear yes or no; returns the verdict, or None."""
+    """A piece of the USER's transcribed speech. A clear no cancels the waiting confirmation at once,
+    a clear yes confirms it when nothing more follows. Returns the verdict so far, or None."""
+    global _heard_at, _heard_n
     if not piece or not voice_enabled():
         return None
     try:
@@ -192,13 +206,49 @@ def hear(piece: str) -> Optional[bool]:
             return None
         if time.monotonic() - p.at > TIMEOUT_SECONDS:
             return None
-    _heard.append(piece)
-    answer = verdict(" ".join(_heard[-12:]))
-    if answer is not None:
-        _log(f"SYS: Heard '{' '.join(_heard[-12:]).strip()}' — {'confirming' if answer else 'cancelling'}.")
+        now = time.monotonic()
+        if now - _heard_at > NEW_SENTENCE_S:
+            _heard.clear()
+        _heard_at = now
+        _heard_n += 1
+        nth = _heard_n
+        _heard.append(piece)
+        text = " ".join(_heard)[-600:].strip()
+    answer = verdict(text)
+    if answer is False:
+        _log(f"SYS: Heard '{text}' — cancelling.")
         _heard.clear()
-        resolve(answer)
+        resolve(False, only=p)
+    elif answer:
+        _when_finished(p, nth, now + MAX_WAIT_S)
     return answer
+
+
+def _when_finished(p: _Pending, nth: int, latest: float) -> None:
+    """Confirm `p` once DONE_S has passed since the `nth` piece without another word."""
+    def judge() -> None:
+        with _lock:
+            if _pending is not p or p.editing or _heard_n != nth:
+                return                     # answered, replaced, or they went on: that piece has its own timer
+            text = " ".join(_heard)[-600:].strip()
+        if _still_talking() and time.monotonic() < latest:
+            _when_finished(p, nth, latest)      # the words are a moment behind the voice
+            return
+        _log(f"SYS: Heard '{text}' — confirming.")
+        _heard.clear()
+        resolve(True, only=p)
+    t = threading.Timer(DONE_S, judge)
+    t.daemon = True
+    t.start()
+
+
+def _still_talking() -> bool:
+    try:
+        from core import addons
+        fn = getattr(addons.assistant(), "_user_talking", None)
+        return bool(fn()) if callable(fn) else False
+    except Exception:
+        return False
 
 
 def pending_fields() -> list:
@@ -219,9 +269,9 @@ def begin_edit() -> None:
             _pending.at = time.monotonic()
 
 
-def resolve(accepted: bool, values: Optional[dict] = None) -> None:
+def resolve(accepted: bool, values: Optional[dict] = None, only: Optional[_Pending] = None) -> None:
     """Called by the UI when the user presses CONFIRM or CANCEL. `values` holds
-    the edited fields when the person used EDIT.
+    the edited fields when the person used EDIT. `only` answers that one question and no other.
 
     Runs the stored callable on a worker thread — this is invoked from the Qt
     thread, and shutting the machine down from inside a button handler would
@@ -229,6 +279,8 @@ def resolve(accepted: bool, values: Optional[dict] = None) -> None:
     global _pending
 
     with _lock:
+        if only is not None and _pending is not only:
+            return
         p, _pending = _pending, None
 
     if _hide_cb:

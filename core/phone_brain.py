@@ -36,6 +36,12 @@ MAX_CHANGES = 500
 _last_lines: list = []
 
 
+def _at(change: dict) -> float:
+    """When the phone made a change (epoch seconds); 0 from an app that doesn't tell."""
+    at = change.get("at")
+    return float(at) if isinstance(at, (int, float)) else 0.0
+
+
 def _apply(changes) -> int:
     done = 0
     for c in (changes if isinstance(changes, list) else [])[:MAX_CHANGES]:
@@ -45,7 +51,7 @@ def _apply(changes) -> int:
         if cat not in SHARED or not key:
             continue
         if c.get("op") == "del":
-            mm.forget(key, cat)
+            mm.forget(key, cat, _at(c))
             done += 1
         elif str(c.get("value") or "").strip():
             mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone",

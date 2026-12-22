@@ -112,10 +112,14 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         refresh()
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); Hub.add(this); tick() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Hub.add(this) }
     override fun onDetachedFromWindow() { Hub.remove(this); super.onDetachedFromWindow() }
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        removeCallbacks(tick); if (isVisible) post(tick)
+    }
 
-    private fun tick() { refresh(); postDelayed({ if (isAttachedToWindow) tick() }, 2000) }
+    private val tick: Runnable = object : Runnable { override fun run() { refresh(); postDelayed(this, 2000) } }
 
     override fun onConnection(connected: Boolean, detail: String) { shell?.setLink(connected); refresh() }
     override fun onEvent(event: Protocol.Event) { if (event !is Protocol.Event.PhoneAction) refresh() }
@@ -213,7 +217,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
                 p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
                 p.typeface = Hud.thin; p.textSize = Hud.dp(context, 17f); p.color = Hud.TEXT; p.letterSpacing = 0f
                 c.drawText(g.text, x, y + Hud.dp(context, 6f), p)
-                p.typeface = Hud.mono; p.textSize = Hud.dp(context, 7.5f); p.color = Hud.alpha(g.color, 0.85f); p.letterSpacing = 0.2f
+                p.typeface = Hud.mono; p.textSize = Hud.dp(context, Hud.small(7.5f)); p.color = Hud.alpha(g.color, 0.85f); p.letterSpacing = Hud.track(0.2f)
                 c.drawText(g.name, x, y + r + Hud.dp(context, 15f), p)
             }
         }
@@ -244,9 +248,8 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val hex = Path()
         private val dash = android.graphics.DashPathEffect(floatArrayOf(6f, 8f), 0f)
-        private val ticker = object : Runnable { override fun run() { t += 0.016f; invalidate(); postOnAnimation(this) } }
-        override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(ticker) }
-        override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+        private val ticker = Ticker(this, busy = { false }) { dt -> t += dt }
+        override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
         override fun onDraw(c: Canvas) {
             val d = Hud.dp(context, 1f); val y = height * 0.4f; val r = 15 * d
@@ -273,10 +276,10 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
                 p.style = Paint.Style.FILL; p.color = Hud.alpha(col, 0.12f + 0.08f * sin(t * 3 + i)); c.drawPath(hex, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.2f; p.color = Hud.alpha(col, 0.9f); c.drawPath(hex, p)
                 p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.typeface = Hud.mono; p.letterSpacing = 0.15f
-                p.textSize = 7.5f * d; p.color = Hud.ICE; c.drawText(names[i], xs[i], y + r + 13 * d, p)
-                p.color = Hud.FAINT; c.drawText(subs[i].uppercase(), xs[i], y + r + 23 * d, p)
+                p.textSize = Hud.small(7.5f) * d; p.color = Hud.ICE; c.drawText(names[i], xs[i], y + r + 14 * d, p)
+                p.color = Hud.FAINT; c.drawText(subs[i].uppercase(), xs[i], y + r + 27 * d, p)
             }
-            if (linked) { p.color = Hud.GREEN; p.textSize = 7 * d; c.drawText("E2E ENCRYPTED", (xs[1] + xs[2]) / 2, y - 9 * d, p) }
+            if (linked) { p.color = Hud.GREEN; p.textSize = Hud.small(7f) * d; c.drawText("E2E ENCRYPTED", (xs[1] + xs[2]) / 2, y - 9 * d, p) }
         }
     }
 
