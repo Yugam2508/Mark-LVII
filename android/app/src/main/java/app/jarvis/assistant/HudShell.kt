@@ -67,7 +67,7 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
                 .forEachIndexed { i, (name, glyph) ->
                     val tab = NavTab(context, name, glyph).apply { setOnClickListener { onTab?.invoke(i) } }
                     tabs += tab
-                    nav.addView(tab, LinearLayout.LayoutParams(0, Hud.dpi(context, 50), 1f).apply {
+                    nav.addView(tab, LinearLayout.LayoutParams(0, Hud.dpi(context, 54), 1f).apply {
                         if (i > 0) marginStart = Hud.dpi(context, 6)
                     })
                 }
@@ -121,7 +121,7 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
     /** One tab of the bottom rail, with its own little line-drawn glyph. */
     class NavTab(context: Context, private val name: String, private val glyph: Int) : View(context) {
         var active = false
-            set(v) { field = v; invalidate() }
+            set(v) { field = v; isSelected = v; invalidate() }        // selected: a screen reader says which tab is open
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
         private val r = RectF()
@@ -161,7 +161,7 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
                     path.quadTo(gx + s * 0.8f, gy + s * 0.8f, gx, gy + s); path.quadTo(gx - s * 0.8f, gy + s * 0.8f, gx - s, gy + s * 0.1f)
                     path.lineTo(gx - s, gy - s * 0.6f); path.close(); c.drawPath(path, p) }
             }
-            p.style = Paint.Style.FILL; p.typeface = Hud.mono; p.textSize = Hud.dp(context, 7.5f); p.letterSpacing = 0.24f
+            p.style = Paint.Style.FILL; p.typeface = Hud.mono; p.textSize = Hud.dp(context, minOf(Hud.small(7.5f), 11.5f)); p.letterSpacing = Hud.track(0.24f)
             p.textAlign = Paint.Align.CENTER
             c.drawText(name, width / 2f, height * 0.82f, p)
         }

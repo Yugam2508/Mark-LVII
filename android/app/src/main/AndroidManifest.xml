@@ -167,6 +167,27 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".AskTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_jarvis"
+            android:label="Ask Jarvis"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- A box to type to Jarvis over any app: the widget's TYPE button, the Ask tile and the launcher shortcut -->
+        <activity
+            android:name=".AskActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Jarvis.Ask"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
         <!-- "Share → Jarvis" from any app sends text and links to the PC -->
         <activity
             android:name=".ShareActivity"

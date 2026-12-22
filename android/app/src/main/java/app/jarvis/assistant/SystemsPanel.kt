@@ -211,7 +211,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
                 p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
                 p.typeface = Hud.thin; p.textSize = Hud.dp(context, 17f); p.color = Hud.TEXT; p.letterSpacing = 0f
                 c.drawText(g.text, x, y + Hud.dp(context, 6f), p)
-                p.typeface = Hud.mono; p.textSize = Hud.dp(context, 7.5f); p.color = Hud.alpha(g.color, 0.85f); p.letterSpacing = 0.2f
+                p.typeface = Hud.mono; p.textSize = Hud.dp(context, Hud.small(7.5f)); p.color = Hud.alpha(g.color, 0.85f); p.letterSpacing = Hud.track(0.2f)
                 c.drawText(g.name, x, y + r + Hud.dp(context, 15f), p)
             }
         }
@@ -270,10 +270,10 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
                 p.style = Paint.Style.FILL; p.color = Hud.alpha(col, 0.12f + 0.08f * sin(t * 3 + i)); c.drawPath(hex, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.2f; p.color = Hud.alpha(col, 0.9f); c.drawPath(hex, p)
                 p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.typeface = Hud.mono; p.letterSpacing = 0.15f
-                p.textSize = 7.5f * d; p.color = Hud.ICE; c.drawText(names[i], xs[i], y + r + 13 * d, p)
-                p.color = Hud.FAINT; c.drawText(subs[i].uppercase(), xs[i], y + r + 23 * d, p)
+                p.textSize = Hud.small(7.5f) * d; p.color = Hud.ICE; c.drawText(names[i], xs[i], y + r + 14 * d, p)
+                p.color = Hud.FAINT; c.drawText(subs[i].uppercase(), xs[i], y + r + 27 * d, p)
             }
-            if (linked) { p.color = Hud.GREEN; p.textSize = 7 * d; c.drawText("E2E ENCRYPTED", (xs[1] + xs[2]) / 2, y - 9 * d, p) }
+            if (linked) { p.color = Hud.GREEN; p.textSize = Hud.small(7f) * d; c.drawText("E2E ENCRYPTED", (xs[1] + xs[2]) / 2, y - 9 * d, p) }
         }
     }
 

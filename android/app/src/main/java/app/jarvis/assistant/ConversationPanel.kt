@@ -88,7 +88,7 @@ class ConversationPanel(
         // the hologram with its four readouts
         val stage = FrameLayout(context).apply { clipChildren = false }
         stage.addView(holo, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val sw = Hud.dpi(context, 112); val sh = Hud.dpi(context, 62)
+        val sw = Hud.dpi(context, if (Hud.size == 2) 140 else 128); val sh = Hud.dpi(context, if (Hud.size == 2) 78 else 70)
         stage.addView(satLoad, FrameLayout.LayoutParams(sw, sh, Gravity.TOP or Gravity.START))
         stage.addView(satPower, FrameLayout.LayoutParams(sw, sh, Gravity.TOP or Gravity.END))
         stage.addView(satVoice, FrameLayout.LayoutParams(sw, sh, Gravity.BOTTOM or Gravity.START))
@@ -222,7 +222,7 @@ class ConversationPanel(
         satLink.set(if (solo) "SOLO" else if (connected) "ON" else "OFF", when {
             solo -> if (connected) "PHONE BRAIN · PC UP" else "PHONE BRAIN"
             connected -> "TAILSCALE · PC"
-            vpnOff -> "TAP: TAILSCALE OFF"
+            vpnOff -> "TAILSCALE IS OFF"
             else -> detail.uppercase().take(22)
         })
         shell?.setLink(connected)
@@ -306,7 +306,7 @@ class ConversationPanel(
                     !LiveAudio.running -> "TAP THE CORE"
                     LiveAudio.muted -> "TAP MIC TO UNMUTE"
                     state == LiveAudio.State.SPEAKING -> if (prefs.duplex) "TALK TO INTERRUPT" else "SPEAKING"
-                    waiting && !LiveAudio.wakeAvailable -> "TAP THE CORE TO TALK"
+                    waiting && !LiveAudio.wakeAvailable -> "TAP CORE TO TALK"
                     waiting -> "SAY “HEY JARVIS”"
                     LiveAudio.wakeMode && !LiveAudio.wakeAvailable -> "NO WAKE WORD ON PC"
                     else -> "JUST TALK"
@@ -403,7 +403,7 @@ class ConversationPanel(
         init {
             setPadding(Hud.dpi(context, 10), Hud.dpi(context, 7), Hud.dpi(context, 8), Hud.dpi(context, 6))
             addView(cap); addView(value); addView(detail)
-            detail.maxLines = 1; detail.ellipsize = TextUtils.TruncateAt.END
+            detail.letterSpacing = 0f; detail.maxLines = 1; detail.ellipsize = TextUtils.TruncateAt.END
         }
 
         fun set(v: String, d: String) {

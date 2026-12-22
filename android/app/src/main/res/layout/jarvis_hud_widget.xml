@@ -1,87 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Jarvis HUD widget (HudWidget.kt): link + voice state, PC telemetry, missions, the last reply, four buttons. -->
+<!-- The Jarvis HUD widget (HudWidget.kt): voice and link, what's next, the last reply, PC, missions, eight buttons.
+     HudWidget shows the parts there is room for. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/hud_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="10dp">
 
     <LinearLayout
+        android:id="@+id/hud_head"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:contentDescription="@null"
             android:src="@drawable/widget_core" />
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/hud_state"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/hud_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-thin"
-                android:letterSpacing="0.35"
-                android:maxLines="1"
-                android:text="JARVIS"
-                android:textColor="#FFBFF3FF"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/hud_state"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:letterSpacing="0.18"
-                android:maxLines="1"
-                android:text="◂ OFFLINE ▸"
-                android:textColor="#FF4FB3CF"
-                android:textSize="9sp" />
-        </LinearLayout>
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.1"
+            android:maxLines="1"
+            android:text="VOICE OFF"
+            android:textColor="#FFBFF3FF"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/hud_link"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
             android:fontFamily="monospace"
-            android:letterSpacing="0.15"
-            android:text="◆ LINK"
-            android:textColor="#FFFFB547"
-            android:textSize="9sp" />
+            android:letterSpacing="0.08"
+            android:maxLines="1"
+            android:text="◆ PC"
+            android:textColor="#FF3DFFB0"
+            android:textSize="11sp" />
     </LinearLayout>
 
     <ImageView
+        android:id="@+id/hud_rule"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="6dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="5dp"
         android:contentDescription="@null"
-        android:src="@drawable/widget_rule"
-        android:scaleType="fitXY" />
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_rule" />
 
     <TextView
-        android:id="@+id/hud_pc"
+        android:id="@+id/hud_next"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
         android:ellipsize="end"
-        android:fontFamily="monospace"
-        android:letterSpacing="0.12"
-        android:maxLines="1"
-        android:text="PC · NO TELEMETRY"
-        android:textColor="#FF2F7088"
-        android:textSize="9sp" />
+        android:lineSpacingExtra="2dp"
+        android:maxLines="3"
+        android:text="15:00  What's next"
+        android:textColor="#FFFFE3B8"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/hud_reply"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="3"
+        android:text="Tap Talk, or type to me."
+        android:textColor="#FFEAFCFF"
+        android:textSize="14sp" />
 
     <TextView
         android:id="@+id/hud_missions"
@@ -89,43 +89,41 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:ellipsize="end"
-        android:fontFamily="monospace"
-        android:letterSpacing="0.08"
         android:maxLines="2"
         android:text=""
-        android:textColor="#FFFFE3B8"
-        android:textSize="9sp" />
+        android:textColor="#FFBFF3FF"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
     <TextView
-        android:id="@+id/hud_reply"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="4dp"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="3"
-        android:text="Tap TALK, or a protocol below."
-        android:textColor="#FFEAFCFF"
-        android:textSize="12sp" />
-
-    <LinearLayout
+        android:id="@+id/hud_pc"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:orientation="horizontal">
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text=""
+        android:textColor="#FF8FC3D4"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/hud_row1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="6dp">
 
         <TextView
             android:id="@+id/hud_b1"
             style="@style/HudWidgetButton"
-            android:background="@drawable/widget_btn_amber"
-            android:text="TALK"
-            android:textColor="#FFFFB547" />
+            android:text="TALK" />
 
         <TextView
             android:id="@+id/hud_b2"
             style="@style/HudWidgetButton"
             android:layout_marginStart="6dp"
-            android:text="FOCUS 60" />
+            android:text="TYPE" />
 
         <TextView
             android:id="@+id/hud_b3"
@@ -138,5 +136,37 @@
             style="@style/HudWidgetButton"
             android:layout_marginStart="6dp"
             android:text="AC" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/hud_row2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/hud_b5"
+            style="@style/HudWidgetButton"
+            android:text="FOCUS 60" />
+
+        <TextView
+            android:id="@+id/hud_b6"
+            style="@style/HudWidgetButton"
+            android:layout_marginStart="6dp"
+            android:text="TORCH" />
+
+        <TextView
+            android:id="@+id/hud_b7"
+            style="@style/HudWidgetButton"
+            android:layout_marginStart="6dp"
+            android:text="QUIET" />
+
+        <TextView
+            android:id="@+id/hud_b8"
+            style="@style/HudWidgetButton"
+            android:layout_marginStart="6dp"
+            android:text="DIGEST" />
     </LinearLayout>
 </LinearLayout>

@@ -37,3 +37,38 @@ class PowerTest {
         repeat(20) { assertEquals(1, room.feed(byteArrayOf(1), 0.004f).size) }
     }
 }
+
+class DeckTest {
+    @Test fun theLayoutIsAlwaysFullAndNeverHasAButtonTwice() {
+        for (saved in listOf(emptyList(), listOf("ac", "ac", "gone"), Deck.KEYS.map { it.id })) {
+            val l = Deck.layout(saved)
+            assertEquals(Deck.SLOTS, l.size); assertEquals(l.size, l.toSet().size); assertTrue(l.all { Deck.key(it) != null })
+        }
+        assertEquals("ac", Deck.layout(listOf("ac")).first())
+    }
+
+    @Test fun puttingAButtonSomewhereElseSwapsTheTwo() {
+        val l = Deck.layout(emptyList())
+        val moved = Deck.put(l, 0, l[3])
+        assertEquals(l[3], moved[0]); assertEquals(l[0], moved[3]); assertEquals(l.toSet(), moved.toSet())
+        assertEquals("trips", Deck.put(l, 1, "trips")[1])
+    }
+
+    @Test fun whatsNextIsSoonestFirstAndSkipsWhatIsOver() {
+        val now = java.time.LocalDateTime.of(2026, 12, 22, 14, 30)
+        fun e(t: String, day: Int, h: Int, all: Boolean = false) = Agenda.Event(t, java.time.LocalDateTime.of(2026, 12, day, h, 0), java.time.LocalDateTime.of(2026, 12, day, h + 1, 0), all)
+        val lines = NextUp.lines(listOf(e("Dinner", 23, 19), e("Over", 22, 12), e("Call", 22, 15), e("Lab", 22, 14), e("Holiday", 22, 0, all = true), e("Later", 25, 9)),
+            listOf(Reminders.Item(1, "Water the plants", now.plusHours(3)), Reminders.Item(2, "Old", now.minusHours(1))), now, limit = 9)
+        assertEquals(listOf("NOW  Lab", "15:00  Call", "17:30  Reminder: Water the plants", "TMR 19:00  Dinner"), lines)
+    }
+
+    @Test fun aTallerWidgetNeverShowsLess() {
+        for (scale in listOf(0.85f, 1f, 1.3f)) {
+            val all = (50..600).map { Fit.at(it, scale, next = 3, missions = 2, pc = true) }
+            assertEquals(Fit(false, false, 0, 0, 0, false), all.first())
+            assertEquals(3, all.last().next); assertEquals(2, all.last().missions); assertTrue(all.last().pc && all.last().row2)
+            // apart from what the second row of buttons takes
+            all.filter { it.row2 }.zipWithNext { a, b -> assertTrue(b.next >= a.next && b.reply + b.next + b.missions >= a.reply + a.next + a.missions) }
+        }
+    }
+}

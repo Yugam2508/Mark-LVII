@@ -43,6 +43,11 @@ class LinkService : Service() {
             }
         }
     }
+    private val torch = object : android.hardware.camera2.CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+            if (Quick.torchOn != enabled) { Quick.torchOn = enabled; HudWidget.refresh(this@LinkService) }
+        }
+    }
     // Another network (home Wi-Fi, mobile data after a tunnel): the PC may be reachable from here.
     private val network = object : android.net.ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: android.net.Network) = Hub.nudge(this@LinkService)
@@ -65,6 +70,7 @@ class LinkService : Service() {
             watching = true
             registerReceiver(display, android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_USER_PRESENT) })
             getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
+            getSystemService(android.hardware.camera2.CameraManager::class.java)?.registerTorchCallback(torch, handler)
         } catch (e: Exception) { }
         PhoneVitals.StepWatch.start(this)   // keeps today's step tally right across midnight
         PhoneVitals.ChargeWatch.start(this) // "tell me when the phone is at 80%"
@@ -78,6 +84,7 @@ class LinkService : Service() {
         if (watching) {
             try { unregisterReceiver(batteryLow) } catch (e: Exception) { }
             try { unregisterReceiver(display) } catch (e: Exception) { }
+            try { getSystemService(android.hardware.camera2.CameraManager::class.java)?.unregisterTorchCallback(torch) } catch (e: Exception) { }
             try { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(network) } catch (e: Exception) { }
         }
         PhoneVitals.StepWatch.stop(this)
@@ -141,8 +148,11 @@ class LinkService : Service() {
             b.addAction(Notification.Action.Builder(null, "Stop", stop).build())
         } else {
             b.addAction(Notification.Action.Builder(null, "Talk", Quick.talk(this, 10)).build())
-            b.addAction(Notification.Action.Builder(null, "Focus 60", Quick.pending(this, 50, "Start a 60 minute focus session", "Focus 60")).build())
+            b.addAction(Notification.Action.Builder(null, "Focus 60", Quick.pending(this, 50, "Start a 60 minute focus session", "Focus 60")).locked(this).build())
         }
+        if (prefs.privateLock) b.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(
+            Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.CYAN)
+                .setContentTitle(if (mic) "Jarvis is listening" else "Jarvis").setOngoing(true).build())
         return b.build()
     }
 
@@ -193,7 +203,7 @@ class LinkService : Service() {
     /** Post the notification again when what it shows changed (or always, with [force]). */
     fun repost(force: Boolean, heard: String) {
         val mic = micNote && LiveAudio.running
-        val key = "$mic|${LiveAudio.muted}|${LiveAudio.wakeAvailable}|${Hub.connected}|${Solo.active(this)}|${Prefs(this).pcSpeakers}|${noteBody(heard)}"
+        val key = "$mic|${LiveAudio.muted}|${LiveAudio.wakeAvailable}|${Hub.connected}|${Solo.active(this)}|${Prefs(this).pcSpeakers}|${Prefs(this).privateLock}|${noteBody(heard)}"
         if (!force && key == lastNote) return
         lastNote = key
         try { getSystemService(NotificationManager::class.java)?.notify(1, buildNote(mic, heard)) } catch (e: SecurityException) { }
@@ -210,6 +220,10 @@ class LinkService : Service() {
 
         private const val ACTION_STOP_LISTEN = "app.jarvis.assistant.STOP_LISTEN"
         private const val ACTION_MUTE = "app.jarvis.assistant.MUTE"
+        /** For the widget's STOP button. */
+        fun stopListening(c: Context): PendingIntent = PendingIntent.getForegroundService(c, 1, Intent(c, LinkService::class.java).setAction(ACTION_STOP_LISTEN),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
         private const val EXTRA_LISTEN = "listen"
 
         /** Start (or update) the link; `listen` also opens the microphone. */
