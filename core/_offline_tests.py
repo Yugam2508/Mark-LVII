@@ -262,6 +262,11 @@ def saved_weather() -> None:
 
 async def notices() -> None:
     """What Jarvis says by itself while only the command matcher is there."""
+    try:
+        import sounddevice  # noqa: F401
+    except Exception:                    # no PortAudio or no sound server (a CI runner)
+        from unittest import mock
+        sys.modules["sounddevice"] = mock.MagicMock(PortAudioError=type("PortAudioError", (Exception,), {}))
     import main as app
     from core import addons
     from types import SimpleNamespace as NS
