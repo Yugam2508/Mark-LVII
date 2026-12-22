@@ -24,6 +24,7 @@ object Deck {
         Key("ac", "AC", "local:ac", "AC on or off"),
         Key("torch", "Torch", "local:torch", "Torch on or off"),
         Key("quiet", "Quiet", "local:quiet", "Do Not Disturb on or off"),
+        Key("music", "Music", "local:music", "Plays or pauses what is on, here or on the PC"),
         Key("digest", "Digest", "local:digest", "What your notifications come down to"),
         Key("deskmic", "Desk mic", "local:deskmic", "Phone listens, PC speakers answer"),
         Key("night", "Review", "Night review", "Looks back on the day"),
@@ -53,6 +54,7 @@ object Deck {
         "deskmic" -> Prefs(c).pcSpeakers
         "torch" -> Quick.torchOn
         "quiet" -> Quick.quiet(c)
+        "music" -> NowPlaying.current?.playing == true
         "focus" -> Telemetry.pc?.missions.orEmpty().any { it.startsWith("Focus", ignoreCase = true) }
         else -> false
     }
@@ -68,12 +70,12 @@ object Deck {
  * What fits in the HUD widget at a given height, as numbers of lines, so that no line is ever cut in half. No Android
  * types: unit-tested. Heights are in dp; [scale] is the phone's own text size setting.
  */
-data class Fit(val head: Boolean, val row2: Boolean, val next: Int, val reply: Int, val missions: Int, val pc: Boolean) {
+data class Fit(val head: Boolean, val row2: Boolean, val next: Int, val reply: Int, val missions: Int, val pc: Boolean, val music: Boolean = false) {
     companion object {
         /** The heights drawn ahead of time; the launcher picks the tallest that fits. */
         val HEIGHTS = listOf(56, 110, 130, 150, 170, 190, 210, 230, 250, 270, 290, 320, 350, 390, 440)
 
-        fun at(height: Int, scale: Float, next: Int, missions: Int, pc: Boolean): Fit {
+        fun at(height: Int, scale: Float, next: Int, missions: Int, pc: Boolean, music: Boolean = false): Fit {
             val big = 18.5f * scale; val small = 15.5f * scale
             var left = height - 20f - 50f                                // the frame, and the first row of buttons
             if (left < 38f) return Fit(head = false, row2 = false, next = 0, reply = 0, missions = 0, pc = false)
@@ -81,16 +83,17 @@ data class Fit(val head: Boolean, val row2: Boolean, val next: Int, val reply: I
             // Strictly in order: once a line doesn't fit, nothing after it does, so a taller widget never shows less.
             fun take(need: Float): Boolean = (left >= need).also { left = if (it) left - need else 0f }
             val second = left >= 50f + 2 * big + 3.5f && take(50f)
-            var n = 0; var r = 0; var m = 0; var p = false
+            var n = 0; var r = 0; var m = 0; var p = false; var song = false
             if (next > 0 && take(big + 3.5f)) n++
             repeat(2) { if (take(big)) r++ }
             if (next > 1 && n == 1 && take(big + 2f)) n++
+            if (music && take(36f)) song = true
             if (missions > 0 && take(small + 5f)) m++
             if (missions > 1 && m == 1 && take(small)) m++
             if (pc && take(small + 5f)) p = true
             if (next > 2 && n == 2 && take(big + 2f)) n++
             while (r in 1..7 && take(big)) r++
-            return Fit(true, second, n, r, m, p)
+            return Fit(true, second, n, r, m, p, song)
         }
     }
 }

@@ -46,6 +46,11 @@ object Quick {
                 if (r.ok) { torchOn = !torchOn; HudWidget.refresh(c) }
                 r.text
             }
+            "local:music" -> {
+                val t = NowPlaying.current
+                if (t != null) { NowPlaying.press(c, t, if (t.playing) "pause" else "play"); (if (t.playing) "Paused " else "Playing ") + t.words() }
+                else NowPlaying.controlOrNull(c, "toggle", "")?.text ?: "Nothing to play"
+            }
             "local:quiet" -> PhoneActions.run(c, "dnd", JSONObject().put("on", !quiet(c))).text.also { Handler(Looper.getMainLooper()).postDelayed({ HudWidget.refresh(c) }, 500) }
             "local:ac", "local:ac_on", "local:ac_off" -> {
                 val on = if (action == "local:ac") !prefs.acOn else action == "local:ac_on"

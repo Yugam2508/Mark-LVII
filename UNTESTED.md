@@ -47,6 +47,8 @@ didn't and it goes into the next Mark.
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
 - [ ] PROTOCOLS → Home Screen & tiles: add both widgets and the tiles. Resize the HUD widget from one row to full height:
       nothing is cut off, and the buttons you chose are there. Torch and Quiet work from it.
+- [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
+      controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
 - [ ] Lock the phone: Ask on the notification works. Then turn on "Private lock screen": replies are hidden and buttons ask
       for an unlock.

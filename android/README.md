@@ -145,7 +145,8 @@ PROTOCOLS to show GRANTED.
 ## Outside the app (Mark LXIX)
 - **Adding them**: PROTOCOLS → *Home Screen & tiles* places the widgets and the tiles for you (Android asks once for each).
 - **HUD widget**: voice and link state, what's next (reminders, and the calendar once it is allowed), the last answer (tap it
-  for the digest), missions, the PC's Mark and battery, and four buttons. Make it taller for more lines and a second row of
+  for the digest), what is playing here or on the PC with play and pause,
+  missions, the PC's Mark and battery, and four buttons. Make it taller for more lines and a second row of
   buttons. Choose the eight buttons in the same panel.
 - **Small widget**: tap to talk, plus TYPE, or STOP while it is listening.
 - **Quick Settings tiles**: pencil in the pull-down panel → drag in *Jarvis*, *Ask Jarvis* (type to it over any

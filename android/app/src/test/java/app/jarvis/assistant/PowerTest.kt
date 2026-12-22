@@ -62,6 +62,14 @@ class DeckTest {
         assertEquals(listOf("NOW  Lab", "15:00  Call", "17:30  Reminder: Water the plants", "TMR 19:00  Dinner"), lines)
     }
 
+    @Test fun whatIsPlayingGetsItsRowOnceTheReplyHasRoom() {
+        assertTrue(!Fit.at(150, 1f, next = 1, missions = 2, pc = true, music = true).music)
+        val tall = Fit.at(390, 1f, next = 2, missions = 2, pc = true, music = true)
+        assertTrue(tall.music && tall.reply >= 2 && tall.row2)
+        val shown = (50..600).map { Fit.at(it, 1f, 2, 2, true, music = true) }.filter { it.row2 }.map { it.music }
+        assertEquals(shown.sorted(), shown)          // once it shows, it stays
+    }
+
     @Test fun aTallerWidgetNeverShowsLess() {
         for (scale in listOf(0.85f, 1f, 1.3f)) {
             val all = (50..600).map { Fit.at(it, scale, next = 3, missions = 2, pc = true) }

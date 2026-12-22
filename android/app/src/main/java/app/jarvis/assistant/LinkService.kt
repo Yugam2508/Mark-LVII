@@ -34,11 +34,16 @@ class LinkService : Service() {
     }
     private var watching = false
 
+    // What is playing, for the widget and the lock screen. Asked for only while the display is on.
+    private val playing: () -> Unit = { HudWidget.refresh(this); refresh(this) }
+    private fun showMusic(on: Boolean) = NowPlaying.watch(this, "link", on)
+
     // The display came on: draw what changed while it was off. Unlocked: look for the PC now if it was away.
     private val display = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_ON -> { HudWidget.refresh(c); refresh(c); Hub.nudge(c) }
+                Intent.ACTION_SCREEN_OFF -> showMusic(false)
+                Intent.ACTION_SCREEN_ON -> { showMusic(true); HudWidget.refresh(c); refresh(c); Hub.nudge(c) }
                 Intent.ACTION_USER_PRESENT -> Hub.nudge(c)
             }
         }
@@ -68,7 +73,9 @@ class LinkService : Service() {
         try {
             registerReceiver(batteryLow, android.content.IntentFilter(Intent.ACTION_BATTERY_LOW))
             watching = true
-            registerReceiver(display, android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_USER_PRESENT) })
+            registerReceiver(display, android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) })
+            NowPlaying.listeners += playing
+            showMusic(Power.displayOn(this))
             getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
             getSystemService(android.hardware.camera2.CameraManager::class.java)?.registerTorchCallback(torch, handler)
         } catch (e: Exception) { }
@@ -81,6 +88,7 @@ class LinkService : Service() {
     override fun onDestroy() {
         if (instance === this) instance = null
         handler.removeCallbacks(updateTick)
+        NowPlaying.listeners -= playing; showMusic(false)
         if (watching) {
             try { unregisterReceiver(batteryLow) } catch (e: Exception) { }
             try { unregisterReceiver(display) } catch (e: Exception) { }
@@ -143,18 +151,24 @@ class LinkService : Service() {
             .setOngoing(true)
         if (body.isNotEmpty()) b.setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
         b.addAction(Quick.askAction(this, "link"))
+        val song = onPc()
+        if (song != null) b.setSubText("♪ ${song.words()}".take(80))
         if (mic) {
             b.addAction(Notification.Action.Builder(null, if (LiveAudio.muted) "Unmute" else "Mute", mute).build())
             b.addAction(Notification.Action.Builder(null, "Stop", stop).build())
         } else {
             b.addAction(Notification.Action.Builder(null, "Talk", Quick.talk(this, 10)).build())
-            b.addAction(Notification.Action.Builder(null, "Focus 60", Quick.pending(this, 50, "Start a 60 minute focus session", "Focus 60")).locked(this).build())
+            if (song != null) b.addAction(Notification.Action.Builder(null, if (song.playing) "Pause PC" else "Play PC", Quick.pending(this, 51, "local:music", "Music")).locked(this).build())
+            else b.addAction(Notification.Action.Builder(null, "Focus 60", Quick.pending(this, 50, "Start a 60 minute focus session", "Focus 60")).locked(this).build())
         }
         if (prefs.privateLock) b.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(
             Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.CYAN)
                 .setContentTitle(if (mic) "Jarvis is listening" else "Jarvis").setOngoing(true).build())
         return b.build()
     }
+
+    /** What the PC plays, when that is what the button would act on. The phone's own players already have lock-screen controls. */
+    private fun onPc(): NowPlaying.Track? = NowPlaying.current?.takeIf { it.where == NowPlaying.PC }
 
     /** What the notification says under its title: what you just asked, else Jarvis's last line, else missions. */
     private fun noteBody(heard: String): String {
@@ -203,7 +217,7 @@ class LinkService : Service() {
     /** Post the notification again when what it shows changed (or always, with [force]). */
     fun repost(force: Boolean, heard: String) {
         val mic = micNote && LiveAudio.running
-        val key = "$mic|${LiveAudio.muted}|${LiveAudio.wakeAvailable}|${Hub.connected}|${Solo.active(this)}|${Prefs(this).pcSpeakers}|${Prefs(this).privateLock}|${noteBody(heard)}"
+        val key = "$mic|${LiveAudio.muted}|${LiveAudio.wakeAvailable}|${Hub.connected}|${Solo.active(this)}|${Prefs(this).pcSpeakers}|${Prefs(this).privateLock}|${onPc()?.let { it.words() + it.playing }}|${noteBody(heard)}"
         if (!force && key == lastNote) return
         lastNote = key
         try { getSystemService(NotificationManager::class.java)?.notify(1, buildNote(mic, heard)) } catch (e: SecurityException) { }

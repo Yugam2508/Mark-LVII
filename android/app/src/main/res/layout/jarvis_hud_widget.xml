@@ -83,6 +83,40 @@
         android:textColor="#FFEAFCFF"
         android:textSize="14sp" />
 
+    <LinearLayout
+        android:id="@+id/hud_music"
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/hud_song"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="♪ Now playing"
+            android:textColor="#FFBFF3FF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/hud_play"
+            android:layout_width="76dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/widget_btn"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="PAUSE"
+            android:textColor="#FFBFF3FF"
+            android:textSize="12sp" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/hud_missions"
         android:layout_width="match_parent"

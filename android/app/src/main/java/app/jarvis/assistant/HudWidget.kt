@@ -60,13 +60,15 @@ class HudWidget : AppWidgetProvider() {
 
         /** Everything the widget shows, so that "has anything changed" is one comparison. */
         data class Look(val voice: String, val link: String, val linked: Boolean, val pc: String, val next: List<String>, val missions: List<String>,
-                        val reply: String, val keys: List<String>, val lit: List<Boolean>) {
+                        val reply: String, val keys: List<String>, val lit: List<Boolean>,
+                        val music: String = "", val playing: Boolean = false) {
             companion object {
                 fun now(c: Context): Look {
                     val prefs = Prefs(c)
                     val pc = Telemetry.pc
                     val solo = Solo.active(c)
                     val keys = Deck.layout(prefs.widgetKeys)
+                    val song = NowPlaying.current
                     val digest = if (NotifyService.enabled(c)) Digest.headline(DigestNote.summary(c)) else ""
                     return Look(
                         voice = VoiceState.line() + if (prefs.pcSpeakers) " · DESK MIC" else "",
@@ -82,13 +84,14 @@ class HudWidget : AppWidgetProvider() {
                         missions = pc?.missions.orEmpty().take(2),
                         reply = Hub.history.lastOrNull { it.speaker == "jarvis" }?.text?.take(300)
                             ?: if (digest.isNotEmpty()) "Notifications: $digest" else "Tap Talk, or type to me.",
-                        keys = keys, lit = keys.map { Deck.lit(c, it) })
+                        keys = keys, lit = keys.map { Deck.lit(c, it) },
+                        music = song?.words().orEmpty(), playing = song?.playing == true)
                 }
             }
         }
 
         fun views(c: Context, look: Look, height: Int): RemoteViews = RemoteViews(c.packageName, R.layout.jarvis_hud_widget).apply {
-            val fit = Fit.at(height, c.resources.configuration.fontScale, look.next.size, look.missions.size, look.pc.isNotEmpty())
+            val fit = Fit.at(height, c.resources.configuration.fontScale, look.next.size, look.missions.size, look.pc.isNotEmpty(), look.music.isNotEmpty())
             fun line(id: Int, text: String) {
                 setTextViewText(id, text)
                 setViewVisibility(id, if (text.isNotEmpty()) View.VISIBLE else View.GONE)
@@ -108,6 +111,11 @@ class HudWidget : AppWidgetProvider() {
             line(R.id.hud_next, look.next.take(fit.next).joinToString("\n"))
             line(R.id.hud_missions, look.missions.take(fit.missions).joinToString("\n") { "▸ $it" })
             line(R.id.hud_pc, if (fit.pc) look.pc else "")
+            setViewVisibility(R.id.hud_music, if (fit.music) View.VISIBLE else View.GONE)
+            setTextViewText(R.id.hud_song, "♪ ${look.music}")
+            setTextViewText(R.id.hud_play, if (look.playing) "PAUSE" else "PLAY")
+            setContentDescription(R.id.hud_play, if (look.playing) "Pause ${look.music}" else "Play ${look.music}")
+            setOnClickPendingIntent(R.id.hud_play, Quick.pending(c, 111, "local:music", "Music"))
             setInt(R.id.hud_reply, "setMaxLines", maxOf(1, fit.reply))
             setTextViewText(R.id.hud_reply, look.reply)
             setContentDescription(R.id.hud_reply, "Jarvis said: ${look.reply}")
