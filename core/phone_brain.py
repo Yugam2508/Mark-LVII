@@ -4,11 +4,12 @@ core/phone_brain.py — what this PC and a phone that can answer by itself tell 
 The phone app talks to Gemini on its own while no PC is reachable (android/, Solo.kt). Each time its link
 comes up, and whenever it learns something while linked, it sends:
 
-    {"type": "phone_memory", "changes": [{"id", "op": "set"|"del", "cat", "key", "value"}], "last": id,
+    {"type": "phone_memory", "changes": [{"id", "op": "set"|"del", "cat", "key", "value", "updated", "at"}], "last": id,
      "turns": [{"who": "user"|"jarvis", "text"}]}
 
 and exchange() answers with this PC's memory now ("memory"), how far it has heard the phone ("ack", "turns"),
 the voice in use, and the IR remote codes, so the phone knows the same things and can run the same remotes.
+A change carries the time it was made, so one from days ago doesn't undo what this PC heard since (memory/facts.py).
 API keys are never part of the answer. A change may arrive twice (the answer was lost); applying it again
 changes nothing.
 
@@ -34,7 +35,8 @@ def _apply(changes) -> int:
             mm.forget(key, cat)
             done += 1
         elif str(c.get("value") or "").strip():
-            mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone"}}})
+            mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone",
+                                          "updated": c.get("updated"), "at": c.get("at")}}})
             done += 1
     return done
 
