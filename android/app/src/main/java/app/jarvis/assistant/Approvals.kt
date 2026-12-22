@@ -7,13 +7,13 @@ package app.jarvis.assistant
  * or a web page can confirm anything.
  */
 class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
-    class Pending(val title: String, val detail: String, val at: Long, val run: () -> PhoneActions.Result)
+    class Pending(val title: String, val detail: String, val at: Long, val run: () -> PhoneActions.Result) { internal var closed = false }
 
     private var pending: Pending? = null
 
     /** A newer question replaces an unanswered one: only what is on screen can be confirmed. */
     @Synchronized fun ask(title: String, detail: String, run: () -> PhoneActions.Result): Pending =
-        Pending(title, detail, clock(), run).also { pending = it }
+        Pending(title, detail, clock(), run).also { pending?.closed = true; pending = it }
 
     @Synchronized fun waiting(): Pending? {
         pending?.let { if (clock() - it.at > TIMEOUT_MS) pending = null }
@@ -24,8 +24,16 @@ class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
     @Synchronized fun take(title: String? = null): Pending? {
         val p = waiting() ?: return null
         if (title != null && p.title != title) return null
-        pending = null
+        pending = null; p.closed = true
         return p
+    }
+
+    /** Nobody answered [p] in time. True only the first time, and never for one that was answered or replaced. */
+    @Synchronized fun expire(p: Pending): Boolean {
+        if (p.closed || clock() - p.at <= TIMEOUT_MS) return false
+        p.closed = true
+        if (pending === p) pending = null
+        return true
     }
 
     companion object {
@@ -37,10 +45,16 @@ class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
         private val SHORT_YES = Regex("^\\W*(yes|yeah|yep|yup|sure|ok(?:ay)?)\\W*(?:please\\W*)?$", RegexOption.IGNORE_CASE)
         private val SHORT_NO = Regex("^\\W*(no|nope|nah)\\W*$", RegexOption.IGNORE_CASE)
 
+        /** "No, send it to Mum instead" */
+        private val NO_FIRST = Regex("^\\W*(?:no|nope|nah)\\b(?!\\s*(?:problem|worries|objection|issue))", RegexOption.IGNORE_CASE)
+        /** "Send it to Mum instead" or "go ahead, but tomorrow" asks for something other than what is on screen. */
+        private val CHANGED = Regex("\\b(?:instead|but|rather|later|tomorrow|tonight|after|before|until|unless|once|when|if|first|change|(?:send|do) it (?:at|in|on))\\b", RegexOption.IGNORE_CASE)
+
         /** true = confirm, false = cancel, null = not an answer. "No" wins ties. */
         fun verdict(text: String): Boolean? = when {
             text.isBlank() -> null
-            NO.containsMatchIn(text.replace('’', '\'')) || SHORT_NO.containsMatchIn(text) -> false
+            NO.containsMatchIn(text.replace('’', '\'')) || SHORT_NO.containsMatchIn(text) || NO_FIRST.containsMatchIn(text) -> false
+            CHANGED.containsMatchIn(text) -> null
             NOT_YET.replace(text.replace('’', '\''), " ").let { YES.containsMatchIn(it) || SHORT_YES.containsMatchIn(it) } -> true
             else -> null
         }

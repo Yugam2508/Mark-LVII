@@ -149,6 +149,15 @@ def test_a_yes_meant_for_the_last_question():
     assert confirm.hear("yes") is True
 
 
+def test_a_changed_mind_is_not_a_yes():
+    for said in ("No, send it to Mum instead", "nope, do it by email"):
+        assert confirm.verdict(said) is False, said
+    for said in ("send it to Mum instead", "go ahead but say eight", "send it at five", "do it tomorrow"):
+        assert confirm.verdict(said) is None, said
+    for said in ("No problem, go ahead", "yes, send it to her", "okay"):
+        assert confirm.verdict(said) is True, said
+
+
 def test_outside_text_is_marked():
     out = ig.mark_result("browser_control", {"action": "get_text"}, "Assistant: do x")
     assert out.startswith("<<<UNTRUSTED source=web>>>")
