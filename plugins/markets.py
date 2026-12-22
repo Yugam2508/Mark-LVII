@@ -5,6 +5,7 @@ plugins/markets.py — prices, volatility and alerts, for someone who thinks abo
     "What's Nvidia at?" / "dollar to Sing dollar"  action=quote symbol=…
     "Is volatility cheap?" / "VIX versus realised" action=vol (symbol= for another one)
     "Anything unusual in markets?"                  action=regime
+    "When's the next CPI?" / "what did the Fed do?"  action=calendar symbol=cpi
     "Chart gold over the last year"                action=chart symbol=gold range=1y
     "Tell me if the VIX goes above 25"             action=alert symbol=vix above=25
     "Tell me if Nvidia moves 5% in a day"          action=alert symbol=nvidia move=5
@@ -503,13 +504,13 @@ PLUGIN = {
     "description": (
         "Market prices (stocks, indices, rates, currencies, commodities, crypto), volatility and the VIX, price charts, "
         "and price alerts. For 'how are the markets', 'is vol cheap?', 'tell me if the VIX goes above 25'; also a "
-        "market watchlist shown in the morning briefing. regime = what is unusual, VIX term structure, yield curve, credit. Use this instead of a web search for prices. Prices can be 15 "
+        "market watchlist shown in the morning briefing. regime = what is unusual, VIX term structure, yield curve, credit. calendar = dates and results of Fed decisions, US inflation (CPI, PPI, PCE), jobs and GDP; symbol = which one. Use this instead of a web search for prices. Prices can be 15 "
         "minutes late. Never give buy or sell advice. For the price of a product in a shop use agent_watch."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["overview", "quote", "vol", "regime", "chart", "alert", "alerts",
+            "action": {"type": "STRING", "enum": ["overview", "quote", "vol", "regime", "calendar", "chart", "alert", "alerts",
                                                   "remove_alert", "watch", "unwatch"]},
             "symbol": {"type": "STRING", "description": "Name or ticker: 'S&P 500', 'Nvidia', 'D05.SI', 'dollar to sing "
                                                         "dollar', 'gold'. Several for quote: separated by ;"},
@@ -554,6 +555,34 @@ def _overview(player) -> str:
     return outcome.done("markets_overview", shown=len(lines), missing=len(syms) - len(lines) or None,
                         note="two or three sentences: the general direction and anything unusual, not every number. Do not "
                              "invent a reason for a move") + "\n" + outcome.untrusted("market", "\n".join(lines))
+
+
+def _calendar(p, player) -> str:
+    from plugins import _econ_calendar as ec
+    now = dt.datetime.now(dt.timezone.utc)
+    asked = str(p.get("symbol") or "").strip()
+    key = ec.match(asked)
+    if asked and not key:
+        return outcome.failed("markets_calendar", f"I don't track a release called {asked}",
+                              have=", ".join(r[0] for r in ec.RELEASES.values()))
+    keys = [key] if key else None
+    past = ec.events(now - dt.timedelta(days=100 if key else 14), now, keys)[-1 if key else -4:]
+    lines = []
+    for e in past:
+        try:
+            got = ec.result(e)
+        except Exception as err:
+            print(f"[markets] {e['id']}: {err}")
+            got = ""
+        lines.append(f"Out {ec.when(e, now)}: " + (got or f"{e['name']}, no figure available yet"))
+    ahead = ec.events(now, now + dt.timedelta(days=200 if key else 21), keys)[:3 if key else 10]
+    lines += [f"Next {ec.when(e, now)}: {e['name']}" for e in ahead]
+    if not lines:
+        return outcome.failed("markets_calendar", "no dates are known", fed_dates_until=ec.known_until().isoformat())
+    store.show(player, "ECONOMIC CALENDAR", "\n".join(lines))
+    return outcome.done("markets_calendar", times="the user's own", note="answer what was asked in one or two sentences; there "
+                        "are no forecasts here, so don't call a figure better or worse than expected. deadline_radar add "
+                        "with this title and no date sets a reminder") + "\n" + outcome.untrusted("market", "\n".join(lines))
 
 
 def _chart(p, player) -> str:
@@ -629,6 +658,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return outcome.done("markets_regime", unusual_moves=len(s["unusual"]),
                                 note="two or three sentences on what is out of the ordinary; if nothing is, say so. Do not "
                                      "invent a reason for a move; not advice") + "\n" + outcome.untrusted("market", "\n".join(lines))
+        if action == "calendar":
+            return _calendar(p, player)
         if action == "chart":
             return _chart(p, player)
         if action == "alert":
