@@ -1,0 +1,1 @@
+- Updates reach you sooner: changes made at the same time no longer wait for each other over the Mark number, and their checks run faster

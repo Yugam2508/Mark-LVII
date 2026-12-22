@@ -8,9 +8,10 @@ YUGAM EDITION"), the status bar, the WHAT'S NEW panel that opens once after each
 update (and when the header label is clicked), and to the assistant itself
 through plugins/about_jarvis.py, so "what's new?" has a real answer.
 
-To release: raise MARK_NUMBER by one, set DATE, and put a new entry at the top
-of CHANGELOG with "version": MARK. (Entries before Mark LVIII keep their old
-"1.x" numbers.)
+To release: put a few bullets in changes/<name>.md and leave this file alone. When
+the pull request is merged, core/changes.py raises MARK_NUMBER, sets DATE and adds
+the entry at the top of CHANGELOG (see changes/README.md). (Entries before Mark
+LVIII keep their old "1.x" numbers.)
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 120                     # <- the only number to change at each update
+MARK_NUMBER = 120                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
