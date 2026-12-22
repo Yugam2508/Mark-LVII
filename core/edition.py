@@ -8,9 +8,10 @@ YUGAM EDITION"), the status bar, the WHAT'S NEW panel that opens once after each
 update (and when the header label is clicked), and to the assistant itself
 through plugins/about_jarvis.py, so "what's new?" has a real answer.
 
-To release: raise MARK_NUMBER by one, set DATE, and put a new entry at the top
-of CHANGELOG with "version": MARK. (Entries before Mark LVIII keep their old
-"1.x" numbers.)
+To release: put a few bullets in changes/<name>.md and leave this file alone. When
+the pull request is merged, core/changes.py raises MARK_NUMBER, sets DATE and adds
+the entry at the top of CHANGELOG (see changes/README.md). (Entries before Mark
+LVIII keep their old "1.x" numbers.)
 """
 from __future__ import annotations
 
@@ -26,21 +27,86 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 121                     # <- the only number to change at each update
+MARK_NUMBER = 123                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-22"
+DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXXI", "date": "2026-12-22", "items": [
-        "After a power cut, restart or crash the hub says once how long it was off and why, and the home page lists what needs "
-        "a look, with a button for each",
-        "Routines and AC timers that fell due while Jarvis was off are no longer silently lost: up to 15 minutes late they run, "
-        "later they are skipped and offered. The AC is never switched on late, but a missed \"AC off\" is still sent",
-        "AC timers and plans keep trying when the phone isn't linked yet, instead of giving up after one attempt",
-        "The phone gets an alert when the hub restarted and nobody has signed in to Windows (run hub-setup.ps1 once more), or when "
-        "Jarvis keeps stopping. The laptop says when the hub has gone quiet",
-        "No opening briefing to an empty room when the hub starts by itself",
+    {"version": "CXXIII", "date": "2026-12-23", "items": [
+        "Updates reach you sooner: changes made at the same time no longer wait for each other over the Mark number, and their checks run faster",
+        "When the phone sends the AC two commands in quick succession, the hub hears them in the right order, so it no longer thinks the AC is off when it is on",
+    ]},
+    {"version": "CXXII", "date": "2026-12-23", "items": [
+        "The MEMORY panel has a search box, and \"show me what you remember about Ayse\" opens it already filled in",
+        "Open a fact to see what you said and when, how Jarvis learnt it, and what it was before",
+        "Correct a fact there, and say if it changed or was wrong: a wrong one is not kept or learnt again",
+        "Forget a fact or one of its older values there, with or without the conversation lines about it. Your other devices follow",
+    ]},
+    {"version": "CXXI", "date": "2026-12-23", "items": [
+        "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",
+        "\"Tell me if Sarah hasn't replied by Friday\": Jarvis checks at 17:00 that day, speaks up only if there is no answer, and "
+        "offers to draft a nudge. An automatic \"I'm away\" doesn't count as an answer",
+        "A reply drafted after your own last email goes to the person you wrote to, not back to you",
+    ]},
+    {"version": "CXX", "date": "2026-12-22", "items": [
+        "What you ask Jarvis to forget stays forgotten when a phone that was out of reach comes back with something said before that, "
+        "and an old \"forget that\" from the phone no longer removes what you have told him since",
+        "If your devices each filed the same fact under their own spelling, the next change makes it one fact again",
+        "\"Sort out this email\": a meeting that moves keeps its length, an invite for several days covers all of them, and times in "
+        "Outlook invites from Europe, America and Australia are converted to yours",
+        "A reply panel that can't open no longer makes Jarvis lose track of what he has already told you",
+        "A spoken yes to a waiting message or action counts once you have finished speaking, so \"send it... to Mum instead\" no longer "
+        "sends it. \"No\", \"stop\" and \"wait\" still act at once",
+    ]},
+    {"version": "CXIX", "date": "2026-12-22", "items": [
+        "\"No, send it to Mum instead\" no longer counts as a yes to a waiting message, on this PC or the phone: it cancels. \"Wait\" cancels too",
+        "\"Yes but change the time\" and \"do it tomorrow\" are not a yes either: the question stays open",
+    ]},
+    {"version": "CXVIII", "date": "2026-12-22", "items": [
+        "The phone app uses less battery: nothing animates while nobody is looking, the PC stops messaging a phone that is asleep, "
+        "and the wake phrase rests while the room is silent",
+        "Home Screen widgets show what's next and your own choice of eight buttons, with more lines the taller you make them",
+        "The widget shows what is playing on the phone or the PC, with play and pause, and the lock screen can pause the PC",
+        "New \"Ask Jarvis\" tile: type a command over any app",
+        "Add the widgets and tiles from inside the app, under PROTOCOLS",
+        "Bigger, clearer text and buttons on the phone, with three text sizes and an optional private lock screen",
+    ]},
+    {"version": "CXVII", "date": "2026-12-22", "items": [
+        "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
+        "Reminders set on the PC also show on the phone, so they reach you when you are out or that PC is off",
+        "\"I'll confirm with her first\" or \"why would you do it\" no longer counts as a yes to a waiting message or call, on the PC or the phone",
+        "On the phone, \"call mum\" and \"text Asha saying I'm late\" are put up for your yes at once, without Gemini. Without internet, "
+        "spoken commands still work and are answered in the phone's own voice",
+        "A conversation on the phone survives Android closing the app, and still reaches the PC afterwards",
+    ]},
+    {"version": "CXVI", "date": "2026-12-22", "items": [
+        "Faster spoken replies: with faster-whisper installed this PC notices that your sentence is finished and says so to Gemini about 0.7 "
+        "seconds after you stop, instead of leaving it to a fixed 1.4 second pause",
+        "A sentence that is plainly unfinished (\"open Spotify and...\") now gets about 2.4 seconds. If you go on talking just as the reply is "
+        "ready, it is held back",
+        "Talking over Jarvis with your voiceprint enrolled silences him at once. If it wasn't you, he carries on where he was; if it was, nothing "
+        "you said meanwhile is lost",
+        "Words clearly meant for someone else get no spoken answer and run no tools. Strict mode now works for the live voice too",
+        "\"Stop\" and \"wait\" are also recognised on this PC by default when faster-whisper is installed",
+        "Letting go of push-to-talk or muting ends your turn at once. If a voice model takes your calls but ignores what you say, the next one is used",
+        "The start of a reply is no longer lost after an interruption, and the voice check shows how long the first word takes",
+    ]},
+    {"version": "CXV", "date": "2026-12-22", "items": [
+        "Files between the phone and the PC, both ways: \"send that PDF to my phone\" saves it in the phone's Download/Jarvis folder, "
+        "and Share, then Jarvis, on the phone sends photos, documents and anything else to the PC. A file waits when the other one is away",
+        "Files put in Downloads / JARVIS To Phone go to the phone by themselves, and \"get my last three photos off my phone\" "
+        "fetches the originals",
+        "The phone's SYSTEMS page shows what is playing on the PC and on the phone, with previous, pause and next for each. "
+        "\"Pause\" said to Jarvis reaches the phone's music when nothing plays on the PC",
+        "Move a conversation: \"carry on on my phone\" and \"carry on on my PC\", or the button on SYSTEMS. A PC without a "
+        "microphone keeps using the phone's",
+        "What you told Jarvis on the phone while the PC was away joins the conversation on the PC",
+        "Linking again no longer repeats old lines in the phone's conversation",
+    ]},
+    {"version": "CXIV", "date": "2026-12-22", "items": [
+        "Security: an alert one PC passes to the other can no longer be taken for a command from your phone, whatever the email "
+        "or event in it says",
     ]},
     {"version": "CXIII", "date": "2026-12-22", "items": [
         "The research brief has an Economy part: Fed decisions, US inflation, jobs and GDP, with what came out and what is coming, in your own time",

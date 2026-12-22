@@ -41,6 +41,17 @@ object Quick {
             "local:dnd_on", "local:dnd_off" -> PhoneActions.run(c, "dnd", JSONObject().put("on", action == "local:dnd_on")).text
             "local:silent" -> PhoneActions.run(c, "ringer", JSONObject().put("mode", "silent")).text
             "local:ring" -> PhoneActions.run(c, "ringer", JSONObject().put("mode", "normal")).text
+            "local:torch" -> {
+                val r = PhoneActions.run(c, "flashlight", JSONObject().put("on", !torchOn))
+                if (r.ok) { torchOn = !torchOn; HudWidget.refresh(c) }
+                r.text
+            }
+            "local:music" -> {
+                val t = NowPlaying.current
+                if (t != null) { NowPlaying.press(c, t, if (t.playing) "pause" else "play"); (if (t.playing) "Paused " else "Playing ") + t.words() }
+                else NowPlaying.controlOrNull(c, "toggle", "")?.text ?: "Nothing to play"
+            }
+            "local:quiet" -> PhoneActions.run(c, "dnd", JSONObject().put("on", !quiet(c))).text.also { Handler(Looper.getMainLooper()).postDelayed({ HudWidget.refresh(c) }, 500) }
             "local:ac", "local:ac_on", "local:ac_off" -> {
                 val on = if (action == "local:ac") !prefs.acOn else action == "local:ac_on"
                 if (Solo.active(c)) return PhoneTools.run(c, "remote", JSONObject().put("device", "ac").put("button", if (on) "on" else "off")).optString("text")
@@ -51,6 +62,11 @@ object Quick {
             else -> if (action.startsWith("local:")) "Unknown action" else send(c, action)
         }
     }
+
+    /** The torch, as last heard from Android ([LinkService] listens), whoever switched it. */
+    @Volatile var torchOn = false
+
+    fun quiet(c: Context): Boolean = (c.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter ?: 0) > NotificationManager.INTERRUPTION_FILTER_ALL
 
     private fun send(c: Context, command: String): String {
         if (!Prefs(c).usable) return "Open Jarvis and set it up first"
@@ -63,6 +79,7 @@ object Quick {
         Prefs(c).pcSpeakers = on
         if (LiveAudio.running) { LiveAudio.stop(); LiveAudio.start(c) }
         LinkService.refresh(c, force = true)
+        HudWidget.refresh(c)
         return if (on) "Desk mic on · PC speakers answer" else "Desk mic off · phone answers"
     }
 
@@ -86,8 +103,14 @@ object Quick {
         val pi = PendingIntent.getBroadcast(c, if (from == "link") 4901 else 4902,
             Intent(c, QuickReceiver::class.java).setAction(ACTION_ASK).putExtra(EXTRA_FROM, from),
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)     // RemoteInput fills it in
-        return Notification.Action.Builder(null, "Ask", pi).addRemoteInput(input).setAllowGeneratedReplies(true).build()
+        return Notification.Action.Builder(null, "Ask", pi).addRemoteInput(input).setAllowGeneratedReplies(true).locked(c).build()
     }
+}
+
+/** With "Private lock screen" on, this button works only once the phone is unlocked (Android 12 and later). */
+fun Notification.Action.Builder.locked(c: Context): Notification.Action.Builder {
+    if (android.os.Build.VERSION.SDK_INT >= 31 && Prefs(c).privateLock) setAuthenticationRequired(true)
+    return this
 }
 
 class QuickReceiver : BroadcastReceiver() {
@@ -129,7 +152,7 @@ object ReplyNote {
     fun expect() { expectUntil = System.currentTimeMillis() + 90_000 }
 
     fun onSaid(c: Context, e: Protocol.Event.Said) {
-        if (e.speaker != "jarvis" || MainActivity.visible) return
+        if (e.speaker != "jarvis" || MainActivity.visible || AskActivity.open) return
         val waiting = System.currentTimeMillis() < expectUntil
         if (!waiting && !Prefs(c).replyNotes) return
         show(c, e.text, if (waiting) "Answer" else "Jarvis", alert = true)

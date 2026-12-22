@@ -1,0 +1,5 @@
+- After a power cut, restart or crash the hub says once how long it was off and why, and the home page lists what needs a look, with a button for each
+- Routines and AC timers that fell due while Jarvis was off are no longer silently lost: up to 15 minutes late they run, later they are skipped and offered. The AC is never switched on late, but a missed "AC off" is still sent
+- AC timers and plans keep trying when the phone isn't linked yet, instead of giving up after one attempt
+- The phone gets an alert when the hub restarted and nobody has signed in to Windows (run hub-setup.ps1 once more), or when Jarvis keeps stopping. The laptop says when the hub has gone quiet
+- No opening briefing to an empty room when the hub starts by itself

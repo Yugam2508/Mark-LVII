@@ -31,7 +31,7 @@ object ConfirmNote {
             .setStyle(Notification.BigTextStyle().bigText("${card.title}\n${card.text}"))
             .setAutoCancel(true)
             .addAction(Notification.Action.Builder(null, "CANCEL", answer(false, 81)).build())
-            .addAction(Notification.Action.Builder(null, "CONFIRM", answer(true, 82)).build())
+            .addAction(Notification.Action.Builder(null, "CONFIRM", answer(true, 82)).locked(c).build())
             .build()
         try { nm.notify(ID, n) } catch (e: SecurityException) { }
     }

@@ -114,7 +114,11 @@ a small built-in fallback — instead of crashing.
 - Settings and keys live in `config/api_keys.json` through
   `memory/config_manager.py`; never write that file directly.
 - Keep to the libraries already in `requirements.txt`.
-- **Releases are numbered by Mark, not v1.x.** Each update raises `MARK_NUMBER` in
-  `core/edition.py` by one (LVII → LVIII → LIX …), sets `DATE`, and adds a CHANGELOG
-  entry at the top with `"version"` set to the new Mark in Roman numerals. The header,
-  window title, status bar and What's new panel all follow from that one number.
+- **Releases are numbered by Mark, not v1.x (LVII → LVIII → LIX …), and the number is
+  set after the merge.** A pull request adds one file, `changes/<name>.md`, with a bullet
+  for each thing the owner will notice, and never touches `MARK_NUMBER`, `DATE` or
+  `CHANGELOG` in `core/edition.py`, nor the Mark in `android/app/build.gradle.kts`.
+  See `changes/README.md`.
+- A pull request whose checks pass and that has no conflict with main can be merged as it
+  is. Merge main in only when there is a conflict or main changed something it relies on.
+- `python run_tests.py --jobs 4` runs the suites four at a time.

@@ -56,7 +56,7 @@ After a power cut the PC itself only comes back if its BIOS is told to ("Restore
 What it does about things that fell due while it was off: up to 15 minutes late they still run. Later than that,
 routines and AC plans are skipped and listed on the home page with a button to run them. "AC off" is the exception: it
 is still sent up to 12 hours late, unless the AC was switched since. A phone that isn't linked yet is tried every minute.
-The laptop says so when the hub hasn't answered for a quarter of an hour. Hubs set up before Mark CXXI need
+The laptop says so when the hub hasn't answered for a quarter of an hour. Hubs set up before 23 December 2026 need
 `hub-setup.ps1` once more for the sign-in alert.
 
 Settings that stay on each PC: hub mode, its name, remote-command permissions, the default mode, audio devices

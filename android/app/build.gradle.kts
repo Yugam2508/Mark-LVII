@@ -3,10 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// The app follows the PC's Mark (core/edition.py). Each CI build adds its run number, so every build that
+// The app follows the PC's Mark: the number in core/edition.py, plus one for each change that is merged but not
+// numbered yet (changes/README.md). Nothing to raise here. Each CI build adds its run number, so every build that
 // GitHub Actions publishes is newer than the last and the app's self-updater can tell (Updater.kt).
-val mark = 121
-val markName = "Mark CXXI"
+val repo = rootDir.parentFile
+val mark = Regex("(?m)^MARK_NUMBER = (\\d+)").find(File(repo, "core/edition.py").readText())!!.groupValues[1].toInt() +
+    (File(repo, "changes").listFiles().orEmpty().count { it.extension == "md" && it.name != "README.md" })
+val markName = "Mark " + listOf(1000 to "M", 900 to "CM", 500 to "D", 400 to "CD", 100 to "C", 90 to "XC", 50 to "L",
+    40 to "XL", 10 to "X", 9 to "IX", 5 to "V", 4 to "IV", 1 to "I").fold(mark to "") { (left, name), (value, sign) ->
+    left % value to name + sign.repeat(left / value) }.second
 val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 0
 
 // One signing key for every build, so an update always installs over the app already on the phone.

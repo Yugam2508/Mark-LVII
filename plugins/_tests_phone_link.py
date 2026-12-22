@@ -183,6 +183,68 @@ def test_lost_phone_does_not_hold_up_the_voice():
         asyncio.run(go())
 
 
+def test_a_phone_nobody_looks_at_is_not_woken_every_ten_seconds():
+    class Phone:
+        def __init__(self):
+            self.got = []
+
+        async def send_json(self, m):
+            self.got.append(m)
+
+    base = {"type": "pc_status", "cpu": 5, "mem": 40, "battery": 84, "charging": False, "missions": ["Trip in 3 days"]}
+
+    async def go():
+        d, old, new = _server(), Phone(), Phone()
+        d._clients |= {old, new}
+        d._phones = {old: {}, new: {"watching": False}}          # an older app never says whether it is watching
+        for cpu in range(30):
+            await d.send_status({**base, "cpu": cpu, "battery": 84 - cpu % 3})
+        assert len(old.got) == 30 and len(new.got) == 1, (len(old.got), len(new.got))
+        await d.send_status({**base, "charging": True})
+        await d.send_status({**base, "charging": True, "missions": []})
+        assert len(new.got) == 3
+        d._phones[new]["watching"] = True
+        await d.send_status({**base, "charging": True, "missions": []})
+        assert len(new.got) == 4
+    asyncio.run(go())
+    assert ds.status_due(None, base)
+    assert not ds.status_due((0, base), base, now=599) and ds.status_due((0, base), base, now=600)
+    focus = {**base, "missions": ["Focus · essay · 42 min left"]}
+    later = {**base, "missions": ["Focus · essay · 40 min left"]}
+    assert not ds.status_due((0, focus), later, now=60) and ds.status_due((0, focus), later, now=120)
+
+
+def test_a_linked_phone_hears_what_changed_here():
+    from core import phone_brain
+    port, known = _free_port(), ["a"]
+
+    def news(seen=""):
+        return known[0], ({"type": "phone_memory", "is": known[0]} if known[0] != seen else None)
+
+    async def go():
+        import websockets
+        d = _server()
+        d._save_devices = lambda: None
+        d._tokens["me"] = time.time()
+        task = asyncio.create_task(d.serve())
+        assert await _answers(port)
+        async with websockets.connect(f"ws://127.0.0.1:{port}/ws?token=me") as ws:
+            await ws.send(json.dumps({"type": "hello", "name": "phone", "abilities": []}))
+            got = []
+            while len(got) < 2:
+                m = json.loads(await asyncio.wait_for(ws.recv(), 5))
+                if m.get("type") == "phone_memory":
+                    got.append(m["is"])
+                    known[0] = "b"
+            assert got == ["a", "b"], got
+        await asyncio.sleep(0.2)
+        assert not [t for t in asyncio.all_tasks() if "_keep_phone_current" in repr(t)], "it stops with the link"
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    with _page(port), mock.patch.object(phone_brain, "news", news), mock.patch.object(ds, "_PHONE_NEWS_SECONDS", 0.05):
+        asyncio.run(go())
+
+
 def test_firewall_repair_deletes_the_block_rule_by_name():
     program = sys.executable.lower()
     blocked, scripts = [True], []

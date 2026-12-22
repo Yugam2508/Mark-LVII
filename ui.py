@@ -339,6 +339,10 @@ class JarvisUI:
         self._win._content_sig.emit(title[:48], text[:4000])
         self._mirror_out(title, text, "panel")
 
+    def show_memory(self, search: str = ""):
+        """Thread-safe: open the panel of what Jarvis remembers, searched for `search`."""
+        self._win._memory_sig.emit(str(search or "")[:80])
+
     def show_code_job(self, job: dict) -> None:
         """Thread-safe: draw the coding agent's live progress in the panel."""
         self._win._codejob_sig.emit(dict(job))

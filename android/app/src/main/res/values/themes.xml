@@ -19,14 +19,27 @@
     <!-- A button on the HUD widget (RemoteViews can't draw custom views, so this is a shape and text). -->
     <style name="HudWidgetButton">
         <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">34dp</item>
+        <item name="android:layout_height">44dp</item>
         <item name="android:layout_weight">1</item>
         <item name="android:background">@drawable/widget_btn</item>
         <item name="android:gravity">center</item>
         <item name="android:fontFamily">monospace</item>
-        <item name="android:letterSpacing">0.12</item>
+        <item name="android:letterSpacing">0.02</item>
         <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:autoSizeStepGranularity">0.5sp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
         <item name="android:textColor">#FFBFF3FF</item>
-        <item name="android:textSize">9sp</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- The box to type to Jarvis over another app (AskActivity.kt) -->
+    <style name="Theme.Jarvis.Ask" parent="Theme.Jarvis">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
     </style>
 </resources>

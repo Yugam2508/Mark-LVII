@@ -74,6 +74,8 @@ object LiveAudio {
     private fun emit(s: State, level: Float = 0f) {
         val changed = s != state
         state = s
+        // The microphone reports 25 times a second: only a screen that is open needs that.
+        if (!changed && (listeners.isEmpty() || !Power.watching)) return
         main.post {
             listeners.forEach { it.onState(s, level) }
             if (changed) JarvisWidget.refresh(ctx)            // the home-screen widget follows the state
@@ -154,6 +156,7 @@ object LiveAudio {
                     retry = 2000L
                     startPlayback()
                     startCapture(webSocket)
+                    if (System.currentTimeMillis() < wakeUntil) wakeNow()
                 }
 
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -180,6 +183,7 @@ object LiveAudio {
         startPlayback()
         SoloVoice.begin(c)
         startCapture(null)
+        if (System.currentTimeMillis() < wakeUntil) wakeNow()
     }
 
     /** The PC came or went, or a setting changed: move to the right one, but never in the middle of a conversation. */
@@ -188,6 +192,8 @@ object LiveAudio {
             val c = ctx ?: return@post
             if (!wanted || connecting) return@post
             val want = Solo.active(c)
+            // The link to the PC is back while this one still waits for its next try: go now.
+            if (!want && !solo && socket == null && Hub.connected) { retry = 2000L; main.removeCallbacks(tryAgain); connect(); return@post }
             if (want == solo || (solo && SoloVoice.talking)) return@post
             if (solo) { solo = false; SoloVoice.end() }
             teardown()
@@ -203,9 +209,15 @@ object LiveAudio {
 
     private fun schedule() {
         emit(State.CONNECTING)
-        main.postDelayed({ if (wanted && socket == null) connect() }, retry)
-        retry = (retry * 2).coerceAtMost(30_000L)
+        // Long waits are for a PC that is away. A microphone lent to a call or another app comes back soon.
+        val away = ctx?.let { !Hub.connected && !Solo.active(it) } == true
+        val cap = if (away) ctx?.let { Power.retryCap(it) } ?: 30_000L else 30_000L
+        main.removeCallbacks(tryAgain)
+        main.postDelayed(tryAgain, retry.coerceAtMost(cap))
+        retry = (retry * 2).coerceAtMost(cap)
     }
+
+    private val tryAgain = Runnable { if (wanted && socket == null && !solo) connect() }
 
     private fun teardown() {
         socket?.close(1000, "bye"); socket = null
@@ -326,8 +338,13 @@ object LiveAudio {
         main.post { JarvisWidget.refresh(ctx) }
     }
 
+    /** The conversation is moving to this phone: when the microphone opens in the next minutes, no "Hey Jarvis" is needed. */
+    fun wakeSoon() { wakeUntil = System.currentTimeMillis() + WAKE_SOON_MS }
+    const val WAKE_SOON_MS = 10 * 60_000L
+    @Volatile private var wakeUntil = 0L
+
     /** Tap on the orb: wake Jarvis without saying the phrase. */
-    fun wakeNow() { muted = false; if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
+    fun wakeNow() { muted = false; wakeUntil = 0L; if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
     fun sleepNow() { if (solo) { flush(); SoloVoice.sleep() } else socket?.send("""{"type":"sleep_now"}""") }
 
     /** Tap while Jarvis is talking: silence the speaker here at once and tell the PC to stop. */
