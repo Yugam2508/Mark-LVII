@@ -137,6 +137,9 @@ PLUGIN_SETTINGS = {
          "placeholder": "London"},
         {"key": "open_shared_links", "label": "Open links I share to Jarvis from my phone in the browser",
          "type": "toggle", "default": True},
+        {"key": "ask_after_reading", "label": "Ask before sending, running, typing or deleting right after reading "
+                                           "an email, page or document (it may contain orders)",
+         "type": "toggle", "default": True},
         {"key": "careful_mode", "label": "Careful mode: Jarvis asks before every action, not just risky ones",
          "type": "toggle", "default": False},
         {"key": "keep_transcript", "label": "Keep a full log of our conversations on this PC "

@@ -34,6 +34,9 @@ does nothing until you set it up, and any plugin can be switched off in the Plug
 | Holographic HUD | Rings, live spectrum and satellites showing what Jarvis is doing (§34) | `gui/holo.py` |
 | Presence | Quiet when you talk to someone; cards that stay; "I'm back" (§35) | `core/presence.py`, `plugins/conversation.py` |
 | Confirm by voice | Say "confirm" or "cancel" | `core/confirm.py` |
+| Reads without obeying | Right after reading an email, page or document, Jarvis asks before it sends, types, runs or deletes. A new request from you clears it. Switch: **PLUGIN SETTINGS → conversation** | `core/injection_guard.py` |
+| Private files stay private | The file tools leave keys, passwords, browser data and Jarvis's own folder alone | `core/path_guard.py` |
+| Phone page for this PC only | Other websites can't use your paired browser or phone to reach Jarvis. Behind your own domain, add it to `dashboard_hosts` in `config/api_keys.json` | `core/web_guard.py` |
 | Claude Code control | "Ask Claude Code to…", "go ahead", "stop Claude Code" (§36) | `plugins/claude_code.py` |
 | Personality | "Be more sarcastic", "stop calling me sir" — applies instantly (§37) | `core/personality.py`, `plugins/personality.py` |
 | Audio follows devices | Headphones / Bluetooth on or off → switches by itself (§38) | `core/audio_watch.py` |
