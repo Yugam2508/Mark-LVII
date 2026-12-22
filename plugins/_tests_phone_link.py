@@ -183,6 +183,37 @@ def test_lost_phone_does_not_hold_up_the_voice():
         asyncio.run(go())
 
 
+def test_a_phone_nobody_looks_at_is_not_woken_every_ten_seconds():
+    class Phone:
+        def __init__(self):
+            self.got = []
+
+        async def send_json(self, m):
+            self.got.append(m)
+
+    base = {"type": "pc_status", "cpu": 5, "mem": 40, "battery": 84, "charging": False, "missions": ["Trip in 3 days"]}
+
+    async def go():
+        d, old, new = _server(), Phone(), Phone()
+        d._clients |= {old, new}
+        d._phones = {old: {}, new: {"watching": False}}          # an older app never says whether it is watching
+        for cpu in range(30):
+            await d.send_status({**base, "cpu": cpu, "battery": 84 - cpu % 3})
+        assert len(old.got) == 30 and len(new.got) == 1, (len(old.got), len(new.got))
+        await d.send_status({**base, "charging": True})
+        await d.send_status({**base, "charging": True, "missions": []})
+        assert len(new.got) == 3
+        d._phones[new]["watching"] = True
+        await d.send_status({**base, "charging": True, "missions": []})
+        assert len(new.got) == 4
+    asyncio.run(go())
+    assert ds.status_due(None, base)
+    assert not ds.status_due((0, base), base, now=599) and ds.status_due((0, base), base, now=600)
+    focus = {**base, "missions": ["Focus · essay · 42 min left"]}
+    later = {**base, "missions": ["Focus · essay · 40 min left"]}
+    assert not ds.status_due((0, focus), later, now=60) and ds.status_due((0, focus), later, now=120)
+
+
 def test_a_linked_phone_hears_what_changed_here():
     from core import phone_brain
     port, known = _free_port(), ["a"]

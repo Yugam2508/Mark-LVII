@@ -26,16 +26,25 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 118                     # <- the only number to change at each update
+MARK_NUMBER = 119                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-22"
+DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXVIII", "date": "2026-12-22", "items": [
+    {"version": "CXIX", "date": "2026-12-23", "items": [
         "The phone on its own now takes turns like the PC: a finished sentence is passed on about 0.7 s after you stop (it was 1.4 s), and \"open Spotify and...\" gets 2.4 s",
         "Speak over Jarvis on the phone and he falls silent at once. A cough lets him go on from the same place, and a plain \"stop\" or \"wait\" gets no \"okay\" back",
         "On the phone a reply that is ready while you are still talking waits for you",
+    ]},
+    {"version": "CXVIII", "date": "2026-12-22", "items": [
+        "The phone app uses less battery: nothing animates while nobody is looking, the PC stops messaging a phone that is asleep, "
+        "and the wake phrase rests while the room is silent",
+        "Home Screen widgets show what's next and your own choice of eight buttons, with more lines the taller you make them",
+        "The widget shows what is playing on the phone or the PC, with play and pause, and the lock screen can pause the PC",
+        "New \"Ask Jarvis\" tile: type a command over any app",
+        "Add the widgets and tiles from inside the app, under PROTOCOLS",
+        "Bigger, clearer text and buttons on the phone, with three text sizes and an optional private lock screen",
     ]},
     {"version": "CXVII", "date": "2026-12-22", "items": [
         "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",

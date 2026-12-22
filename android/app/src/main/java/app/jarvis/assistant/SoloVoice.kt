@@ -32,6 +32,7 @@ object SoloVoice : LiveTalk.Events {
     @Volatile private var wake: WakeWord? = null
     @Volatile private var wakeReady = false
     private var turns = TurnTaking()                             // also its own lock; never take this object's inside it
+    private var room = SpeechGate.forWakePhrase()
 
     @Volatile private var activeAt = 0L          // the last time either side said something
     @Volatile private var answeredAt = 0L        // the last time Jarvis did
@@ -59,7 +60,7 @@ object SoloVoice : LiveTalk.Events {
 
     fun begin(c: Context) {
         ctx = c; on = true
-        turns = newTurns(c)
+        turns = newTurns(c); room = SpeechGate.forWakePhrase()
         if (Prefs(c).wakeWord) loadWake(c) else LiveAudio.onWake(nowAwake = false, available = true)
     }
 
@@ -101,7 +102,9 @@ object SoloVoice : LiveTalk.Events {
         if (t == null) {
             if (prefs.wakeWord) {
                 val w = wake ?: return                            // no phrase to listen for: tap the core to talk
-                val hit = try { synchronized(w) { if (on) w.feed(frame).also { if (it) w.reset() } else false } } catch (e: Exception) { false }
+                // The listener runs only while there is something to hear; it gets the sound from just before too.
+                val sound = room.feed(frame, level)
+                val hit = try { synchronized(w) { on && sound.any { f -> w.feed(f) }.also { if (it) w.reset() } } } catch (e: Exception) { false }
                 if (hit) wake()
             } else {
                 val s = synchronized(turns) { turns.feed(frame, level, playing = false) }

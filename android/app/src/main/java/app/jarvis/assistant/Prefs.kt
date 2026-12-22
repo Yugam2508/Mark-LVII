@@ -79,6 +79,21 @@ class Prefs(context: Context) {
         get() = sp.getLong("pcHeardAt", 0L)
         set(v) = sp.edit().putLong("pcHeardAt", v).apply()
 
+    /** The widget's buttons, in order (ids from [Deck.KEYS]). */
+    var widgetKeys: List<String>
+        get() = (sp.getString("widgetKeys", "") ?: "").split(',').filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("widgetKeys", v.joinToString(",")).apply()
+
+    /** On the lock screen: hide what Jarvis said, and ask for an unlock before its buttons do anything. */
+    var privateLock: Boolean
+        get() = sp.getBoolean("privateLock", false)
+        set(v) = sp.edit().putBoolean("privateLock", v).apply()
+
+    /** How large the app's small text is drawn: 0 as designed first, 1 standard, 2 large. */
+    var textSize: Int
+        get() = sp.getInt("textSize", 1)
+        set(v) = sp.edit().putInt("textSize", v.coerceIn(0, 2)).apply()
+
     /** The automation triggers, as JSON (see [Triggers]). */
     var triggers: List<Triggers.Rule>
         get() = Triggers.fromJson(sp.getString("triggers", "[]"))

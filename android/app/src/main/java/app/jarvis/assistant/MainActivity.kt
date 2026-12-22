@@ -20,6 +20,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Hud.load(this)
         window.statusBarColor = Hud.BG
         window.navigationBarColor = Hud.BG
         // Everything Jarvis may be asked to do on this phone, asked for once up front.
@@ -77,7 +78,7 @@ class MainActivity : Activity() {
             when (tab) {
                 TAB_COMMS -> { s.setScreen("COMMS // CHANNEL", "${Telemetry.feed.size} transmissions", 2); CommsPanel(this, s) }
                 TAB_SYSTEMS -> { s.setScreen("SYSTEMS // NODES", "Polling telemetry", 3); SystemsPanel(this, s) }
-                TAB_PROTOCOLS -> { s.setScreen("PROTOCOLS", "Running diagnostics", 4); SetupPanel(this, s) { show() }.also { setup = it } }
+                TAB_PROTOCOLS -> { s.setScreen("PROTOCOLS", "Running diagnostics", 4); SetupPanel(this, s, onLook = { show() }) { show() }.also { setup = it } }
                 else -> {
                     s.setScreen("CORE // ${if (Hub.connected || Solo.active(this)) "ONLINE" else "STANDBY"}", "Voice channel", 1)
                     ConversationPanel(this, listenOnShow = intent?.action == Intent.ACTION_ASSIST, onUnpaired = { show() },
