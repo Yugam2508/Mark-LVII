@@ -41,11 +41,16 @@ MAX_SEEN = 3000
 MAX_PAPERS = 300
 MAX_SAVED = 200
 FIRST_LOOKBACK = dt.timedelta(days=3)
+# "published" is when a paper was SUBMITTED; arXiv shows it one to four days later (weekends, holidays).
+# Looking only past the last check therefore missed nearly everything. `seen` stops repeats.
+ANNOUNCE_LAG = dt.timedelta(days=6)
+RETRY_S = 3600                    # after a daily check that reached nothing
 DAILY_HOUR = 7
 
 _NS = {"a": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
 _net_lock = threading.Lock()
 _last_request = 0.0
+_failed_at = 0.0
 _busy = threading.Lock()          # one check at a time (tool or daily loop)
 _last_shown: list[dict] = []      # the list on screen, for "summarise the second one"
 
@@ -172,6 +177,16 @@ def _find_topic(data: dict, name: str) -> dict | None:
     return None
 
 
+def since_for(topic: dict, now: dt.datetime) -> dt.datetime:
+    """How far back to look: far enough for late announcements, never before the topic's first look."""
+    last = _when(topic.get("last_check", ""))
+    if last is None:
+        return now - FIRST_LOOKBACK
+    first = _when(topic.get("first_check", ""))
+    back = last - ANNOUNCE_LAG
+    return max(back, first - FIRST_LOOKBACK) if first else back
+
+
 def _remember(data: dict, new: list[dict], topic: str, today: str) -> None:
     seen = data["seen"]
     for p in new:
@@ -230,7 +245,9 @@ def check_all(now: dt.datetime | None = None) -> dict[str, list[dict]]:
                 cur = _find_topic(data, t["name"])
                 if cur is None:
                     continue
-                since = _when(cur.get("last_check", "")) or (now - FIRST_LOOKBACK)
+                since = since_for(cur, now)
+                if not cur.get("last_check"):
+                    cur["first_check"] = now.isoformat(timespec="seconds")
                 new = fresh(papers, set(data["seen"]), since)
                 _remember(data, new, cur["name"], now.astimezone().date().isoformat())
                 cur["last_check"] = now.isoformat(timespec="seconds")
@@ -376,24 +393,87 @@ def _get_paper(data: dict, ref: str) -> dict | None:
 
 # ── daily background check ────────────────────────────────────────────────────
 
-def _daily_due(data: dict, now: dt.datetime) -> bool:
-    return bool(data["topics"]) and now.hour >= DAILY_HOUR and data.get("last_daily") != now.date().isoformat()
+def _daily_due(data: dict, now: dt.datetime, early: bool = False) -> bool:
+    return bool(data["topics"]) and (early or now.hour >= DAILY_HOUR) and data.get("last_daily") != now.date().isoformat()
+
+
+def daily_check(now: dt.datetime | None = None, early: bool = False) -> bool:
+    """Today's check, if it is still to do (early: even before 07:00). True when it is done (now or earlier), False when arXiv couldn't
+    be reached for any topic: then the day isn't ticked off, and it is tried again an hour later."""
+    global _failed_at
+    now = now or dt.datetime.now()
+    data = store.load(FILE, EMPTY)
+    if not _daily_due(data, now, early):
+        return data.get("last_daily") == now.date().isoformat()
+    if _failed_at and time.monotonic() - _failed_at < RETRY_S:
+        return False
+    if _busy.locked():                       # the background loop or "any new papers?" is on it
+        with _busy:
+            pass
+        return True
+    found = check_all()
+    print("[arxiv_watch] daily check: "
+          + (", ".join(f"{k}={len(v)}" for k, v in found.items()) or "no topic reachable"))
+    if not found:
+        _failed_at = time.monotonic()
+        return False
+    _failed_at = 0.0
+    with store.lock():
+        data = store.load(FILE, EMPTY)
+        data["last_daily"] = now.date().isoformat()
+        store.save(FILE, data)
+    return True
+
+
+# ── choosing what is worth reading ────────────────────────────────────────────
+
+_STOP = frozenset("a an and are as at be by for from in into is it its of on or that the their this to under using "
+                  "via we with new based approach method methods model models study analysis paper results".split())
+
+
+def _terms(text: str) -> set[str]:
+    return {w.rstrip("s") for w in re.findall(r"[a-z][a-z\-]{2,}", str(text or "").lower()) if w not in _STOP}
+
+
+def rank(papers: list[dict], interests: list[str]) -> list[dict]:
+    """Closest to the user's interests first, newest first among equals. A word in the title counts three times,
+    and a word shared by most of today's papers counts for little."""
+    import math
+    want = _terms(" ".join(interests))
+    docs = [(_terms(p["title"]), _terms(p.get("summary", ""))) for p in papers]
+    n = len(papers) or 1
+    weight = {w: math.log(1 + n / (1 + sum(w in t or w in s for t, s in docs))) for w in want}
+
+    def score(i: int) -> float:
+        t, s = docs[i]
+        return sum(weight[w] * (3 if w in t else 1) for w in want if w in t or w in s)
+    order = sorted(range(len(papers)), key=lambda i: papers[i].get("published", ""), reverse=True)
+    return [papers[i] for i in sorted(order, key=score, reverse=True)]
+
+
+def unread(skip: set[str], days: int = 7, today: dt.date | None = None) -> list[dict]:
+    """Papers the checks found in the last `days`, without those in `skip` or already saved."""
+    since = ((today or dt.date.today()) - dt.timedelta(days=days)).isoformat()
+    data = store.load(FILE, EMPTY)
+    skip = skip | {p["id"] for p in data["saved"]}
+    out = {}
+    for p in data["papers"]:
+        if str(p.get("found", "")) >= since and p["id"] not in skip:
+            out.setdefault(p["id"], p)
+    return list(out.values())
+
+
+def set_shown(papers: list[dict]) -> None:
+    """The list the user is looking at, so "summarise the second one" means its second."""
+    global _last_shown
+    _last_shown = list(papers)[:30]
 
 
 def _loop() -> None:
     time.sleep(90)
     while True:
         try:
-            now = dt.datetime.now()
-            data = store.load(FILE, EMPTY)
-            if _daily_due(data, now):
-                with store.lock():
-                    data = store.load(FILE, EMPTY)
-                    data["last_daily"] = now.date().isoformat()
-                    store.save(FILE, data)
-                found = check_all()
-                print("[arxiv_watch] daily check: "
-                      + (", ".join(f"{k}={len(v)}" for k, v in found.items()) or "no topic reachable"))
+            daily_check()
         except Exception as e:
             print(f"[arxiv_watch] daily loop: {e}")
         time.sleep(600)
@@ -426,7 +506,7 @@ PLUGIN = {
     "name": "arxiv_watch",
     "description": (
         "Track new research papers on arXiv. Add/remove/list watched topics ('watch arXiv for quantum error "
-        "correction', 'follow dark matter in astro-ph'), check for new papers ('any new papers?', 'check arXiv'), "
+        "correction', 'follow dark matter in astro-ph', an author as topic='au:Gatheral_J'), check for new papers ('any new papers?', 'check arXiv'), "
         "one-off search ('search arXiv for topological qubits'), summarise a paper in plain English ('summarise the "
         "second one'), save one to the reading list ('save that paper'), and list saved papers. "
         "For general web research use the research tools instead."
