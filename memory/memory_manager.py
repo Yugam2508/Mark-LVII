@@ -1,11 +1,12 @@
 import json
 import os
-import re
 import time
 from datetime import datetime
 from threading import Lock, RLock
 from pathlib import Path
 import sys
+
+from memory import facts
 
 
 def get_base_dir() -> Path:
@@ -48,6 +49,8 @@ PROMPT_INDEX_CHARS = 420
 # Most entries any one category may contribute to the core block, so a person
 # with forty stored preferences still gets their sister into the prompt.
 PROMPT_MAX_PER_CATEGORY = 6
+# A fact that names a day this close goes first, however long ago it was told.
+SOON_DAYS = 14
 # The two "core" boxes are not part of the shuffle above. They are shown in full,
 # every session, each within its own budget, before anything else: what is
 # essential about JARVIS and about the user must never lose a place to whatever
@@ -154,6 +157,20 @@ def _read_file() -> dict | None:
     return data
 
 
+def refresh_backup() -> None:
+    """Make the copy beside the file match it now: something was forgotten on request."""
+    with _lock:
+        bak = _beside("bak")
+        try:
+            if bak.exists():
+                text = json.dumps(_parse(MEMORY_PATH), ensure_ascii=False)
+                tmp = _beside("bak-tmp")
+                tmp.write_text(text, encoding="utf-8")
+                os.replace(tmp, bak)
+        except (OSError, ValueError) as e:
+            print(f"[Memory] could not refresh the backup copy: {e}")
+
+
 def recovered() -> bool:
     """The memory here was restored after damage and may lack recent things."""
     return _beside("recovered").exists()
@@ -190,19 +207,31 @@ def set_trim_notifier(fn) -> None:
     _trim_notifier = fn
 
 
+def _drop_order(row: tuple) -> tuple:
+    """What goes first when the store is full: bookkeeping (old daily digests first), then what
+    Jarvis picked up by himself, then what the user told him, and who they are last of all."""
+    cat, _key, entry = row
+    if cat in HIDDEN_CATEGORIES:
+        rank = 0
+    elif cat in ("identity", "core_self", "core_user"):
+        rank = 3
+    else:
+        rank = 1 if entry.get("source") == "auto" else 2
+    return rank, str(entry.get("updated") or "0000-00-00")
+
+
 def _trim_to_limit(memory: dict) -> dict:
-    if len(json.dumps(memory, ensure_ascii=False)) <= MEMORY_MAX_CHARS:
+    size = len(json.dumps(memory, ensure_ascii=False))
+    if size <= MEMORY_MAX_CHARS:
         return memory
-    entries = _all_entries(memory)
-    # Bookkeeping (old daily digests first) goes before anything the user told us.
     # What they asked to be forgotten is not up for dropping at all.
-    entries = [e for e in entries if e[0] != FORGOTTEN]
-    entries.sort(key=lambda t: (t[0] not in HIDDEN_CATEGORIES, t[2].get("updated", "0000-00-00")))
+    entries = sorted((e for e in _all_entries(memory) if e[0] != FORGOTTEN), key=_drop_order)
     dropped = []
-    for cat, key, _ in entries:
-        if len(json.dumps(memory, ensure_ascii=False)) <= MEMORY_MAX_CHARS:
+    for cat, key, entry in entries:
+        if size <= MEMORY_MAX_CHARS:
             break
         del memory[cat][key]
+        size -= len(json.dumps({key: entry}, ensure_ascii=False))
         dropped.append(f"{cat}/{key}")
         print(f"[Memory] 🗑️  Trimmed {cat}/{key}")
     if dropped and _trim_notifier:
@@ -236,6 +265,8 @@ def _recursive_update(target: dict, updates: dict) -> bool:
             continue
         if isinstance(value, str) and not value.strip():
             continue
+        if isinstance(target.get(key), list):          # 'sessions' is a list, not a box of facts
+            continue
         if isinstance(value, dict) and "value" not in value:
             if key not in target or not isinstance(target[key], dict):
                 target[key] = {}
@@ -257,22 +288,56 @@ def _recursive_update(target: dict, updates: dict) -> bool:
     return changed
 
 
+def _put(memory: dict, cat: str, key: str, value) -> dict:
+    """One fact into `memory` (memory/facts.py): under the key it already has, keeping what it replaces."""
+    info = value if isinstance(value, dict) else {"value": value}
+    text = _truncate_value(str(info.get("value") if info.get("value") is not None else "").strip())
+    if not text:
+        return {"category": cat, "key": key, "changed": False, "replaced": ""}
+    source = str(info.get("source") or "")
+    got = facts.put(memory, cat, key, text, source, str(info.get("updated") or ""),
+                    info.get("at") if isinstance(info.get("at"), (int, float)) else 0)
+    if source != "auto" and facts.unblock(memory.get(FORGOTTEN), got["key"]):
+        got["changed"] = True
+    return got
+
+
 def update_memory(memory_update: dict) -> dict:
+    """Save facts: {category: {key: value or {"value", "source"?, "updated"?}}}."""
     if not isinstance(memory_update, dict) or not memory_update:
         return load_memory()
     with _rmw_lock:
-        memory = load_memory()
-        if _recursive_update(memory, memory_update):
+        memory, changed = load_memory(), False
+        for cat, items in memory_update.items():
+            if cat in facts.CATEGORIES and isinstance(items, dict) and "value" not in items:
+                for key, value in items.items():
+                    changed = _put(memory, cat, key, value)["changed"] or changed
+            else:
+                changed = _recursive_update(memory, {cat: items}) or changed
+        if changed:
             save_memory(memory)
             print(f"[Memory] 💾 Saved: {list(memory_update.keys())}")
     return memory
 
-def _entry_value(entry) -> str:
-    """Accept both the {'value': ..., 'updated': ...} shape and a bare string,
-    because early versions of the store wrote plain strings."""
-    if isinstance(entry, dict):
-        return str(entry.get("value", "") or "").strip()
-    return str(entry or "").strip()
+
+def save_fact(category: str, key: str, value: str, source: str = "") -> dict:
+    """Save one fact and say where it went: {"category", "key", "stored", "replaced"}.
+
+    For callers that take the category from a model: one that doesn't exist becomes the nearest
+    that does, so a fact can't land where no prompt shows it, nor in the bookkeeping."""
+    cat = facts.category_for(category)
+    with _rmw_lock:
+        memory = load_memory()
+        got = _put(memory, cat, key, {"value": value, "source": source})
+        if got["changed"]:
+            save_memory(memory)
+        stored = _entry_value((load_memory().get(got["category"]) or {}).get(got["key"]))
+    return {"category": got["category"], "key": got["key"], "stored": stored, "replaced": got["replaced"]}
+
+
+# Accepts both the {'value': ..., 'updated': ...} shape and a bare string, because early
+# versions of the store wrote plain strings.
+_entry_value = facts.value_of
 
 
 def _pretty(key: str) -> str:
@@ -293,6 +358,21 @@ _IDENTITY_FIELDS = ["name", "age", "birthday", "city", "job",
                     "language", "school", "nationality"]
 
 
+def _since(field: str, entry) -> str:
+    """A few words that stop an identity fact from being read wrongly: an age ages, and somebody
+    who has just moved is still settling in."""
+    day, _at = facts.stamp(entry)
+    if not day:
+        return ""
+    days = (datetime.now().date() - datetime.fromisoformat(day).date()).days
+    if field == "age" and days > 180:
+        return f" (as of {day[:7]})"
+    past = facts.was(entry)
+    if past and past[0].get("until") and days <= 60 and field not in ("name", "language"):
+        return f" (until {past[0]['until']}: {past[0]['value'][:60]})"
+    return ""
+
+
 def format_memory_for_prompt(memory: dict | None) -> str:
     """Build the memory block that goes into the system prompt.
 
@@ -300,8 +380,8 @@ def format_memory_for_prompt(memory: dict | None) -> str:
 
       1. IDENTITY  - always, in full. It is small, and it is wrong for the
          assistant to have to look up your name.
-      2. RECENT    - the most recently updated entries from every other
-         category, up to PROMPT_CORE_CHARS. Recency is the cheapest useful
+      2. RECENT    - what is about to happen, then the most recently updated
+         entries from every other category, up to PROMPT_CORE_CHARS. Recency is the cheapest useful
          relevance signal available without embeddings.
       3. AN INDEX  - the *keys* of everything else, values omitted.
 
@@ -339,7 +419,7 @@ def format_memory_for_prompt(memory: dict | None) -> str:
     identity = memory.get("identity", {}) or {}
     for field in _IDENTITY_FIELDS:
         val = _entry_value(identity.get(field))
-        if not val:
+        if not val or not facts.current(memory, "identity", field):
             continue
         if field == "language":
             # Labelled as an observation, not a setting. A bare "Language:
@@ -349,23 +429,39 @@ def format_memory_for_prompt(memory: dict | None) -> str:
                 f"Has spoken to you in: {val} (an observation about the past — "
                 f"always answer in the language of their CURRENT message)")
         else:
-            core_lines.append(f"{field.title()}: {val}")
+            core_lines.append(f"{field.title()}: {val}{_since(field, identity[field])}")
     for key, entry in identity.items():
         if key in _IDENTITY_FIELDS:
             continue
         val = _entry_value(entry)
-        if val:
+        if val and facts.current(memory, "identity", key):
             core_lines.append(f"{_pretty(key).title()}: {val}")
 
-    # 2. Everything else, most recently updated first
-    rest: list[tuple[str, str, str, str]] = []   # (updated, cat, key, value)
-    for cat in _CATEGORY_LABELS:
-        for key, entry in (memory.get(cat, {}) or {}).items():
+    # 2. Everything else: what is about to happen, then the most recently updated. A wish
+    #    whose date has passed is only listed, or it would be told as a plan. A category that isn't
+    #    one of ours (an earlier version took any name the model gave) is shown with the notes
+    #    instead of nowhere.
+    today = datetime.now().date()
+    rest: list[tuple[tuple, str, str, str]] = []   # (order, cat, key, value)
+    past: list[tuple[tuple, str, str]] = []
+    known = {*facts.CATEGORIES, *HIDDEN_CATEGORIES, "relations", "monitors"}
+    for src in [*_CATEGORY_LABELS, *(c for c in memory if c not in known)]:
+        items = memory.get(src)
+        if not isinstance(items, dict):
+            continue
+        for key, entry in items.items():
             val = _entry_value(entry)
-            if not val:
+            if not val or (src not in _CATEGORY_LABELS and not isinstance(entry, dict)):
                 continue
-            updated = (entry.get("updated", "") if isinstance(entry, dict) else "") or "0000-00-00"
-            rest.append((updated, cat, key, val))
+            day = facts.last_date(val)
+            days = (day - today).days if day else None
+            soon = days is not None and 0 <= days <= SOON_DAYS
+            over = src == "wishes" and days is not None and days < 0
+            order = (1 if soon else 0, -days if soon else 0, *facts.stamp(entry))
+            if over:                                 # named in the index only
+                past.append((order, src if src in _CATEGORY_LABELS else "notes", key))
+                continue
+            rest.append((order, src if src in _CATEGORY_LABELS else "notes", key, val))
     rest.sort(key=lambda t: t[0], reverse=True)
 
     used    = sum(len(l) + 1 for l in core_lines)
@@ -387,6 +483,9 @@ def format_memory_for_prompt(memory: dict | None) -> str:
             used += len(line) + 1
         else:
             overflow.setdefault(cat, []).append(_pretty(key))
+
+    for _order, cat, key in sorted(past, reverse=True):
+        overflow.setdefault(cat, []).append(_pretty(key))
 
     # The index is a table of contents, so it is interleaved across categories
     # rather than continuing in recency order. Sorted by recency it would list
@@ -443,27 +542,6 @@ def format_memory_for_prompt(memory: dict | None) -> str:
 
 # ── Recall ────────────────────────────────────────────────────────────────────
 
-def _score(query_words: list[str], cat: str, key: str, value: str) -> int:
-    """Cheap lexical relevance. No embeddings, no network, no model call - this
-    runs in well under a millisecond, which is the entire point: recall must
-    cost one model round trip, never two."""
-    hay_key = _pretty(key).lower()
-    hay_val = value.lower()
-    score   = 0
-    for w in query_words:
-        if not w:
-            continue
-        if w == hay_key:
-            score += 10
-        elif w in hay_key:
-            score += 6
-        if w in hay_val:
-            score += 3
-        if w in cat:
-            score += 1
-    return score
-
-
 def _fact_rows(memory: dict) -> list[tuple[str, str, str]]:
     """(category, key, value) for every stored fact, skipping lists ('sessions') and the
     forget list."""
@@ -486,43 +564,75 @@ def fact_text(cat: str, key: str, val: str) -> str:
 def rank_facts(query: str, memory: dict | None = None) -> list[tuple[float, str, str, str]]:
     """Every fact scored against `query`, best first: (score, category, key, value).
 
-    Hybrid: the old word match (exact names and keys still win) plus the semantic score from
-    memory/semantic.py, which finds 'what is my sister into' -> ayse: 'loves pottery'. The
-    semantic half is local and cached; if it fails for any reason the word match still runs."""
+    Hybrid: word match (exact names and keys win, "live" also finds "city", earlier values count
+    a little) plus the semantic score from memory/semantic.py, which finds 'what is my sister
+    into' -> ayse: 'loves pottery'. The semantic half is local and cached; if it fails for any
+    reason the word match still runs. Equal scores: the newer fact first."""
     memory = load_memory() if memory is None else memory
     rows = _fact_rows(memory)
-    words = [w for w in re.split(r"[^\w]+", (query or "").lower()) if len(w) > 1]
+    words = facts.query_words(query)
     sims = None
     if words and rows:
         try:
             from memory import semantic
-            sims = semantic.similarities(query, [fact_text(*r) for r in rows])
+            sims = semantic.similarities(query, [fact_text(*r) for r in rows], max_new=200)
         except Exception as e:
             print(f"[Memory] semantic recall unavailable: {e}")
     out = []
     for i, (cat, key, val) in enumerate(rows):
-        lex = _score(words, cat, key, val) if words else 1
+        entry = memory[cat][key]
+        earlier = " ".join(r["value"] for r in facts.was(entry))
+        lex = facts.match(words, cat, key, val, earlier) if words else 1
         sem = float(sims[i]) if sims is not None else 0.0
-        # Lexical points are 1..~20 (a key hit is 6+); semantic relevance is 0..1.
-        score = lex + sem * 12
+        # Lexical points are 1..~20 (a key hit is 6); semantic relevance is 0..1.
         if lex > 0 or sem >= 0.25:
-            out.append((score, cat, key, val))
-    out.sort(key=lambda r: (-r[0], r[2]))
-    return out
+            out.append((facts.stamp(entry), (lex + sem * 12, cat, key, val)))
+    out.sort(key=lambda r: r[1][2])
+    out.sort(key=lambda r: r[0], reverse=True)
+    out.sort(key=lambda r: -r[1][0])
+    return [r for _t, r in out]
+
+
+def describe(memory: dict, cat: str, key: str) -> str:
+    """A fact as one line, with its date and what it was before, so an old one isn't told as news
+    and "where did I live before?" has an answer."""
+    entry = (memory.get(cat) or {}).get(key)
+    day = facts.stamp(entry)[0]
+    line = f"{cat}/{_pretty(key)}: {_entry_value(entry)}" + (f" [{day}]" if day else "")
+    if not facts.current(memory, cat, key):
+        line += " (an older entry; a newer one exists)"
+    past = [f"{r['value']}" + (f" (until {r['until']})" if r.get("until") else "") for r in facts.was(entry)]
+    return line + (f"; earlier: {'; '.join(past)}" if past else "")
+
+
+# What "tell me everything you know about me" may return: enough to answer it.
+EVERYTHING_CHARS = 4000
 
 
 def search_memory(query: str, limit: int = 8) -> str:
     """Find stored facts matching `query`. Backs the recall_memory tool.
 
-    An empty query is treated as "show me everything you know", capped - the
-    model asks that when the user says "what do you remember about me?"."""
-    rows = rank_facts(query)
+    With nothing to look for ("", "what do you remember about me?") it answers with who the user
+    is first, then the newest facts, up to EVERYTHING_CHARS."""
+    memory = load_memory()
+    rows = rank_facts(query, memory)
     if not rows:
-        return (f"Nothing stored about '{query}'." if query
+        return (f"Nothing stored about '{query}'. If they said it in conversation, long_term_memory "
+                f"(action about) searches the log." if query
                 else "I have not stored anything about this person yet.")
-    lines = [f"{cat}/{_pretty(key)}: {val}" for _s, cat, key, val in rows[:max(1, limit)]]
-    head  = (f"Stored facts matching '{query}':" if query
-             else "Everything currently stored:")
+    everything = not facts.query_words(query)
+    if everything:
+        first = ("core_user", "identity", "relationships")
+        rows.sort(key=lambda r: first.index(r[1]) if r[1] in first else len(first))
+    lines, used = [], 0
+    for _s, cat, key, _val in rows:
+        line = describe(memory, cat, key)
+        if (used + len(line) > EVERYTHING_CHARS) if everything else (len(lines) >= max(1, limit)):
+            break
+        lines.append(line)
+        used += len(line) + 1
+    head  = ("Everything currently stored:" if everything
+             else f"Stored facts matching '{query}' [date last confirmed]:")
     more  = (f"\n(+{len(rows) - len(lines)} more — search with a narrower keyword)"
              if len(rows) > len(lines) else "")
     return head + "\n" + "\n".join(lines) + more
@@ -550,17 +660,17 @@ def all_entries_for_ui() -> list[dict]:
     return rows
 
 def remember(key: str, value: str, category: str = "notes") -> str:
-    valid = {"identity", "preferences", "projects", "relationships", "wishes", "notes"}
-    if category not in valid:
-        category = "notes"
-    update_memory({category: {key: {"value": value}}})
-    return f"Remembered: {category}/{key} = {value}"
+    got = save_fact(category, key, value)
+    return f"Remembered: {got['category']}/{got['key']} = {got['stored']}"
 
 
 def forget(key: str, category: str = "notes") -> str:
     with _rmw_lock:
         memory = load_memory()
         cat    = memory.get(category, {})
+        if key not in cat and category in facts.CATEGORIES:   # filed under the name it already had
+            category, key = facts.resolve(memory, category, key)
+            cat = memory.get(category, {})
         if key in cat:
             del cat[key]
             memory[category] = cat

@@ -146,7 +146,7 @@ class Gemini:
     async def answer(self, session: Live, text: str) -> str:
         self.heard.append((self.world.now(), session.pc, text))
         if text.startswith("["):
-            return "(" + " ".join(text.split())[:200] + ")"
+            return "(" + " ".join(text.split())[:600] + ")"
         for pattern, fn in self.rules:
             if m := pattern.search(text):
                 return await fn(session, m)
