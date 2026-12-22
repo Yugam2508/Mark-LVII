@@ -16,6 +16,7 @@ object TextTalk {
     private val http by lazy { okhttp3.OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).build() }
     private const val MAX_ROUNDS = 8
     private val resting = HashMap<String, Long>()
+    private var restingFor = ""                       // what one key may not use, another may
 
     /** Swapped by tests. */
     var urlFor: (String) -> String = Gemini::textUrl
@@ -23,7 +24,9 @@ object TextTalk {
     @Volatile private var seenAt = 0L
 
     /** Answers what the user said (at [saidAt]), using tools as needed. The answer is published, not returned. */
-    fun answer(c: Context, saidAt: Long) {
+    fun answer(c: Context, saidAt: Long): Unit = answer(c, saidAt, retry = true)
+
+    private fun answer(c: Context, saidAt: Long, retry: Boolean) {
         if (saidAt < seenAt) return                    // two messages in a row: the first answer covered both
         val began = System.currentTimeMillis()
         val key = SecretStore(c).get(SecretStore.GEMINI)
@@ -34,17 +37,31 @@ object TextTalk {
             seenAt = began
             Solo.said("jarvis", text)
         } catch (e: Failed) {
+            if (retry && e.why == Gemini.Trouble.KEY && PhoneMemory.newerKey(c)) return answer(c, saidAt, retry = false)
             Solo.said("jarvis", e.message.orEmpty())
+        } catch (e: Exception) {
+            Solo.said("jarvis", Gemini.say(Gemini.Trouble.OTHER))       // an answer that makes no sense must not end the app
         }
     }
 
     /** The loop: ask, run the tools it calls, hand back the results, until it answers in words. */
     fun converse(key: String, system: String, contents: JSONArray, tools: JSONArray, run: (Gemini.Live.Call) -> JSONObject): String {
+        val did = ArrayList<String>()
         repeat(MAX_ROUNDS) { round ->
-            val r = ask(key, Gemini.TEXT_MODELS, Gemini.textBody(system, contents, tools))
+            val r = try { ask(key, Gemini.TEXT_MODELS, Gemini.textBody(system, contents, tools)) } catch (e: Failed) {
+                // Gemini went away after something was done: say what, or it would be asked for (and done) twice.
+                if (did.isEmpty()) throw e
+                return did.joinToString("\n") + "\nThen I lost Gemini: " + e.message
+            }
             if (r.calls.isEmpty()) return r.text.ifBlank { if (round > 0) "Done." else "I got no answer to that. Try saying it another way." }
             contents.put(r.content)
-            contents.put(Gemini.answers(r.calls.map { it to run(it) }))
+            val results = r.calls.map { it to run(it) }
+            results.forEach { (call, o) -> did += when (o.optString("status")) {
+                "waiting" -> "Waiting for your OK: ${call.name.replace('_', ' ')}."
+                "failed" -> "${call.name.replace('_', ' ').replaceFirstChar { it.uppercase() }} didn't work. ${o.optString("text")}".trim()
+                else -> o.optString("text").take(600).ifBlank { "Done: ${call.name.replace('_', ' ')}." }
+            } }
+            contents.put(Gemini.answers(results))
         }
         return "That took too many steps, so I stopped."
     }
@@ -66,6 +83,7 @@ object TextTalk {
     private fun ask(key: String, models: List<String>, body: String): Gemini.Reply {
         var last = Gemini.Trouble.OTHER
         val now = System.currentTimeMillis()
+        synchronized(resting) { if (restingFor != key) { resting.clear(); restingFor = key } }
         val awake = models.filter { (synchronized(resting) { resting[it] } ?: 0L) < now }.ifEmpty { models }
         for (m in awake) {
             val (code, text) = post(urlFor(m), key, body)
