@@ -27,12 +27,22 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 129                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 131                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXXI", "date": "2026-12-23", "items": [
+        "On the phone without internet, spoken commands run at once, and Jarvis says why when one fails",
+        "When Gemini goes away in the middle of something, the phone says what was already done, so you don't ask for it twice",
+        "A waiting message or call nobody answers within 90 seconds is taken off the phone's screen, and Jarvis says it wasn't done",
+        "When Gemini refuses the phone's key and your PC has a newer one in the encrypted sync, the phone fetches it",
+    ]},
+    {"version": "CXXX", "date": "2026-12-23", "items": [
+        "Ask \"price a one-year S&P put 5% out\", \"what's the implied vol of this option?\" or \"what are the Greeks?\". Jarvis lists every input it used and where it came from; \"and the call?\" keeps the rest",
+        "\"How does realised volatility compare with the VIX?\" now also says what the VIX promised against what then happened over the past year",
+    ]},
     {"version": "CXXIX", "date": "2026-12-23", "items": [
         "\"Sort out this email\" also reads what is attached: a ticket becomes a calendar event in your own time zone with its booking reference, and an unpaid bill a to-do with the amount and due date. PDFs, Word files, scans and photos work; as before, nothing is added until you say yes, and Jarvis never pays anything",
         "\"Summarise that email\" covers its attached files",
