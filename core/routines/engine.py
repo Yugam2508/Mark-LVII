@@ -7,6 +7,8 @@ TRIGGERS
     time     a rule from rules.py. Due when its next moment has passed.
     startup  once per run of the app, the first time the assistant can speak.
     idle     when the user has been quiet for N minutes, at most every M minutes.
+             Each one that gets no reply doubles the wait for the next: an always-on
+             PC would otherwise talk to an empty room every M minutes, all day.
 
 DELIVERY, AND WHAT HAPPENS WHEN IT CANNOT HAPPEN NOW
     A routine that speaks needs a connected, awake assistant that is not
@@ -23,7 +25,8 @@ QUIET HOURS
     One window for the whole app, off by default. Routines marked `quiet` —
     the unprompted ones, like the idle check-in — are held back inside it. A
     routine the user set for an exact time is not: 06:30 inside a 23:00-07:00
-    window was chosen on purpose.
+    window was chosen on purpose. The host's own quiet mode counts as well: what
+    it would hold back until morning must not pile up here through the night.
 
 The engine knows nothing about Qt, main.py or the Live API. It talks to a host:
     ready() -> bool          can something be said right now
@@ -33,6 +36,8 @@ The engine knows nothing about Qt, main.py or the Live API. It talks to a host:
     builtin(name, options)   run a built-in routine
     start_task(text, agent, minutes, deliver)
     log(text)                a line for the activity log
+
+    quiet() -> bool          optional: it is the host's quiet time
 
 A host that needs more than the text — which chat a reminder belongs to, say —
 reads engine.firing(): the routine being carried out on this thread.
@@ -81,6 +86,7 @@ class RoutineEngine:
         self._startup_awake = False
         self._startup_done: set[str] = set()
         self._idle_last: dict[str, float] = {}
+        self._idle_unanswered: dict[str, int] = {}
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = None
@@ -281,6 +287,8 @@ class RoutineEngine:
                 return True
         except Exception:
             pass
+        if self._host("quiet", default=False):
+            return True
         q = self.quiet_hours()
         if not q:
             return False
@@ -349,8 +357,13 @@ class RoutineEngine:
                 if idle < trig["minutes"] * 60:
                     continue
                 last = self._idle_last.get(r["id"])
-                if last is not None and self._mono() - last < trig["cooldown"] * 60:
-                    continue
+                if last is not None:
+                    since, alone = self._mono() - last, self._idle_unanswered.get(r["id"], 0)
+                    if idle < since:                    # they spoke after the last one
+                        alone = 0
+                    if since < trig["cooldown"] * 60 * 2 ** min(alone, 5):
+                        continue
+                    self._idle_unanswered[r["id"]] = alone + 1
                 self._idle_last[r["id"]] = self._mono()
                 self._fire(r)
             elif t == "time":

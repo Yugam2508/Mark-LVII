@@ -7,6 +7,9 @@ JARVIS connects and another device was talking to you more recently, those turns
 its instructions: "the user was just talking to you on their desktop; this is what was
 said". So you walk to the laptop, say "where were we?" or just carry on, and it knows.
 
+A JARVIS that is already connected looks every few seconds (main.py, _watch_handoff), so a
+PC that stayed on hears about it too.
+
 Needs device sync switched on (that is what makes the folder shared). Files hold only the
 last turns, are overwritten, and are ignored after 30 minutes. With a sync passphrase the
 turns are encrypted (core/vault.py), so a public data branch never shows what was said; only
@@ -120,3 +123,12 @@ def latest_other(folder: Path | None = None, me: str | None = None,
         if best is None or d["at"] > best["at"]:
             best = d
     return best
+
+
+def note(other: dict) -> str:
+    """What the model is told about a conversation from latest_other()."""
+    return (f"[CONVERSATION ON ANOTHER DEVICE]\nThe user was just talking to you on their "
+            f"{other['device']} and has moved to this one. The last turns there, oldest "
+            f"first, are below. Carry on from them if they continue it; if they ask where "
+            f"you were, tell them. Do not greet again or recap unprompted.\n"
+            + "\n".join(other["turns"]))

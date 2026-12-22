@@ -1,0 +1,237 @@
+"""
+Whole days of Jarvis: the real app on simulated computers, with a scripted Gemini, a phone and a
+clock that runs about 2000 times faster than yours.
+
+    python -m core._wholeday._tests                 all days, two at a time
+    python -m core._wholeday._tests outage          only the days whose name contains this
+    JARVIS_KEEP_DAYS=1 python -m ...                keep a failed day's folder (each PC's output)
+
+What is real and what isn't: pc.py. How to write a day: world.py. No network, key, sound or screen.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import time
+import traceback
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+
+from core._wholeday.world import Phone, World
+
+MONDAY = datetime(2027, 1, 4, 6, 50)
+
+
+def teach(w: World) -> None:
+    """How this Gemini answers Yugam: the tool calls the real one makes for the same words."""
+    g = w.gemini
+
+    @g.on(r"remind me at (\d\d:\d\d) to (.+)")
+    async def _(s, m):
+        day = w.now() if m[1] > f"{w.now():%H:%M}" else w.now() + timedelta(days=1)
+        return "Okay. " + await s.call("reminder", {"date": f"{day:%Y-%m-%d}", "time": m[1], "message": m[2]})
+
+    @g.on(r"every weekday at (\d\d:\d\d) say (.+)")
+    async def _(s, m):
+        return "Okay. " + await s.call("routines", {"action": "add", "kind": "say", "text": m[2],
+                                                    "time": m[1], "days": [1, 2, 3, 4, 5]})
+
+    @g.on(r"remember that my (.+) is (.+)")
+    async def _(s, m):
+        return "Okay. " + await s.call("save_memory", {"category": "notes", "key": m[1].replace(" ", "_"),
+                                                       "value": m[2]})
+
+    @g.on(r"where were we")
+    async def _(s, m):
+        """The model knows what its instructions tell it."""
+        _, mark, rest = s.known.rpartition("[CONVERSATION ON ANOTHER DEVICE]")
+        return "We were here: " + " ".join(rest[:4000].split()) if mark else "Nowhere in particular."
+
+
+def background(pc) -> Counter:
+    """Its threads by name, without the worker pool, which grows to 32 and stays there."""
+    names = pc.run("out = [t.name for t in threading.enumerate()]")
+    return Counter(re.sub(r"[-_ ]?\d+", "", n) for n in names if not n.startswith("jarvis_"))
+
+
+def healthy(w: World) -> None:
+    """True after any day, whatever happened in it."""
+    for pc in w.pcs.values():
+        crashes = [t for t in pc.tracebacks()]
+        assert not crashes, f"{len(crashes)} tracebacks on {pc.name}, the first:\n{crashes[0]}"
+    assert not w.gemini.errors, w.gemini.errors
+    assert w.gemini.cut_off == 0, "a conversation was cut off instead of moved to a new connection in time"
+
+
+def near(times: list, hour: int, minute: int, slack: int = 5) -> bool:
+    """Exactly one of them, and at that time of day."""
+    if len(times) != 1:
+        return False
+    at = times[0].replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return timedelta(0) <= times[0] - at <= timedelta(minutes=slack)
+
+
+# ── the days ─────────────────────────────────────────────────────────────────
+
+def day_always_on(w: World) -> None:
+    """The hub stays on from Monday morning to Tuesday, with Yugam there now and then."""
+    hub = w.pc("aftershock", hub=True, sync=False)
+    hub.start()
+    w.minutes(3)
+    assert len(hub.said("Greet the user")) == 1 and len(hub.said("headlines")) == 1, "the opening briefing"
+    assert "remind you" in hub.ask("remind me at 18:00 to call Mum")
+    hub.ask("every weekday at 08:30 say time for the stand-up")
+    w.until(9)
+    threads = background(hub)
+    assert near(hub.reminded("time for the stand-up"), 8, 30), hub.spoken
+    assert "I heard" in hub.ask("how is the weather over there", spoken=True)
+    w.until(18, 10)
+    assert near(hub.reminded("call Mum"), 18, 0), hub.spoken[-5:]
+    checkins = hub.said("PROACTIVE_CHECK")
+    assert 1 <= len(checkins) <= 8, f"{len(checkins)} check-ins to an empty room: {checkins}"
+
+    hub.ask("good night")
+    w.until(22, 58)
+    evening = w.now()
+    w.until(6, 58, each=300)
+    assert not [t for t, _ in hub.spoken if t > evening + timedelta(minutes=2)], hub.spoken[-5:]
+    morning = w.now()
+    w.until(8, 45)
+    burst = [s for t, s in hub.spoken if morning < t < morning + timedelta(minutes=20)]
+    assert len(burst) <= 2, f"{len(burst)} things held back in the night come out at 07:00: {burst}"
+    assert not [s for s in burst if "11:" in s and "PM" in s], burst
+    assert near(hub.reminded("time for the stand-up", morning), 8, 30)
+    more = background(hub) - threads
+    assert sum(more.values()) <= 3, f"threads pile up: {more}"
+    assert len(w.gemini.sessions) > 100, "a Live connection lasts ten minutes"
+
+
+def day_two_pcs(w: World) -> None:
+    """Desktop and laptop share one memory; the laptop goes to campus, the desktop loses power."""
+    hub = w.pc("aftershock", hub=True)
+    laptop = w.pc("g14", morning_brief_enabled=False)
+    hub.start()
+    w.minutes(3)
+    hub.ask("remember that my locker code is 4821")
+    w.minutes(3)
+    laptop.start()
+    w.minutes(3)
+    assert laptop.memory().get("locker_code") == "4821", laptop.memory()
+
+    # The conversation walks along, to a laptop that was off and back to a desktop that stayed on.
+    laptop.quit()
+    hub.ask("let us plan the trip to Kyoto")
+    w.minutes(3)
+    laptop.start()
+    w.minutes(0.5, each=5)                     # its first sync round
+    assert "Kyoto" in laptop.ask("where were we"), laptop.spoken[-3:]
+    laptop.ask("make it Osaka instead")
+    w.minutes(3)
+    assert "Osaka" in hub.ask("where were we"), "the desktop did not hear of what was said on the laptop"
+
+    # Both learn something while the laptop has no internet, one of them about the same thing.
+    laptop.internet(False)
+    hub.ask("remember that my gym is Anytime")
+    laptop.run("from memory import memory_manager as mm\n"
+               "mm.update_memory({'notes': {'bike_lock': {'value': '77'}}})\nmm.forget('locker_code')")
+    w.minutes(20)
+    assert "gym" not in laptop.memory()
+    laptop.internet(True)
+    w.minutes(5)
+    for pc in (hub, laptop):
+        m = pc.memory()
+        assert m.get("gym") == "Anytime" and m.get("bike_lock") == "77" and "locker_code" not in m, (pc.name, m)
+
+    # A power cut across the time of a reminder, which belongs to the desktop alone.
+    soon = w.now() + timedelta(minutes=30)
+    hub.ask(f"remind me at {soon:%H:%M} to take the pills")
+    w.minutes(10)
+    hub.crash()
+    w.minutes(35)
+    hub.start()
+    w.minutes(5)
+    assert len(hub.reminded("take the pills")) == 1, hub.spoken
+    assert not laptop.said("take the pills")
+    assert hub.memory().get("bike_lock") == "77"
+    assert laptop.run("from core import hub_role\nout = hub_role.other().get('machine')") == "aftershock"
+
+
+def day_outage(w: World) -> None:
+    """The internet goes at lunch and comes back; reminders and questions fall into the gap."""
+    pc = w.pc("aftershock", hub=True, sync=False, morning_brief_enabled=False)
+    pc.start()
+    pc.ask("remind me at 13:30 to take the bread out")
+    pc.ask("remind me at 12:00 to stretch")
+    w.until(11, 59)
+    w.minutes(55 / 60)
+    pc.internet(False)                         # the reminder goes into a line that has just died
+    w.minutes(5, each=5)                       # noticed within seconds, not at the next question
+    assert pc.saw("No internet"), pc.shown[-5:]
+    assert near(pc.reminded("stretch"), 12, 0), pc.shown[-8:]
+    pc.type("explain black holes to me")
+    w.until(13, 40)
+    assert near(pc.reminded("take the bread out"), 13, 30), pc.shown[-8:]
+    assert "13:4" in pc.ask("what time is it") or "1:4" in pc.shown[-1][2], pc.shown[-1]
+    pc.internet(True)
+    w.minutes(5)
+    assert pc.saw("internet is back") and len(pc.said("black holes")) == 1, pc.shown[-8:]
+    assert "I heard" in pc.ask("so, how are you")
+
+
+def day_phone(w: World) -> None:
+    """The phone stays linked through a day, a restart and an outage, and learns on its own."""
+    pc = w.pc("aftershock", hub=True, sync=False, morning_brief_enabled=False)
+    pc.start()
+    phone = Phone(pc)
+    phone.pair()
+    assert "I heard: are you there" in phone.ask("are you there")
+    phone.does = lambda action, args: "ringing"
+    out = pc.run("out = addons.assistant()._dashboard.call_phone_sync('find', {})")
+    assert out["ok"] and out["text"] == "ringing", out
+    w.until(20)
+    assert phone.linked, "the link did not survive the day"
+    pc.quit()
+    pc.world.eventually(lambda: not phone.linked, "the phone to notice")
+    # Without a PC it answers by itself (Solo.kt), and tells the PC when it is back.
+    pc.start()
+    phone.connect()
+    got = phone.exchange(changes=[{"id": 1, "op": "set", "cat": "notes", "key": "parking", "value": "level 3"}],
+                         turns=[{"who": "user", "text": "where did I park"}, {"who": "jarvis", "text": "Level 3."}])
+    assert got["ack"] == 1 and got["memory"]["notes"]["parking"]["value"] == "level 3", got
+    assert pc.memory()["parking"] == "level 3"
+    assert "I heard: good night" in phone.ask("good night")
+
+
+# ── running them ─────────────────────────────────────────────────────────────
+
+def play(name: str, day) -> str:
+    """'' when the day went well, else what went wrong."""
+    t0 = time.monotonic()
+    try:
+        with World(MONDAY) as w:
+            teach(w)
+            day(w)
+            healthy(w)
+        print(f"PASS  {name}  ({time.monotonic() - t0:.0f}s)", flush=True)
+        return ""
+    except Exception as e:
+        where = "".join(traceback.format_tb(e.__traceback__)[-2:])
+        print(f"FAIL  {name}  ({time.monotonic() - t0:.0f}s): {type(e).__name__}: {e}\n{where}", flush=True)
+        return name
+
+
+def _main(filters: list[str]) -> int:
+    days = {n: f for n, f in globals().items() if n.startswith("day_")
+            and (not filters or any(x in n for x in filters))}
+    with ThreadPoolExecutor(2) as pool:
+        failed = [r for r in pool.map(lambda kv: play(*kv), days.items()) if r]
+    print(f"{len(days) - len(failed)} passed, {len(failed)} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    code = _main(sys.argv[1:])
+    sys.stdout.flush()
+    os._exit(code)

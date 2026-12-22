@@ -99,9 +99,10 @@ def mirror_brief_switch(enabled: bool) -> None:
 class CallbackHost:
     """A host made of plain callables — what main.py hands to attach()."""
 
-    def __init__(self, ready, idle_seconds, say, prompt, builtin, log):
+    def __init__(self, ready, idle_seconds, say, prompt, builtin, log, quiet=None):
         self.ready, self.idle_seconds, self.say = ready, idle_seconds, say
         self.prompt, self.builtin, self.log = prompt, builtin, log
+        self.quiet = quiet
 
     def start_task(self, text, agent, minutes, deliver):
         from core.tasks import desktop as tasks
