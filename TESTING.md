@@ -417,7 +417,7 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] "Add Frieren, anime, from Sam" → "something light for tonight, 50 minutes"; "I'm on S2E5 of Severance";
       "finished Dune, 9 out of 10"; "watchlist stats".
 
-## 7t. Protocols that start by themselves, day plans, reviews, markets (Mark XCVII)
+## 7t. Protocols that start by themselves, day plans, reviews, markets (Mark CII)
 
 - [ ] "Create a writing protocol: open Notion and play focus music", then "run it whenever I open Notepad".
       Open Notepad: the protocol starts within about five seconds. Close and reopen at once: it doesn't repeat.
