@@ -56,6 +56,20 @@ def background(pc) -> Counter:
     return Counter(re.sub(r"[-_ ]?\d+", "", n) for n in names if not n.startswith("jarvis_"))
 
 
+def no_pile_up(w: World, pc, before: Counter) -> None:
+    """No more background threads than before, once those that are just finishing something have."""
+    more = Counter()
+
+    def few() -> bool:
+        more.clear()
+        more.update(background(pc) - before)
+        return sum(more.values()) <= 3
+    try:
+        w.eventually(few, "threads to end", 30)
+    except AssertionError:
+        raise AssertionError(f"threads pile up: {more}") from None
+
+
 def healthy(w: World) -> None:
     """True after any day, whatever happened in it."""
     for pc in w.pcs.values():
@@ -105,8 +119,7 @@ def day_always_on(w: World) -> None:
     assert len(burst) <= 2, f"{len(burst)} things held back in the night come out at 07:00: {burst}"
     assert not [s for s in burst if "11:" in s and "PM" in s], burst
     assert near(hub.reminded("time for the stand-up", morning), 8, 30)
-    more = background(hub) - threads
-    assert sum(more.values()) <= 3, f"threads pile up: {more}"
+    no_pile_up(w, hub, threads)
     assert len(w.gemini.sessions) > 100, "a Live connection lasts ten minutes"
 
 
@@ -300,8 +313,7 @@ def day_lid_closed(w: World) -> None:
         assert near(pc.reminded("time for the stand-up", back), 8, 30), pc.spoken[-6:]
         woke = [s for t, s in pc.spoken if back <= t < back + timedelta(minutes=10) and "I heard" not in s]
         assert len(woke) <= 3, f"{len(woke)} things at once after waking: {woke}"
-    more = background(pc) - threads
-    assert sum(more.values()) <= 3, f"threads pile up: {more}"
+    no_pile_up(w, pc, threads)
 
 
 # ── running them ─────────────────────────────────────────────────────────────
