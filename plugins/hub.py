@@ -5,6 +5,8 @@ plugins/hub.py — one PC as the always-on hub, the others as clients.
     "Hub status"                                   on the hub: who is linked and what is missing
                                                    on another PC: which one is the hub, is it up
     "Open the hub"                                 on another PC: the hub's page in the browser
+    "Open the home dashboard"                      the house and Jarvis's health on one page, on any PC
+                                                   (AC, remotes, routines, adding AC codes); /home elsewhere
 
 Hub mode is the decision to run Jarvis on one PC that is simply left on (HUB.md): it never sleeps
 while plugged in, closing the window keeps it in the tray, a scheduled task restarts it if it dies,
@@ -88,22 +90,38 @@ def _open() -> str:
     return outcome.done("hub_open", hub=r.get("name"), address=url)
 
 
+def _dashboard_page() -> str:
+    d = getattr(addons.assistant(), "_dashboard", None)
+    if d is None:
+        return outcome.failed("home_dashboard", "the phone page isn't running, and the dashboard is part of it; "
+                              "start Jarvis normally and try again")
+    import webbrowser
+    base = d.get_url()
+    if not webbrowser.open(f"{base}/auto-login?key={d.new_key(300)}&next=home"):
+        return outcome.failed("home_dashboard", f"no browser opened; the address is {base}/home")
+    return outcome.unverified("home_dashboard", "asked the browser to open it; can't see the screen",
+                              address=f"{base}/home", note="on a tablet: scan the Remote Control code once, then "
+                              "open this address")
+
+
 PLUGIN = {
     "name": "hub",
     "description": (
         "The always-on hub PC that the phone and the other computers connect to. enable/disable: make THIS "
         "PC the hub or stop. status: is this the hub or a client, is the hub reachable, which phones are "
         "linked, what still needs setting up. open: from another PC, open the hub's page in the browser. "
-        "Use for 'this PC is my hub', 'hub status', 'is my desktop's Jarvis up', 'open the hub', "
+        "dashboard: open the home dashboard here (AC, remotes, routines, devices, adding AC codes, and "
+        "Jarvis's own health on one page). "
+        "Use for 'open the home dashboard', 'show me the house', 'let me add AC codes', 'this PC is my hub', 'hub status', 'is my desktop's Jarvis up', 'open the hub', "
         "'is my phone connected', 'why can't my phone reach you'."
     ),
     "parameters": {
         "type": "OBJECT",
-        "properties": {"action": {"type": "STRING", "enum": ["status", "enable", "disable", "open"]}},
+        "properties": {"action": {"type": "STRING", "enum": ["status", "enable", "disable", "open", "dashboard"]}},
         "required": ["action"],
     },
     "tier": "extra",
-    "brief": "Hub: the always-on PC; status, enable, open it from another PC.",
+    "brief": "Hub: the always-on PC; status, enable, open it from another PC, or open the home dashboard.",
 }
 
 
@@ -112,6 +130,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         if action in ("enable", "disable"):
             return _set(action == "enable")
+        if action == "dashboard":
+            return _dashboard_page()
         return _open() if action == "open" else _status()
     except Exception as e:
         return outcome.failed("hub", str(e)[:160])

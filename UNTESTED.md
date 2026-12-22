@@ -71,6 +71,14 @@ didn't and it goes into the next Mark.
 - [ ] With both PCs on, sit at the laptop: the desktop's news is told on the laptop, and the phone stays silent.
 - [ ] "Why did you tell me that?", "stop telling me about X", "what did I miss?".
 
+## 7. The home page and one home on every device
+
+- [ ] Laptop and hub both updated and synced. "Open the home dashboard" on each shows the same AC; the laptop's says "Through the hub".
+- [ ] Home page → Add AC codes with your model's file. Try a few in the room, untick what the AC ignores, save.
+- [ ] "AC to 24" said to the laptop makes the AC beep through the phone, and the page shows 24° on both.
+- [ ] Phone app: SYSTEMS → Home hub → Open shows the page signed in. An AC press there updates the widget.
+- [ ] With the hub off, "AC off" said to the laptop still works while the phone is linked to the laptop.
+
 ## 4. Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.

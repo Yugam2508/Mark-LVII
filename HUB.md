@@ -42,6 +42,7 @@ So today there are several Jarvises that share notes. The hub makes them one.
 | Never two copies | `core/single.py`: an OS lock on `config/jarvis.lock` |
 | Who is the hub | `core/hub_role.py`: a record in the synced settings, always encrypted |
 | Clients | background agents (price watches, digest, prep) pause on the others while the hub answers; "open the hub" |
+| The home | AC, remotes and routines are kept here and work from any device; page at `/home` (see HOME.md) |
 | What's missing | `core/hub_check.py`, shown by "hub status" and the setup checklist |
 
 What it cannot do: after a power cut or a Windows update restart, Jarvis runs only once somebody is signed in.
