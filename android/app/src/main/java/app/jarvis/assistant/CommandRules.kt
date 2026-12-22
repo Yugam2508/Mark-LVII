@@ -39,6 +39,8 @@ object CommandRules {
 
     private fun number(word: String): Double? = word.trim().lowercase().replace(Regex("[\\s-]+"), " ").let { WORDS[it]?.toDouble() ?: it.toDoubleOrNull() }
 
+    fun isNumber(word: String) = number(word) != null
+
     private val LEAD = Regex("^(?:(?:hey|ok|okay|hi|yo)[\\s,]+)?(?:jarvis\\b[\\s,.!]*)?(?:(?:please|can you|could you|would you|will you|i want you to|just)\\s+)*", RegexOption.IGNORE_CASE)
     private val TAIL = Regex("[\\s,]*(?:\\b(?:please|for me|thanks|thank you|jarvis)\\b[\\s,.!?]*)+$", RegexOption.IGNORE_CASE)
 

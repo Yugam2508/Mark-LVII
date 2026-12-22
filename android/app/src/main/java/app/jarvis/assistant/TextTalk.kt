@@ -20,14 +20,19 @@ object TextTalk {
     /** Swapped by tests. */
     var urlFor: (String) -> String = Gemini::textUrl
 
-    /** Answers the last thing the user said, using tools as needed. The answer is published, not returned. */
-    fun answer(c: Context) {
+    @Volatile private var seenAt = 0L
+
+    /** Answers what the user said (at [saidAt]), using tools as needed. The answer is published, not returned. */
+    fun answer(c: Context, saidAt: Long) {
+        if (saidAt < seenAt) return                    // two messages in a row: the first answer covered both
+        val began = System.currentTimeMillis()
         val key = SecretStore(c).get(SecretStore.GEMINI)
         PhoneMemory.refreshIfStale(c)
         try {
             val lines = Hub.recent(24).map { it.speaker to it.text.take(1500) }
             val text = converse(key, Solo.instructions(c, spoken = false), Gemini.contents(lines), PhoneTools.declarations) { PhoneTools.run(c, it.name, it.args) }
-            Solo.said("jarvis", text.ifBlank { "Done." })
+            seenAt = began
+            Solo.said("jarvis", text)
         } catch (e: Failed) {
             Solo.said("jarvis", e.message.orEmpty())
         }
@@ -35,9 +40,9 @@ object TextTalk {
 
     /** The loop: ask, run the tools it calls, hand back the results, until it answers in words. */
     fun converse(key: String, system: String, contents: JSONArray, tools: JSONArray, run: (Gemini.Live.Call) -> JSONObject): String {
-        repeat(MAX_ROUNDS) {
+        repeat(MAX_ROUNDS) { round ->
             val r = ask(key, Gemini.TEXT_MODELS, Gemini.textBody(system, contents, tools))
-            if (r.calls.isEmpty()) return r.text
+            if (r.calls.isEmpty()) return r.text.ifBlank { if (round > 0) "Done." else "I got no answer to that. Try saying it another way." }
             contents.put(r.content)
             contents.put(Gemini.answers(r.calls.map { it to run(it) }))
         }
@@ -63,7 +68,7 @@ object TextTalk {
             val (code, text) = post(urlFor(m), key, body)
             if (code == 200) return Gemini.parseReply(text)
             last = Gemini.trouble(code, text)
-            val rest = when (last) { Gemini.Trouble.QUOTA -> 5; Gemini.Trouble.BUSY -> 2; Gemini.Trouble.MODEL -> 360; else -> throw Failed(last) }
+            val rest = when (last) { Gemini.Trouble.QUOTA -> 5; Gemini.Trouble.BUSY -> 2; Gemini.Trouble.MODEL -> 360; Gemini.Trouble.OTHER -> 0; else -> throw Failed(last) }
             synchronized(resting) { resting[m] = now + rest * 60_000L }
         }
         throw Failed(last)
@@ -84,6 +89,10 @@ object TextTalk {
         } catch (e: IOException) { 0 to "" }
         if (code == 200) return null
         val t = Gemini.trouble(code, text)
-        return if (t == Gemini.Trouble.MODEL) null else Gemini.say(t)      // an older voice model may still work: let it try
+        return when {
+            code == 404 -> null                                            // an older voice model may still work: let it try
+            t == Gemini.Trouble.MODEL -> "Google says this key may not use the Gemini API. Make a new one with Get a key."
+            else -> Gemini.say(t)
+        }
     }
 }

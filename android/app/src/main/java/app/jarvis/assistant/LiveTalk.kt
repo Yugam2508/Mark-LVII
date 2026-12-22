@@ -12,12 +12,13 @@ import org.json.JSONObject
 /**
  * One voice conversation with Gemini Live over a WebSocket. It keeps the conversation going when the server closes a
  * connection (they last about ten minutes) by resuming it on a new one, and tries the next model when one
- * is out of quota or gone. Sound sent while a connection is being made is kept and sent once it is up.
+ * is out of quota, gone, or refuses the way it is asked; [resting] remembers those for the next talk. Sound sent while a connection is being made is kept and sent once it is up.
  * Everything arrives through [events], on the socket's thread. No Android types.
  */
 class LiveTalk(private val http: OkHttpClient, private val key: String, private val voice: String, private val tools: JSONArray,
                private val instructions: () -> String, private var handle: String?, private val events: Events,
-               private val url: String = Gemini.LIVE_URL, private val wait: (Long, () -> Unit) -> Unit) {
+               private val url: String = Gemini.LIVE_URL, private val wait: (Long, () -> Unit) -> Unit,
+               private val resting: MutableMap<String, Long> = HashMap()) {
     interface Events {
         fun onLive(e: Gemini.Live)
         /** A resume handle, to pick the conversation up again later. */
@@ -29,7 +30,7 @@ class LiveTalk(private val http: OkHttpClient, private val key: String, private 
     private var socket: WebSocket? = null
     @Volatile private var ready = false
     @Volatile private var closed = false
-    private var model = 0
+    private var model = maxOf(0, nextModel(0))
     private var tries = 0
     private var renew = false
     private val waiting = ArrayDeque<String>()
@@ -81,9 +82,19 @@ class LiveTalk(private val http: OkHttpClient, private val key: String, private 
         if (resumed && !wasReady && t != Gemini.Trouble.KEY && t != Gemini.Trouble.OFFLINE && t != Gemini.Trouble.QUOTA) { handle = null; events.onHandle(null); again(0); return }
         when (t) {
             Gemini.Trouble.KEY -> end(t)
-            Gemini.Trouble.QUOTA, Gemini.Trouble.MODEL -> if (model < Gemini.LIVE_MODELS.size - 1) { model++; handle = null; events.onHandle(null); open() } else end(t)
-            else -> if (tries < 4) again(tries++) else end(t ?: Gemini.Trouble.BUSY)
+            Gemini.Trouble.QUOTA, Gemini.Trouble.MODEL -> another(t)
+            else -> if (t == Gemini.Trouble.OTHER && !wasReady) another(t) else if (tries < 4) again(tries++) else end(t ?: Gemini.Trouble.BUSY)
         }
+    }
+
+    private fun nextModel(from: Int) = synchronized(resting) { (from until Gemini.LIVE_MODELS.size).firstOrNull { (resting[Gemini.LIVE_MODELS[it]] ?: 0L) < System.currentTimeMillis() } ?: -1 }
+
+    private fun another(t: Gemini.Trouble) {
+        val minutes = when (t) { Gemini.Trouble.QUOTA -> 5; Gemini.Trouble.MODEL -> 360; else -> 30 }
+        synchronized(resting) { resting[Gemini.LIVE_MODELS[model]] = System.currentTimeMillis() + minutes * 60_000L }
+        val n = nextModel(model + 1)
+        if (n < 0) return end(t)
+        model = n; handle = null; events.onHandle(null); open()
     }
 
     private fun again(n: Int) = wait(if (n == 0) 100L else 700L shl n) { open() }

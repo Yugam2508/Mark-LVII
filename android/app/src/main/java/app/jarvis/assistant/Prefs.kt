@@ -84,6 +84,11 @@ class Prefs(context: Context) {
 
     // ── the phone on its own (Solo.kt) ──
 
+    /** Clear spoken commands run by rule, heard by the phone's own speech recognition. */
+    var quickVoice: Boolean
+        get() = sp.getBoolean("quickVoice", true)
+        set(v) = sp.edit().putBoolean("quickVoice", v).apply()
+
     /** Always answer from the phone, even while the PC is reachable. */
     var phoneOnly: Boolean
         get() = sp.getBoolean("phoneOnly", false)
