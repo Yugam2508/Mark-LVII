@@ -1,4 +1,0 @@
-- The phone app stays readable at the phone's largest text size: rows fold instead of cutting words, and the main screen scrolls when it has to
-- With a screen reader on, every button and switch in the phone app says what it is, and a waiting confirmation is read out at once
-- With animations removed in the phone's accessibility settings, nothing in the app turns or drifts
-- Buttons and switches in the phone app are easier to hit with a thumb, and a switch that is off is easier to see

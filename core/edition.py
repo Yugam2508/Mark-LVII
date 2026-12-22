@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 125                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 126                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXVI", "date": "2026-12-23", "items": [
+        "The phone app stays readable at the phone's largest text size: rows fold instead of cutting words, and the main screen scrolls when it has to",
+        "With a screen reader on, every button and switch in the phone app says what it is, and a waiting confirmation is read out at once",
+        "With animations removed in the phone's accessibility settings, nothing in the app turns or drifts",
+        "Buttons and switches in the phone app are easier to hit with a thumb, and a switch that is off is easier to see",
+    ]},
     {"version": "CXXV", "date": "2026-12-23", "items": [
         "After the research brief, a paper search or your reading list: \"save the second one\", \"summarise it\", \"I've read it\". Every paper tool now means the same paper",
         "Summaries are kept as a note beside the PDF, with a place for your own remarks (\"note on that paper: ...\"), and later questions about your papers use them",
