@@ -75,7 +75,6 @@ KNOWN_GAMES = {"valorant-win64-shipping.exe", "cs2.exe", "r5apex.exe", "fortnite
 
 _lock = threading.Lock()
 _state = {"mode": None, "auto_from": None, "since": time.time()}
-_held: list[str] = []          # alerts held back while a quiet mode is on
 
 
 # ── state ─────────────────────────────────────────────────────────────────────
@@ -98,13 +97,13 @@ def policy() -> dict:
 
 def hold(alert: str) -> None:
     """Keep an alert for the summary when the quiet mode ends."""
-    with _lock:
-        _held.append(alert)
-        del _held[:-30]
+    from core import attention
+    attention.hold(alert)
 
 
-def _set(mode: str, *, auto: bool = False) -> list[str]:
-    """Switch mode; returns the alerts that were held, if this ends a holding mode."""
+def _set(mode: str, *, auto: bool = False, take: bool = False) -> list[str]:
+    """Switch mode. With `take`, returns the alerts held meanwhile, for the caller to tell;
+    otherwise core/attention.py sums them up at the next good moment."""
     with _lock:
         old = _state["mode"] or "normal"
         if auto and mode == "gaming":
@@ -112,20 +111,11 @@ def _set(mode: str, *, auto: bool = False) -> list[str]:
         elif not auto:
             _state["auto_from"] = None
         _state["mode"], _state["since"] = mode, time.time()
-        released = []
-        if POLICY.get(old, {}).get("hold") and not POLICY[mode]["hold"]:
-            released, _held[:] = list(_held), []
+    released = []
+    if POLICY.get(old, {}).get("hold") and not POLICY[mode]["hold"] and take:
+        released = addons.take_missed()
     addons.log(f"SYS: {mode.upper()} MODE")
     return released
-
-
-def _announce_release(released: list[str]) -> None:
-    if released:
-        addons.show("WHILE YOU WERE BUSY", "\n".join(f"• {a}" for a in released))
-        # Alerts quote email subjects and senders — text strangers wrote.
-        addons.say("[SYSTEM] The user's quiet mode has ended. In one or two short "
-                   "sentences, sum up what came in meanwhile:\n"
-                   + outcome.untrusted("alerts", "\n".join(released)))
 
 
 # ── automatic gaming mode ─────────────────────────────────────────────────────
@@ -162,11 +152,13 @@ def _watch_games() -> None:
                 mode = current()
                 if game and mode != "gaming":
                     _set("gaming", auto=True)
-                    addons.say(f"[SYSTEM] A game started ({Path(game).stem}). Gaming mode "
-                               "is on. Say so in three words or fewer.")
+                    from core import attention
+                    if not attention.quiet_now():
+                        addons.say(f"[SYSTEM] A game started ({Path(game).stem}). Gaming mode "
+                                   "is on. Say so in three words or fewer.")
                 elif not game and mode == "gaming" and _state.get("auto_from"):
                     back = _state["auto_from"]
-                    _announce_release(_set(back))
+                    _set(back)
         except Exception as e:
             print(f"[Modes] game watch: {e}")
         time.sleep(20)
@@ -215,7 +207,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if mode not in MODES:
                 return outcome.ask("mode_set", "Which mode: normal, work, study, music, "
                                                "watching or gaming?")
-            released = _set(mode)
+            released = _set(mode, take=True)
             note = STYLE[mode]
             if released:
                 note += (" Then briefly sum up what came in meanwhile:\n"
@@ -223,7 +215,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 addons.show("WHILE YOU WERE BUSY", "\n".join(f"• {a}" for a in released))
             return outcome.done("mode_set", mode=mode) + "\n" + note
         mode = current()
-        return outcome.done("mode_status", mode=mode, held_alerts=len(_held)) + "\n" + STYLE[mode]
+        return outcome.done("mode_status", mode=mode, held_alerts=len(addons.missed())) + "\n" + STYLE[mode]
     except Exception as e:
         return outcome.failed("mode", str(e)[:150])
 

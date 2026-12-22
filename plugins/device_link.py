@@ -343,9 +343,13 @@ def handle(msg: dict) -> None:
         if sender == me():
             return
         if data.get("kind") == "hello":
-            _state.setdefault("peers", {})[sender] = {k: data.get(k) for k in ("mac", "ip", "net", "bcast")}
+            active = _state.setdefault("peers", {}).get(sender, {}).get("active", 0)
+            _state["peers"][sender] = {k: data.get(k) for k in ("mac", "ip", "net", "bcast")}
+            _state["peers"][sender]["active"] = active
             _state["peers"][sender]["seen"] = int(time.time())
             _save_state()
+            return
+        if _handle_attention(data, sender, when):
             return
         if data.get("kind") == "command" and data.get("to") in (me(), "all"):
             results = execute(str(data.get("cmd", "")), f"{sender} PC")
@@ -384,6 +388,79 @@ def handle(msg: dict) -> None:
         addons.log(f"SYS: Phone command: {command} → {'; '.join(lines) or 'nothing to run here'}")
 
 
+# ── one alert, one device ─────────────────────────────────────────────────────
+# Which of the PCs you are using, so an alert goes there instead of to your phone, and no two
+# devices tell you the same thing (core/attention.py decides, this carries it).
+
+HERE_EVERY_S = 30 * 60              # said again this often while you stay at a PC
+HERE_FOR_S = 40 * 60
+ALERT_MAX_AGE_S = 5 * 60
+
+
+def _send_peers(message: dict) -> bool:
+    if not _state.get("peers"):
+        return False                # the only PC: nobody to tell
+    return _ntfy.publish("command", json.dumps({"jarvis": 1, "from": me(), **message}))
+
+
+def active_peer() -> str:
+    """The other PC you are at right now, or ''."""
+    at = {n: float(p.get("active") or 0) for n, p in _state.get("peers", {}).items()}
+    name = max(at, key=at.get, default="")
+    return name if name and time.time() - at[name] < HERE_FOR_S else ""
+
+
+def forward_alert(peer: str, item) -> bool:
+    from plugins import phone_alerts
+    if phone_alerts._cfg()["detail"] == "minimal":
+        return False                # you chose that no details leave this PC
+    message = {"kind": "alert", "to": peer, "id": item.id, "title": item.title[:80], "text": item.outgoing,
+               "about": item.kind, "key": item.key[:80], "urgent": item.level == 2, "asked": item.asked,
+               "expires_min": round((item.expires - time.time()) / 60, 1)}
+    # handle() reads 500 characters; a longer message would arrive as broken JSON.
+    while message["text"] and len(json.dumps({"jarvis": 1, "from": me(), **message})) > 490:
+        message["text"] = message["text"][:-20]
+    return _send_peers(message)
+
+
+def tell_peers(hashes: list) -> bool:
+    return _send_peers({"kind": "told", "keys": hashes})
+
+
+def _handle_attention(data: dict, sender: str, when: float) -> bool:
+    """True when this message was about alerts between your PCs."""
+    from core import attention
+    kind = data.get("kind")
+    if kind == "here":
+        peer = _state.setdefault("peers", {}).setdefault(sender, {})
+        peer["active"] = when if data.get("on") else 0
+    elif kind == "told":
+        attention.heard_elsewhere(list(data.get("keys") or [])[:20])
+    elif kind == "alerted" and data.get("to") == me():
+        attention.acknowledged(str(data.get("id") or ""))
+    elif kind == "alert":
+        if data.get("to") == me() and time.time() - when < ALERT_MAX_AGE_S and \
+                attention.from_peer({**data, "kind": data.get("about")}, sender):
+            _send_peers({"kind": "alerted", "to": sender, "id": str(data.get("id") or "")[:20]})
+    else:
+        return False
+    return True
+
+
+def _watch_here() -> None:
+    """Tell the other PCs when you sit down at this one, and when you leave it."""
+    from core import presence
+    said, said_at = None, 0.0
+    while not _stop.wait(30):
+        try:
+            here = presence.state()[0] != "away"
+            if here != said or (here and time.time() - said_at > HERE_EVERY_S):
+                if _send_peers({"kind": "here", "on": here}):
+                    said, said_at = here, time.time()
+        except Exception as e:
+            print(f"[DeviceLink] {e}")
+
+
 def _hello() -> bool:
     net = _network()
     return _ntfy.publish("command", json.dumps({"jarvis": 1, "kind": "hello", "from": me(), **net}))
@@ -414,6 +491,7 @@ def _run() -> None:
         while not _stop.wait(6 * 3600):
             _hello()
     threading.Thread(target=_say_hello_every_6h, daemon=True).start()
+    threading.Thread(target=_watch_here, name="device_here", daemon=True).start()
     _ntfy.listen("command", handle, _stop, since=since)
 
 
