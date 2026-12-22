@@ -443,6 +443,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] "Summarise the first one", "save number two" refer to the brief's papers.
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
 - [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
+- [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are
+      your own. The brief has an Economy part when something came out or is coming this week.
 
 ## 8. Things from earlier versions still worth a run
 
