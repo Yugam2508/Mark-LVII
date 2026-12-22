@@ -460,6 +460,9 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       was thin". The paper leaves the list, and `Papers/Library/` has its PDF and one note with the summary and your words.
 - [ ] "Which papers have I read?", and after a restart "what did that paper on … find?" is answered from the notes.
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
+- [ ] "Price a one-year S&P put 5% out", "what are the Greeks?", "and the call?" Then with a real quote: "Apple at the
+      money call, three months, trades at 12: what's the implied vol?" The screen lists every input and where it came from.
+- [ ] "How does realised volatility compare with the VIX?" also says how the VIX did against what followed over the year.
 - [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
 - [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are
       your own. The brief has an Economy part when something came out or is coming this week.
