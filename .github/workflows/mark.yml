@@ -1,0 +1,46 @@
+# After a merge: gives each file in changes/ the next Mark and moves it into the changelog (core/changes.py),
+# so no pull request has to change the number itself. See changes/README.md.
+#
+# It pushes with the workflow's own token, which starts no other workflow. The phone app works out its Mark
+# from the same files (android/app/build.gradle.kts), so its build doesn't have to wait for this.
+name: Number the Mark
+
+on:
+  push:
+    branches: [main]
+    paths: ["changes/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mark
+  cancel-in-progress: false
+
+jobs:
+  number:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0          # the order of merging comes from the history
+
+      - name: Number what is waiting
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            names=$(python3 -m core.changes)
+            git add -A changes core/edition.py
+            if git diff --cached --quiet; then echo "Nothing to number."; exit 0; fi
+            git commit -qm "Mark $(python3 -c 'from core.edition import MARK; print(MARK)'): $names"
+            if git push -q origin HEAD:main; then exit 0; fi
+            sleep $((try * 3))          # somebody merged meanwhile
+          done
+          echo "::error::Could not push the new Mark. The next merge numbers it, or run this workflow by hand."
+          exit 1
