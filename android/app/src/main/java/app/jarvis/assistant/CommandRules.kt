@@ -193,6 +193,7 @@ object CommandRules {
         Rule("remind me (?:to|that|about) (?<msg>.+?)(?: (?<day>today|tomorrow))? at $AT", atReminder),
         Rule("(?:add|put) (?<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?") { m, _ ->
             m["i"]!!.trim().let { if (WEBSITES.containsMatchIn(it)) null else Quick("shopping_list", mapOf("action" to "add", "items" to it), "Added $it.") } },
+        Rule("(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)") { _, _ -> Quick("self_check", mapOf("action" to "start"), "Checking myself. You'll hear a short sound.") },
         Rule("convert (?<a>.+?) (?:to|into|in) (?<b>.+)", convert),
         Rule("(?:what(?:'s| is)|calculate|how much is) (?<e>.+)", sum),
         Rule("(?:close|quit|exit) (?<app>[\\w .+&'-]{2,40})") { m, _ -> app(m)?.let { Quick("computer_control", mapOf("action" to "close_app", "app_name" to it), "Closed $it.") } },
@@ -255,6 +256,7 @@ object CommandRules {
             "aircon" -> if (q.args["action"] != "send") null else Hit("remote", args("device" to "ac", "button" to (q.args["command"] ?: "temp_${q.args["temperature"]}")))
             "open_app" -> Hit("open_app", args("name" to q.args["app_name"]!!), q.say)
             "reminder" -> remind(q, now)
+            "self_check" -> Hit("check_yourself", say = q.say)
             "shopping_list" -> Hit("shopping", args("action" to "add", "items" to q.args["items"]!!), q.say)
             "computer_settings" -> when (q.args["action"]) {
                 "volume_set" -> Hit("volume", args("level" to (q.args["value"] as String).toInt()), q.say)

@@ -479,6 +479,25 @@
   {
    "text": "he said turn off the lights",
    "tool": null
+  },
+  {
+   "text": "Jarvis, check yourself",
+   "tool": "self_check",
+   "args": {
+    "action": "start"
+   },
+   "voice": false
+  },
+  {
+   "text": "run a self-check please",
+   "tool": "self_check",
+   "args": {
+    "action": "start"
+   }
+  },
+  {
+   "text": "check yourself in the mirror",
+   "tool": null
   }
  ]
 }

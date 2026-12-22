@@ -8,6 +8,16 @@ didn't and it goes into the next Mark.
 
 `TESTING.md` has the longer step-by-step version (sections 7b to 7k).
 
+## 0. The quick way (about five minutes)
+
+Say **"check yourself"** on the PC with the phone linked, or press **Check yourself** at the bottom of PROTOCOLS in the
+phone app. It tries what it can by itself, asks a few short yes-or-no questions, then lists what works and what
+doesn't. Press COPY and paste the report to Claude: it has no names, keys or addresses in it. The lists below are for
+what no check can judge, such as how a conversation feels.
+
+- [ ] The check itself is new. On the PC: a short sound, then the first question within a minute. On the phone: a beep, then
+      the questions. Nothing goes to the AC before you say yes. Look through the report before you paste it.
+
 ## 1. First: the things that went wrong before
 
 - [ ] **Saving.** "Remember that my locker code is 1234", then "what's my locker code?". It must not say "saved" unless it was.
