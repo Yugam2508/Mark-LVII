@@ -80,7 +80,8 @@ def day_always_on(w: World) -> None:
     hub = w.pc("aftershock", hub=True, sync=False)
     hub.start()
     w.minutes(3)
-    assert len(hub.said("Greet the user")) == 1 and len(hub.said("headlines")) == 1, "the opening briefing"
+    w.eventually(lambda: hub.said("Greet the user") and hub.said("headlines"), "the opening briefing")
+    assert len(hub.said("Greet the user")) == len(hub.said("headlines")) == 1, hub.spoken
     assert "remind you" in hub.ask("remind me at 18:00 to call Mum")
     hub.ask("every weekday at 08:30 say time for the stand-up")
     w.until(9)
