@@ -99,6 +99,15 @@ didn't and it goes into the next Mark.
 - [ ] Phone app: SYSTEMS → Home hub → Open shows the page signed in. An AC press there updates the widget.
 - [ ] With the hub off, "AC off" said to the laptop still works while the phone is linked to the laptop.
 
+## 8. Offline and local models
+
+A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was tried; these need the PC.
+
+- [ ] "Get ready to work offline", then confirm: Ollama installs, a model downloads (the desktop should get qwen3.5:9b, 6.6 GB), and Jarvis says it is ready.
+- [ ] "Practise being offline", then "open notepad", "add milk to my shopping list", "what's 12 plus 30": each answered within a few seconds on the desktop.
+- [ ] Turn the Wi-Fi off in the middle of a talk and on again: one sentence when it switches, and back to the usual voice at a pause.
+- [ ] When the Gemini voice runs out of quota (nothing to do but notice): Jarvis says it is using a backup, keeps answering, and returns by itself.
+
 ## 4. Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
