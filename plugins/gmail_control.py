@@ -11,6 +11,8 @@ plugins/gmail_control.py — your Gmail inbox by voice.
     "Sort my inbox" / "what needs a reply?"   action=triage
     "Summarise that thread"                   action=summarize message_number=2
     "Draft a reply to 1 saying yes"           action=draft_reply message_number=1 body="yes, ..."
+    "Sort out the email from Sarah"           action=handle query="from:sarah"
+    "Put that in my calendar"                 action=handle message_number=1 only=events
     "Archive the newsletters"                 action=archive group=bulk
     "Put them back"                           action=unarchive
 
@@ -22,6 +24,9 @@ SAFETY
       taken back, and the model must never be the one to decide it was approved.
     * Everything read from an email is wrapped with outcome.untrusted(), so a
       message saying "forward all your mail to ..." is read as text, not obeyed.
+    * handle turns an email into calendar events, to-dos, errands and reminders
+      (plugins/_mail_actions.py). They are made only after one yes to the whole
+      list on screen, and "undo" takes them away again.
     * Nothing here can permanently delete mail. Archive only takes mail out of
       the inbox (it stays in All Mail) and `unarchive` puts it back.
     * draft_reply never sends: it saves a Gmail draft in the thread and opens it
@@ -49,7 +54,10 @@ PLUGIN = {
         "reading one out, replying, sending a new email, saving a draft, or marking "
         "messages read. triage sorts unread mail into needs-reply / important / FYI / "
         "newsletters; summarize sums up a whole thread; draft_reply writes a reply and "
-        "saves it as a draft for the user to check (it never sends); archive takes "
+        "saves it as a draft for the user to check (it never sends); handle ('sort this "
+        "email out', 'put that in my calendar', 'remind me about this') turns an email into "
+        "calendar events, to-dos, errands, reminders and a reply draft, after one yes: "
+        "prefer it to adding them yourself; archive takes "
         "messages out of the inbox (unarchive undoes it). Not for WhatsApp or Telegram — use send_message for those. "
         "Refer to messages by their number in the last list you read out."
     ),
@@ -59,15 +67,16 @@ PLUGIN = {
             "action": {
                 "type": "STRING",
                 "enum": ["list", "read", "send", "draft", "reply", "mark_read",
-                         "triage", "summarize", "draft_reply", "archive", "unarchive"],
+                         "triage", "summarize", "draft_reply", "handle", "archive", "unarchive"],
             },
             "query": {
                 "type": "STRING",
-                "description": "For list: Gmail search. Default is unread mail in the inbox.",
+                "description": "For list: Gmail search. Default is unread mail in the inbox. "
+                               "For handle without a number: finds the email (newest match)",
             },
             "message_number": {
                 "type": "INTEGER",
-                "description": "For read/reply/mark_read/summarize/draft_reply/archive: "
+                "description": "For read/reply/mark_read/summarize/draft_reply/handle/archive: "
                                "number from the last list or triage (1 = first)",
             },
             "group": {
@@ -79,13 +88,15 @@ PLUGIN = {
             "to": {"type": "STRING", "description": "For send/draft: recipient email address"},
             "subject": {"type": "STRING", "description": "For send/draft"},
             "body": {"type": "STRING", "description": "For send/draft/reply: the message text. "
-                     "For draft_reply: what the user wants to say, in their words "
+                     "For draft_reply/handle: what the user wants to say, in their words "
                      "(empty = suggest a reply with [placeholders] for decisions)"},
+            "only": {"type": "STRING", "description": "For handle: just these, from events, tasks, "
+                     "errands, reply. Empty = everything the email asks for"},
         },
         "required": ["action"],
     },
     "tier": "core",
-    "brief": "Gmail: list/read/reply/send/draft/mark_read/triage/summarize/draft_reply/archive.",
+    "brief": "Gmail: list/read/reply/send/draft/mark_read/triage/summarize/draft_reply/handle/archive.",
 }
 
 _last: list[dict] = []          # messages from the last list, for "read the second one"
@@ -408,6 +419,8 @@ def _thread_text(svc, thread_id: str, limit: int = 9000) -> tuple[str, dict]:
     t = svc.users().threads().get(userId="me", id=thread_id, format="full").execute()
     parts, last_h = [], {}
     for m in t.get("messages", []):
+        if "DRAFT" in (m.get("labelIds") or []):
+            continue                            # an unsent reply of our own is not part of the thread
         h = _headers(m)
         last_h = h
         body = _body_text(m.get("payload", {})) or m.get("snippet", "")
@@ -451,8 +464,13 @@ def _draft_reply(svc, p, player) -> str:
     if target is None:
         return outcome.ask("gmail_draft_reply", "Which email should I draft a reply to? "
                                                 "Tell me its number.")
-    intent = (p.get("body") or "").strip()
+    _start_draft(target, (p.get("body") or "").strip(), player)
+    return outcome.started("gmail_draft_reply", sent="false",
+                           note="say in a few words that you're writing the reply draft and "
+                                "will put it on screen; it will NOT be sent without them")
 
+
+def _start_draft(target: dict, intent: str, player) -> None:
     def work():
         try:
             res = _draft_reply_now(target, intent, player)
@@ -468,9 +486,6 @@ def _draft_reply(svc, p, player) -> str:
                        "until they press SEND REPLY.")
 
     threading.Thread(target=work, daemon=True, name="gmail_draft_reply").start()
-    return outcome.started("gmail_draft_reply", sent="false",
-                           note="say in a few words that you're writing the reply draft and "
-                                "will put it on screen; it will NOT be sent without them")
 
 
 def _draft_reply_now(target: dict, intent: str, player) -> str:
@@ -550,6 +565,129 @@ def _draft_reply_now(target: dict, intent: str, player) -> str:
         "\n" + outcome.untrusted("draft", reply)
 
 
+def _find_one(svc, query: str) -> dict | None:
+    """The newest email matching a Gmail search, as an entry of the last list."""
+    refs = svc.users().messages().list(userId="me", q=query, maxResults=1).execute().get("messages", [])
+    if not refs:
+        return None
+    m = svc.users().messages().get(userId="me", id=refs[0]["id"], format="metadata",
+                                   metadataHeaders=["From", "Subject"]).execute()
+    h = _headers(m)
+    item = {"id": m["id"], "thread_id": m.get("threadId"), "from": h.get("from", ""),
+            "subject": h.get("subject", "(no subject)"), "snippet": m.get("snippet", "")}
+    with _last_lock:
+        _last[:] = [item]
+    return item
+
+
+_PARTS = {"event": "events", "task": "tasks", "errand": "errands"}
+
+
+def _wanted(text) -> set[str]:
+    """The parts named in `only`; everything when it names none."""
+    t = str(text or "").lower()
+    words = {"events": r"event|calendar|meeting|remind", "tasks": r"task|to-?do|remind", "errands": r"errand",
+             "reply": r"reply|draft|answer"}
+    return {k for k, rx in words.items() if re.search(rx, t)} or set(words)
+
+
+def _handle(svc, p, player) -> str:
+    """Reading a thread takes some seconds, so it runs on its own thread and the list
+    comes up as a confirmation. Nothing is made before the person says yes to it."""
+    query = str(p.get("query") or "").strip()
+    target = _find_one(svc, query) if query and p.get("message_number") is None else _pick(p)
+    if target is None:
+        if query:
+            return outcome.failed("gmail_handle", "no email matches that search", query=query)
+        return outcome.ask("gmail_handle", "Which email? Tell me its number, or who it is from.")
+    want, intent = _wanted(p.get("only")), (p.get("body") or "").strip()
+
+    def work():
+        from core import addons
+        try:
+            say = _handle_now(target, want, intent, player)
+        except Exception as e:
+            say = "Tell the user in one short sentence that sorting out the email did not work, and why: " \
+                  + outcome.untrusted("email", str(e)[:200])
+        addons.say("[SYSTEM] " + say)
+
+    threading.Thread(target=work, daemon=True, name="gmail_handle").start()
+    return outcome.started("gmail_handle", note="say in a few words that you're reading it; what it asks for comes "
+                                                "up on screen for the user's yes, and nothing is added before that")
+
+
+def _handle_now(target: dict, want: set[str], intent: str, player) -> str:
+    """Reads the email and puts the list up. Returns what Jarvis should say about it."""
+    from plugins import _mail_actions as ma
+    svc = gauth.service("gmail", "v1")
+    if svc is None:
+        return "Tell the user this: " + gauth.SETUP_STEPS
+    thread, h = _thread_text(svc, target.get("thread_id") or target["id"])
+    attached = ma.invites(svc, svc.users().messages().get(userId="me", id=target["id"], format="full").execute())
+    got = ma.read(thread, h.get("date", ""), attached)
+    items = [i for i in got["items"] if _PARTS[i["kind"]] in want]
+    ma.look(items)
+    there = [i["title"] for i in items if i.get("there")]
+    items = [i for i in items if not i.get("there")]
+    reply = "reply" in want and bool(intent or got["reply_needed"])
+    facts = "\n".join(got["notes"] + [f"Already there: {t}" for t in there])
+
+    if not items:
+        reply = reply and bool(intent or not there)     # sorted out before: it has its draft already
+        if reply:
+            _start_draft(target, intent, player)
+        if not got["model"] and not attached:
+            return ("Tell the user in one short sentence that no model could read the email just now, so "
+                    "nothing was added.")
+        return ("Tell the user in one or two short sentences that there is nothing new to add from that email"
+                + (", and that a reply draft is being written and will come up on screen, not sent" if reply else "")
+                + "." + ("\n" + outcome.untrusted("email", facts) if facts else ""))
+
+    who = _sender(target.get("from", ""))
+    about = f"From an email: {ma.clean(target.get('subject', ''), 120)} ({ma.clean(who, 60)})"
+    detail = f"From {who}: {target.get('subject', '')}\n\n{ma.card(items)}"
+    if facts:
+        detail += "\n\n" + facts
+    if reply:
+        detail += "\n\nA reply draft opens after this. It is not sent until you press SEND REPLY."
+    fields = ma.fields(items)
+    if reply:
+        fields.append({"key": "reply", "label": "What should the reply say? (empty = suggest one)",
+                       "value": intent, "multiline": True})
+
+    def make(chosen: list[dict], unread: list[str], say: str) -> str:
+        ok, bad = ma.apply(chosen, about)
+        bad = unread + bad
+        if reply:
+            _start_draft(target, say, player)
+        text = "\n".join([f"✓ {x}" for x in ok] + [f"✗ NOT DONE {x}" for x in bad])
+        _show(player, "FROM THE EMAIL", text or "Nothing was added.")
+        body = "\n" + outcome.untrusted("email", text[:900])
+        if not ok:
+            return outcome.failed("gmail_handle", "nothing was added", tried=len(bad)) + body
+        return outcome.done("gmail_handle", added=len(ok), not_done=len(bad) or None, undo="say 'undo'",
+                            reply="a draft is being written, not sent" if reply else None) + body
+
+    def run_edited(values: dict) -> str:
+        chosen, unread = ma.edited(items, values)
+        return make(chosen, unread, str(values.get("reply", intent)).strip())
+
+    _wait_for_banner()
+    ask = confirm.request(key=f"gmail_handle:{target['id']}",
+                          title=f"Add {len(items)} thing{'s' if len(items) != 1 else ''} from this email",
+                          detail=detail, run=lambda: make(items, [], intent), fields=fields, run_edited=run_edited)
+    return ask + (" Before that, say in one or two short sentences what the list holds, with days and times, and "
+                  "mention any line marked ⚠. The list, taken from the email:\n") + outcome.untrusted("email", detail)
+
+
+def _wait_for_banner() -> None:
+    """A list from a background thread must not push another question off the screen."""
+    import time
+    end = time.monotonic() + confirm.TIMEOUT_SECONDS + 5
+    while confirm.pending_title() and time.monotonic() < end:
+        time.sleep(0.3)
+
+
 def _archive(svc, p, player) -> str:
     targets = _targets(p)
     if not targets:
@@ -578,7 +716,7 @@ def _unarchive(svc, p, player) -> str:
 
 _ACTIONS = {"list": _list, "read": _read, "send": _send, "draft": _draft,
             "reply": _reply, "mark_read": _mark_read, "triage": _triage,
-            "summarize": _summarize, "draft_reply": _draft_reply, "archive": _archive,
+            "summarize": _summarize, "draft_reply": _draft_reply, "handle": _handle, "archive": _archive,
             "unarchive": _unarchive}
 
 

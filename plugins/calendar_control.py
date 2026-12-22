@@ -223,6 +223,43 @@ def _next(svc, p, player) -> str:
     return _listing("calendar_next", events, "next", player)
 
 
+def times(when: dt.datetime | dt.date, all_day: bool, minutes: int = 60, clear: bool = False) -> dict:
+    """The start and end of an event for Google. `clear` also empties the other kind of
+    time, which a patch needs when a timed event becomes an all-day one or back."""
+    if all_day:
+        out = {"start": {"date": when.isoformat()},
+               "end": {"date": (when + dt.timedelta(days=1)).isoformat()}}
+    else:
+        out = {"start": {"dateTime": when.isoformat()},
+               "end": {"dateTime": (when + dt.timedelta(minutes=minutes)).isoformat()}}
+    if clear:
+        for t in out.values():
+            t["dateTime" if all_day else "date"] = None
+    return out
+
+
+def event_body(title: str, when: dt.datetime | dt.date, all_day: bool, minutes: int = 60,
+               location: str = "", description: str = "", reminder=None) -> dict:
+    body: dict = {"summary": title, **times(when, all_day, minutes)}
+    if location:
+        body["location"] = location
+    if description:
+        body["description"] = description
+    if reminder not in (None, ""):
+        try:
+            mins = max(0, min(40320, int(reminder)))   # Google's limit is four weeks
+            body["reminders"] = {"useDefault": False,
+                                 "overrides": [{"method": "popup", "minutes": mins}]}
+        except (TypeError, ValueError):
+            pass
+    return body
+
+
+def insert_event(svc, *args, **kw) -> dict:
+    """Adds an event without a word or a panel, for other plugins. Arguments as event_body."""
+    return svc.events().insert(calendarId="primary", body=event_body(*args, **kw)).execute()
+
+
 def _create(svc, p, player) -> str:
     title = (p.get("title") or "").strip()
     if not title:
@@ -232,29 +269,14 @@ def _create(svc, p, player) -> str:
         return outcome.ask("calendar_create", "When should it start? I need a day and a time.",
                            start=p.get("start"))
     when, all_day = parsed
-    body: dict = {"summary": title}
-    if p.get("location"):
-        body["location"] = p["location"]
-    if p.get("description"):
-        body["description"] = p["description"]
-    if all_day:
-        body["start"] = {"date": when.isoformat()}
-        body["end"] = {"date": (when + dt.timedelta(days=1)).isoformat()}
-    else:
+    try:
         minutes = int(p.get("duration_minutes") or 60)
-        if minutes <= 0:
-            minutes = 60
-        body["start"] = {"dateTime": when.isoformat()}
-        body["end"] = {"dateTime": (when + dt.timedelta(minutes=minutes)).isoformat()}
-    reminder = p.get("reminder_minutes")
-    if reminder not in (None, ""):
-        try:
-            mins = max(0, min(40320, int(reminder)))   # Google's limit is four weeks
-            body["reminders"] = {"useDefault": False,
-                                 "overrides": [{"method": "popup", "minutes": mins}]}
-        except (TypeError, ValueError):
-            pass
-
+    except (TypeError, ValueError):
+        minutes = 60
+    if minutes <= 0:
+        minutes = 60
+    body = event_body(title, when, all_day, minutes, p.get("location") or "",
+                      p.get("description") or "", p.get("reminder_minutes"))
     clashes = [] if all_day else _clashes(svc, when, when + dt.timedelta(minutes=minutes))
     ev = svc.events().insert(calendarId="primary", body=body).execute()
     if not ev.get("id"):

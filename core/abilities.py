@@ -22,7 +22,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("brief me", "daily_briefing"), ("anything I should know?", "sitrep"), ("show me my day", "my_day"),
         ("~plan my day: thesis 2 hours, gym, call Mum", "my_day"), ("I'm behind, replan", "my_day"),
         ("when should I leave for…", "travel_advisor"), ("plan my errands for this afternoon", "errands"),
-        ("cheapest cab to…", "cab_fares"), ("what did I miss?", "proactive_alerts"),
+        ("put my errands in the calendar", "errands"), ("cheapest cab to…", "cab_fares"), ("what did I miss?", "proactive_alerts"),
         ("why did you tell me that?", "proactive_alerts"), ("speak up less", "interjections proactive_alerts"),
         ("evening review", "night_review"),
     ]),
@@ -55,7 +55,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("new mission: …", "mission_control"), ("mission status", "mission_control"),
     ]),
     ("EMAIL, CALENDAR & NOTES", [
-        ("any emails that need a reply?", "gmail_control"), ("draft a reply saying…", "gmail_control writer"),
+        ("any emails that need a reply?", "gmail_control"), ("sort out the email from…", "gmail_control"), ("draft a reply saying…", "gmail_control writer"),
         ("when am I free tomorrow?", "calendar_control"), ("brief me on my next meeting", "meeting_brief"),
         ("add … to my list", "todo_list"), ("add this to my Jarvis ideas page", "notion"),
         ("find … in my Drive", "google_drive"), ("what do my notes say about…", "knowledge_base"),
@@ -124,7 +124,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("help me decide between…", "decision_journal"),
     ]),
     ("RESEARCH & PAPERS", [
-        ("do a literature review on…", "lit_review"), ("find papers on…", "paper_finder"),
+        ("do a literature review on…", "lit_review"), ("find papers on…", "paper_finder"), ("what's my research brief?", "arxiv_watch"),
         ("who cites number 2?", "paper_finder"), ("watch arXiv for…", "arxiv_watch"),
         ("check the references in my draft", "reference_check"), ("cite it in APA", "citations"),
         ("log a run: …", "lab_notebook"), ("check my LaTeX paper", "latex_doctor"),
