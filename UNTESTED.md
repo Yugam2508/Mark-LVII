@@ -19,6 +19,12 @@ didn't and it goes into the next Mark.
 
 ## 2. PC
 
+- [ ] **Taking turns by voice** (install `faster-whisper` first). The console prints "First word N ms after you stopped". Ask
+      "what's the time?" (quick), then "open Spotify and..." with a two-second pause before "...play some jazz" (he must wait).
+      Checked so far with synthetic voices and the real recogniser, never with a microphone or a Gemini key.
+- [ ] Talk over a long answer. He goes quiet within about a third of a second and answers all of what you said. With your voiceprint
+      enrolled, let the TV talk over him: he pauses for a second, then carries on where he was.
+- [ ] On a Teams call, say something to the others. He stays quiet. "Jarvis, mute the music" still works.
 - [ ] Bluetooth: "turn bluetooth on / off", "what's paired".
 - [ ] "Install VLC" / "uninstall VLC" (winget, asks first). "Run `dir` in Downloads". A dangerous command must ask first.
 - [ ] "Organise my Downloads", then "undo the organise". Nothing recent or half-downloaded may move.

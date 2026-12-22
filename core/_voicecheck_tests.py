@@ -140,7 +140,7 @@ hooks = dict(get_input=lambda: "USB Mic", get_output=lambda: "Speakers", install
 steps = []
 checks = vc.run_all(hooks=hooks, on_progress=steps.append)
 names = [c.name for c in checks]
-check("run_all has every section", all(n in names for n in ("Microphone", "Room noise", "Echo test", "Wake word", "Voiceprint", "Settings")), str(names))
+check("run_all has every section", all(n in names for n in ("Microphone", "Room noise", "Echo test", "Wake word", "Voiceprint", "Reply speed", "Settings")), str(names))
 check("run_all progress", len(steps) >= 4)
 hooks["record"] = lambda s: 1 / 0
 checks = vc.run_all(hooks=hooks)

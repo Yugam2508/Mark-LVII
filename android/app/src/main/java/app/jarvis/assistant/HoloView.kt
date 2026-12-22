@@ -63,6 +63,7 @@ class HoloView(context: Context, private val particles: Int = 1400, private val 
     }
 
     override fun onDraw(c: Canvas) {
+        if (min(width, height) < Hud.dp(context, 24f)) return         // squeezed out by large text: nothing to draw a sphere in
         val cx = width / 2f; val cy = height / 2f
         val base = min(width, height) / 2f
         val R = base * if (dial) 0.43f else 0.62f

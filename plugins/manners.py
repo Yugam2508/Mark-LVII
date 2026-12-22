@@ -48,7 +48,10 @@ PLUGIN_SETTINGS = {
         {"key": "keep_one_voice", "label": "Keep one voice (only switch if it can't speak the language)",
          "type": "toggle", "default": True},
         {"key": "stop_word_check", "label": "Recognise 'stop' / 'wait' locally (needs faster-whisper)",
-         "type": "toggle", "default": False},
+         "type": "toggle", "default": True},
+        {"key": "quick_reply", "label": "Answer finished sentences sooner, wait longer on unfinished ones "
+                                        "(needs faster-whisper)",
+         "type": "toggle", "default": True},
     ],
 }
 

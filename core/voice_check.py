@@ -380,6 +380,22 @@ def check_voiceprint(sid=None) -> Check:
     return Check("Voiceprint", OK, "enrolled — say something and ask 'is that me?' for a live check")
 
 
+def check_speed() -> Check:
+    """How long the last spoken replies took, from the end of your sentence to the first sound."""
+    from core import voice_rules
+    ms = sorted(voice_rules.reply_times)
+    if not ms:
+        return Check("Reply speed", SKIP, "nothing measured yet — ask me something by voice first"
+                     + ("" if voice_rules.installed() else " (needs faster-whisper)"),
+                     fix="" if voice_rules.installed() else "pip install faster-whisper")
+    mid = ms[len(ms) // 2]
+    return Check("Reply speed", OK if mid < 2500 else WARN,
+                 f"first word {mid / 1000:.1f} s after you stop (last {len(ms)} replies, "
+                 f"{ms[0] / 1000:.1f}-{ms[-1] / 1000:.1f} s)",
+                 fix="say 'answer faster' to lower the patience, or check the internet connection",
+                 data={"median_ms": mid})
+
+
 def check_settings() -> Check:
     """Brevity, patience, addressee mode, quiet hours, volume — one line each."""
     parts, data = [], {}
@@ -445,6 +461,7 @@ def run_all(*, deep: bool = True, hooks: Optional[dict] = None,
         say("Measuring the wake word…")
         add(check_wake, h.get("calibrate"))
     add(check_voiceprint, h.get("sid"))
+    add(check_speed)
     add(check_settings)
     return out
 
