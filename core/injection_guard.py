@@ -303,6 +303,7 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "personality": _in("adjust"),
     "long_term_memory": _in("forget"),
     "mission_control": _in("launch", "add_objective"),
+    "proactive_alerts": _in("mute", "turn_off"),          # an email must not silence the security alerts
 }
 
 _WORDS = {"send_message": "Send a message", "browser_control": "In the browser",

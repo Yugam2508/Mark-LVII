@@ -54,9 +54,9 @@ didn't and it goes into the next Mark.
 - [ ] Accessibility control: "read my screen", "scroll down", "tap Send", "type hello", "go back", "go home", screenshot, lock. Risky taps (pay, delete, send) must ask first.
 - [ ] Remember and find places ("this is my gym", "navigate to my gym").
 - [ ] Send to phone: a link or text from the PC lands on the phone.
-- [ ] Mark CVIII, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
-- [ ] Mark CVIII, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
-- [ ] Mark CVIII, moving: "carry on on my phone" with the app open and closed (closed needs one tap), then "carry on on my PC", with and without a microphone on the PC.
+- [ ] Mark CIX, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
+- [ ] Mark CIX, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
+- [ ] Mark CIX, moving: "carry on on my phone" with the app open and closed (closed needs one tap), then "carry on on my PC", with and without a microphone on the PC.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
 
 ## 5. Mark CVI: a new PC finds your other copies
@@ -64,6 +64,15 @@ didn't and it goes into the next Mark.
 - [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button shows the setup checklist.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
 - [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
+
+## 6. Jarvis speaking up at the right moment
+
+- [ ] During a long chat with Jarvis, let a new important email arrive. It must not cut in; it tells you about 20 seconds after you stop.
+- [ ] Join a call, let two things arrive, hang up. You get one summary, not two announcements.
+- [ ] After 23:00 nothing is spoken by itself, only cards. The next morning brings one summary.
+- [ ] Start a full-screen video or slideshow: news comes as a card. Jarvis's own window full screen doesn't silence it.
+- [ ] With both PCs on, sit at the laptop: the desktop's news is told on the laptop, and the phone stays silent.
+- [ ] "Why did you tell me that?", "stop telling me about X", "what did I miss?".
 
 ## 4. Known gaps, so nobody is surprised
 

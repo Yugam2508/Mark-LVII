@@ -144,7 +144,8 @@ def _say(instruction: str) -> None:
 def _notify(title: str, text: str, instruction: str, error: bool = False) -> None:
     try:
         from core import addons
-        addons.notify(title, text, instruction, kind="warning" if error else "info", phone=not error)
+        addons.notify(title, text, instruction, kind="warning" if error else "info", phone=not error,
+                      asked=True)
     except Exception as e:
         print(f"[paper_finder] notify: {e}")
 

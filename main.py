@@ -880,6 +880,8 @@ class JarvisLive:
         # receive `player` from, so they read it from core.addons.
         from core import addons as _addons
         _addons.bind(player=self.ui, say=self.plugin_say, assistant=self)
+        from core import attention as _attention
+        _attention.start()                       # what may be said unprompted, and when
 
         # Tool access for plugins that ORCHESTRATE other tools rather than doing
         # a job themselves — screen_agent is the first, and the reason this
@@ -1222,7 +1224,7 @@ class JarvisLive:
 
     async def _routine_checkin(self, options: dict) -> None:
         """The proactive check-in, when the routine says the moment has come."""
-        if not self.session or not self.can_phrase():
+        if not self.session or not self.can_phrase() or not await self._may_bring_up("checkin"):
             return
         self._proactive.mark_triggered()
         try:
@@ -1235,14 +1237,15 @@ class JarvisLive:
                 recent_turns = recent_turns or None,
                 focuses      = [str(f) for f in (options.get("focuses") or []) if str(f).strip()] or None,
             )
-            await self._wait_quiet()
-            if not self.session:
-                return
+            if not await self._wait_quiet() or not self.session:
+                return                               # no pause came: a check-in is never worth an interruption
             await self.session.send_client_content(
                 turns={"role": "user", "parts": [{"text": prompt}]},
                 turn_complete=True,
             )
             print("[JARVIS] Proactive check-in.")
+            from core import attention
+            await asyncio.to_thread(attention.spoke, "checkin")
         except Exception as e:
             print(f"[Proactive] ⚠️ {e}")
 
@@ -1255,25 +1258,30 @@ class JarvisLive:
             memory = load_memory()
             lang_e = memory.get("identity", {}).get("language", {})
             lang   = (lang_e.get("value", "") if isinstance(lang_e, dict) else str(lang_e)).strip() or "English"
+            from core import addons
             for alert in alerts:
-                if not self.session:
-                    return
                 msg = (
                     f"{alert}\n\n"
                     f"Inform the user about this development naturally in {lang}. "
                     "One brief sentence only."
                 )
-                await self._wait_quiet()
-                if not self.session:
-                    return
-                await self.session.send_client_content(
-                    turns={"role": "user", "parts": [{"text": msg}]},
-                    turn_complete=True,
-                )
-                print("[JARVIS] Monitor alert sent.")
-                await asyncio.sleep(6)   # gap between consecutive alerts
+                # core/attention.py picks the moment, and says several together.
+                await asyncio.to_thread(addons.notify, "News watch", str(alert)[:600], msg, kind="news",
+                                        expires_min=8 * 60)
         except Exception as e:
             print(f"[Monitor] ⚠️ Background check error: {e}")
+
+    async def _may_bring_up(self, topic: str) -> bool:
+        """Ask the one judge of unprompted speech (core/attention.py)."""
+        try:
+            from core import attention
+            ok, why = await asyncio.to_thread(attention.may_speak, topic)
+            if not ok:
+                print(f"[JARVIS] {topic} skipped: {why}")
+            return ok
+        except Exception as e:
+            print(f"[Attention] {e}")
+            return False
 
     async def _wait_quiet(self, max_wait_s: float = 90.0, hold_quiet: bool = True) -> bool:
         """Hold an UNPROMPTED announcement until the user is silent for ~2 s.
@@ -1337,6 +1345,46 @@ class JarvisLive:
             asyncio.run_coroutine_threadsafe(_say(), loop)
         except Exception as e:
             print(f"[PluginSay] {e}")
+
+    def conversation_state(self) -> dict:
+        """For core/attention.py: who is talking, and how long since the user last did."""
+        with self._speaking_lock:
+            speaking = self._is_speaking
+        return {"since_user": time.monotonic() - self._last_user_speech, "speaking": speaking,
+                "mid_turn": bool(getattr(getattr(self, "_engine", None), "user_speaking", False))}
+
+    def say_unprompted(self, instruction: str, plain: str, lost) -> bool:
+        """Thread-safe: say something nobody asked for. Unlike plugin_say it is never said over the
+        user: when no pause comes `lost()` is called and core/attention.py keeps it for later.
+        False when there is no way to say it at all."""
+        loop, engine = getattr(self, "_loop", None), getattr(self, "_engine", None)
+        phrase = self.can_phrase()
+        if not loop or not self.session or not (phrase or hasattr(engine, "announce")):
+            return False
+        if phrase:
+            self._last_app_prompt = time.time()
+
+        async def _say():
+            try:
+                if await self._wait_quiet(30.0, hold_quiet=False) and self.session:
+                    if phrase:
+                        await self.session.send_client_content(
+                            turns={"role": "user", "parts": [{"text": instruction}]},
+                            turn_complete=True,
+                        )
+                    else:
+                        await engine.announce(plain)
+                    return
+            except Exception as e:
+                print(f"[Attention] not said: {e}")
+            await asyncio.to_thread(lost)
+
+        try:
+            asyncio.run_coroutine_threadsafe(_say(), loop)
+            return True
+        except Exception as e:
+            print(f"[Attention] {e}")
+            return False
 
     def can_phrase(self) -> bool:
         """False while the internet is gone and only the command matcher answers: it
@@ -1924,6 +1972,11 @@ class JarvisLive:
 
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
+        with self._speaking_lock:
+            was_talking = self._is_speaking
+        if was_talking:                 # its own remark, cut off: core/attention.py learns from that
+            from core import attention
+            threading.Thread(target=attention.cut_off, daemon=True).start()
         # Discard the rest of the old answer only if the server/engine is STILL
         # producing it. If its turn already completed (only playback was left),
         # nothing will ever clear this flag - the next, real answer would be
@@ -3479,6 +3532,11 @@ class JarvisLive:
             turn_complete=True,
         )
         print("[JARVIS] Briefing phase 1 (greeting) sent.")
+        try:                            # other news waits until the briefing is over
+            from core import attention
+            await asyncio.to_thread(attention.spoke, "briefing", "normal")
+        except Exception as e:
+            print(f"[Attention] {e}")
         # (Phase 2 also runs with no news and no extra, for the user's day.)
 
         # ── Phase 2: fire as soon as Phase 1 audio is done ───────────────────
@@ -3667,21 +3725,16 @@ class JarvisLive:
         while True:
             await asyncio.sleep(10)
             alert = await asyncio.to_thread(self._sys_monitor.check)
-            if not alert or not self.session or not self._awake:
+            if not alert:
                 continue
-            # Don't interrupt an active conversation
-            with self._speaking_lock:
-                speaking = self._is_speaking
-            if speaking or (time.monotonic() - self._last_user_speech) < 10:
-                continue
-            try:
-                await self._wait_quiet()
-                if not self.session:
-                    continue
-                await self.session.send_client_content(
-                    turns={"role": "user", "parts": [{"text": alert}]},
-                    turn_complete=True,
-                )
+            try:                        # when to say it is core/attention.py's decision
+                from core import addons
+                line = " ".join(re.findall(r"\[SYSTEM_ALERT\] (.+?\.)(?=\s|$)", alert)) or alert[:200]
+                # Load goes up and down: once an hour is enough. A battery only gets emptier.
+                key = "" if "battery" in line else \
+                    f"pc:{re.sub(r'[^a-z]+', '-', line.lower())[:40]}#{datetime.now():%d-%H}"
+                await asyncio.to_thread(addons.notify, "THIS PC", line, alert, kind="pc health",
+                                        phone=False, expires_min=20, key=key)
             except Exception as e:
                 print(f"[Monitor] ⚠️ Could not send alert: {e}")
 
@@ -3708,8 +3761,7 @@ class JarvisLive:
                                 f"Inform the user about this development naturally in {lang}. "
                                 "One brief sentence only."
                             )
-                            await self._wait_quiet()
-                            if not self.session:
+                            if not await self._wait_quiet() or not self.session:
                                 break
                             await self.session.send_client_content(
                                 turns={"role": "user", "parts": [{"text": msg}]},
@@ -3743,6 +3795,8 @@ class JarvisLive:
             if not self._proactive.should_trigger(self._last_user_speech):
                 continue
 
+            if not await self._may_bring_up("checkin"):
+                continue
             self._proactive.mark_triggered()
 
             try:
@@ -3754,14 +3808,15 @@ class JarvisLive:
                     monitors     = monitors or None,
                     recent_turns = recent_turns or None,
                 )
-                await self._wait_quiet()
-                if not self.session:
+                if not await self._wait_quiet() or not self.session:
                     continue
                 await self.session.send_client_content(
                     turns={"role": "user", "parts": [{"text": prompt}]},
                     turn_complete=True,
                 )
                 print("[JARVIS] Proactive check-in.")
+                from core import attention
+                await asyncio.to_thread(attention.spoke, "checkin")
             except Exception as e:
                 print(f"[Proactive] ⚠️ {e}")
 

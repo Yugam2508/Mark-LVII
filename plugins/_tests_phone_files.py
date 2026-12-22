@@ -20,6 +20,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+try:
+    import sounddevice  # noqa: F401
+except Exception:                        # no PortAudio or no sound server (a CI runner)
+    sys.modules["sounddevice"] = mock.MagicMock(PortAudioError=type("PortAudioError", (Exception,), {}))
+
 from core import addons, handoff, path_guard, pc_media, phone_brain, phone_files
 from plugins import conversation, media_sessions
 from plugins import phone_files as tool

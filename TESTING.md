@@ -417,7 +417,7 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] "Add Frieren, anime, from Sam" → "something light for tonight, 50 minutes"; "I'm on S2E5 of Severance";
       "finished Dune, 9 out of 10"; "watchlist stats".
 
-## 7u. Phone and PC together (Mark CVIII)
+## 7u. Phone and PC together (Mark CIX)
 
 - [ ] On the phone, share a photo to Jarvis → "Sending … to your PC", a card on the PC, and "open what I just sent" opens it.
 - [ ] "Send my last download to my phone" → a notification on the phone; tap it → the file opens. It is in Download/Jarvis.

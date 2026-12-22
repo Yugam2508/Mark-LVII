@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 108                     # <- the only number to change at each update
+MARK_NUMBER = 109                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CVIII", "date": "2026-12-22", "items": [
+    {"version": "CIX", "date": "2026-12-22", "items": [
         "Files between the phone and the PC, both ways: \"send that PDF to my phone\" saves it in the phone's Download/Jarvis folder, "
         "and Share, then Jarvis, on the phone sends photos, documents and anything else to the PC. A file waits when the other one is away",
         "Files put in Downloads / JARVIS To Phone go to the phone by themselves, and \"get my last three photos off my phone\" "
@@ -43,6 +43,14 @@ CHANGELOG = [
         "microphone keeps using the phone's",
         "What you told Jarvis on the phone while the PC was away joins the conversation on the PC",
         "Linking again no longer repeats old lines in the phone's conversation",
+    ]},
+    {"version": "CVIII", "date": "2026-12-22", "items": [
+        "Everything Jarvis brings up by itself now goes through one judge: it waits for a pause instead of cutting "
+        "in, says what piled up together and once, and leaves out what is no longer true",
+        "Quiet hours now hold for every feature: silent cards at night and one summary in the morning",
+        "You're told on the device you're using: the other PC if you're at that one, otherwise the phone, and never twice",
+        "Ask \"why did you tell me that?\", \"what did I miss?\", or say \"stop telling me about X\" and \"speak up less\"",
+        "Remarks you keep cutting off turn into silent cards by themselves",
     ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
         "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "
