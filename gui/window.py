@@ -112,6 +112,7 @@ def _edition_version() -> str:
 class MainWindow(QMainWindow):
     _log_sig        = pyqtSignal(str)
     _state_sig      = pyqtSignal(str)
+    _memory_sig     = pyqtSignal(str)        # search text — opens the MEMORY panel
     _content_sig    = pyqtSignal(str, str)   # (title, text) — thread-safe content display
     _codejob_sig    = pyqtSignal(object)     # dev_agent job state — live coding panel
     _reconfig_sig   = pyqtSignal()           # trigger setup overlay from any thread
@@ -441,6 +442,7 @@ class MainWindow(QMainWindow):
         self._log_sig.connect(self._log.append_log)
         self._state_sig.connect(self._apply_state)
         self._content_sig.connect(self._show_content)
+        self._memory_sig.connect(self._open_memory_panel)
         self._codejob_sig.connect(self._show_code_job)
         self._reconfig_sig.connect(self._show_setup)
         self._camera_sig.connect(self._show_camera_frame)
@@ -3135,8 +3137,13 @@ class MainWindow(QMainWindow):
 
     # ── Memory panel ─────────────────────────────────────────────────────────
 
-    def _open_memory_panel(self):
-        ov = MemoryOverlay(parent=self.centralWidget())
+    def _open_memory_panel(self, search: str = ""):
+        search = search if isinstance(search, str) else ""      # a button passes its checked state
+        old = getattr(self, "_memory_overlay", None)
+        if old is not None:
+            old.hide()
+            old.deleteLater()
+        ov = MemoryOverlay(parent=self.centralWidget(), search=search)
         self._centre_overlay(ov)
         self._memory_overlay = ov
 
@@ -3308,7 +3315,7 @@ class MainWindow(QMainWindow):
             "name voice colour color accent theme personality", "SETTINGS")
         act("Audio devices (mic & speakers)", g("_open_audio_devices"), "",
             "microphone speaker headset output input sound", "SETTINGS")
-        act("Memory", g("_open_memory_panel"), "", "remember forget facts", "SETTINGS")
+        act("Memory", g("_open_memory_panel"), "", "remember forget facts correct edit search know about me", "SETTINGS")
         act("Plugins", g("_open_plugin_manager"), "", "enable disable tools", "SETTINGS")
         act("Plugin settings", g("_open_plugin_settings"), "", "keys accounts connect", "SETTINGS")
         act("Engine & providers", g("_open_providers"), "", "gemini model local ollama openai claude",

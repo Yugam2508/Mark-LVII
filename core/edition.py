@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 123                     # <- the only number to change at each update
+MARK_NUMBER = 124                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXXIII", "date": "2026-12-23", "items": [
+    {"version": "CXXIV", "date": "2026-12-23", "items": [
         "One line in PowerShell now installs, updates or repairs Jarvis, however old the copy is. It asks everything at the start, keeps "
         "your settings, sets code you changed aside instead of stopping, and syncs at the end",
         "A new PC needs only your sync passphrase: press BRING EVERYTHING OVER on the first screen and memory, settings and keys "
@@ -44,6 +44,12 @@ CHANGELOG = [
         "A mistyped Gemini key is caught on the first screen, with the reason",
         "python setup.py and jarvis_sync.py always use Jarvis's own Python, so packages no longer land in the wrong one",
         "Faster spoken replies work without a separate step: setup now installs faster-whisper, and carries on with a note if that fails",
+    ]},
+    {"version": "CXXII", "date": "2026-12-23", "items": [
+        "The MEMORY panel has a search box, and \"show me what you remember about Ayse\" opens it already filled in",
+        "Open a fact to see what you said and when, how Jarvis learnt it, and what it was before",
+        "Correct a fact there, and say if it changed or was wrong: a wrong one is not kept or learnt again",
+        "Forget a fact or one of its older values there, with or without the conversation lines about it. Your other devices follow",
     ]},
     {"version": "CXXI", "date": "2026-12-23", "items": [
         "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",

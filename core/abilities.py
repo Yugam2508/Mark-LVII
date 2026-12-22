@@ -43,7 +43,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("REMEMBER", [
         ("remember that…", "life_profile"), ("what did I tell you yesterday about…", "conversation_history"),
-        ("what do you know about me?", "long_term_memory life_profile"),
+        ("what do you know about me?", "long_term_memory life_profile"), ("show me what you remember", "long_term_memory"),
         ("how do I know…", "personal_knowledge"), ("~I put my passport in the top drawer", "where_is"),
         ("when did I last…", "last_done"), ("~I told Riya I'd send the notes by Friday", "promises"),
         ("~I lent Aarav my Kindle", "lent_owed"), ("take a note…", "notes"),

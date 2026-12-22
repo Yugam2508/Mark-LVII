@@ -101,7 +101,7 @@ didn't and it goes into the next Mark.
 
 ## 8. Installing, updating and first run
 
-- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and a Mark number of 123 or more, and the last sync line starts with "in sync".
+- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and a Mark number of 124 or more, and the last sync line starts with "in sync".
 - [ ] New PC: "BRING EVERYTHING OVER" with the laptop's passphrase. Jarvis starts without asking for a key and knows you.
 - [ ] F1, type "phone": everything it can do with the phone. Ask "what can you do with my papers?".
 - [ ] Ctrl+K → Setup checklist: the buttons do what they say.
@@ -127,3 +127,9 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] "Forget <a topic>" names what will go before it does. Something with a similar word (car / career) must not be on the list.
 - [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
 - [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".
+
+## The MEMORY panel
+
+- [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
+- [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
+- [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.
