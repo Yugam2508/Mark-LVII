@@ -77,6 +77,9 @@ object PhoneTools {
         Tool("forget", "Delete something from memory when the user asks.", listOf(s("what", "What to forget"))),
         Tool("remember_place", "Remember the spot where the phone is now, e.g. where the car is parked.", listOf(s("name", "What to call it"))),
         Tool("find_place", "Where a remembered spot is, with a map link.", listOf(s("name", "What it was called"))),
+        Tool("now_playing", "What is playing on this phone: app, title, artist.", listOf()),
+        Tool("photos_to_pc", "Send the phone's latest photos or screenshots to the PC in full quality. They wait if the PC is away. Other files: the user shares them to Jarvis from any app.", listOf(i("count", "How many, 1-20", false), s("kind", "Which", false, "camera", "screenshots"))),
+        Tool("carry_on_at_pc", "Move this conversation to the PC when the user asks to carry on there. Only works while the PC is reachable.", listOf()),
         Tool("pc_conversation", "What was said between the user and you on their PC in the last half hour. Use it when they carry on with something you know nothing about, or ask where you were.", listOf()),
         Tool("leave_for_pc", "Leave something only the PC can do (files, PC apps, email, focus sessions). It runs when the PC is next reachable. Offer this; use it when the user agrees or asks.", listOf(s("command", "The request, complete in itself"))),
     )
@@ -133,6 +136,8 @@ object PhoneTools {
             "remember_place" -> place(c, a.optString("name"))
             "find_place" -> PhoneMemory.use(c) { b -> b.recall("place " + a.optString("name"), 20).firstOrNull { it.key.startsWith("place_") && it.key.contains(key(a.optString("name"))) } }
                 ?.let { done("${it.value} (saved ${it.updated})") } ?: failed("No place saved by that name")
+            "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
+            "carry_on_at_pc" -> if (Hub.connected) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
             "reminders" -> Reminders.all(c).let { l -> done(if (l.isEmpty()) "No reminders are set" else l.joinToString("\n") { "${it.id}. ${Reminders.say(it, LocalDate.now())}" }) }
             "reminder_remove" -> Reminders.all(c).let { l -> Reminders.find(l, a.optString("what")) }.let { hit -> when {
