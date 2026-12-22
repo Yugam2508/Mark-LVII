@@ -118,3 +118,6 @@ a small built-in fallback — instead of crashing.
   `core/edition.py` by one (LVII → LVIII → LIX …), sets `DATE`, and adds a CHANGELOG
   entry at the top with `"version"` set to the new Mark in Roman numerals. The header,
   window title, status bar and What's new panel all follow from that one number.
+- Before a change to the conversation loop, reminders, sync or handoff, run
+  `python run_tests.py`; `python -m core._wholeday._tests` alone plays whole simulated
+  days with two PCs, the hub and the phone (add a day there for a fault only time shows).

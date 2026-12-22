@@ -26,12 +26,19 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 109                     # <- the only number to change at each update
+MARK_NUMBER = 110                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CX", "date": "2026-12-22", "items": [
+        "Reminders, briefings and typed questions no longer get lost when the connection to Gemini drops or is renewed (about "
+        "every ten minutes): Jarvis asks again on the next connection, and says a reminder word for word if there is no model",
+        "Two PCs: one that stayed on now hears what you said on the other, so \"where were we?\" works on either",
+        "Check-ins back off when nobody answers, instead of talking to an empty room all day",
+        "Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change",
+    ]},
     {"version": "CIX", "date": "2026-12-22", "items": [
         "A daily research brief: the few new papers closest to your work and why, unusual market moves, your own data and your deadlines. "
         "Ask \"what's my research brief?\". It is prepared quietly each morning and the opening briefing gives one line of it",

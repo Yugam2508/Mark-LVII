@@ -250,6 +250,26 @@ def test_go_away_reconnects_with_the_conversation():
     assert said(j).count("online") == 1 and "Applying" not in said(j), said(j)
 
 
+def test_a_turn_lost_with_the_connection_is_asked_again():
+    """The line dies after taking a reminder and before answering it: once more, and only once."""
+    async def ask():
+        box[0].plugin_say("remind them about the stretch")
+        while not first.sent:
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+
+    async def drop():
+        while not second.sent:
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+    box = []
+    first, second, third = Session(ask), Session(drop), Session()
+    _, opened, ok = drive([first, second, third], lambda j, o: len(o) >= 3, prepare=box.append, seconds=30)
+    assert ok, opened
+    assert ["stretch" in str(x.sent) for x in (first, second, third)] == [True, True, False], (
+        first.sent, second.sent, third.sent)
+
+
 def test_an_outage_and_back():
     """Online, the line drops, the offline engine takes over, the internet returns."""
     down, plans = [False], []
