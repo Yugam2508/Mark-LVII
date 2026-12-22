@@ -1366,6 +1366,8 @@ class JarvisLive:
         loop = getattr(self, "_loop", None)
         if not loop:
             return
+        if plain and not self.can_phrase() and self.say_plain(plain):
+            return
         self._last_app_prompt = time.time()          # the next reply answers the app, not the user
 
         async def _say():
@@ -1510,14 +1512,14 @@ class JarvisLive:
             pass
 
     async def _watch_handoff(self) -> None:
-        """The conversation went on elsewhere while this session was open (another PC, or the
-        phone on its own): give the model those turns as a quiet note, no reply needed."""
+        """The conversation went on at another PC while this session was open: give the model
+        those turns as a quiet note, no reply needed. The phone brings its own over the link."""
         from core import handoff
         while True:
             await asyncio.sleep(5)
             try:
                 other = await asyncio.to_thread(handoff.latest_other)
-                if (other and self.session and other["at"] > max(
+                if (other and self.session and other["device"] != "phone" and other["at"] > max(
                         getattr(self, "_handoff_told", 0.0), getattr(self, "_log_last_at", 0.0))):
                     await self.session.send_client_content(
                         turns={"role": "user", "parts": [{"text": handoff.note(other)}]},
