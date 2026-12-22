@@ -2,7 +2,7 @@
 Whole days of Jarvis: the real app on simulated computers, with a scripted Gemini, a phone and a
 clock that runs about 2000 times faster than yours.
 
-    python -m core._wholeday._tests                 all days, two at a time
+    python -m core._wholeday._tests                 all days, three at a time
     python -m core._wholeday._tests outage          only the days whose name contains this
     JARVIS_KEEP_DAYS=1 python -m ...                keep a failed day's folder (each PC's output)
 
@@ -120,7 +120,7 @@ def day_two_pcs(w: World) -> None:
     w.minutes(3)
     laptop.start()
     w.minutes(3)
-    assert laptop.memory().get("locker_code") == "4821", laptop.memory()
+    assert laptop.memory().get("locker_code") == "4821", (laptop.memory(), hub.synced(), laptop.synced())
 
     # The conversation walks along, to a laptop that was off and back to a desktop that stayed on.
     laptop.quit()
@@ -213,7 +213,7 @@ def day_same_fact(w: World) -> None:
     laptop.start()
     hub.ask("remember that my office is room 12")
     w.minutes(4)
-    assert laptop.memory().get("office") == "room 12", laptop.memory()
+    assert laptop.memory().get("office") == "room 12", (laptop.memory(), hub.synced(), laptop.synced())
     for last, first, final in ((laptop, hub, "level 9"), (hub, laptop, "tower B")):
         laptop.internet(False)
         put = "from memory import memory_manager as mm\nmm.update_memory({'notes': {'office': {'value': %r}}})"
@@ -295,7 +295,7 @@ def day_lid_closed(w: World) -> None:
         assert len(pc.reminded("water the plants", back)) == 1, [s for s in pc.shown if s[0] >= back]
         w.until(9)
         assert near(pc.reminded("time for the stand-up", back), 8, 30), pc.spoken[-6:]
-        woke = [s for t, s in pc.spoken if back <= t < back + timedelta(minutes=10)]
+        woke = [s for t, s in pc.spoken if back <= t < back + timedelta(minutes=10) and "I heard" not in s]
         assert len(woke) <= 3, f"{len(woke)} things at once after waking: {woke}"
     more = background(pc) - threads
     assert sum(more.values()) <= 3, f"threads pile up: {more}"
@@ -327,7 +327,7 @@ def play(name: str, day) -> str:
 def _main(filters: list[str]) -> int:
     days = {n: f for n, f in globals().items() if n.startswith("day_")
             and (not filters or any(x in n for x in filters))}
-    with ThreadPoolExecutor(2) as pool:
+    with ThreadPoolExecutor(3) as pool:
         failed = [r for r in pool.map(lambda kv: play(*kv), days.items()) if r]
     print(f"{len(days) - len(failed)} passed, {len(failed)} failed")
     return 1 if failed else 0

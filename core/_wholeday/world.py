@@ -300,7 +300,7 @@ class PC:
         home.mkdir(exist_ok=True)
         env = {k: v for k, v in os.environ.items()
                if not k.lower().endswith("_proxy") and k not in ("JARVIS_SYNC_NO_THREAD", "OneDrive")}
-        env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
+        (home / ".gitconfig").write_text("[safe]\n\tdirectory = *\n", encoding="utf-8")
         env["HTTPS_PROXY"] = "http://127.0.0.1:9"        # for a client that finds hosts without Python (ddgs)
         env.update(HOME=str(home), USERPROFILE=str(home), QT_QPA_PLATFORM="offscreen", PYTHONUTF8="1",
                    PYTHONUNBUFFERED="1", APPDATA=str(home), LOCALAPPDATA=str(home))
@@ -394,13 +394,14 @@ class PC:
         self.world.loop.call_soon_threadsafe(s.turns.put_nowait, (text, True))
 
     def ask(self, text: str, spoken: bool = False) -> str:
-        """Say something and wait for the answer that shows up in the log."""
+        """Say something and wait for the answer that shows up in the log (not something Jarvis
+        brought up by himself just then, see Gemini.answer)."""
         n = len(self.shown)
         (self.speak if spoken else self.type)(text)
 
         def answer():
             return next((t.partition(": ")[2] for _, k, t in list(self.shown[n:])
-                         if k == "log" and t.startswith("JARVIS: ")), None)
+                         if k == "log" and t.startswith("JARVIS: ") and not t.startswith("JARVIS: ([")), None)
         return self.world.eventually(answer, f"{self.name} to answer {text!r}")
 
     def said(self, text: str, since: datetime | None = None) -> list:
@@ -421,6 +422,10 @@ class PC:
         data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
         return {k: v.get("value") if isinstance(v, dict) else v
                 for c in data.values() if isinstance(c, dict) for k, v in c.items()}
+
+    def synced(self) -> str:
+        """How its last round of device sync went."""
+        return self.run("from plugins import device_sync as d\nout = repr(d._status)")
 
     def tail(self, n: int = 40) -> str:
         try:
