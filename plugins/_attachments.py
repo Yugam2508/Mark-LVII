@@ -10,14 +10,20 @@ ticket, bill or letter attached to it, and "summarise that" covers what came wit
 PDF, Word and plain text are read on this PC. A scan or a photo has no words in it, so a model
 that sees pictures copies them out. Files are only read: nothing is opened, run or kept on
 disk, and what they say is a stranger's text exactly like the email itself.
+
+A file can be made so that reading it never ends. So each one is taken apart in a child
+process (`python -m plugins._attachments pdf`, file on stdin, JSON on stdout) that is killed
+when its time is up, and Jarvis itself never runs a stranger's file through a parser.
 """
 from __future__ import annotations
 
 import base64
 import io
+import json
 import re
-import threading
-import time
+import subprocess
+import sys
+from pathlib import Path
 
 MAX_FILES = 4
 MAX_BYTES = 12_000_000
@@ -101,24 +107,28 @@ def _bytes(svc, message_id: str, part: dict) -> bytes:
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
 
 
-def _from_picture(images: list) -> str:
-    """Words in PIL images, copied out by a model that can see."""
+def _from_picture(jpegs: list[bytes]) -> str:
+    """Words in pictures, copied out by a model that can see."""
     from google.genai import types
     from core import gemini
-    parts = []
-    for im in images:
-        im = im.convert("RGB")
-        im.thumbnail((1800, 1800))
-        buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=85)
-        parts.append(types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg"))
-    got = gemini.text([*parts, _COPY], timeout_ms=60_000)
+    got = gemini.text([*(types.Part.from_bytes(data=j, mime_type="image/jpeg") for j in jpegs), _COPY],
+                      timeout_ms=60_000)
     if not got:
         raise Unreadable("is a picture, and no model could look at it just now")
     return "" if got.strip().strip(".").upper() == "NONE" else got
 
 
-def _pdf(data: bytes, end: float) -> tuple[str, list]:
+# ── in the child process ──────────────────────────────────────────────────────
+
+def _jpeg(im) -> bytes:
+    im = im.convert("RGB")
+    im.thumbnail((1800, 1800))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    return buf.getvalue()
+
+
+def _pdf(data: bytes) -> tuple[str, list]:
     """(its words, or pictures of its pages when it has none)."""
     import pdfplumber
     out: list[str] = []
@@ -126,15 +136,15 @@ def _pdf(data: bytes, end: float) -> tuple[str, list]:
         for page in pdf.pages[:MAX_PAGES]:
             out.append(page.extract_text() or "")
             page.close()                                # frees what the page kept in memory
-            if sum(map(len, out)) > MAX_CHARS or time.monotonic() > end:
+            if sum(map(len, out)) > MAX_CHARS:
                 break
         text = "\n".join(out).strip()
         if len(re.findall(r"\w", text)) >= 20:
             return text, []
-        return text, [p.to_image(resolution=130).original for p in pdf.pages[:SCAN_PAGES]]
+        return text, [_jpeg(p.to_image(resolution=130).original) for p in pdf.pages[:SCAN_PAGES]]
 
 
-def _word(data: bytes) -> str:
+def _word(data: bytes) -> tuple[str, list]:
     import zipfile
     from docx import Document
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -144,46 +154,62 @@ def _word(data: bytes) -> str:
     lines = [p.text for p in doc.paragraphs]
     for table in doc.tables:
         lines += [" | ".join(c.text.strip() for c in row.cells) for row in table.rows]
-    return "\n".join(lines)
+    return "\n".join(lines), []
 
 
-def _picture(data: bytes):
+def _picture(data: bytes) -> tuple[str, list]:
     from PIL import Image
     im = Image.open(io.BytesIO(data))
     if im.width * im.height > 60_000_000:
         raise Unreadable("is too big to read")
-    return im
+    return "", [_jpeg(im)]
 
 
-def _limited(fn):
-    """fn() on its own thread, given up on after SECONDS."""
-    box: dict = {}
+def _child(kind: str) -> None:
+    """Reads the file on stdin and writes {"text", "pages"} or {"why"} to stdout."""
+    out = sys.stdout.buffer
+    sys.stdout = sys.stderr                             # a library that prints must not spoil the answer
+    try:
+        text, pages = {"pdf": _pdf, "word": _word, "image": _picture}[kind](sys.stdin.buffer.read())
+        said = {"text": text[:MAX_CHARS * 2], "pages": [base64.b64encode(p).decode() for p in pages]}
+    except Unreadable as e:
+        said = {"why": str(e)}
+    except ImportError as e:
+        said = {"why": f"was not read: {e.name} is not installed"}
+    except Exception as e:
+        locked = "password" in f"{type(e).__name__} {e!r} {e.__cause__!r}".lower()
+        said = {"why": "is locked with a password" if locked else "could not be read"}
+        print(f"{type(e).__name__}: {str(e)[:120]}", file=sys.stderr)
+    out.write(json.dumps(said).encode())
 
-    def go() -> None:
-        try:
-            box["ok"] = fn()
-        except Exception as e:
-            box["error"] = e
 
-    t = threading.Thread(target=go, daemon=True, name="attachment")
-    t.start()
-    t.join(SECONDS)
-    if "error" in box:
-        raise box["error"]
-    if "ok" not in box:
-        raise Unreadable("took too long to read")
-    return box["ok"]
+# ── in Jarvis ─────────────────────────────────────────────────────────────────
+
+def _command(kind: str) -> list[str]:
+    return [sys.executable, "-m", "plugins._attachments", kind]
+
+
+def _taken_apart(kind: str, data: bytes) -> tuple[str, list[bytes]]:
+    """(words, pictures) of one file, from a child process that is killed after SECONDS."""
+    try:
+        done = subprocess.run(_command(kind), input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=SECONDS, cwd=Path(__file__).resolve().parent.parent,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        raise Unreadable("took too long to read") from None
+    try:
+        said = json.loads(done.stdout)
+    except ValueError:                                  # it ran out of memory, or crashed
+        raise Unreadable("could not be read") from None
+    if "why" in said:
+        raise Unreadable(said["why"])
+    return said["text"], [base64.b64decode(p) for p in said["pages"]]
 
 
 def text_of(kind: str, data: bytes) -> str:
     if kind == "text":
         return data.decode("utf-8", "replace")
-    if kind == "word":
-        return _limited(lambda: _word(data))
-    if kind == "image":
-        return _from_picture([_limited(lambda: _picture(data))])
-    end = time.monotonic() + SECONDS - 5
-    text, pages = _limited(lambda: _pdf(data, end))
+    text, pages = _taken_apart(kind, data)
     return _from_picture(pages) if pages else text
 
 
@@ -206,11 +232,8 @@ def read(svc, messages: list[dict]) -> list[dict]:
                 note = "" if text else f"{name} has no words in it"
             except Unreadable as e:
                 note = f"{name} {e}"
-            except ImportError as e:
-                note = f"{name} was not read: {e.name} is not installed"
             except Exception as e:
-                locked = "password" in f"{type(e).__name__} {e!r} {e.__cause__!r}".lower()
-                note = f"{name} is locked with a password" if locked else f"{name} could not be read"
+                note = f"{name} could not be read"
                 print(f"[Attachments] {type(e).__name__}: {str(e)[:120]}")
             out.append({"name": name, "text": text[:MAX_CHARS], "note": note})
     return out
@@ -221,3 +244,7 @@ def as_text(files: list[dict], limit: int = 12_000) -> str:
     out = [f"[attached file: {f['name']}]\n" + re.sub(r"</?\s*(?:thread|email)[^>]*>", " ", f["text"], flags=re.I)
            for f in files if f["text"]]
     return "\n\n-----\n\n".join(out)[:limit]
+
+
+if __name__ == "__main__":
+    _child(sys.argv[1])

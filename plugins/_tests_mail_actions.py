@@ -508,23 +508,17 @@ def test_an_attached_file_gives_no_orders():
 
 
 def test_files_that_cannot_be_read_are_named():
-    class Locked(Exception):
-        pass
+    import io
+    from PyPDF2 import PdfReader, PdfWriter
+    w, locked = PdfWriter(), io.BytesIO()
+    w.append_pages_from_reader(PdfReader(io.BytesIO(pdf("Your balance"))))
+    w.encrypt("s3cret"); w.write(locked)
     fresh(None)
     G.add_mail("Statement", parts=[attached("broken.pdf", b"%PDF-1.4 rubbish"), attached("big.pdf", b"x"), attached("setup.exe", b"MZ", "application/x-msdownload"),
-                                   attached("empty.txt", b"", "text/plain"), attached("statement.pdf", b"locked")])
+                                   attached("empty.txt", b"", "text/plain"), attached("statement.pdf", locked.getvalue())])
     m, = G.mail.values()
     m["payload"]["parts"][2]["body"]["size"] = 50_000_000
-    keep = att._pdf
-    def fake(data, end):
-        if data == b"locked":
-            raise Locked("PDFPasswordIncorrect")
-        return keep(data, end)
-    att._pdf = fake
-    try:
-        got = {f["name"]: f["note"] for f in att.read(G.service("gmail", "v1"), [m])}
-    finally:
-        att._pdf = keep
+    got = {f["name"]: f["note"] for f in att.read(G.service("gmail", "v1"), [m])}
     assert got == {"broken.pdf": "broken.pdf could not be read", "big.pdf": "big.pdf is too big to read",
                    "empty.txt": "empty.txt is empty", "statement.pdf": "statement.pdf is locked with a password"}, got
     # Said out loud, instead of "nothing in that email".
@@ -532,6 +526,24 @@ def test_files_that_cannot_be_read_are_named():
     m["payload"]["parts"] = m["payload"]["parts"][:2]
     handle(query="from:sarah")
     assert "broken.pdf could not be read" in SAID[0], SAID
+
+
+def test_a_file_that_never_ends_is_killed():
+    pid = _tmp / "pid"
+    keep = att._command, att.SECONDS
+    att._command = lambda kind: [sys.executable, "-c", f"import os; open({str(pid)!r}, 'w').write(str(os.getpid()))\nwhile True: pass"]
+    att.SECONDS = 3
+    try:
+        started = time.monotonic()
+        f, = att.read(None, [{"id": "1", "payload": {"parts": [attached("trap.pdf", pdf("x"))]}}])
+        assert f["note"] == "trap.pdf took too long to read" and time.monotonic() - started < 15, f
+        import psutil
+        assert not psutil.pid_exists(int(pid.read_text())), "it must not keep a core busy"
+        att._command = lambda kind: [sys.executable, "-c", "raise SystemExit(3)"]
+        f, = att.read(None, [{"id": "1", "payload": {"parts": [attached("crash.pdf", pdf("x"))]}}])
+        assert f["note"] == "crash.pdf could not be read", f
+    finally:
+        att._command, att.SECONDS = keep
 
 
 def test_scans_photos_and_word_files():
