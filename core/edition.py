@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 91                      # <- the only number to change at each update
+MARK_NUMBER = 92                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "XCII", "date": "2026-12-22", "items": [
+        "Signal lab: \"what frequencies are in this file?\", find peaks, smooth, filter, differentiate and integrate "
+        "measured data, with a chart",
+        "Circuit calculator: Ohm's law, dividers, RC/RL/LC filters, LED resistors, colour codes, nearest standard "
+        "parts, and whole circuits from a netlist, at DC, at one frequency or as a sweep",
+        "Chemistry: molar masses, balancing equations (ions too), making and diluting solutions, yields, pH",
+        "Material properties: look up, compare and rank metals, plastics, ceramics and more, and thermal expansion",
+        "Windows admin by voice: start, stop or restart a service, scheduled tasks, drive health, keyboard language, "
+        "DNS lookup, flush and change. Service and DNS changes ask for your confirmation first",
+        "Developer tools: which versions are installed, SSH servers (check or connect), listening ports, zip a folder",
+        "Fixed: converting to km/hr failed with \"unknown unit\"",
+    ]},
     {"version": "XCI", "date": "2026-12-22", "items": [
         "Always-on hub in one command: hub-setup.ps1 connects your memory, installs the voice parts, stops the PC "
         "sleeping while plugged in, opens the firewall for your phone and laptop, and starts Jarvis when you sign in",

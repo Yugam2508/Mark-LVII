@@ -71,3 +71,6 @@ config/knowledge_index.json
 # ── Downloaded voice models (providers/tts_piper.py, tts_kokoro.py) ─────────
 # Hundreds of megabytes, fetched on demand; never part of the repository.
 providers/voices/
+
+# charts and files the data lab, signal lab and circuit tools save
+reports/
