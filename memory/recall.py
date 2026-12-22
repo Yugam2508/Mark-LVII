@@ -263,6 +263,12 @@ def forget(topic: str, include_conversations: bool = True) -> dict:
     found = find_to_forget(topic)
     if not found["words"]:
         return {"facts": 0, "sessions": 0, "lines": 0}
+    gone = found["facts"] + found["earlier"]
+    return _erase(found, tombstone_terms(topic, [(k, v) for _c, k, v in gone]), include_conversations)
+
+
+def _erase(found: dict, terms: list[str], include_conversations: bool = True) -> dict:
+    """Take out what find_to_forget() or memory/browse.py picked, and block `terms` from being learnt."""
     with mm._rmw_lock:
         memory = mm.load_memory()
         texts = []
@@ -288,7 +294,7 @@ def forget(topic: str, include_conversations: bool = True) -> dict:
             memory["sessions"] = [s for s in memory["sessions"] if s not in gone_sessions]
         stones = memory.setdefault(mm.FORGOTTEN, {})
         today = dt.date.today().isoformat()
-        for term in tombstone_terms(topic, [(k, v) for _c, k, v in found["facts"] + found["earlier"]]):
+        for term in terms:
             stones[facts.tombstone(term)] = {"value": "1", "updated": today, "at": int(time.time())}
         mm.save_memory(memory)
 
