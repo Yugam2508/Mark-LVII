@@ -44,6 +44,15 @@ CHANGELOG = [
         "A used-up Gemini quota is called that, not a billing problem",
         "Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change",
     ]},
+    {"version": "CXVIII", "date": "2026-12-22", "items": [
+        "The phone app uses less battery: nothing animates while nobody is looking, the PC stops messaging a phone that is asleep, "
+        "and the wake phrase rests while the room is silent",
+        "Home Screen widgets show what's next and your own choice of eight buttons, with more lines the taller you make them",
+        "The widget shows what is playing on the phone or the PC, with play and pause, and the lock screen can pause the PC",
+        "New \"Ask Jarvis\" tile: type a command over any app",
+        "Add the widgets and tiles from inside the app, under PROTOCOLS",
+        "Bigger, clearer text and buttons on the phone, with three text sizes and an optional private lock screen",
+    ]},
     {"version": "CXVII", "date": "2026-12-22", "items": [
         "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
         "Reminders set on the PC also show on the phone, so they reach you when you are out or that PC is off",

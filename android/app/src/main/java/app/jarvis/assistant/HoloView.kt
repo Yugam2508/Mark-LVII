@@ -11,6 +11,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -43,19 +44,16 @@ class HoloView(context: Context, private val particles: Int = 1400, private val 
     private var born = 0f          // 0 → 1 as the sphere assembles when the view appears
     private var smooth = 0f
 
-    private val ticker = object : Runnable {
-        override fun run() {
-            t += 0.016f
-            born = min(1f, born + 0.016f / 1.1f)
-            smooth = smooth * 0.8f + level * 0.2f
-            level *= 0.93f
-            invalidate()
-            postOnAnimation(this)
-        }
+    private val ticker = Ticker(this, busy = { state != State.IDLE || born < 1f }) { dt ->
+        t += dt
+        born = min(1f, born + dt / 1.1f)
+        val k = dt / 0.016f
+        smooth += (level - smooth) * (1 - 0.8f.pow(k))
+        level *= 0.93f.pow(k)
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); born = 0f; postOnAnimation(ticker) }
-    override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+    override fun onAttachedToWindow() { born = 0f; super.onAttachedToWindow() }
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
     private fun col(): Int = when (state) {
         State.THINKING -> Hud.AMBER
@@ -65,6 +63,7 @@ class HoloView(context: Context, private val particles: Int = 1400, private val 
     }
 
     override fun onDraw(c: Canvas) {
+        if (min(width, height) < Hud.dp(context, 24f)) return         // squeezed out by large text: nothing to draw a sphere in
         val cx = width / 2f; val cy = height / 2f
         val base = min(width, height) / 2f
         val R = base * if (dial) 0.43f else 0.62f
