@@ -120,6 +120,9 @@ What to know:
 - **Spoken commands** (Android 13+, *Quick spoken commands* in PROTOCOLS): the first sentence after "Hey Jarvis" is also heard by Android's
   on-device speech recognition. A clear command that shows for itself runs by rule and Gemini never gets the sentence; you hear two short
   notes. Everything else goes to Gemini with nothing lost (`FirstWords.kt`, `QuickEar.kt`). Without that recogniser, all speech goes to Gemini.
+- **Turns**: a finished sentence is passed on quickly, an unfinished one ("open Spotify and...") gets more time, a reply
+  waits while you are speaking, and speaking over Jarvis silences it. No second speech recogniser runs for this, and
+  with *Save mobile data* on nothing is sent between sentences (`TurnTaking.kt`).
 - **When Gemini can't be reached** Jarvis says why in the phone's built-in voice, because its own comes from Gemini. Spoken commands still run
   then (timers, reminders, "what's my battery", "call mum") and are answered in that voice.
 - **"Hey Jarvis"** is recognised on the phone (openWakeWord, about 4 MB downloaded once from its GitHub release; the model is licensed CC BY-NC-SA).
@@ -154,12 +157,16 @@ PROTOCOLS to show GRANTED.
   app), *Focus 60*, *AC* and *Desk mic*.
 - **Lock screen**: the Jarvis notification has an **Ask** box (type a command without opening the app), Talk and
   Focus 60, or Mute and Stop while listening. Answers to anything started outside the app come back as a notification.
-  Anyone holding the locked phone can use these; PROTOCOLS → *Display & lock screen* → *Private lock screen* hides the
-  replies and makes the buttons ask for an unlock first.
+- **While the phone is locked** only harmless things run from a button, tile, widget or the Ask box: timers and reminders,
+  music, sound, torch, lights, the AC, sums and the time. Everything else, and the assistant button, asks for an unlock
+  first. Loosen it with PROTOCOLS → *Display & lock screen* → *Ask for an unlock*. Whether replies can be read on the lock
+  screen follows Android's own setting for sensitive notifications. A paired watch and your voice ("Hey Jarvis") are not
+  held back. The rules are in `Locked.kt`.
 - **Text size**: Compact, Standard or Large, in the same panel.
 - **Battery**: animations stop when the screen is off or the app is hidden, the PC sends its status only to a phone somebody
   is looking at, a missing PC is looked for less often (and at once when the screen or the network comes back), and the wake
-  phrase model runs only when there is sound. The rules are in `Power.kt`.
+  phrase model runs only when there is sound. The rules are in `Power.kt`. Ask "how much battery do you use on my phone?"
+  (or see SYSTEMS → *This phone*): it measures the drop with the screen off, with and without Jarvis listening.
 - **Smartwatch**: those answers are ordinary notifications, so a paired watch mirrors them; on Wear OS the Ask box
   takes your voice. PROTOCOLS → *Replies to lock screen & watch* sends every answer there while the app is closed.
 - **Notification digest**: SYSTEMS → *Signal intercepts*, a notification with *Brief me* / *Clear*, and the PC can
@@ -169,6 +176,19 @@ PROTOCOLS to show GRANTED.
   Or tell Jarvis on the PC: "when I get home, turn on the AC". Place triggers want *Location all the time*; exact
   times want *Alarms on the minute* (both in PROTOCOLS). They use Android's own location service, no Google Play.
 - **App shortcuts**: long-press the Jarvis icon for Talk, Focus 60, My day and the digest.
+
+## Easier to read and use
+Follows the phone's own accessibility settings, with nothing to switch on in the app (`Access.kt`):
+- **Large system text**: rows fold onto more lines instead of cutting words, and CORE scrolls once it no longer fits. A waiting
+  authorisation is always scrolled into view. The tab names and the words inside gauges grow as far as their space allows.
+- **TalkBack**: every control has a name, a settings row is one switch, panel titles are headings to jump between, and gauges and
+  the link drawing say what they show. Text appears at once instead of decoding. An authorisation is announced straight away;
+  Jarvis's answers only while its own voice is off, so the two never talk over each other.
+- **Remove animations**: nothing turns, sweeps or drifts. The gauges and the voice level still change.
+- **Touch**: every control is at least 48 dp, and a slipping thumb on a press-and-hold no longer scrolls the page.
+
+New rows: use `hrow()`, which folds by itself. New drawn views: set a `contentDescription`, or `Access.mute()` if it only
+decorates, and advance their clock with `drift(dt)`.
 
 ## What it does *not* do yet (so you aren't surprised)
 - Built-in codes for specific AC brands (for now you paste your AC's codes once: plugins/aircon.py), and controlling other apps beyond the above.

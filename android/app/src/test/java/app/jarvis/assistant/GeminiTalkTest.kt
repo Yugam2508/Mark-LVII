@@ -44,8 +44,8 @@ class GeminiTalkTest {
     @Test fun speechBeforeTheLineIsUpIsNotLost_andTheKeyIsOnlyInTheHeader() {
         val got = LinkedBlockingQueue<String>(); val seen = Seen()
         socket(got) { ws, m -> if (m.has("setup")) { Thread.sleep(150); ws.say("""{"setupComplete":{}}""") } }
-        val t = talk(seen); t.open(); t.audio(byteArrayOf(1, 2)); t.text("typed")
-        assertTrue(got.next().contains("setup")); assertTrue(got.next().contains("AQI=")); assertTrue(got.next().contains("typed"))
+        val t = talk(seen); t.open(); t.audio(byteArrayOf(1, 2)); t.audioEnd(); t.text("typed")
+        assertTrue(got.next().contains("setup")); assertTrue(got.next().contains("AQI=")); assertTrue(got.next().contains("audioStreamEnd")); assertTrue(got.next().contains("typed"))
         val r = server.takeRequest()
         assertEquals("k-test", r.getHeader("x-goog-api-key")); assertTrue(!r.path!!.contains("k-test"))
         t.close(); assertEquals("closed", seen.ends.next())

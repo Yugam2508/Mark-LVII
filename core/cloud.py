@@ -106,7 +106,7 @@ WORKSPACE = BASE_DIR / "workspace"
 # the keyboard) are not "disabled" there, but absent.
 MANIFEST = (
     "core/__init__.py", "core/cloud.py", "core/action_loader.py", "core/code_checks.py", "core/confirm.py",
-    "core/gemini.py", "core/lazyimport.py", "core/offline.py", "core/outcome.py", "core/path_guard.py",
+    "core/gemini.py", "core/lazyimport.py", "core/local_setup.py", "core/offline.py", "core/outcome.py", "core/path_guard.py",
     "core/plugin_loader.py", "core/prompt.txt", "core/undo.py",
     # the engines both bodies run
     "core/tasks/__init__.py", "core/tasks/agents.py", "core/tasks/brain.py",
@@ -121,7 +121,7 @@ MANIFEST = (
     "plugins/__init__.py",
     "providers/__init__.py", "providers/audio.py", "providers/base.py",
     "providers/llm_openai.py", "providers/registry.py", "providers/schema.py",
-    "providers/tts_system.py",
+    "providers/tool_choice.py", "providers/tts_system.py",
 )
 
 # Sent when this copy of Jarvis has them. The server runs without them, minus Telegram.

@@ -46,10 +46,12 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
 
         // status strip
         val strip = hrow(context, linkText, spacer(context), clock, spacer(context), power)
+        strip.extra = clock                                 // the phone shows the time itself
         strip.setPadding(side, Hud.dpi(context, 10), side, 0)
         col.addView(strip)
         // title row
         val titleRow = hrow(context, title, spacer(context), page)
+        titleRow.extra = page                               // the tabs say where you are too
         titleRow.setPadding(side, Hud.dpi(context, 12), side, Hud.dpi(context, 6))
         col.addView(titleRow)
         col.addView(View(context).apply {
@@ -126,7 +128,8 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
         private val path = Path()
         private val r = RectF()
 
-        init { isClickable = true; contentDescription = name.lowercase() }
+        init { isClickable = true; contentDescription = name.lowercase(); isFocusable = true }
+        override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
 
         override fun onDraw(c: Canvas) {
             val d = Hud.dp(context, 1f)
@@ -161,7 +164,8 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
                     path.quadTo(gx + s * 0.8f, gy + s * 0.8f, gx, gy + s); path.quadTo(gx - s * 0.8f, gy + s * 0.8f, gx - s, gy + s * 0.1f)
                     path.lineTo(gx - s, gy - s * 0.6f); path.close(); c.drawPath(path, p) }
             }
-            p.style = Paint.Style.FILL; p.typeface = Hud.mono; p.textSize = Hud.dp(context, minOf(Hud.small(7.5f), 11.5f)); p.letterSpacing = Hud.track(0.24f)
+            p.style = Paint.Style.FILL; p.typeface = Hud.mono; p.letterSpacing = Hud.track(0.24f)
+            p.textSize = minOf(Hud.drawn(context, 7.5f, name, width - 8 * d, p), 14 * d)
             p.textAlign = Paint.Align.CENTER
             c.drawText(name, width / 2f, height * 0.82f, p)
         }
@@ -173,6 +177,7 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
 /** The gridded backdrop with a deep cyan bloom where the hologram sits. Drawn once into a bitmap. */
 class HudBackdrop(context: Context) : View(context) {
     private var cache: Bitmap? = null
+    init { Access.mute(this) }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         cache?.recycle(); cache = null
@@ -209,7 +214,7 @@ class HudOverlay(context: Context, private val withNav: Boolean) : View(context)
 
     init { isClickable = false; isFocusable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    private val ticker = Ticker(this, busy = { false }) { dt -> t += dt; born = kotlin.math.min(1f, born + dt * 1.5f) }
+    private val ticker = Ticker(this, busy = { false }) { dt -> t += drift(dt); born = kotlin.math.min(1f, born + dt * 1.5f) }
 
     override fun onAttachedToWindow() { born = 0f; super.onAttachedToWindow() }
     override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
@@ -302,7 +307,7 @@ class LatticeView(context: Context) : View(context) {
         e.forEachIndexed { i, k -> edges[i * 2] = (k shr 16).toInt(); edges[i * 2 + 1] = (k and 0xFFFF).toInt() }
     }
 
-    private val ticker = Ticker(this, busy = { level > 0.05f }) { dt -> t += dt; level *= Math.pow(0.94, dt / 0.016).toFloat() }
+    private val ticker = Ticker(this, busy = { level > 0.05f }) { dt -> t += drift(dt); level *= Math.pow(0.94, dt / 0.016).toFloat() }
     override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); ticker.visible(isVisible) }
 
     override fun onDraw(c: Canvas) {

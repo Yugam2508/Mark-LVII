@@ -337,7 +337,7 @@ def _describe_tools(declarations) -> str:
     return "\n".join(lines)
 
 
-def _describe_limits(has_vision: bool, has_mic: bool) -> str:
+def _describe_limits(has_vision: bool, has_mic: bool, small: bool = False) -> str:
     """The other half of self-knowledge: what is out of reach, and why.
 
     Derived from how the program is actually built, not from a list of refusals.
@@ -345,7 +345,7 @@ def _describe_limits(has_vision: bool, has_mic: bool) -> str:
     them as architecture rather than as rules keeps the answer honest in any
     language.
     """
-    out = [
+    out = [] if small else [        # core/prompt_local.txt says these in its own words
         "- Anything not listed above is outside your reach. Say so in one clause "
         "and offer the nearest thing you can actually do — never mime an action "
         "you cannot take, and never report a result you did not get.",
@@ -409,7 +409,15 @@ def _gemini_usable() -> bool:
     return bool(str(cfg.get("gemini_api_key") or "").strip()) and not cfg.get("local_only")
 
 
-def _load_system_prompt() -> str:
+def _load_system_prompt(small: bool = False) -> str:
+    if small:
+        # A model on the user's own hardware has neither the room nor the grip for
+        # prompt.txt; see the top of core/prompt_local.txt.
+        try:
+            text = PROMPT_PATH.with_name("prompt_local.txt").read_text(encoding="utf-8")
+            return "\n".join(ln for ln in text.splitlines() if not ln.startswith("#")).strip()
+        except OSError:
+            pass
     try:
         return PROMPT_PATH.read_text(encoding="utf-8")
     except Exception:
@@ -2310,7 +2318,8 @@ class JarvisLive:
 
         memory     = load_memory()
         mem_str    = format_memory_for_prompt(memory)
-        sys_prompt = _load_system_prompt()
+        _small     = bool((self._engine_caps or {}).get("small"))
+        sys_prompt = _load_system_prompt(_small)
 
         now      = datetime.now()
         time_str = now.strftime("%A, %B %d, %Y — %I:%M %p")
@@ -2374,7 +2383,7 @@ class JarvisLive:
             _blocked = set()
             if self._offline_plan is not None:
                 from core import offline as _off
-                _blocked |= _off.NETWORK_TOOLS
+                _blocked |= _off.blocked_tools(self._offline_plan)
             if not _caps.get("vision"):
                 _blocked |= {"screen_process", "close_camera"}
             if not _caps.get("tools"):
@@ -2394,7 +2403,11 @@ class JarvisLive:
         # reached through use_ability (core/toolset.py). Declaring all of them
         # filled half of the model's memory before the first word.
         _capabilities = None
-        if self._engine_caps is None and toolset.smart():
+        # So does a hosted model chosen as MY OWN SETUP: several refuse more than 128 tools.
+        # A local one is offered a few per request instead (providers/tool_choice.py).
+        if toolset.smart() and (self._engine_caps is None or (
+                self._engine_caps.get("tools") and not self._engine_caps.get("max_tools")
+                and (self._offline_plan is None or self._offline_plan.has_model))):
             _all_decls, _listed = toolset.split(_all_decls, self._favourite_tools)
             _capabilities = toolset.describe(_all_decls, _listed)
             if _listed:
@@ -2402,10 +2415,10 @@ class JarvisLive:
         sys_prompt = _render_prompt(sys_prompt, {
             "assistant_name": self._asst_name,
             "platform": f"{_platform.system()} {_platform.release()}".strip(),
-            "capabilities": _capabilities or _describe_tools(_all_decls),
+            "capabilities": _capabilities or ("" if _small else _describe_tools(_all_decls)),
             "limits": _describe_limits(
                 has_vision="screen_process" in _names,
-                has_mic=True,
+                has_mic=True, small=_small,
             ),
         })
 
@@ -4475,7 +4488,7 @@ class JarvisLive:
 
     # ── no internet ──────────────────────────────────────────────────────────
     def _check_offline(self) -> None:
-        """Before each connect: is the internet gone, and what can stand in?
+        """Before each connect: is the internet or the voice quota gone, and what can stand in?
 
         Sets `_offline_plan`, or clears it. Blocking (a few seconds only when the
         connection really is down), so the run loop calls it on a thread."""
@@ -4483,23 +4496,29 @@ class JarvisLive:
             from core import offline
             down = offline.enabled() and (offline.check() if self._offline_plan is not None
                                           else offline.confirm_down())
-            if not down:
+            quota = not down and offline.enabled() and offline.quota_out() and self._engine_mode() != "pipeline"
+            if not down and not quota:
                 was, self._offline_plan = self._offline_plan, None
                 if was is not None:
                     self._back_online = True
-                    self.ui.write_log("SYS: The internet is back.")
+                    self.ui.write_log("SYS: Gemini's voice is back." if was.reason == "quota"
+                                      else "SYS: The internet is back.")
                 return
-            if not offline.forced() and offline.setup_is_local():
+            if down and not offline.forced() and offline.setup_is_local():
                 return                          # nothing of this setup needs the internet
-            fresh = self._offline_plan is None
-            self._offline_plan = offline.make_plan(self.ui.write_log)
+            was, reason = self._offline_plan, "quota" if quota else "offline"
+            fresh = was is None or was.reason != reason
+            if was is not None and was.reason == "offline" and quota:
+                self._back_online = True        # what waited for the internet can be asked now
+            self._offline_plan = offline.make_plan(self.ui.write_log, reason)
             if fresh:
                 self._offline_said = False
                 # The server's handle is no use to another engine, and is out of date
                 # once turns are spoken without it. Without a handle, each engine is
                 # given the last turns as text instead (_build_config).
                 self._resume_handle = None
-                self.ui.write_log(f"SYS: No internet. {self._offline_plan.describe()}.")
+                self.ui.write_log(("SYS: Gemini's voice is out of reach (usually the quota). " if quota else "SYS: No internet. ")
+                                  + f"{self._offline_plan.describe()}.")
         except Exception as e:
             print(f"[Offline] check failed: {type(e).__name__}: {e}")
             self._offline_plan = None
@@ -4514,9 +4533,14 @@ class JarvisLive:
                 self._offline_said = True
                 if self._engine is not None and self._awake:
                     await self._engine.announce(
+                        "My usual voice isn't available right now, so I'm using a backup until it's back."
+                        if self._offline_plan.reason == "quota" else
                         "The internet is down. I'm running on this computer until it's back."
                         if self._offline_plan.has_model else
                         "The internet is down, so only basic commands work until it's back.")
+            if self._offline_plan.reason == "quota":
+                await self._watch_quota()
+                return
             ups = 0
             while ups < 2:                      # one lucky packet is not a connection
                 await asyncio.sleep(offline.WATCH_S if ups == 0 else offline.RECHECK_S)
@@ -4539,6 +4563,34 @@ class JarvisLive:
             if await asyncio.to_thread(offline.confirm_down):
                 self.request_reconnect(reason="the internet is gone")
                 return
+
+    async def _watch_quota(self) -> None:
+        """Out of quota: go back when the voice model answers again, in a pause of the
+        conversation; or to the offline plan if the internet goes as well."""
+        from core import offline
+        due = time.monotonic() + offline.quota_wait()
+        while True:
+            await asyncio.sleep(offline.WATCH_S)
+            if await asyncio.to_thread(offline.confirm_down):
+                self.request_reconnect(reason="the internet is gone")
+                return
+            busy = (self._is_speaking or self._turn_open or self._tools_running
+                    or time.monotonic() - self._last_user_speech < 20.0)
+            if time.monotonic() < due or busy:
+                continue
+            if await asyncio.to_thread(_gemini.live_answers):
+                offline.note_quota(False)
+                self.request_reconnect(reason="Gemini's voice is back")
+                return
+            due = time.monotonic() + offline.quota_wait()
+
+    def _small_config(self, caps: dict):
+        """The session config as a local model would get it, for one that stands behind a hosted one."""
+        mine, self._engine_caps = self._engine_caps, {**caps, "audio_out": True}
+        try:
+            return self._build_config()
+        finally:
+            self._engine_caps = mine
 
     @asynccontextmanager
     async def _open_session(self, live_model: str, config):
@@ -4568,7 +4620,8 @@ class JarvisLive:
         plan = self._offline_plan
         if plan is not None:
             engine = PipelineEngine(plan.llm, plan.stt, plan.tts,
-                                    config=config, log=self.ui.write_log)
+                                    config=config, log=self.ui.write_log, backup=plan.backup,
+                                    small_config=self._small_config)
             engine.auto_turn = not self._ptt_enabled
             engine.quick = self._quick_spoken
             self._engine = engine
@@ -4600,9 +4653,13 @@ class JarvisLive:
         except Exception as e:
             backup = None
             self.ui.write_log(f"SYS: backup model unavailable ({e}).")
+        def spare():
+            from core import offline
+            return offline.local_llm(self.ui.write_log)[0] if offline.enabled() else None
         engine = PipelineEngine(part("llm"), part("stt"), part("tts"),
                                 config=config, log=self.ui.write_log,
-                                backup=backup)
+                                backup=backup, find_backup=spare,
+                                small_config=self._small_config)
         # Without push-to-talk nothing else knows when a sentence ended, so the
         # engine finds it in the audio. With push-to-talk the key release is the
         # signal and the detector stays out of the way.
@@ -4985,6 +5042,13 @@ class JarvisLive:
                     nxt  = _gemini.live_model()
                     gone = _gemini.is_gone_error(server) and not _gemini.is_quota_error(server)
                     if _gemini.live_resting(nxt):       # nothing left that is not resting
+                        from core import offline
+                        if offline.enabled() and not offline.quota_out():
+                            # Something else can hold the conversation meanwhile (core/offline.py).
+                            offline.note_quota(True)
+                            self._conn_backoff = 0
+                            self._resume_handle = None
+                            continue
                         self.ui.write_log(
                             "SYS: Google no longer offers this key any voice model Jarvis knows — "
                             "update Jarvis. Retrying." if _gemini.live_all_gone() else

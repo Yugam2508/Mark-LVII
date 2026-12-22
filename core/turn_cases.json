@@ -1,0 +1,9 @@
+{
+  "about": "When a pause ends a turn, and what counts as only 'stop'. Shared by the PC (providers/stt_turn.py, core/stop_words.py) and the phone app (Words in TurnTaking.kt). Change both together.",
+  "quick": ["What's the time?", "Open Spotify.", "Turn on the AC.", "Yes", "okay", "Stop!", "Set it to 24."],
+  "normal": ["", "open spotify", "turn on the living room lights"],
+  "number": ["set the volume to 30", "call nine one two", "a timer for twenty"],
+  "hold": ["Open Spotify and", "Remind me to", "I was thinking,", "Well...", "I was thinking that maybe we could.", "Let me think.", "What I want is", "um", "Email Sam and"],
+  "stop": ["stop", "Stop.", "Jarvis, stop please", "wait wait", "Hold on a second.", "okay, that’s enough", "ruko", "never mind"],
+  "not_stop": ["", "please", "don't stop the music", "stop the timer", "wait for the rain to pass", "pause the music", "what time does it stop"]
+}

@@ -19,7 +19,7 @@ store.folder = lambda: _tmp
 
 from core import addons, gemini                                                           # noqa: E402
 from plugins import (_econ_calendar as ec, _research_brief as rb, arxiv_watch as aw, daily_briefing as db, data_lab, deadline_radar as dr,  # noqa: E402
-                     lab_notebook as lab, markets as mk)
+                     lab_notebook as lab, markets as mk, paper_finder as pf)
 
 data_lab.STATE = _tmp / "data_lab.json"
 REAL_FETCH, REAL_ECON = aw.fetch, ec.brief
@@ -51,7 +51,6 @@ def wipe():
             f.unlink()
     SETTINGS.clear()
     aw._failed_at = 0.0
-    aw._last_shown = []
 
 
 def calm(n=60, base=100.0, step=0.5):
@@ -214,7 +213,14 @@ def test_telling():
     check("later the ordinary lines are back", "new arXiv paper" in db.compose()["data"])
     r = db.run({"about": "research"})
     check("asked for", "status=done" in r and "UNTRUSTED" in r and shown, r[:200])
-    check("numbers refer to the brief", aw._last_shown[0]["id"] == "1")
+    check("numbers refer to the brief", pf.pick(store.load(pf.FILE, pf.EMPTY), "the first one")[0]["arxiv"] == "1")
+    two = {**rb.get(), "papers": [paper("8", "One", dt.datetime.now(UTC)), paper("9", "Two", dt.datetime.now(UTC))], "headline": "paper to read: One"}
+    rb._shown(two)
+    check("a whole list has no single 'it'", pf.pick(store.load(pf.FILE, pf.EMPTY), "it") == [])
+    real, rb.get = rb.get, lambda day=None: two
+    rb.mark_told()
+    check("but the paper in the opening line is 'it'", pf.pick(store.load(pf.FILE, pf.EMPTY), "it")[0]["title"] == "One")
+    rb.get = real
     check("no such day", "status=failed" in db.run({"about": "research", "date": "2020-01-01"}))
     check("odd date is asked about", "status=ask" in db.run({"about": "research", "date": "Smarch"}).replace("needs_input", "ask")
           or "NOTHING was done" in db.run({"about": "research", "date": "Smarch"}))

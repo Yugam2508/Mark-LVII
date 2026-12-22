@@ -45,7 +45,7 @@ class HoloView(context: Context, private val particles: Int = 1400, private val 
     private var smooth = 0f
 
     private val ticker = Ticker(this, busy = { state != State.IDLE || born < 1f }) { dt ->
-        t += dt
+        t += drift(dt)
         born = min(1f, born + dt / 1.1f)
         val k = dt / 0.016f
         smooth += (level - smooth) * (1 - 0.8f.pow(k))
