@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 120                     # <- the only number to change at each update
+MARK_NUMBER = 122                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-22"
+DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXII", "date": "2026-12-23", "items": [
+        "The MEMORY panel has a search box, and \"show me what you remember about Ayse\" opens it already filled in",
+        "Open a fact to see what you said and when, how Jarvis learnt it, and what it was before",
+        "Correct a fact there, and say if it changed or was wrong: a wrong one is not kept or learnt again",
+        "Forget a fact or one of its older values there, with or without the conversation lines about it. Your other devices follow",
+    ]},
+    {"version": "CXXI", "date": "2026-12-23", "items": [
+        "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",
+        "\"Tell me if Sarah hasn't replied by Friday\": Jarvis checks at 17:00 that day, speaks up only if there is no answer, and "
+        "offers to draft a nudge. An automatic \"I'm away\" doesn't count as an answer",
+        "A reply drafted after your own last email goes to the person you wrote to, not back to you",
+    ]},
     {"version": "CXX", "date": "2026-12-22", "items": [
         "What you ask Jarvis to forget stays forgotten when a phone that was out of reach comes back with something said before that, "
         "and an old \"forget that\" from the phone no longer removes what you have told him since",
