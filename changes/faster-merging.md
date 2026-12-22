@@ -1,2 +1,0 @@
-- Updates reach you sooner: changes made at the same time no longer wait for each other over the Mark number, and their checks run faster
-- When the phone sends the AC two commands in quick succession, the hub hears them in the right order, so it no longer thinks the AC is off when it is on
