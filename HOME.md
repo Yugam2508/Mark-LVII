@@ -20,8 +20,8 @@ Echo. The code is `core/home/` and the voice tool is `plugins/home_routines.py`.
 | "Am I home?" / "what ran last?" | presence and the last run's results |
 
 The four starter routines exist from the start; the first time you change one it is saved to
-`memory/home_routines.json`, which device sync carries to your other PCs. "Reset goodnight" brings
-the starter back.
+`memory/home_routines.json` on the hub, and your other PCs use that one (see "The same from every device").
+"Reset goodnight" brings the starter back.
 
 ### Steps Jarvis does by itself
 
@@ -213,6 +213,40 @@ The phone's IR blaster can be any remote. Save a code per button ("save this as 
 in a routine go to Home Assistant first and fall back to a saved IR remote of that name. Many TVs and fans
 have only a power toggle; then "off" presses power and says so.
 
+## The home page (`/home`)
+
+Say "open the home dashboard", press Home on the phone page, or SYSTEMS → Home hub → Open in the phone app. It
+shows the AC (on, off, temperature, timers, hours and cost), the other remotes, routines, lights and plugs, what
+needs attention around the house, and Jarvis's own health. Left open on a tablet it keeps itself up to date.
+
+Locks, alarms and garage doors are not on it: those stay with the voice tools, which ask first.
+
+## Adding the AC's codes, or any remote's
+
+Home page → Add AC codes (or Add a remote). It reads:
+
+| What | Notes |
+|---|---|
+| A SmartIR `climate` file for the model | best: every temperature. Broadlink base64 and raw codes are converted |
+| A Flipper Zero `.ir` file | raw, NEC, Samsung and Sony buttons; anything else is listed as skipped, not guessed |
+| A GitHub link to either | only GitHub links are opened |
+| A pasted list, `off: 0000 006D …` per line | Pronto hex or raw `38000,on,off,…` |
+
+Stand in the room with the phone pointed at the AC, press Try on a few, untick what it ignores, and save. By
+voice, "save these as my AC codes" with the file's text or link does the same without the trying.
+
+## The same from every device (`core/home/link.py`)
+
+One computer, the hub, keeps the AC's state, timers, plans, routines and codes. "AC to 24" on the laptop is asked
+of the hub, which sends it through whichever phone is linked to it. A routine runs on the PC you are at, so "lock the pc" is
+that PC, with the hub's version of its steps; timed and arriving/leaving runs happen on the hub only. What was saved on
+the laptop before moves to the hub the first time they talk. If the hub is off, the laptop does it by itself; if the
+hub's answer got lost halfway, Jarvis says so instead of sending it twice. When the phone switches the AC with no PC
+around, it tells the PC afterwards.
+
+The two PCs find each other through device sync, which also carries their key (always encrypted). Each message is
+sealed with it, works once and expires after 5 minutes, and only these home tools can be asked for.
+
 ## Moving to the Raspberry Pi
 
 `core/home` is standard library (plus `requests` and `cryptography` for the Echo), with no Qt and no
@@ -224,6 +258,7 @@ skill and the webhook stay as they are, and run 24/7 instead of only while the P
 
 ```
 python -m core.home._tests
+python -m core.home._link_tests
 python -m plugins._tests_smart_home
 ```
 

@@ -26,15 +26,23 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 112                     # <- the only number to change at each update
+MARK_NUMBER = 113                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CXII", "date": "2026-12-22", "items": [
+    {"version": "CXIII", "date": "2026-12-22", "items": [
         "The research brief has an Economy part: Fed decisions, US inflation, jobs and GDP, with what came out and what is coming, in your own time",
         "Ask \"when's the next CPI?\" or \"what did the Fed do?\", or say \"remind me before the next jobs report\": Jarvis knows the dates",
+    ]},
+    {"version": "CXII", "date": "2026-12-22", "items": [
+        "A home page: AC, TV and fan remotes, routines, lights, what needs attention, and how Jarvis itself is doing. Say \"open the "
+        "home dashboard\", press Home on the phone page, or SYSTEMS, Home hub, Open in the phone app",
+        "The AC, IR remotes and routines are one set wherever you ask: the hub keeps them and the laptop uses the hub's, or carries on "
+        "by itself when the hub is off",
+        "AC codes can be loaded whole: a SmartIR or Flipper file, a GitHub link or a pasted list, with a Try button for each code",
+        "When the phone switches the AC by itself, the PC hears of it, so \"is the AC on\" and the energy figures stay right",
     ]},
     {"version": "CXI", "date": "2026-12-22", "items": [
         "When something about you changes, Jarvis updates the fact it had instead of keeping two that disagree, and remembers what it "

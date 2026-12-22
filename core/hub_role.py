@@ -16,12 +16,14 @@ contains "private", so device sync only ever sends it encrypted.
 from __future__ import annotations
 
 import platform
+import secrets
 import socket
 import threading
 import time
 
 NAMESPACE = "hub"
 KEY = "private_record"
+LINK_KEY = "private_link_key"  # what the other computers prove themselves with (core/home/link.py)
 PORT = 8000                   # dashboard/server.py: answers on http, directly or as the redirect
 PROBE_SECONDS = 300.0
 _probe: dict = {"at": 0.0, "ok": False, "machine": ""}
@@ -63,6 +65,14 @@ def other() -> dict:
     return r if r and r["machine"] != machine() else {}
 
 
+def link_key() -> str:
+    try:
+        from memory.config_manager import get_plugin_setting
+        return str(get_plugin_setting(NAMESPACE, LINK_KEY, "") or "")
+    except Exception:
+        return ""
+
+
 def _describe(url: str = "") -> dict:
     from core import tailnet
     s = tailnet.status()
@@ -91,6 +101,8 @@ def publish(url: str = "") -> dict:
         new = old                  # Tailscale is reconnecting; the last address is still right
     if new != old:
         save_plugin_config(NAMESPACE, {KEY: new})
+    if not link_key():
+        save_plugin_config(NAMESPACE, {LINK_KEY: secrets.token_urlsafe(32)})
     return new
 
 
@@ -121,6 +133,12 @@ def reachable(refresh: bool = False) -> bool:
         if refresh or _probe["machine"] != r["machine"] or time.monotonic() - _probe["at"] > PROBE_SECONDS:
             _probe.update(ok=_answers(r), at=time.monotonic(), machine=r["machine"])
         return _probe["ok"]
+
+
+def mark_down() -> None:
+    """Someone just tried the hub and got nothing: reachable() is False until the next probe."""
+    with _lock:
+        _probe.update(ok=False, at=time.monotonic(), machine=other().get("machine", ""))
 
 
 def background_here(default: bool) -> bool:

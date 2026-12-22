@@ -15,9 +15,14 @@ HOW IT WORKS
     plugin settings (shared between your PCs); a name like temp_24 is used for "set it to 24".
 
 WHERE CODES COME FROM
-    The phone can only send, not learn. Get the codes for your AC's model as Pronto hex (starts "0000 ")
-    from an IR code database, or as a raw list "38000,9000,4500,…" (carrier Hz, then microseconds), and say
-    or paste "save this code as …". Built-in encoders for specific brands can then replace this step.
+    The phone can only send, not learn. Paste or load a whole remote on the hub page ("open the home
+    dashboard" → ADD CODES): a SmartIR .json, a Flipper .ir file, a GitHub link to one, or a list of codes. Each
+    one has a TRY button, so you keep only what the AC answers to. "Save these AC codes: …" does the same by
+    chat, and a single code still works as before. core/home/ircodes.py reads them.
+
+FROM ANY COMPUTER
+    With a hub set up, the laptop hands all of this to it (core/home/link.py): one AC state, one set of
+    schedules, and the phone linked to the hub sends the code.
 
 Schedules stay on this computer (memory/aircon_schedule.json). One missed by more than 15 minutes
 (the PC was asleep) is skipped and reported, so the AC never turns on hours late.
@@ -33,23 +38,17 @@ import uuid
 from pathlib import Path
 
 from core import addons, outcome
+from core.home import ircodes, link
 from memory.config_manager import get_plugin_setting, save_plugin_config
 
 NAMESPACE = "aircon"
 LATE_LIMIT = dt.timedelta(minutes=15)
 _lock = threading.Lock()
-_PRONTO = re.compile(r"^0000( [0-9A-Fa-f]{4}){5,}$")
-_RAW = re.compile(r"^\d{5}([ ,]+\d{1,6}){2,}$")
 
 
 def codes() -> dict:
     c = get_plugin_setting(NAMESPACE, "codes", {}) or {}
     return dict(c) if isinstance(c, dict) else {}
-
-
-def valid_code(code: str) -> bool:
-    c = re.sub(r"\s+", " ", (code or "").strip())
-    return bool(_PRONTO.match(c) or _RAW.match(c))
 
 
 def _name(command: str = "", temperature=None) -> str:
@@ -62,15 +61,46 @@ def _name(command: str = "", temperature=None) -> str:
     return {"turn_on": "on", "power_on": "on", "turn_off": "off", "power_off": "off"}.get(c, c)
 
 
+def resolve(command: str, have: dict) -> tuple[str | None, bool]:
+    """(saved code to send, is it a toggle). Some AC remotes have one power button instead of on and off."""
+    if command in have:
+        return command, command == "power"
+    if command in ("on", "off") and "power" in have:
+        return "power", True
+    return None, False
+
+
+def send_raw(code: str, command: str = "") -> dict:
+    """Have the phone send one code; `command` tells it what the AC is doing now, for its own AC button."""
+    from plugins.phone_control import phone
+    args = {"code": code, "repeat": 1}
+    if command:
+        args["ac"] = command
+    return phone("ir_send", args, 10)
+
+
+def save_codes(new: dict) -> int:
+    """Add codes (name → code). Returns how many are saved now."""
+    c = codes()
+    c.update(new)
+    save_plugin_config(NAMESPACE, {"codes": c})
+    return len(c)
+
+
 def send(command: str) -> str:
-    code = codes().get(command)
+    r = link.forward(NAMESPACE, {"action": "send", "command": command})
+    if r is not None and link.NO_PHONE not in r:          # the hub has no phone: maybe this computer does
+        return r
+    have = codes()
+    name, toggle = resolve(command, have)
+    code = have.get(name or "")
     if not code:
         have = ", ".join(sorted(codes())) or "none yet"
         return outcome.failed("aircon", f"no IR code saved for '{command}' (saved: {have}). Save one with "
-                              "'save this code as …' — see plugins/aircon.py for where codes come from")
+                              "'save this code as …', or a whole remote on the hub page ('open the home "
+                              "dashboard', ADD CODES)")
     try:
-        from plugins.phone_control import phone
-        r = phone("ir_send", {"code": code, "repeat": 1}, 10)
+        r = send_raw(code, command)
     except Exception as e:
         return outcome.failed("aircon", str(e)[:160])
     if not r.get("ok"):
@@ -80,8 +110,10 @@ def send(command: str) -> str:
         ac_state.record(command)
     except Exception as e:
         print(f"[aircon] state: {e}")
+    link.ac_sent(command)
     return outcome.unverified("aircon", "the phone sent the IR code; an AC doesn't report back, so check it beeped",
-                              command=command)
+                              command=command, note="this remote has one power button, so it may have done the "
+                              "opposite" if toggle else None)
 
 
 # ── schedules ────────────────────────────────────────────────────────────────
@@ -146,7 +178,7 @@ PLUGIN = {
     "description": (
         "Control the air conditioner through the phone's IR blaster: turn it on or off, set a temperature, "
         "schedule it ('AC on at 6pm', 'turn the AC off in 2 hours'), list or cancel AC schedules, check the IR "
-        "blaster, and save IR codes the user pastes. Use for anything about the AC / aircon / air conditioning."
+        "blaster, and save IR codes the user pastes (one code, a whole remote file, or a GitHub link to one). Use for anything about the AC / aircon / air conditioning."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -157,7 +189,8 @@ PLUGIN = {
             "temperature": {"type": "NUMBER", "description": "Target temperature (uses the code saved as temp_<n>)"},
             "at": {"type": "STRING", "description": "For schedule: 'HH:MM', '6pm' or 'YYYY-MM-DDTHH:MM'"},
             "in_minutes": {"type": "NUMBER", "description": "For schedule: minutes from now"},
-            "code": {"type": "STRING", "description": "For set_code: Pronto hex or raw 'freq,on,off,…'"},
+            "code": {"type": "STRING", "description": "For set_code: Pronto hex, raw 'freq,on,off,…', a whole "
+                                                      "SmartIR or Flipper file, or a GitHub link to one"},
         },
         "required": ["action"],
     },
@@ -167,6 +200,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     action = str(p.get("action") or "send").lower().strip()
     try:
+        if action in ("schedule", "schedules", "cancel", "codes"):
+            r = link.forward(NAMESPACE, p, player)
+            if r is not None:
+                return r
+
         if action == "send":
             name = _name(p.get("command", ""), p.get("temperature"))
             if not name:
@@ -182,15 +220,20 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
         if action == "set_code":
             name = _name(p.get("command", ""), p.get("temperature"))
-            code = re.sub(r"\s+", " ", str(p.get("code") or "").strip())
-            if not name:
+            try:
+                got = ircodes.read(str(p.get("code") or ""), ac=True, name=name)
+            except ircodes.NotUnderstood as e:
+                return outcome.failed("aircon", f"{e}. A code is Pronto hex (starting 0000) or a raw "
+                                      "'frequency,on,off,…' list")
+            if got.source == "one code" and not name:
                 return outcome.ask("aircon", "What should this code be called (on, off, temp_24…)?")
-            if not valid_code(code):
-                return outcome.failed("aircon", "that isn't Pronto hex (starting 0000) or a raw 'frequency,on,off,…' list")
-            c = codes()
-            c[name] = code
-            save_plugin_config(NAMESPACE, {"codes": c})
-            return outcome.done("saved AC code", name=name, total=len(c))
+            total = save_codes(got.codes)
+            link.forward(NAMESPACE, p)                 # the hub needs them now, not at the next sync
+            if got.source == "one code":
+                return outcome.done("saved AC code", name=name, total=total)
+            return outcome.done("saved AC codes", names=", ".join(sorted(got.codes)), total=total,
+                                left_out="; ".join(got.skipped[:5]) or None,
+                                note="not tried on the AC yet: say 'AC off' in the room and see if it answers")
 
         if action == "codes":
             return outcome.done("AC codes", saved=", ".join(sorted(codes())) or "none yet")
