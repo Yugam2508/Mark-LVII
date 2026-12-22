@@ -279,6 +279,9 @@ class RoutineEngine:
             from core import addons
             if addons.mode_policy().get("quiet_routines"):
                 return True
+            if addons.assistant() is not None:       # the desktop app: "quiet mode on" counts too
+                from core import attention
+                return attention.quiet_now()
         except Exception:
             pass
         q = self.quiet_hours()

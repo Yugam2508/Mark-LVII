@@ -415,7 +415,7 @@ def _open_and_paste(text: str) -> str:
                       "[SYSTEM] " + ("The message is pasted into the Claude page but NOT sent. In one "
                                      "sentence tell the user to look at it and say 'send it'."
                                      if done else "Pasting into the Claude page failed: " + m +
-                                     " In one sentence tell the user."),
+                                     " In one sentence tell the user."), asked=True,
                       kind="task" if done else "error")
     threading.Thread(target=go, daemon=True, name="claude_web_paste").start()
     return outcome.started("claude_web", note="opening the page; say you'll tell them when it is "
