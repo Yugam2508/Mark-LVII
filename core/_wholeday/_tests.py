@@ -153,7 +153,7 @@ def day_two_pcs(w: World) -> None:
     hub.start()
     w.minutes(5)
     assert len(hub.reminded("take the pills")) == 1, hub.spoken
-    assert not laptop.said("take the pills")
+    assert not laptop.reminded("take the pills")
     assert hub.memory().get("bike_lock") == "77"
     assert laptop.run("from core import hub_role\nout = hub_role.other().get('machine')") == "aftershock"
 
@@ -239,12 +239,12 @@ def day_long_away(w: World) -> None:
     pc.start()
     back = w.now()
     w.minutes(20)
-    assert len(pc.said("post the parcel (this was due Monday", back)) == 1, pc.shown[-8:]
+    assert len(pc.reminded("post the parcel (this was due Monday", back)) == 1, pc.shown[-8:]
     assert len(pc.said("stand-up", back)) <= 1, pc.said("stand-up", back)
     assert "I heard" in pc.ask("I am back")
     again = w.now()
     w.until(18)
-    assert not pc.said("post the parcel", again), "the same missed reminder came again"
+    assert not pc.reminded("post the parcel", again), "the same missed reminder came again"
 
 
 def day_quota(w: World) -> None:
@@ -269,7 +269,7 @@ def day_quota(w: World) -> None:
     w.minutes(15)
     assert "I heard" in pc.ask("and now"), pc.shown[-5:]
     w.minutes(5)
-    assert len(pc.said("call the bank")) == 1, "the reminder that fell due meanwhile"
+    assert len(pc.reminded("call the bank")) == 1, "the reminder that fell due meanwhile"
 
 
 # ── running them ─────────────────────────────────────────────────────────────
