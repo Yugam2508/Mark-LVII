@@ -58,7 +58,7 @@ didn't and it goes into the next Mark.
 
 ## 5. Mark CVI: a new PC finds your other copies
 
-- [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button shows the setup checklist.
+- [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button asks for the sync passphrase.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
 - [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
 
@@ -70,6 +70,13 @@ didn't and it goes into the next Mark.
 - [ ] Start a full-screen video or slideshow: news comes as a card. Jarvis's own window full screen doesn't silence it.
 - [ ] With both PCs on, sit at the laptop: the desktop's news is told on the laptop, and the phone stays silent.
 - [ ] "Why did you tell me that?", "stop telling me about X", "what did I miss?".
+
+## 7. Installing, updating and first run
+
+- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and a Mark of 110 or more, and the last sync line starts with "in sync".
+- [ ] New PC: "BRING EVERYTHING OVER" with the laptop's passphrase. Jarvis starts without asking for a key and knows you.
+- [ ] F1, type "phone": everything it can do with the phone. Ask "what can you do with my papers?".
+- [ ] Ctrl+K → Setup checklist: the buttons do what they say.
 
 ## 4. Known gaps, so nobody is surprised
 

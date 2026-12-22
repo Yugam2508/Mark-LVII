@@ -113,10 +113,15 @@ if ($AdminPart) {
 # == Your part ================================================================
 Push-Location $Dir
 try {
-    & $python -c "import sys; from core import single; sys.exit(3 if single.running() else 0)"
-    if ($LASTEXITCODE -eq 3) {
-        Write-Host "X  Jarvis is running. Right-click its tray icon, Quit, then run this again." -ForegroundColor Red
-        exit 1
+    $told = $false
+    while ($true) {
+        & $python -c "import sys; from core import single; sys.exit(3 if single.running() else 0)"
+        if ($LASTEXITCODE -ne 3) { break }
+        if (-not $told) {
+            Write-Host "Jarvis is running. Right-click its icon next to the clock and choose Quit. This carries on by itself." -ForegroundColor Yellow
+            $told = $true
+        }
+        Start-Sleep -Seconds 2
     }
 
     if ($Undo) {
@@ -133,7 +138,9 @@ try {
                 & $python jarvis_sync.py connect $origin --allow-public
                 if ($LASTEXITCODE -ne 0) { Bad "not connected; run this script again to retry" }
             } else {
-                Good "already connected"
+                & $python jarvis_sync.py now
+                if ($LASTEXITCODE -eq 0) { Good "connected" }
+                else { Bad "connected, but the last sync did not work (the line above says why)" }
             }
         }
         if (-not $NoVoice) {

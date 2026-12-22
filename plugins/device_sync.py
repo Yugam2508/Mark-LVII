@@ -833,6 +833,63 @@ def sync_once(interactive: bool = False) -> str:
     return result
 
 
+JOIN_BRANCH = "jarvis-data"
+
+
+def turn_on(values: dict, interactive: bool = True) -> tuple[bool, str]:
+    """Save sync settings and sync once. When that fails they are put back as they were: a wrong
+    passphrase used to stay saved, and the next try then said "already connected"."""
+    before = dict(config_manager.get_plugin_config(NAMESPACE) or {})
+    config_manager.save_plugin_config(NAMESPACE, {**values, "enabled": True})
+    try:
+        result = sync_once(interactive=interactive)
+    except Exception as e:
+        result = f"error: {e}"
+    if result.startswith("in sync"):
+        return True, result
+    config_manager.save_plugin_config(NAMESPACE, {**{k: "" for k in values}, "enabled": False, **before})
+    return False, result
+
+
+def wrong_passphrase(result: str) -> bool:
+    return "different passphrase" in result
+
+
+def code_repo_url() -> str:
+    """Where this copy of Jarvis was downloaded from; the data branch lives in the same place."""
+    import subprocess
+    try:
+        return subprocess.run(["git", "-C", str(config_manager.CONFIG_DIR.parent), "remote", "get-url", "origin"],
+                              capture_output=True, text=True, timeout=15,
+                              creationflags=0x08000000 if os.name == "nt" else 0).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def join(passphrase: str, remote: str = "") -> tuple[bool, str]:
+    """First run on a new PC: bring memory, settings and keys over from the other one."""
+    from core import gitsync
+    remote = (remote or code_repo_url()).strip()
+    if not gitsync.available():
+        return False, "git is not installed. Run install-windows.ps1 once more; it installs it."
+    if not remote:
+        return False, "This copy of Jarvis wasn't downloaded with git, so it doesn't know where to look."
+    if not passphrase:
+        return False, "Type the sync passphrase you chose on your other PC."
+    try:
+        heads = gitsync._run(["ls-remote", "--heads", remote, JOIN_BRANCH], None, check=True, want_output=True)
+    except gitsync.GitError:
+        return False, "Couldn't reach GitHub. Check the internet connection and try again."
+    if not (heads.stdout or "").strip():
+        return False, ("Your other PC hasn't saved anything yet. On it, run: "
+                       f"python jarvis_sync.py connect {remote} --allow-public")
+    ok, result = turn_on({"method": "git", "remote": remote, "branch": JOIN_BRANCH,
+                          "folder": _default_folder("git"), "passphrase": passphrase})
+    if not ok and wrong_passphrase(result):
+        return False, "That isn't the passphrase your other PC uses. Nothing was changed; try again."
+    return ok, result
+
+
 def _loop() -> None:
     time.sleep(5)  # let the app finish starting
     while True:

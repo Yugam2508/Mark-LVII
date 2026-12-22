@@ -804,6 +804,14 @@ It is held in memory only, deliberately: writing it to disk would make a fresh l
 
 ## ⚡ Quick Start
 
+**Windows:** open PowerShell and paste this. The same line installs, updates and repairs:
+
+```powershell
+irm https://raw.githubusercontent.com/Yugam2508/Mark-LVII/main/install-windows.ps1 | iex
+```
+
+**macOS and Linux:**
+
 ```bash
 git clone https://github.com/Yugam2508/Mark-LVII.git
 cd Mark-LVII

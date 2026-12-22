@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 109                     # <- the only number to change at each update
+MARK_NUMBER = 110                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CX", "date": "2026-12-22", "items": [
+        "One line in PowerShell now installs, updates or repairs Jarvis, however old the copy is. It asks everything at the start, keeps "
+        "your settings, sets code you changed aside instead of stopping, and syncs at the end",
+        "A new PC needs only your sync passphrase: press BRING EVERYTHING OVER on the first screen and memory, settings and keys "
+        "arrive, the Gemini key included",
+        "F1 now lists every ability, over 200 things to say in 20 topics, and searches them. Ask \"what can you do with my papers?\" for one topic",
+        "The setup checklist has buttons that fix things, shows the version, and says when readable old copies of your memory are "
+        "still on GitHub",
+        "A wrong sync passphrase is asked for again. It used to be saved, and Jarvis then said it was connected",
+        "A mistyped Gemini key is caught on the first screen, with the reason",
+        "python setup.py and jarvis_sync.py always use Jarvis's own Python, so packages no longer land in the wrong one",
+    ]},
     {"version": "CIX", "date": "2026-12-22", "items": [
         "A daily research brief: the few new papers closest to your work and why, unusual market moves, your own data and your deadlines. "
         "Ask \"what's my research brief?\". It is prepared quietly each morning and the opening briefing gives one line of it",
@@ -859,6 +871,27 @@ def unseen() -> bool:
         return str(get_plugin_setting("edition", "last_seen", "") or "") != VERSION
     except Exception:
         return False
+
+
+def never_seen() -> bool:
+    try:
+        from memory.config_manager import get_plugin_setting
+        return not get_plugin_setting("edition", "last_seen", "")
+    except Exception:
+        return False
+
+
+def marks_since_seen() -> int:
+    """How many CHANGELOG entries are newer than the last one looked at on this computer."""
+    try:
+        from memory.config_manager import get_plugin_setting
+        last = str(get_plugin_setting("edition", "last_seen", "") or "")
+    except Exception:
+        return 0
+    for i, e in enumerate(CHANGELOG):
+        if e["version"] == last:
+            return i
+    return len(CHANGELOG) if last else 0
 
 
 def mark_seen() -> None:
