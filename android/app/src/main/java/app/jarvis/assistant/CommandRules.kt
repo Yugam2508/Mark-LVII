@@ -55,13 +55,16 @@ object CommandRules {
     private val TIME = Pattern.compile("(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?(?:\\s*o'?clock)?")
 
     /** The next time the clock shows this: "5pm", "17:30", "7" (the coming 7 o'clock). */
-    private fun clock(text: String, now: LocalDateTime): LocalDateTime? {
+    /** The next time the clock shows this. 07:30 is the morning; 1 to 6 [tomorrow] without am or pm is the afternoon. */
+    private fun clock(text: String, now: LocalDateTime, tomorrow: Boolean = false): LocalDateTime? {
         val m = TIME.matcher(text.trim().lowercase()); if (!m.matches()) return null
         var h = m.group(1)!!.toInt(); val mi = m.group(2)?.toInt() ?: 0; val half = m.group(3)?.replace(".", "") ?: ""
         if (mi > 59 || h > 23 || (half.isNotEmpty() && h !in 1..12)) return null
         if (half.isNotEmpty()) h = h % 12 + if (half == "pm") 12 else 0
+        val plain = half.isEmpty() && !m.group(1)!!.startsWith("0")
         val t = now.withHour(h).withMinute(mi).withSecond(0).withNano(0)
-        if (!t.isAfter(now) && half.isEmpty() && h < 12 && t.plusHours(12).isAfter(now)) return t.plusHours(12)
+        if (tomorrow) return t.plusDays(1).plusHours(if (plain && h in 1..6) 12 else 0)
+        if (!t.isAfter(now) && plain && h < 12 && t.plusHours(12).isAfter(now)) return t.plusHours(12)
         return if (t.isAfter(now)) t else t.plusDays(1)
     }
 
@@ -106,8 +109,7 @@ object CommandRules {
         }
     }
     private val atReminder = { m: Found, now: LocalDateTime ->
-        clock(m["at"]!!, now)?.let { t ->
-            val at = if (m["day"].equals("tomorrow", true)) t.with(now.toLocalDate()).plusDays(1) else t
+        clock(m["at"]!!, now, m["day"].equals("tomorrow", true))?.let { at ->
             reminder(at, (m["msg"] ?: "").trim(), "Alarm", now, 0)
         }
     }

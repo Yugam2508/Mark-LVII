@@ -287,6 +287,8 @@ class PC:
         home.mkdir(exist_ok=True)
         env = {k: v for k, v in os.environ.items()
                if not k.lower().endswith("_proxy") and k not in ("JARVIS_SYNC_NO_THREAD", "OneDrive")}
+        env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
+        env["HTTPS_PROXY"] = "http://127.0.0.1:9"        # for a client that finds hosts without Python (ddgs)
         env.update(HOME=str(home), USERPROFILE=str(home), QT_QPA_PLATFORM="offscreen", PYTHONUTF8="1",
                    PYTHONUNBUFFERED="1", APPDATA=str(home), LOCALAPPDATA=str(home))
         self.output = self.root.parent / f"output-{self.runs}.txt"

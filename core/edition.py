@@ -38,6 +38,8 @@ CHANGELOG = [
         "Two PCs: one that stayed on now hears what you said on the other, so \"where were we?\" works on either",
         "Check-ins back off when nobody answers, instead of talking to an empty room all day",
         "A one-off reminder that fell due while the PC was off is said when it is back, with the time it was due",
+        "\"Wake me up tomorrow at 7\", said during the day, means 7 in the morning again (it was set for 7 in the evening), on the "
+        "PC and the phone",
         "A used-up Gemini quota is called that, not a billing problem",
         "Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change",
     ]},

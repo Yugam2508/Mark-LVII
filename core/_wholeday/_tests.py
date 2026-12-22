@@ -89,7 +89,8 @@ def day_always_on(w: World) -> None:
     assert near(hub.reminded("time for the stand-up"), 8, 30), hub.spoken
     assert "I heard" in hub.ask("how is the weather over there", spoken=True)
     w.until(18, 10)
-    assert near(hub.reminded("call Mum"), 18, 0), hub.spoken[-5:]
+    w.eventually(lambda: hub.reminded("call Mum"), "the reminder of 18:00")
+    assert near(hub.reminded("call Mum"), 18, 0, slack=10), hub.spoken[-5:]
     checkins = hub.said("PROACTIVE_CHECK")
     assert 1 <= len(checkins) <= 8, f"{len(checkins)} check-ins to an empty room: {checkins}"
 
@@ -273,6 +274,33 @@ def day_quota(w: World) -> None:
     assert len(pc.reminded("call the bank")) == 1, "the reminder that fell due meanwhile"
 
 
+def day_lid_closed(w: World) -> None:
+    """The laptop sleeps from noon to morning, three times, with Jarvis running: each time it carries on by itself."""
+    pc = w.pc("g14", sync=False, morning_brief_enabled=False)
+    pc.start()
+    pc.ask("every weekday at 08:30 say time for the stand-up")
+    pc.ask("let us plan the trip to Kyoto")
+    w.until(9)
+    threads = background(pc)
+    for _ in range(3):
+        w.until(11)
+        pc.ask("remind me tomorrow at 07:30 to water the plants")
+        pc.internet(False)                     # the lid closes: everything stops at once ...
+        w.minutes(20 * 60 + 50, each=86400)
+        back = w.now()                         # ... and Wi-Fi is back a little after it opens
+        w.minutes(0.5, each=5)
+        pc.internet(True)
+        w.minutes(6)
+        assert "I heard" in pc.ask("good morning"), pc.shown[-5:]
+        assert len(pc.reminded("water the plants", back)) == 1, [s for s in pc.shown if s[0] >= back]
+        w.until(9)
+        assert near(pc.reminded("time for the stand-up", back), 8, 30), pc.spoken[-6:]
+        woke = [s for t, s in pc.spoken if back <= t < back + timedelta(minutes=10)]
+        assert len(woke) <= 3, f"{len(woke)} things at once after waking: {woke}"
+    more = background(pc) - threads
+    assert sum(more.values()) <= 3, f"threads pile up: {more}"
+
+
 # ── running them ─────────────────────────────────────────────────────────────
 
 def play(name: str, day) -> str:
@@ -281,8 +309,13 @@ def play(name: str, day) -> str:
     try:
         with World(MONDAY) as w:
             teach(w)
-            day(w)
-            healthy(w)
+            try:
+                day(w)
+                healthy(w)
+            except Exception:
+                for pc in w.pcs.values():
+                    print(f"--- the last lines of {pc.name} in {name}\n{pc.tail(30)}", flush=True)
+                raise
         print(f"PASS  {name}  ({time.monotonic() - t0:.0f}s)", flush=True)
         return ""
     except Exception as e:

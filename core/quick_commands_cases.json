@@ -230,6 +230,42 @@
    }
   },
   {
+   "text": "wake me up tomorrow at 7",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "07:00",
+    "message": "Alarm"
+   }
+  },
+  {
+   "text": "remind me tomorrow at 7:30 to water the plants",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "07:30",
+    "message": "water the plants"
+   }
+  },
+  {
+   "text": "remind me tomorrow at 3 to call the bank",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "15:00",
+    "message": "call the bank"
+   }
+  },
+  {
+   "text": "remind me at 07:30 to water the plants",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "07:30",
+    "message": "water the plants"
+   }
+  },
+  {
    "text": "remind me to stretch tomorrow at 7:15 am",
    "tool": "reminder",
    "args": {

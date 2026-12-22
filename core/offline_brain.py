@@ -69,8 +69,9 @@ def duration_minutes(amount: str, unit: str) -> Optional[float]:
     return n / 60 if u.startswith("s") else n * 60 if u.startswith("h") else n
 
 
-def clock(text: str, now: dt.datetime) -> Optional[dt.datetime]:
-    """The next time the clock shows this: '5pm', '17:30', '7' (the coming 7 o'clock)."""
+def clock(text: str, now: dt.datetime, tomorrow: bool = False) -> Optional[dt.datetime]:
+    """The next time the clock shows this: '5pm', '17:30', '7' (the coming 7 o'clock), '07:30' (in the
+    morning). `tomorrow`: that time tomorrow, where 1 to 6 without am or pm is the afternoon."""
     m = re.fullmatch(r"(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?:\s*o'?clock)?", text.strip().lower())
     if not m:
         return None
@@ -79,8 +80,11 @@ def clock(text: str, now: dt.datetime) -> Optional[dt.datetime]:
         return None
     if half:
         h = h % 12 + (12 if half == "pm" else 0)
+    plain = not half and not m.group(1).startswith("0")
     t = now.replace(hour=h, minute=mi, second=0, microsecond=0)
-    if t <= now and not half and h < 12 and t + dt.timedelta(hours=12) > now:
+    if tomorrow:
+        return t + dt.timedelta(days=1, hours=12 if plain and 1 <= h <= 6 else 0)
+    if t <= now and plain and h < 12 and t + dt.timedelta(hours=12) > now:
         return t + dt.timedelta(hours=12)
     return t if t > now else t + dt.timedelta(days=1)
 
@@ -141,11 +145,9 @@ def _in_reminder(m, now):
 
 
 def _at_reminder(m, now):
-    when = clock(m["at"], now)
+    when = clock(m["at"], now, tomorrow=(m.groupdict().get("day") or "").lower() == "tomorrow")
     if when is None:
         return None
-    if (m.groupdict().get("day") or "").lower() == "tomorrow":
-        when = when.replace(year=now.year, month=now.month, day=now.day) + dt.timedelta(days=1)
     return _reminder(when, (m.groupdict().get("msg") or "").strip() or "Alarm")
 
 

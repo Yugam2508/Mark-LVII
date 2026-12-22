@@ -748,7 +748,7 @@ class JarvisLive:
         # the first frame of ANY response, watched by _watch_stall().
         self._rx_deadline          = None
         # The last turn that must not get lost, until the model answers it (see _ask_model).
-        self._owed_turn: dict | None = None
+        self._owed_turns: list[dict] = []
         # Tools run beside the receive loop, not inside it (see _run_tool_calls).
         self._session_tg: asyncio.TaskGroup | None = None
         self._tools_running        = 0
@@ -1340,27 +1340,30 @@ class JarvisLive:
                 if not user and not self.can_phrase():
                     return bool(plain) and self.say_plain(plain)
                 turn = {"text": text, "plain": plain, "user": user, "at": time.monotonic()}
-                self._owed_turn = None if again else turn
+                if not again:
+                    self._owed_turns = (self._owed_turns + [turn])[-10:]
                 try:
                     await session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
                     return True
                 except Exception as e:          # this connection is closing; the next one takes it
-                    self._owed_turn, why = None, f"{type(e).__name__}: {e}"
+                    why = f"{type(e).__name__}: {e}"
+                    self._owed_turns = [t for t in self._owed_turns if t is not turn]
             if time.monotonic() >= end:
                 print(f"[JARVIS] could not ask the model ({why}): {text[:80]!r}")
                 return False
             await asyncio.sleep(0.5)
 
-    async def _repeat_owed_turn(self) -> None:
+    async def _repeat_owed_turns(self) -> None:
         """On a new connection: what the last one took and never answered."""
-        turn, self._owed_turn = self._owed_turn, None
-        if turn is None or time.monotonic() - turn["at"] > 300:
-            return
-        print(f"[JARVIS] asking again, the last connection never answered: {turn['text'][:80]!r}")
-        if turn["user"]:
-            self._note_user(turn["text"])       # the offline matcher answers only the user's words
-        await self._ask_model(turn["text"], turn["plain"], turn["user"], again=True)
+        turns, self._owed_turns = self._owed_turns, []
+        for turn in turns:
+            if time.monotonic() - turn["at"] > 300:
+                continue
+            print(f"[JARVIS] asking again, the last connection never answered: {turn['text'][:80]!r}")
+            if turn["user"]:
+                self._note_user(turn["text"])   # the offline matcher answers only the user's words
+            await self._ask_model(turn["text"], turn["plain"], turn["user"], again=True)
 
     def plugin_say(self, instruction: str, plain: str = "") -> None:
         """
@@ -3026,7 +3029,7 @@ class JarvisLive:
                     _sc = response.server_content
                     if response.data or response.tool_call or (_sc is not None and (
                             _sc.output_transcription or _sc.turn_complete)):
-                        self._owed_turn = None     # it did arrive
+                        self._owed_turns = []      # it did arrive
 
                     if response.data:
                         self._turn_open = True      # the server is mid-answer
@@ -4584,7 +4587,7 @@ class JarvisLive:
                     self._reconnect_event.clear()  # ignore requests from before this session
                     tg.create_task(self._watch_reconnect())
                     tg.create_task(self._watch_stall())
-                    tg.create_task(self._repeat_owed_turn())
+                    tg.create_task(self._repeat_owed_turns())
                     tg.create_task(self._watch_handoff())
                     tg.create_task(self._watch_offline())
                     tg.create_task(self._send_realtime())

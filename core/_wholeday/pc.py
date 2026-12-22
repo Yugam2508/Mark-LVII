@@ -44,6 +44,7 @@ class Clock:
         self.moved = threading.Condition()
         self.after_move: list = []                    # called at once, e.g. by the microphone
         self.pausing: dict = {}                       # function -> how many of it wait for time to pass
+        self.waiting: list = []                       # events somebody waits on with a time limit
         self._timers: list = []                       # (simulated monotonic, n, loop, future)
         self._n = 0
 
@@ -63,6 +64,10 @@ class Clock:
             while self._timers and self._timers[0][0] <= now:
                 due.append(heapq.heappop(self._timers))
             self.moved.notify_all()
+            waiting = list(self.waiting)
+        for event in waiting:
+            with event._cond:
+                event._cond.notify_all()
         for _, _, loop, fut in due:
             try:
                 loop.call_soon_threadsafe(lambda f=fut: f.done() or f.set_result(None))
@@ -124,9 +129,14 @@ class Clock:
             if timeout is None or timeout < SHORT or not (timer or clock.mine(f)):
                 return real_wait(event, timeout)
             end = clock.mono() + timeout
-            while (left := end - clock.mono()) > 0:
-                if real_wait(event, min(left, 0.05)):
-                    return True
+            with clock.moved:
+                clock.waiting.append(event)
+            try:
+                while (left := end - clock.mono()) > 0 and not event.is_set():
+                    real_wait(event, min(left, 0.05))        # move() cuts this short
+            finally:
+                with clock.moved:
+                    clock.waiting.remove(event)
             return event.is_set()
         threading.Event.wait = wait
 
@@ -395,6 +405,7 @@ def main() -> None:
 
     def ws_connect(uri, **kw):
         kw.pop("ssl", None)
+        kw["proxy"] = None
         return connect(uri.replace("wss://", "ws://", 1), **kw)
     live.ws_connect = ws_connect
 
