@@ -249,7 +249,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(parameters.get("action") or "profile")
     try:
         if action == "remember":
-            name, kind = remember(str(parameters.get("area") or ""), str(parameters.get("info") or ""),
+            from core import injection_guard
+            info = str(parameters.get("info") or "")
+            if injection_guard.memory_value(info) != info:
+                # First, not last: a summary of this rides in every conversation, cut short.
+                info = f"(read in {injection_guard.read_from()}, not said by the user) {info}"
+            name, kind = remember(str(parameters.get("area") or ""), info,
                                   str(parameters.get("kind") or "auto"),
                                   str(parameters.get("target_date") or ""))
             return outcome.done("life_remember", area=name, saved_as=kind,

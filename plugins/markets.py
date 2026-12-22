@@ -4,6 +4,10 @@ plugins/markets.py — prices, volatility and alerts, for someone who thinks abo
     "How are the markets?"                         action=overview
     "What's Nvidia at?" / "dollar to Sing dollar"  action=quote symbol=…
     "Is volatility cheap?" / "VIX versus realised" action=vol (symbol= for another one)
+    "Price a one-year S&P put 5% out"              action=option kind=put symbol="S&P 500" out=5 expiry="1 year"
+    "Spot 21, strike 20, 3 months, trades at 1.88: what's the implied vol?"
+                                                   action=option kind=call spot=21 strike=20 expiry="3 months" price=1.88
+    "What are the Greeks?" / "and the put?"        action=option (kind=put): the last option, with what's new
     "Anything unusual in markets?"                  action=regime
     "When's the next CPI?" / "what did the Fed do?"  action=calendar symbol=cpi
     "Chart gold over the last year"                action=chart symbol=gold range=1y
@@ -22,6 +26,11 @@ VOLATILITY
     Realised volatility is the standard deviation of daily log returns over 21 trading days,
     annualised with 252. For the S&P 500 it is set against the VIX (what options imply for the next
     30 days). The gap is only a rough variance risk premium: the VIX looks forward, realised looks back.
+    So it is also done properly for the past year: each day's VIX against what the next 21 days realised.
+
+OPTIONS
+    _options.py has the mathematics and its assumptions. No free service gives option quotes, so an implied
+    volatility needs the option's price from the user. Every input that was assumed is listed in the answer.
 
 UNUSUAL
     A move is judged against the asset's own habits: today's return divided by the standard deviation of
@@ -162,6 +171,42 @@ def _fred(symbol: str, rng: str) -> dict:
             "prev": closes[-2] if len(closes) > 1 else None, "earlier": closes[:-1], "name": _title(symbol, symbol), "source": "FRED daily close"}
 
 
+def fred_last(series: str) -> float:
+    """The latest value of a FRED series, kept for an hour."""
+    with _lock:
+        hit = _cache.get((series, "last"))
+        if hit and time.time() - hit[0] < 3600:
+            return hit[1]
+    try:
+        since = (dt.date.today() - dt.timedelta(days=14)).isoformat()
+        rows = list(csv.reader(io.StringIO(_get(FRED, {"id": series, "cosd": since}).text)))[1:]
+        value = [float(x[1]) for x in rows if len(x) > 1 and re.fullmatch(r"-?[\d.]*\d", x[1])][-1]
+    except Exception as e:
+        raise NoData("the interest rate couldn't be fetched; which one should I use, in percent?") from e
+    with _lock:
+        _cache[(series, "last")] = (time.time(), value)
+    return value
+
+
+def dividend_yield(symbol: str, price: float) -> tuple[float, str]:
+    """(yield as a fraction, how to say it) from the past year's payments. The S&P 500's are those of the SPY fund."""
+    from urllib.parse import quote
+    pays = {"^GSPC": "SPY", "^NDX": "QQQ", "^DJI": "DIA", "^RUT": "IWM"}.get(symbol, symbol)
+    if pays.startswith("^"):
+        return 0.0, "taken as 0, because I have none for this index"
+    try:
+        res = _get(f"{YAHOO}/v8/finance/chart/{quote(pays, safe='')}",
+                   {"range": "1y", "interval": "1d", "events": "div"}).json()["chart"]["result"][0]
+        paid = sum(float(d["amount"]) for d in ((res.get("events") or {}).get("dividends") or {}).values())
+        y = paid / (float(res["meta"]["regularMarketPrice"]) if pays != symbol else price)
+    except Exception as e:
+        print(f"[markets] dividends of {pays}: {e}")
+        return 0.0, "taken as 0, because the dividends couldn't be fetched"
+    if not y:
+        return 0.0, "0%: it paid none in the past year"
+    return math.log1p(y), f"{math.log1p(y) * 100:.2f}%, from the past year's payments" + (f" of the {pays} fund" if pays != symbol else "")
+
+
 def history(symbol: str, rng: str = "5d") -> dict:
     key = (symbol, rng)
     with _lock:
@@ -284,6 +329,20 @@ def realised(closes: list[float], window: int = 21) -> list[float]:
         return []
     r = np.diff(np.log(c))
     return [float(np.std(r[i - window:i], ddof=1) * math.sqrt(252) * 100) for i in range(window, r.size + 1)]
+
+
+def after_the_vix(vix: dict, spx: dict, window: int = 21) -> dict | None:
+    """What the VIX said against what then happened: each day's VIX beside the volatility realised over the next
+    `window` trading days. None without a few months of both."""
+    day = lambda ts: dt.datetime.fromtimestamp(ts, dt.timezone.utc).date()  # noqa: E731
+    said = {day(t): c for t, c in zip(vix["t"], vix["c"])}
+    rv = realised(spx["c"], window)                    # rv[i] covers the returns from day i to day i + window
+    rows = [(day(spx["t"][i]), said[day(spx["t"][i])], x) for i, x in enumerate(rv) if day(spx["t"][i]) in said]
+    if len(rows) < 60:
+        return None
+    gaps = [a - b for _, a, b in rows]
+    return {"day": rows[-1][0], "said": rows[-1][1], "came": rows[-1][2], "days": len(rows),
+            "mean": sum(gaps) / len(gaps), "above": round(100 * sum(g > 0 for g in gaps) / len(gaps))}
 
 
 def percentile(values: list[float], x: float) -> int:
@@ -414,6 +473,10 @@ def vol_report(symbol: str) -> tuple[list[str], dict]:
     facts = {"realised_21d": f"{rv[-1]:.1f}%", "percentile_1y": percentile(rv, rv[-1])}
     lines = [f"{d['name']}: realised volatility {rv[-1]:.1f}% over 21 days, higher than "
              f"{facts['percentile_1y']}% of the past year (range {min(rv):.1f}–{max(rv):.1f}%)"]
+    longer = realised(d["c"], 63)
+    if longer:
+        facts["realised_63d"] = f"{longer[-1]:.1f}%"
+        lines.append(f"Over 63 days: {longer[-1]:.1f}%")
     if symbol == "^GSPC":
         try:
             v = history("^VIX", "1y")
@@ -426,6 +489,13 @@ def vol_report(symbol: str) -> tuple[list[str], dict]:
                   f"Implied minus realised: {gap:+.1f} points; in variance {(v['price'] ** 2 - rv[-1] ** 2) / 100:+.2f} "
                   "(% squared / 100)",
                   "Options look forward 30 days, realised looks back 21, so read the gap as rough."]
+        past = after_the_vix(v, d)
+        if past:
+            facts.update(vix_minus_what_followed_1y=f"{past['mean']:+.1f} points", vix_was_higher=f"{past['above']}% of days")
+            lines += [f"Like for like: on {past['day']:%d %b} the VIX said {past['said']:.1f}, and the 21 trading days after "
+                      f"it realised {past['came']:.1f}%",
+                      f"Over the past year the VIX was above what followed on {past['above']}% of days, by {past['mean']:+.1f} "
+                      f"points on average ({past['days']} overlapping windows, so about {past['days'] // 21} independent ones)"]
     return lines, facts
 
 
@@ -502,27 +572,41 @@ def briefing_lines(today: dt.date | None = None) -> list[str]:
 PLUGIN = {
     "name": "markets",
     "description": (
-        "Market prices (stocks, indices, rates, currencies, commodities, crypto), volatility and the VIX, price charts, "
-        "and price alerts. For 'how are the markets', 'is vol cheap?', 'tell me if the VIX goes above 25'; also a "
-        "market watchlist shown in the morning briefing. regime = what is unusual, VIX term structure, yield curve, credit. calendar = dates and results of Fed decisions, US inflation (CPI, PPI, PCE), jobs and GDP; symbol = which one. Use this instead of a web search for prices. Prices can be 15 "
+        "Market prices, volatility and the VIX, option pricing (implied vol, Greeks), charts, price alerts. Stocks, "
+        "indices, rates, currencies, commodities, crypto. For 'how are the markets', 'is vol cheap?', 'tell me if the VIX goes above 25'; also a "
+        "market watchlist shown in the morning briefing. regime = what is unusual, VIX term structure, yield curve, credit. calendar = dates and results of Fed decisions, US inflation (CPI, PPI, PCE), jobs and GDP; symbol = which one. option = "
+        "price a call or put, its Greeks, or the implied volatility when the option's price is given; never compute these "
+        "yourself. Pass only what the user said, leave the rest out: it is filled in and the assumptions are listed. 'What "
+        "are the Greeks?' or 'and the put?' needs only what is new. Use this instead of a web search for prices. Prices can be 15 "
         "minutes late. Never give buy or sell advice. For the price of a product in a shop use agent_watch."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["overview", "quote", "vol", "regime", "calendar", "chart", "alert", "alerts",
+            "action": {"type": "STRING", "enum": ["overview", "quote", "vol", "option", "regime", "calendar", "chart", "alert", "alerts",
                                                   "remove_alert", "watch", "unwatch"]},
             "symbol": {"type": "STRING", "description": "Name or ticker: 'S&P 500', 'Nvidia', 'D05.SI', 'dollar to sing "
                                                         "dollar', 'gold'. Several for quote: separated by ;"},
             "above": {"type": "NUMBER", "description": "alert: at or above this price"},
             "below": {"type": "NUMBER", "description": "alert: at or below this price"},
             "move": {"type": "NUMBER", "description": "alert: a daily move of this many percent, either way"},
+            "kind": {"type": "STRING", "enum": ["call", "put"], "description": "option"},
+            "spot": {"type": "NUMBER", "description": "option: price of the underlying, only if the user gave it"},
+            "strike": {"type": "NUMBER", "description": "option: strike price"},
+            "out": {"type": "NUMBER", "description": "option, instead of strike: percent out of the money. 0 = at the "
+                                                     "money, negative = in the money"},
+            "expiry": {"type": "STRING", "description": "option: YYYY-MM-DD, or a length: '3 months', '1 year', '45 days'"},
+            "price": {"type": "NUMBER", "description": "option: what the option costs, to get its implied volatility"},
+            "vol": {"type": "NUMBER", "description": "option: volatility in percent a year, e.g. 20"},
+            "rate": {"type": "NUMBER", "description": "option: interest rate in percent"},
+            "dividend": {"type": "NUMBER", "description": "option: dividend yield in percent (foreign interest rate for a currency)"},
+            "style": {"type": "STRING", "enum": ["european", "american"], "description": "option: only if the user said"},
             "range": {"type": "STRING", "enum": list(RANGES), "description": "chart: default 6mo"},
         },
         "required": ["action"],
     },
     "tier": "extra",
-    "brief": "Market prices, volatility, charts and price alerts.",
+    "brief": "Market prices, volatility, option pricing, charts and price alerts.",
 }
 
 
@@ -555,6 +639,18 @@ def _overview(player) -> str:
     return outcome.done("markets_overview", shown=len(lines), missing=len(syms) - len(lines) or None,
                         note="two or three sentences: the general direction and anything unusual, not every number. Do not "
                              "invent a reason for a move") + "\n" + outcome.untrusted("market", "\n".join(lines))
+
+
+def _option(p, player) -> str:
+    from plugins import _options
+    try:
+        lines, facts = _options.answer(p)
+    except _options.BadOption as e:
+        return outcome.ask("markets_option", str(e)) if "?" in str(e) else outcome.failed("markets_option", str(e))
+    store.show(player, "OPTION", "\n".join(lines))
+    return outcome.done("markets_option", **facts, note="say the number they asked for, then in one sentence the assumptions "
+                        "that matter most, above all where the volatility came from. For study: no view on whether to trade it") \
+        + "\n" + outcome.untrusted("market", "\n".join(lines))
 
 
 def _calendar(p, player) -> str:
@@ -649,6 +745,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             store.show(player, "VOLATILITY", "\n".join(lines))
             return outcome.done("markets_vol", **facts, note="explain in two sentences; not advice") \
                 + "\n" + outcome.untrusted("market", "\n".join(lines))
+        if action == "option":
+            return _option(p, player)
         if action == "regime":
             s = survey(timeout=12)
             lines = [unusual_line(z, d) for z, d in s["unusual"]] + [r["text"] for r in s["regime"]]

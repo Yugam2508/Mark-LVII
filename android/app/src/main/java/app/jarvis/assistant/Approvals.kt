@@ -7,13 +7,13 @@ package app.jarvis.assistant
  * or a web page can confirm anything.
  */
 class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
-    class Pending(val title: String, val detail: String, val at: Long, val run: () -> PhoneActions.Result)
+    class Pending(val title: String, val detail: String, val at: Long, val run: () -> PhoneActions.Result) { internal var closed = false }
 
     private var pending: Pending? = null
 
     /** A newer question replaces an unanswered one: only what is on screen can be confirmed. */
     @Synchronized fun ask(title: String, detail: String, run: () -> PhoneActions.Result): Pending =
-        Pending(title, detail, clock(), run).also { pending = it }
+        Pending(title, detail, clock(), run).also { pending?.closed = true; pending = it }
 
     @Synchronized fun waiting(): Pending? {
         pending?.let { if (clock() - it.at > TIMEOUT_MS) pending = null }
@@ -24,8 +24,16 @@ class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
     @Synchronized fun take(title: String? = null): Pending? {
         val p = waiting() ?: return null
         if (title != null && p.title != title) return null
-        pending = null
+        pending = null; p.closed = true
         return p
+    }
+
+    /** Nobody answered [p] in time. True only the first time, and never for one that was answered or replaced. */
+    @Synchronized fun expire(p: Pending): Boolean {
+        if (p.closed || clock() - p.at <= TIMEOUT_MS) return false
+        p.closed = true
+        if (pending === p) pending = null
+        return true
     }
 
     companion object {

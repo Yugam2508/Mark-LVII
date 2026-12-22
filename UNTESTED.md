@@ -50,14 +50,19 @@ didn't and it goes into the next Mark.
 - [ ] Notification access on, Accessibility on, Jarvis set as assistant, battery set to unrestricted.
 - [ ] "Hey Jarvis" with the app open, then the whole conversation by voice. Tapping the orb wakes it; long-press sleeps it.
 - [ ] Talking over Jarvis stops it (interrupt). With "talk over Jarvis" off it must not hear itself.
+- [ ] Taking turns on the phone without the PC, with the loudspeaker and again with earphones: "What's the time?" is answered quickly;
+      "Open Spotify and..." waits for the rest; "stop" while he speaks silences him at once with no "okay"; a cough only pauses him.
+      If he keeps pausing himself, that is his own echo: turn *Talk over Jarvis* off and say so. Only tried with synthetic voices.
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
 - [ ] PROTOCOLS → Home Screen & tiles: add both widgets and the tiles. Resize the HUD widget from one row to full height:
       nothing is cut off, and the buttons you chose are there. Torch and Quiet work from it.
 - [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
-- [ ] Lock the phone: Ask on the notification works. Then turn on "Private lock screen": replies are hidden and buttons ask
-      for an unlock.
+- [ ] Lock the phone. From the lock screen: the AC tile and Pause PC work at once; Focus 60, CONFIRM and "text mum hello" in
+      the Ask box ask for an unlock. The assistant button (long-press power) asks for the unlock, then Jarvis listens.
+- [ ] A watch, if you have one: the Ask box there still takes any command while the phone is locked.
+- [ ] After two days: "how much battery do you use on my phone?" gives a figure with and without listening.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
 - [ ] The phone's font size at its largest: every tab can be read to the end, and CORE scrolls. Put it back afterwards.
 - [ ] TalkBack on: swipe through CORE and PROTOCOLS. Each stop says what it is, and a switch says on or off. A waiting message is
@@ -121,6 +126,7 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - Marks LXII to CV were built in other sessions and are not listed here.
 - Economic releases were tried live against FRED for dates and results. Release dates for 2027 are built in from the official schedules (read 22 Dec 2026) and change by themselves only once FRED lists that year. Fed meeting dates are built in up to January 2028.
 - The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
+- Option prices and Greeks agree with published textbook values, and live spot, rate and dividend inputs were fetched. They were never compared with a broker's own quotes, and Gemini filling in the option's details from speech was not tried. There is no free source of option quotes, so an implied volatility needs the option's price from you.
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
 

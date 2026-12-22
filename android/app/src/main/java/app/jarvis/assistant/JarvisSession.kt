@@ -10,6 +10,7 @@ class JarvisSession(context: Context) : VoiceInteractionSession(context) {
     private var panel: ConversationPanel? = null
 
     override fun onCreateContentView(): View {
+        if (Locked.guarded(context)) return View(context)          // nothing of the conversation on a locked phone
         Hud.load(context)
         val shell = HudShell(context, withNav = false)
         shell.setScreen("CORE // ${if (Hub.connected || Solo.active(context)) "ONLINE" else "STANDBY"}", "Voice channel", 0)
@@ -21,6 +22,10 @@ class JarvisSession(context: Context) : VoiceInteractionSession(context) {
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
+        if (Locked.guarded(context)) {
+            startAssistantActivity(android.content.Intent(context, UnlockActivity::class.java))
+            finish(); return
+        }
         panel?.startListening()
     }
 

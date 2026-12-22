@@ -190,6 +190,17 @@ def test_calendar_and_alerts():
         ta.calendar_events = lambda start, end: [e for e in EVENTS if start <= e["start"] < end]
 
 
+def test_flight():
+    reset()
+    PLACES["airport terminal 3"] = PLACES["lab"]
+    EVENTS.append({"id": "f", "title": "Flight SQ322 to London", "location": "Airport Terminal 3",
+                   "start": dt.datetime(2026, 12, 11, 14, 0, tzinfo=TZ)})
+    nl = ta.next_leave(NOW)
+    check("two hours at the airport", nl and nl["leave_at"].strftime("%H:%M") == "11:28", str(nl))
+    check("the alert comes in time", ta.check_once(dt.datetime(2026, 12, 11, 11, 20, tzinfo=TZ)) == 1)
+    check("not every 'flight'", ta._early({"title": "Flight simulator night", "location": "Ben's place"}) == ta.buffer_minutes())
+
+
 def test_run():
     reset()
     out = ta.run({"action": "leave_by", "destination": "lab", "arrive": "2pm"})
@@ -229,6 +240,7 @@ if __name__ == "__main__":
     test_fallback()
     test_parse()
     test_calendar_and_alerts()
+    test_flight()
     test_run()
     print(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED: ' + ', '.join(FAILS)}")
     raise SystemExit(1 if FAILS else 0)

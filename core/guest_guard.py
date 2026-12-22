@@ -6,7 +6,7 @@ WHY
     friend on the sofa, the TV. JARVIS may answer them ("what's the capital of
     France", "set a timer") but must not read out Yugam's messages, email,
     calendar, money, notes, memories or contacts, and must not do outward
-    things in his name (send a message, place a call, buy something, unlock the
+    things in their name (send a message, place a call, buy something, unlock the
     door, delete files). core/speaker_id.py already says WHO is talking; this
     module turns that into a yes/no for each tool call.
 
@@ -21,6 +21,11 @@ WHEN IT APPLIES
     (no print = we cannot tell anyone apart = behave exactly as before), and the
     speaker verdict is "other" (not "owner", and not "unknown": an unsure
     verdict never locks the owner out of their own assistant).
+
+WHAT IS BLOCKED
+    Everything that is not listed in OPEN. It used to be the other way round, and dozens of
+    tools written later (the journal, file finder, home watch, sleep log) were open to guests
+    because nobody had added them here. PRIVATE and OUTWARD only choose the words of the refusal.
 
 SETTINGS  plugin_config "guest_guard" (follows the owner between devices)
     enabled      true/false (default true)
@@ -45,7 +50,14 @@ PRIVATE = frozenset({
     "practice_log", "lecture_notes", "reading_list", "screen_time", "clipboard",
     "window_reader", "screen_process", "phone_alerts", "proactive_alerts",
     "home_routines", "device_sync", "backup", "send_later", "reminder",
-    "personality", "study_timer",
+    "personality", "study_timer", "sitrep", "holo_display", "personal_knowledge", "meeting_brief",
+    "errands", "promises", "lent_owed", "renewals", "deadline_radar", "grade_tracker", "goals",
+    "habits", "sleep_log", "decision_journal", "lab_notebook", "comedy_notebook", "on_this_day",
+    "keep_in_touch", "last_done", "where_is", "shopping_list", "meal_planner", "watchlist",
+    "mission_control", "phone_files", "phone_vitals", "pc_notifications", "recent_files",
+    "file_finder", "window_search", "window_snip", "screen_helper", "display_control",
+    "usb_watch", "net_sentry", "privacy_check", "race_plan", "gear_wear", "writing_progress",
+    "citations", "paper_finder", "routines",
 })
 
 # Things that DO something in the owner's name or change the owner's setup.
@@ -58,7 +70,17 @@ OUTWARD = frozenset({
     "updater", "selection_edit", "dictation", "writer", "computer_settings",
     "windows_control", "desktop_control", "code_helper", "game_updater",
     "operations", "protocols", "modes", "stay_silent", "voice_setup",
-    "pc_admin", "dev_tools",
+    "pc_admin", "dev_tools", "home_watch", "background_tasks",
+})
+
+# What anybody in the room may use: general knowledge, sums, music and the picture on screen.
+# Nothing that shows the owner's things, spends money, or stays changed afterwards.
+OPEN = frozenset({
+    "about_jarvis", "web_search", "weather_report", "sky_tonight", "flight_finder",
+    "chem_calc", "circuit_calc", "physics_calc", "materials", "stats_planner", "quick_sim",
+    "music_quiz", "spotify_control", "youtube_video", "video_player", "media_sessions",
+    "app_audio", "monitor_control", "voice_control", "conversation", "close_camera",
+    "system_status", "net_watch", "open_app",
 })
 
 # A turn-level verdict from the pipeline engine, which judges whole turns and so
@@ -129,16 +151,14 @@ def guest_talking() -> bool:
 
 
 def category(name: str, cfg: Optional[dict] = None) -> Optional[str]:
-    """'private', 'outward' or None (fine for anyone) for a tool name."""
+    """'private', 'outward' or None (fine for anyone) for a tool name. Not listed: 'outward'."""
     cfg = cfg if cfg is not None else _cfg()
     name = str(name or "")
     if name in _names(cfg.get("allow")):
         return None
     if name in PRIVATE or name in _names(cfg.get("block")):
         return "private"
-    if name in OUTWARD:
-        return "outward"
-    return None
+    return None if name in OPEN else "outward"
 
 
 def owner_name() -> str:
@@ -152,7 +172,7 @@ def owner_name() -> str:
 def refusal(name: str, cat: str) -> str:
     who = owner_name()
     if cat == "outward":
-        return (f"BLOCKED: a guest is speaking, not {who}. That action needs {who} himself. "
+        return (f"BLOCKED: a guest is speaking, not {who}. That needs {who} in person. "
                 f"Tell them politely that it needs {who}, in one short sentence, and offer to help "
                 f"with something general instead.")
     return (f"BLOCKED: that's private to {who} and a guest is speaking. Do not read out or "
