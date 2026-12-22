@@ -304,6 +304,27 @@ def test_a_late_message_from_the_phone_does_not_undo_a_newer_fact():
     assert "city" not in mm.load_memory()["identity"]
 
 
+def test_a_late_message_from_the_phone_does_not_undo_a_newer_wish():
+    start(relationships={"sarah_job": fact("works at Shell", 9)}, identity={"city": fact("Singapore", at=int(time.time()))})
+    recall.forget("Sarah")
+    old = {"id": 1, "op": "set", "cat": "relationships", "key": "sarah_job", "value": "Sarah is a lawyer",
+           "updated": ago(0), "at": time.time() - 3600}
+    phone_brain._apply([old, {"id": 2, "op": "del", "cat": "identity", "key": "city", "at": time.time() - 2 * 86400}])
+    m = mm.load_memory()
+    assert not m["relationships"] and m[mm.FORGOTTEN], "forgotten here after it was said there"
+    assert m["identity"]["city"]["value"] == "Singapore", "said again here after it was forgotten there"
+    phone_brain._apply([{**old, "at": time.time() + 5}, {"id": 4, "op": "del", "cat": "identity", "key": "city", "at": time.time() + 5}])
+    m = mm.load_memory()
+    assert m["relationships"]["sarah_job"]["value"] == "Sarah is a lawyer" and not m["identity"]
+
+
+def test_two_spellings_from_two_devices_become_one_again():
+    start(preferences={"favourite_color": fact("red", 5), "favorite_colour": fact("blue", 2)})
+    say("favorite_color", "green", "preferences")
+    (e,), = [list(mm.load_memory()["preferences"].values())]
+    assert e["value"] == "green" and {w["value"] for w in e["was"]} == {"red", "blue"}, e
+
+
 # ── size ──────────────────────────────────────────────────────────────────────
 def test_a_full_memory_drops_guesses_before_what_you_said():
     fill = {f"g{i}": fact("x" * 300, 1, source="auto") for i in range(700)}

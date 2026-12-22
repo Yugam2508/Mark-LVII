@@ -552,7 +552,10 @@ def _speak(items: list[Item], m: Moment, instruction: str = "", why: str = "") -
         _cuts[i.topic] = (_cuts.get(i.topic, []) + [[m.now, 0]])[-6:]
         if not i.carded and len(items) == 1:
             if i.show:
-                i.show()
+                try:
+                    i.show()
+                except Exception as e:          # it was said: the rest must still be noted
+                    print(f"[Attention] show: {e}")
             else:
                 _call("show", i.title, i.text)
         elif not i.carded:

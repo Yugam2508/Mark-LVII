@@ -44,6 +44,20 @@ CHANGELOG = [
         "A used-up Gemini quota is called that, not a billing problem",
         "Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change",
     ]},
+    {"version": "CXX", "date": "2026-12-22", "items": [
+        "What you ask Jarvis to forget stays forgotten when a phone that was out of reach comes back with something said before that, "
+        "and an old \"forget that\" from the phone no longer removes what you have told him since",
+        "If your devices each filed the same fact under their own spelling, the next change makes it one fact again",
+        "\"Sort out this email\": a meeting that moves keeps its length, an invite for several days covers all of them, and times in "
+        "Outlook invites from Europe, America and Australia are converted to yours",
+        "A reply panel that can't open no longer makes Jarvis lose track of what he has already told you",
+        "A spoken yes to a waiting message or action counts once you have finished speaking, so \"send it... to Mum instead\" no longer "
+        "sends it. \"No\", \"stop\" and \"wait\" still act at once",
+    ]},
+    {"version": "CXIX", "date": "2026-12-22", "items": [
+        "\"No, send it to Mum instead\" no longer counts as a yes to a waiting message, on this PC or the phone: it cancels. \"Wait\" cancels too",
+        "\"Yes but change the time\" and \"do it tomorrow\" are not a yes either: the question stays open",
+    ]},
     {"version": "CXVIII", "date": "2026-12-22", "items": [
         "The phone app uses less battery: nothing animates while nobody is looking, the PC stops messaging a phone that is asleep, "
         "and the wake phrase rests while the room is silent",
