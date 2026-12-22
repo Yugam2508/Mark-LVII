@@ -33,7 +33,12 @@
     <!-- Place triggers ("when I get home…") need the location while Jarvis is in the background. -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Time triggers on the minute (otherwise Android may run them a few minutes late). -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- Android 13+: given at installation, so reminders and time triggers are on the minute without a visit to Settings. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- "What's on tomorrow?" without the PC (Agenda.kt) -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Over-the-air updates: Jarvis installs its own new builds from GitHub Releases (Updater.kt). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android 12+: without this, setRequireUserAction(NOT_REQUIRED) is ignored and every update asks again. -->
@@ -203,6 +208,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
 
@@ -213,6 +222,8 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
         </receiver>
 

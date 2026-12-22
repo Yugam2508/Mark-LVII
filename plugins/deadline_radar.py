@@ -338,7 +338,8 @@ def check_once() -> int:
             instruction = ("[SYSTEM] A submission deadline the user is tracking is getting close. In one "
                            "sentence tell them how long is left and when it is due in their time:\n"
                            + outcome.untrusted("deadline", f"{rec['title']} — {left} left — {when_text(rec)}"))
-            addons.notify(title, text, instruction, urgent=h <= 24, kind="deadline")
+            addons.notify(title, text, instruction, urgent=h <= 6, kind="deadline",
+                          key=f"deadline:{rec['id']}#{h}h", expires_min=max(30, min(720, h * 30)))
         except Exception as e:
             print(f"[deadline_radar] notify failed: {e}")
     return len(fire)

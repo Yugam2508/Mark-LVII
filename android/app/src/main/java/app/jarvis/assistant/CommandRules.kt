@@ -220,6 +220,12 @@ object CommandRules {
         Regex("(?:put |set |switch )?(?:my |the )?(?:phone )?(?:to |on |in )?(silent|vibrate)(?: mode)?") to { m -> Hit("ringer", args("mode" to m.groupValues[1]), if (m.groupValues[1] == "silent") "On silent." else "On vibrate.") },
         Regex("lock (?:the |my |this )?(?:phone|screen)") to { _ -> Hit("lock", say = "Locked.") },
         Regex("(?:how many steps (?:today|have i (?:done|taken|walked)(?: today)?)|(?:my )?steps today)") to { _ -> Hit("steps") },
+        Regex("(?:what(?:'s| is)|how(?:'s| is)) the weather(?: like)?(?: (today|tomorrow))?|(?:the )?weather(?: (today|tomorrow))?|(?:will it|is it going to) rain(?: (today|tomorrow))?") to { m ->
+            Hit("weather", args("date" to (1..3).map { m.groupValues[it] }.firstOrNull { it.isNotEmpty() }.orEmpty())) },
+        Regex("(?:(?:show me|what(?:'s| is)|how(?:'s| is)|tell me about) )?my day(?: look(?:ing)?(?: like)?)?(?: today)?|(?:show me |what(?:'s| is) )?my schedule(?: today)?|what do i have (?:on )?today") to { _ -> Hit("my_day") },
+        Regex("(?:show me |what(?:'s| is) )(?:on |in )?my (?:calendar|schedule|day) (?:for )?tomorrow|what do i have (?:on )?tomorrow") to { _ -> Hit("my_day", args("date" to "tomorrow")) },
+        Regex("(?:show me |what(?:'s| is) on )?(?:my|the) (?:shopping|grocery) list") to { _ -> Hit("shopping", args("action" to "show")) },
+        Regex("(?:show me |what are |list )?my reminders") to { _ -> Hit("reminders") },
         Regex("(?:what(?:'s| is) (?:my|the) (?:phone's |phone )?battery(?: level)?|how much battery (?:do i have|is left)|battery level)") to { _ -> Hit("status") },
     )
 
@@ -236,6 +242,7 @@ object CommandRules {
             "aircon" -> if (q.args["action"] != "send") null else Hit("remote", args("device" to "ac", "button" to (q.args["command"] ?: "temp_${q.args["temperature"]}")))
             "open_app" -> Hit("open_app", args("name" to q.args["app_name"]!!), q.say)
             "reminder" -> remind(q, now)
+            "shopping_list" -> Hit("shopping", args("action" to "add", "items" to q.args["items"]!!), q.say)
             "computer_settings" -> when (q.args["action"]) {
                 "volume_set" -> Hit("volume", args("level" to (q.args["value"] as String).toInt()), q.say)
                 "volume_up", "volume_down" -> if (t.any { it.isDigit() } || " by " in t) null else Hit("volume", args("direction" to (if (q.args["action"] == "volume_up") "up" else "down")), q.say)
@@ -250,18 +257,21 @@ object CommandRules {
         }
     }
 
-    /** The phone's clock app keeps timers to the second, and alarms for the next 24 hours only. */
+    /** The phone's clock app keeps timers to the second, and alarms for the next 24 hours only; being reminded of something at a time is [Reminders]. */
     private fun remind(q: Quick, now: LocalDateTime): Hit? {
         val msg = q.args["message"] as String
         if (q.seconds > 0) {
-            if (q.seconds > 86400) return null
             val timer = msg == "Your timer is up"
+            if (q.seconds > 86400) return if (timer) null else reminder(q, msg)
             return Hit("timer", args("seconds" to q.seconds.toInt(), "label" to (if (timer) "" else msg)), if (timer) "Timer set for ${length(q.seconds)}." else "I'll remind you in ${length(q.seconds)}.")
         }
         val at = LocalDateTime.parse("${q.args["date"]}T${q.args["time"]}")
+        if (msg != "Alarm") return reminder(q, msg)
         if (Duration.between(now, at).seconds > 86400) return null
-        return Hit("alarm", args("hour" to at.hour, "minute" to at.minute, "label" to (if (msg == "Alarm") "" else msg)), q.say)
+        return Hit("alarm", args("hour" to at.hour, "minute" to at.minute, "label" to ""), q.say)
     }
+
+    private fun reminder(q: Quick, msg: String) = Hit("reminder_add", args("what" to msg, "date" to q.args["date"]!!, "time" to q.args["time"]!!), q.say)
 
     private fun length(s: Long): String = listOf(s / 3600 to "hour", s % 3600 / 60 to "minute", s % 60 to "second").filter { it.first > 0 }.joinToString(" ") { "${it.first} ${it.second}${if (it.first == 1L) "" else "s"}" }
 }

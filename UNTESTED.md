@@ -62,6 +62,15 @@ didn't and it goes into the next Mark.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
 - [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
 
+## 6. Jarvis speaking up at the right moment
+
+- [ ] During a long chat with Jarvis, let a new important email arrive. It must not cut in; it tells you about 20 seconds after you stop.
+- [ ] Join a call, let two things arrive, hang up. You get one summary, not two announcements.
+- [ ] After 23:00 nothing is spoken by itself, only cards. The next morning brings one summary.
+- [ ] Start a full-screen video or slideshow: news comes as a card. Jarvis's own window full screen doesn't silence it.
+- [ ] With both PCs on, sit at the laptop: the desktop's news is told on the laptop, and the phone stays silent.
+- [ ] "Why did you tell me that?", "stop telling me about X", "what did I miss?".
+
 ## 4. Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.

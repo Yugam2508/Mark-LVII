@@ -344,7 +344,7 @@ def zip_up(p: dict, player) -> str:
         ok = res.startswith("status=done")
         addons.notify("ZIP READY" if ok else "ZIP PROBLEM", f"{dest.name}\n{res}",
                       "Tell the user in one short sentence how the zip they asked for turned out: "
-                      + outcome.untrusted(res), kind="info" if ok else "warn")
+                      + outcome.untrusted(res), kind="info" if ok else "warn", asked=True)
     threading.Thread(target=later, daemon=True, name="zip").start()
     return outcome.started("zip", path=str(dest), size=f"{size / 1e6:.0f} MB", note="you will hear when it is ready")
 

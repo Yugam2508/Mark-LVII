@@ -47,7 +47,7 @@ object SyncVault {
     }
 
     /** What the phone uses out of the PC's settings and secrets. */
-    class Found(var geminiKey: String = "", var voice: String = "", var name: String = "", val ir: JSONObject = JSONObject())
+    class Found(var geminiKey: String = "", var voice: String = "", var name: String = "", var city: String = "", val ir: JSONObject = JSONObject())
 
     /** settings.json as written by an older Jarvis. Since Mark XCVII it is only a note that the settings are in secrets.enc. */
     fun flat(text: String?): JSONObject = try { text?.let { JSONObject(it) } } catch (e: org.json.JSONException) { null } ?: JSONObject()
@@ -66,12 +66,27 @@ object SyncVault {
                 path == listOf("voice_name") -> f.voice = (v as? String).orEmpty()
                 path == listOf("user_name") && f.name.isEmpty() -> f.name = (v as? String).orEmpty()
                 path == listOf("plugin_config", "manners", "address_as") -> (v as? String)?.takeIf { it.isNotBlank() }?.let { f.name = it }
+                path == listOf("plugin_config", "conversation", "home_city") -> (v as? String)?.takeIf { it.isNotBlank() }?.let { f.city = it }
+                path == listOf("plugin_config", "daily_briefing", "city") && f.city.isEmpty() -> f.city = (v as? String).orEmpty()
                 path.size == 4 && path.take(3) == listOf("plugin_config", "aircon", "codes") -> putCode(f.ir, "ac", path[3], v)
                 path.size == 5 && path.take(3) == listOf("plugin_config", "ir_remote", "devices") -> putCode(f.ir, path[3], path[4], v)
             }
         }
         return f
     }
+
+    /** The last lines a device left for the others (core/handoff.py). */
+    class Turns(val device: String, val at: Double, val lines: List<String>)
+
+    fun turns(text: String, passphrase: String): Turns? {
+        val o = JSONObject(text)
+        val a = o.optJSONArray("turns") ?: o.opt("sealed")?.let { JSONArray(open(it.toString(), passphrase)) } ?: return null
+        return Turns(o.optString("device"), o.optDouble("at", 0.0), (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() })
+    }
+
+    /** The newest of [all] that is under half an hour old and wasn't said on a phone, in words. [now] in seconds. */
+    fun latest(all: List<Turns>, now: Long): String? = all.filter { it.device != "phone" && it.lines.isNotEmpty() && now - it.at < 30 * 60 }.maxByOrNull { it.at }
+        ?.let { t -> "On ${t.device}, ${((now - t.at) / 60).toInt().coerceAtLeast(0)} minutes ago:\n" + t.lines.joinToString("\n") }
 
     private fun putCode(ir: JSONObject, device: String, button: String, v: Any?) {
         if (v !is String || v.isBlank()) return
