@@ -423,7 +423,7 @@ def forward_alert(peer: str, item) -> bool:
     message = {"kind": "alert", "to": peer, "id": item.id, "title": item.title[:80], "text": item.outgoing,
                "about": item.kind, "key": item.key[:80], "urgent": item.level == 2, "asked": item.asked,
                "expires_min": round((item.expires - time.time()) / 60, 1)}
-    # Before Mark CXIII a PC read 500 characters, and took what was cut off for a phone command.
+    # Before Mark CXIV a PC read 500 characters, and took what was cut off for a phone command.
     for part in ("text", "title"):
         while message[part] and len(json.dumps({"jarvis": 1, "from": me(), **message})) > 490:
             message[part] = message[part][:-10]

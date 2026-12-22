@@ -26,15 +26,19 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 113                     # <- the only number to change at each update
+MARK_NUMBER = 114                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CXIII", "date": "2026-12-22", "items": [
+    {"version": "CXIV", "date": "2026-12-22", "items": [
         "Security: an alert one PC passes to the other can no longer be taken for a command from your phone, whatever the email "
         "or event in it says",
+    ]},
+    {"version": "CXIII", "date": "2026-12-22", "items": [
+        "The research brief has an Economy part: Fed decisions, US inflation, jobs and GDP, with what came out and what is coming, in your own time",
+        "Ask \"when's the next CPI?\" or \"what did the Fed do?\", or say \"remind me before the next jobs report\": Jarvis knows the dates",
     ]},
     {"version": "CXII", "date": "2026-12-22", "items": [
         "A home page: AC, TV and fan remotes, routines, lights, what needs attention, and how Jarvis itself is doing. Say \"open the "
