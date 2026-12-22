@@ -1,4 +1,0 @@
-- "Get ready to work offline" now does everything after one yes: installs Ollama, picks the AI model that suits this PC, downloads it and tries it out
-- When the Gemini voice runs out of quota Jarvis carries on with a backup, Google's text models or the one on this PC, and goes back to its usual voice by itself at a pause
-- A model on this PC can now use every ability: the right ones are picked from your words, and slightly wrong calls are put right
-- Local models answer sooner: short instructions of their own, no silent thinking, and less to read on a PC without a graphics card
