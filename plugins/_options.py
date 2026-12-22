@@ -206,6 +206,12 @@ def _with_last(p: dict) -> tuple[dict, bool]:
     if now.get("symbol") or now.get("spot") or not _last or time.monotonic() - _last["at"] > KEEP_S:
         return now, False
     old = {k: v for k, v in _last["p"].items() if _REPLACES.get(k) not in now}
+    other = any(k in now and str(now[k]).lower() != str(old.get(k, "")).lower() for k in ("kind", "strike", "out", "expiry", "style"))
+    if other and old.pop("price", None) is not None and "vol" not in now and _last.get("implied"):
+        # A market price belongs to one contract. What carries over to another is the volatility it implied.
+        old["vol"], old["carried"] = _last["implied"] * 100, True
+    if "vol" in now or "price" in now:
+        old.pop("carried", None)
     return {**old, **now}, True
 
 
@@ -326,7 +332,8 @@ def request(p: dict) -> dict:
         if not 0.5 <= vol <= 1000:
             raise BadOption(f"a volatility of {vol:g}% a year can't be right; give it in percent, such as 20")
         out_["vol"] = vol / 100
-        notes.append(f"Volatility {vol:g}%, as given")
+        notes.append(f"Volatility {vol:.2f}%, implied by the price of the option before this one; the market may well "
+                     "price this one at another" if p.get("carried") else f"Volatility {vol:g}%, as given")
     else:
         if not symbol:
             raise BadOption("which volatility should I use, in percent? Or give the option's price and I'll work it out")
@@ -350,6 +357,7 @@ def answer(p: dict) -> tuple[list[str], dict]:
     asked_vol = o["price"] is not None
     if asked_vol:
         o["vol"] = implied(args[0], o["price"], *args[1:], am)
+        _last["implied"] = o["vol"]
         facts["implied_vol"] = f"{o['vol'] * 100:.2f}%"
         lines.append(f"Implied volatility: {o['vol'] * 100:.2f}% a year")
     v = value(*args, o["vol"], am)
