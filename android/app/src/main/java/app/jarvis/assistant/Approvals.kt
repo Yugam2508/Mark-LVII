@@ -32,14 +32,16 @@ class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
         const val TIMEOUT_MS = 90_000L
         private val YES = Regex("\\b(confirm(?:ed)?|yes,? (?:send|do|go|confirm|please)|send it|go ahead|do it|approved?|that'?s fine|ship it)\\b", RegexOption.IGNORE_CASE)
         private val NO = Regex("\\b(cancel|don'?t|do not|no,? (?:don'?t|stop|cancel|wait)|stop|abort|wait|never ?mind)\\b", RegexOption.IGNORE_CASE)
+        /** "I'll confirm with her first" and "why would you do it" are not a yes. */
+        private val NOT_YET = Regex("\\b(?:i'?ll|i will|let me|need to|have to|going to|gonna|did (?:you|i)|should i|why would (?:you|i))\\s+(?:just |also )?(?:confirm|send it|do it|go ahead|approve)\\b", RegexOption.IGNORE_CASE)
         private val SHORT_YES = Regex("^\\W*(yes|yeah|yep|yup|sure|ok(?:ay)?)\\W*(?:please\\W*)?$", RegexOption.IGNORE_CASE)
         private val SHORT_NO = Regex("^\\W*(no|nope|nah)\\W*$", RegexOption.IGNORE_CASE)
 
         /** true = confirm, false = cancel, null = not an answer. "No" wins ties. */
         fun verdict(text: String): Boolean? = when {
             text.isBlank() -> null
-            NO.containsMatchIn(text) || SHORT_NO.containsMatchIn(text) -> false
-            YES.containsMatchIn(text) || SHORT_YES.containsMatchIn(text) -> true
+            NO.containsMatchIn(text.replace('’', '\'')) || SHORT_NO.containsMatchIn(text) -> false
+            NOT_YET.replace(text.replace('’', '\''), " ").let { YES.containsMatchIn(it) || SHORT_YES.containsMatchIn(it) } -> true
             else -> null
         }
     }

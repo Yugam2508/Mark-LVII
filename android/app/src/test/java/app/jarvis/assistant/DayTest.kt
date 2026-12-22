@@ -48,6 +48,29 @@ class DayTest {
         assertEquals("Take the bins out, Thursday 24 December at 8:00 PM (weekly)", Reminders.say(l[1], today))
     }
 
+    @Test fun remindersFromThePc() {
+        fun take(old: List<Reminders.Item>, json: String, pc: String, now: String) = Reminders.fromPc(old, JSONArray(json), pc, at(now), java.time.ZoneOffset.UTC)
+        val both = """[{"what":"Call mum","at":1798016400},{"what":"Bins","at":1798020000},{"what":"","at":5},{"what":"x"}]"""
+        val two = take(emptyList(), both, "desktop", "2026-12-23T08:00")
+        assertEquals(listOf("Call mum", "Bins"), two.map { it.what }); assertEquals(at("2026-12-23T09:00"), two[0].at)
+        assertTrue(two.all { it.id in 9000 until 16000 } && two[0].id != two[1].id)
+        assertEquals(two, Reminders.fromJson(Reminders.toJson(two))); assertEquals(two, take(two, both, "desktop", "2026-12-23T08:01"))
+        // Another PC with nothing to say leaves them alone.
+        assertEquals(two, take(two, "[]", "laptop", "2026-12-23T08:01"))
+        // Due now: the PC has dropped it, but the alarm on the phone may be late.
+        val later = """[{"what":"Bins","at":1798020000}]"""
+        assertEquals(two, take(two, later, "desktop", "2026-12-23T09:01"))
+        val shown = two.drop(1)
+        assertEquals(shown, take(shown, both, "desktop", "2026-12-23T09:00:30"))                        // shown once, and the number stays
+        assertEquals(shown, take(two, later, "desktop", "2026-12-23T09:11")); assertTrue(take(two, "[]", "desktop", "2026-12-23T08:01").isEmpty())
+    }
+
+    @Test fun aPlanToConfirmIsNotAConfirmation() {
+        for (t in listOf("I'll confirm with her first", "I’ll confirm it later", "let me just confirm the address", "why would you do it")) assertNull(t, Approvals.verdict(t))
+        for (t in listOf("confirm", "yes go ahead", "can you send it", "send it please")) assertEquals(t, true, Approvals.verdict(t))
+        assertEquals(false, Approvals.verdict("don’t send it"))
+    }
+
     @Test fun calendarInWords() {
         val standup = Agenda.Event("Stand-up", at("2026-12-22T09:00"), at("2026-12-22T09:30"), false, "Room 2")
         val trip = Agenda.Event("Trip", at("2026-12-22T00:00"), at("2026-12-24T00:00"), true)
@@ -138,6 +161,18 @@ class DayTest {
         val mine = SyncVault.turns("""{"device":"phone","at":1100,"turns":["User: mine"]}""", "")!!
         assertEquals("On laptop, 3 minutes ago:\nUser: hello there\nJarvis: Evening.", SyncVault.latest(listOf(other, t, mine), 1200))
         assertNull(SyncVault.latest(listOf(other, t), 1000 + 3600)); assertNull(SyncVault.turns("""{"device":"x"}""", ""))
+    }
+
+    @Test fun theConversationOutlivesTheApp() {
+        val l = TurnLog(); val t = 1_000_000_000L
+        l.add("user", "hi", t); l.add("jarvis", "Evening.", t + 1000); l.sent(1); l.add("user", "bin day?", t + 2000)
+        val back = TurnLog.fromJson(l.toJson())
+        assertEquals(listOf("jarvis" to t + 1000, "user" to t + 2000), back.unsent().map { it.who to it.at })
+        assertEquals(3, back.recent(12, t + 60_000).size); assertEquals(listOf("user" to "bin day?"), back.recent(1, t + 60_000))
+        assertTrue(back.recent(12, t + TurnLog.FRESH_MS + 5000).isEmpty())
+        back.sent(9); assertTrue(back.unsent().isEmpty())
+        repeat(100) { back.add("user", "$it", t) }; assertEquals(TurnLog.KEEP, back.unsent().size)
+        assertTrue(TurnLog.fromJson("{broken").unsent().isEmpty())
     }
 
     @Test fun placesOnAMapLink() {

@@ -29,20 +29,36 @@ object Solo {
 
     // ── what was said ────────────────────────────────────────────────────────
 
-    private val turns = ArrayDeque<Pair<String, String>>()
+    private var log: TurnLog? = null
+    private val logLock = Any()
+    private val keeper = Executors.newSingleThreadExecutor { Thread(it, "jarvis-log").apply { isDaemon = true } }
+    private fun logFile(c: Context) = java.io.File(c.filesDir, "solo_turns.json")
+
+    private fun <T> turns(change: Boolean = false, body: (TurnLog) -> T): T = synchronized(logLock) {
+        val c = app
+        val l = log ?: (try { TurnLog.fromJson(logFile(c!!).readText()) } catch (e: Exception) { TurnLog() }).also { if (c != null) log = it }
+        body(l).also {
+            if (change && c != null) keeper.execute {
+                try {
+                    val tmp = java.io.File(c.filesDir, "solo_turns.json.tmp")
+                    tmp.writeText(synchronized(logLock) { l.toJson() }); tmp.renameTo(logFile(c))
+                } catch (e: Exception) { }
+            }
+        }
+    }
 
     fun said(who: String, text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        synchronized(turns) { turns.addLast(who to t); while (turns.size > 40) turns.removeFirst() }
+        turns(change = true) { it.add(who, t, System.currentTimeMillis()) }
         Hub.publish(Protocol.Event.Said(who, t))
     }
 
     fun note(text: String) = Hub.publish(Protocol.Event.Card("", text, "notice"))
 
     /** Said here while the PC was away: it gets them when the link is back, so it can carry on. */
-    fun unsentTurns(): List<Pair<String, String>> = synchronized(turns) { turns.toList() }
-    fun turnsSent(n: Int) = synchronized(turns) { repeat(minOf(n, turns.size)) { turns.removeFirst() } }
+    fun unsentTurns(): List<TurnLog.Line> = turns { it.unsent() }
+    fun turnsSent(n: Int) = turns(change = true) { it.sent(n) }
 
     // ── typed text and commands ──────────────────────────────────────────────
 
@@ -140,8 +156,16 @@ object Solo {
 
     /** The last lines, for a new voice session that starts in the middle of a conversation. */
     private fun recent(): String {
-        if (System.currentTimeMillis() - Hub.lastSaidAt > 30 * 60 * 1000L) return ""
-        return Hub.recent(12).joinToString("\n") { (if (it.speaker == "user") "User: " else "You: ") + it.text.take(400) }
+        if (System.currentTimeMillis() - Hub.lastSaidAt > 30 * 60 * 1000L && Hub.recent(1).isNotEmpty()) return ""
+        return lines(12).joinToString("\n") { (if (it.first == "user") "User: " else "You: ") + it.second.take(400) }
+    }
+
+    /** The last [n] lines. After Android ended the app and it came back, those from before, if they are recent. */
+    fun lines(n: Int): List<Pair<String, String>> {
+        val here = Hub.recent(n).map { it.speaker to it.text }
+        if (here.size >= n) return here
+        val kept = turns { it.recent(n, System.currentTimeMillis()) }
+        return if (kept.size > here.size && kept.takeLast(here.size) == here.map { it.first to it.second.take(1500) }) kept else here
     }
 
     /** Pure, so it can be read and tested as one piece. */

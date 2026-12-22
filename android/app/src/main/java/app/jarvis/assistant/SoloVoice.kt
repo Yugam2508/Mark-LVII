@@ -130,7 +130,7 @@ object SoloVoice : LiveTalk.Events {
     private fun listenFirst(c: Context) {
         if (!Prefs(c).quickVoice || Solo.approvals.waiting() != null) return
         val f = FirstWords()
-        val e = QuickEar.open(c, partial = { if (first === f && !FirstWords.mayBeCommand(it)) release(f) }, done = { judged(c, f, it) }) ?: return
+        val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f) }, done = { judged(c, f, it) }) ?: return
         ear = e; first = f
     }
 
@@ -162,14 +162,20 @@ object SoloVoice : LiveTalk.Events {
 
     private fun judged(c: Context, f: FirstWords, text: String?) {
         if (first !== f) return
-        val hit = text?.let { FirstWords.command(it) } ?: return release(f)
+        // Without Gemini every rule is worth having: its answer is then read out in the phone's own voice.
+        val alone = pendingTrouble != null
+        val hit = text?.let { if (alone) CommandRules.onPhone(it) else FirstWords.command(it) } ?: return release(f)
         // Claimed: neither the time limit nor new words may send it to Gemini as well.
         synchronized(this) { if (first !== f) return; f.claimed = true; tools++ }
         Solo.background {
-            val r = try { PhoneTools.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
+            val r = try { if (hit.tool.isEmpty()) JSONObject().put("status", "done") else PhoneTools.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
             if (r.optString("status") == "failed") { f.claimed = false; release(f); return@background }     // Gemini may know another way
             Solo.said("user", CommandRules.clean(text).replaceFirstChar { it.uppercase() })
-            if (r.optString("status") == "done") { Solo.said("jarvis", hit.say.ifEmpty { r.optString("text") }); LiveAudio.doneCue() }
+            when (r.optString("status")) {
+                "done" -> { val line = hit.say.ifEmpty { r.optString("text") }; Solo.said("jarvis", line)
+                    if (alone && hit.tool !in FirstWords.SILENT && on && !LiveAudio.muted) Announcer.say(c, line) else LiveAudio.doneCue() }
+                "waiting" -> if (on && !LiveAudio.muted) Announcer.say(c, "Confirm it on the screen.")
+            }
             sleep()
         }
     }

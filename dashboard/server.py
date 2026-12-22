@@ -752,6 +752,8 @@ def _read(name: str) -> str:
 _TOKEN_TTL_SECONDS = 12 * 3600
 _LOGIN_MAX_TRIES   = 6
 _PHONE_SEND_SECONDS = 3.0       # a phone that takes longer than this to accept a message is gone
+# How often a linked phone is told what changed here (memory, shopping, reminders).
+_PHONE_NEWS_SECONDS = 60.0
 _PORT_RETRY_SECONDS = 15.0
 _LOGIN_WINDOW      = 300.0      # seconds the counter looks back over
 _LOGIN_LOCKOUT     = 300.0      # seconds an address waits after using them up
@@ -1664,6 +1666,7 @@ class DashboardServer:
             self._clients.add(websocket)
             self._socket_tokens[websocket] = tok
             self._loop = asyncio.get_running_loop()
+            news = None
             for entry in self._history[-50:]:
                 try:
                     await websocket.send_json(entry)
@@ -1675,6 +1678,8 @@ class DashboardServer:
                     if data.get("type") == "hello":
                         self._phones[websocket] = {"name": str(data.get("name") or "phone")[:40],
                                                    "abilities": [str(a)[:30] for a in (data.get("abilities") or [])][:120]}
+                        if news is None:
+                            news = asyncio.create_task(self._keep_phone_current(websocket))
                         await self.broadcast({"type": "sys", "text": f"Phone linked: {self._phones[websocket]['name']}."})
                         from core import phone_files
                         phone_files.on_phone_linked()          # files that waited for it
@@ -1747,9 +1752,28 @@ class DashboardServer:
                 self._socket_tokens.pop(websocket, None)
                 self._clients.discard(websocket)
                 self._phones.pop(websocket, None)
+                if news is not None:
+                    news.cancel()
                 await asyncio.to_thread(self._media.watch, websocket, False)
 
         return app
+
+    async def _keep_phone_current(self, websocket) -> None:
+        """Pass on what changed here (memory, shopping, reminders), so the phone knows it when this PC goes off."""
+        from core import phone_brain
+        seen = ""
+        while True:
+            await asyncio.sleep(_PHONE_NEWS_SECONDS)
+            try:
+                seen, message = await asyncio.to_thread(phone_brain.news, seen)
+            except Exception as e:
+                print(f"[Dashboard] news for the phone: {type(e).__name__}: {e}")
+                continue
+            if message is not None:
+                try:
+                    await websocket.send_json(message)
+                except Exception:
+                    return
 
     # ── serve ─────────────────────────────────────────────────────────────
 
