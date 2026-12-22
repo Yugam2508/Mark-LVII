@@ -130,7 +130,7 @@ def day_two_pcs(w: World) -> None:
     w.minutes(0.5, each=5)                     # its first sync round
     assert "Kyoto" in laptop.ask("where were we"), laptop.spoken[-3:]
     laptop.ask("make it Osaka instead")
-    w.minutes(3)
+    w.minutes(4, each=10)                      # a sync round each, and a quiet moment
     assert "Osaka" in hub.ask("where were we"), "the desktop did not hear of what was said on the laptop"
 
     # Both learn something while the laptop has no internet, one of them about the same thing.

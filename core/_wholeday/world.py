@@ -64,7 +64,9 @@ class Live:
         self.model = str(setup.get("model") or "")
         self.turns: asyncio.Queue = asyncio.Queue()
         self.answers: asyncio.Queue = asyncio.Queue()
-        self.known = self.instructions        # plus every quiet note it is given
+        # Every quiet note it is given, also on the connection it continues.
+        resumed = _get(setup, "sessionResumption", "session_resumption", default={}) or {}
+        self.notes = gemini.resumable.get(resumed.get("handle"), "")
         self.busy = 0
         self.closed = False
 
@@ -92,6 +94,17 @@ class Live:
             "mimeType": "audio/pcm;rate=24000", "data": SILENCE}}]})
         await self.content(outputTranscription={"text": text})
 
+    @property
+    def known(self) -> str:
+        return self.instructions + self.notes
+
+    async def remember(self) -> None:
+        """A new handle: the next connection that shows it knows what this one knows now."""
+        self.gemini.handles += 1
+        handle = f"{self.pc}-{self.gemini.handles}"
+        self.gemini.resumable[handle] = self.notes
+        await self.send(sessionResumptionUpdate={"newHandle": handle, "resumable": True})
+
     async def talk(self) -> None:
         """Answer the turns one after the other."""
         while True:
@@ -103,9 +116,7 @@ class Live:
                 if reply:
                     await self.say(reply)
                 await self.content(turnComplete=True)
-                self.gemini.handles += 1
-                await self.send(sessionResumptionUpdate={
-                    "newHandle": f"{self.pc}-{self.gemini.handles}", "resumable": True})
+                await self.remember()
             finally:
                 self.busy -= 1
 
@@ -131,6 +142,7 @@ class Gemini:
         self.calls = self.handles = self.cut_off = 0
         self.port = 0
         self.errors: list[str] = []
+        self.resumable: dict = {}            # handle -> what that conversation knew
         self.refuse: dict = {}
         self.refused: list = []              # (time, pc, model)
 
@@ -217,7 +229,8 @@ class Gemini:
                         s.turns.put_nowait((text, False))
                     else:
                         self.heard.append((self.world.now(), pc, text))
-                        s.known += "\n" + text
+                        s.notes += "\n" + text
+                        await s.remember()
                 if r := _get(m, "toolResponse", "tool_response"):
                     for one in _get(r, "functionResponses", "function_responses", default=[]):
                         s.answers.put_nowait(one)
@@ -411,7 +424,8 @@ class PC:
 
     def tail(self, n: int = 40) -> str:
         try:
-            return "\n".join(self.output.read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
+            lines = self.output.read_text(encoding="utf-8", errors="replace").splitlines()
+            return "\n".join([x[:300] for x in lines if "HTTPSConnectionPool" not in x][-n:])
         except OSError:
             return ""
 
