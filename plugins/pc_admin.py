@@ -346,9 +346,13 @@ def lookup(name: str) -> str:
     return outcome.failed("dns_lookup", f"no answer for {host}" if "error" in box else "the name server did not answer")
 
 
-_ADAPTERS = ("Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | "
-             "ForEach-Object { [pscustomobject]@{ Index=$_.InterfaceIndex; Name=$_.InterfaceAlias; Servers=(@(Get-DnsClient"
-             "ServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses -join ',') } }")
+# Not Get-NetIPConfiguration: it fails as a whole when two adapters share an interface number (virtual switches).
+_ADAPTERS = ("Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | "
+             "Select-Object -ExpandProperty InterfaceIndex -Unique | "
+             "ForEach-Object { Get-NetAdapter -InterfaceIndex $_ -ErrorAction SilentlyContinue | "
+             "Where-Object Status -eq 'Up' | Select-Object -First 1 } | "
+             "ForEach-Object { [pscustomobject]@{ Index=$_.ifIndex; Name=$_.Name; Servers=(@(Get-DnsClient"
+             "ServerAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4).ServerAddresses -join ',') } }")
 
 
 def _set_dns(provider: str, adapters: list[dict]) -> str:
