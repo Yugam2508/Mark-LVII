@@ -14,12 +14,14 @@ Busy comes from any of:
     * another app is using the microphone — Discord, Zoom, Teams, a browser call
       (Windows records this; JARVIS's own use is ignored)
     * gaming or watching mode is on
+    * a presentation or a full-screen program is on the screen
 
 Standard library only (winreg/ctypes on Windows), so the routines engine and the
 task engine can ask without importing the GUI.
 """
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -98,6 +100,35 @@ def mic_in_use_by() -> str:
     return ""
 
 
+def full_screen() -> bool:
+    """A presentation or a full-screen program is up (Windows' own "don't show notifications now")."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        state = ctypes.c_int(0)
+        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
+            return False
+        if state.value not in (2, 3, 4):     # full-screen window, full-screen game, presentation mode
+            return False
+        pid = ctypes.c_ulong(0)              # JARVIS's own window full screen doesn't silence it
+        ctypes.windll.user32.GetWindowThreadProcessId(ctypes.windll.user32.GetForegroundWindow(),
+                                                      ctypes.byref(pid))
+        return pid.value != os.getpid()
+    except Exception:
+        return False
+
+
+def _speech_idle() -> float:
+    """Seconds since the user last spoke to JARVIS, on any microphone (huge when unknown)."""
+    try:
+        from core import addons
+        fn = getattr(addons.assistant(), "conversation_state", None)
+        return float(fn()["since_user"]) if callable(fn) else 1e9
+    except Exception:
+        return 1e9
+
+
 def set_busy(minutes: float, reason: str = "talking to someone") -> None:
     global _busy_until, _busy_reason
     with _lock:
@@ -122,8 +153,10 @@ def note_not_addressed() -> None:
 def state() -> tuple[str, str]:
     """('free' | 'busy' | 'away', why)."""
     away_after = float(_setting("away_minutes", 10)) * 60
-    if idle_seconds() >= away_after:
-        return "away", f"no input for {int(idle_seconds() // 60)} min"
+    # Someone talking to JARVIS without touching the keyboard is here, not away.
+    idle = min(idle_seconds(), _speech_idle())
+    if idle >= away_after:
+        return "away", f"no input for {int(idle // 60)} min"
     now = time.time()
     with _lock:
         if now < _busy_until:
@@ -140,4 +173,6 @@ def state() -> tuple[str, str]:
             return "busy", f"{mode} mode"
     except Exception:
         pass
+    if full_screen():
+        return "busy", "something is full screen"
     return "free", ""

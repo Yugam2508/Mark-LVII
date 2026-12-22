@@ -87,7 +87,7 @@ def _battery_low(level) -> str:
         where = f"{pct}%" if pct >= 0 else "low"
         addons.notify("PHONE BATTERY LOW", f"Your phone is at {where}.",
                       f"The user's phone battery is {where}. Mention it briefly (one short sentence), "
-                      "suggesting they charge it.", kind="warning")
+                      "suggesting they charge it.", kind="phone battery", expires_min=30)
     except Exception:
         pass
     return "told"
@@ -104,7 +104,7 @@ def _charged(level) -> str:
         where = f"{pct}%" if pct >= 0 else "the level you asked for"
         addons.notify("PHONE CHARGED", f"Your phone is at {where}.",
                       f"The user's phone has charged to {where}, as they asked to be told. Say so in one short "
-                      "sentence, so they can unplug it.", kind="info")
+                      "sentence, so they can unplug it.", asked=True, expires_min=60)
     except Exception:
         pass
     return "told"
