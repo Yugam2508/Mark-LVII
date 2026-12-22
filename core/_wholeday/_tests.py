@@ -65,8 +65,8 @@ def healthy(w: World) -> None:
     assert w.gemini.cut_off == 0, "a conversation was cut off instead of moved to a new connection in time"
 
 
-def near(times: list, hour: int, minute: int, slack: int = 5) -> bool:
-    """Exactly one of them, and at that time of day."""
+def near(times: list, hour: int, minute: int, slack: int = 10) -> bool:
+    """Exactly one of them, and at that time of day (a jump in time is up to two minutes)."""
     if len(times) != 1:
         return False
     at = times[0].replace(hour=hour, minute=minute, second=0, microsecond=0)
@@ -90,7 +90,7 @@ def day_always_on(w: World) -> None:
     assert "I heard" in hub.ask("how is the weather over there", spoken=True)
     w.until(18, 10)
     w.eventually(lambda: hub.reminded("call Mum"), "the reminder of 18:00")
-    assert near(hub.reminded("call Mum"), 18, 0, slack=10), hub.spoken[-5:]
+    assert near(hub.reminded("call Mum"), 18, 0), hub.spoken[-5:]
     checkins = hub.said("PROACTIVE_CHECK")
     assert 1 <= len(checkins) <= 8, f"{len(checkins)} check-ins to an empty room: {checkins}"
 
