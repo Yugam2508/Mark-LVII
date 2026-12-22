@@ -63,6 +63,7 @@ SPEED_KMH = {"drive": 30.0, "walk": 4.8, "cycle": 15.0}      # straight-line fal
 DETOUR = 1.3                                                  # streets are not straight lines
 TRANSIT_FACTOR, TRANSIT_EXTRA = 1.6, 8
 RAIN_EXTRA = 5
+FLIGHT_EARLY = 120                # minutes to be at the airport before a flight
 RAIN_PROB = 50
 
 _lock = threading.Lock()
@@ -111,6 +112,13 @@ def default_mode() -> str:
 
 def buffer_minutes() -> int:
     return max(0, _int_setting("buffer", 10))
+
+
+def _early(ev: dict) -> int:
+    """Spare minutes for this event: a flight needs you at the airport long before it leaves."""
+    flight = re.search(r"\bflight\b", ev["title"], re.I) and re.search(
+        r"(?i:\b(?:airport|terminal|T\d)\b)|\b[A-Z]{3}$", ev["location"])
+    return max(FLIGHT_EARLY, buffer_minutes()) if flight else buffer_minutes()
 
 
 def home() -> str:
@@ -333,7 +341,7 @@ def parse_arrive(text: str, now: dt.datetime | None = None) -> dt.datetime:
 
 def _event_plan(ev: dict, origin: str, mode: str = "") -> dict | None:
     try:
-        p = plan(origin, ev["location"], ev["start"], mode)
+        p = plan(origin, ev["location"], ev["start"], mode, _early(ev))
     except Exception as e:
         print(f"[travel_advisor] no plan for an event: {e}")
         return None
@@ -431,7 +439,9 @@ def check_once(now: dt.datetime | None = None) -> int:
         for k in [k for k, v in sent.items() if not isinstance(v, (int, float)) or v < cutoff]:
             sent.pop(k, None)
         fired = 0
-        for ev in _located(now, 3):
+        for ev in _located(now, 6):
+            if ev["start"] - now > dt.timedelta(minutes=170 + _early(ev)):
+                continue                                # too far off to need a route yet
             key = f"{ev.get('id') or ev['title']}@{ev['start'].isoformat()}"
             if key in sent:
                 continue
