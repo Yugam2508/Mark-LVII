@@ -35,7 +35,8 @@ ENERGY
 
 SAFETY NETS
     After `warn_hours` on (8 by default) Jarvis mentions it once. `auto_off_hours` (off by default) turns
-    it off. Plans missed by more than 15 minutes (the PC was asleep) are skipped, never run late.
+    it off. Plans missed by more than 15 minutes (the PC was asleep or off) are skipped and reported,
+    never run late; only a missed "off" is still sent, by the rules in plugins/aircon.py.
     Plans and holds stay on this computer (memory/ac_plans.json): two PCs would otherwise both fire them.
 """
 from __future__ import annotations
@@ -253,6 +254,29 @@ def send(command: str) -> str:
     return aircon.send(command)
 
 
+def _later(command: str, at: dt.datetime) -> None:
+    from plugins import aircon
+    aircon.later(command, at)
+
+
+def _overlooked(plans: list[dict], looked: dt.datetime, now: dt.datetime) -> list[tuple[dict, dt.datetime]]:
+    """Weekly plans that fell due since the last look and are more than LATE_LIMIT old: this computer was
+    off or asleep. The last time only, for a plan missed on several days. Marks them as handled."""
+    out = []
+    for p in plans:
+        if p.get("off") or not p.get("days"):
+            continue
+        h, m = map(int, p["at"].split(":"))
+        for back in range(0, 3):
+            t = dt.datetime.combine(now.date() - dt.timedelta(days=back), dt.time(h, m))
+            if t.weekday() in p["days"] and looked < t < now - LATE_LIMIT:
+                if not p.get("last") or t > dt.datetime.fromisoformat(p["last"]):
+                    p["last"] = t.isoformat(timespec="minutes")
+                    out.append((p, t))
+                break
+    return out
+
+
 def _bad(r: str) -> bool:
     return outcome.is_problem(r) and "status=unverified" not in r
 
@@ -296,10 +320,13 @@ def tick(now: dt.datetime | None = None) -> list[str]:
     """One pass: due plans, the hold, long-run warnings. Returns what it did (for tests and logs)."""
     now = now or dt.datetime.now()
     did: list[str] = []
+    from core import hub_care
+    looked = hub_care.seen("ac_plans", now.timestamp())
     with _lock:
         d = load()
         due = []
         if not d["paused"]:
+            due = _overlooked(d["plans"], dt.datetime.fromtimestamp(looked), now) if looked else []
             for p in d["plans"]:
                 if p.get("off"):
                     continue
@@ -322,13 +349,17 @@ def tick(now: dt.datetime | None = None) -> list[str]:
     for p, t in due:
         if now - t > LATE_LIMIT:
             did.append(f"{p['command']}: missed")
-            _notify("AC plan skipped", f"{p['command']} at {p['at']}: the computer was asleep", "warning")
+            _later(p["command"], t)               # sends a late "off" when it still matters, reports the rest
             continue
         ok, why = _condition_ok(p)
         if not ok:
             did.append(f"{p['command']}: {why}")
             continue
         r = send(p["command"])
+        if _bad(r) and now - t <= LATE_LIMIT:
+            did.append(f"{p['command']}: trying again")
+            _later(p["command"], t)
+            continue
         did.append(f"{p['command']}: sent")
         label = p["command"].replace("temp_", "").replace("_", " ")
         _notify("AC " + label + (" — not sent" if _bad(r) else ""),

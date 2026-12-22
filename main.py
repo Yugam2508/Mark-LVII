@@ -112,7 +112,7 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
-from core import offline_brain, outcome
+from core import hub_care as _hub_care, offline_brain, outcome
 from core import quick_commands
 from core import toolset
 from core import voicectl as _vc
@@ -4563,7 +4563,7 @@ class JarvisLive:
                     # With routines it is the "Opening briefing" routine, which
                     # keeps the same rules (first connect only, not asleep).
                     if self._routines is not None:
-                        self._routines.session_started(self._awake)
+                        self._routines.session_started(self._awake and not _hub_care.nobody_there())
                     elif not self._briefing_sent and get_brief_enabled() and self._awake:
                         self._briefing_sent = True
                         tg.create_task(self._send_startup_briefing())

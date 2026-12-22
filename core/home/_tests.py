@@ -25,6 +25,9 @@ from core.home import steps as S          # noqa: E402
 
 _tmp = Path(tempfile.mkdtemp()) / "home_routines.json"
 store.PATH = _tmp                          # never touch the real memory/ folder
+from core import hub_care                 # noqa: E402
+hub_care.PATH = _tmp.with_name("hub_care.json")
+hub_care.say = lambda text: None
 
 
 def _tool(text):

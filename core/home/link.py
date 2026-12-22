@@ -363,8 +363,14 @@ def _op_adopt(d: dict) -> dict:
     return {}
 
 
+def _op_note_done(d: dict) -> dict:
+    from core import hub_care
+    hub_care.done(str(d.get("id") or ""))
+    return {}
+
+
 _OPS = {"tool": _op_tool, "phone": _op_phone, "routine": _op_routine, "ran": _op_ran, "ac_sent": _op_ac_sent,
-        "snapshot": _op_snapshot, "adopt": _op_adopt}
+        "snapshot": _op_snapshot, "adopt": _op_adopt, "note_done": _op_note_done}
 
 
 def serve(body: bytes) -> tuple[int, bytes]:
