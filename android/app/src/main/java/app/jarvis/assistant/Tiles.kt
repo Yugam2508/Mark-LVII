@@ -6,11 +6,19 @@ import android.service.quicksettings.TileService
 
 /**
  * More Quick Settings tiles, next to the Jarvis (listening) tile: Focus 60, AC on/off through the IR blaster,
- * and Desk mic. Add them from the pencil in the pull-down panel. Each says what happened in its subtitle.
+ * Desk mic, and Ask (type). Add them from the pencil in the pull-down panel. Each says what happened in its subtitle.
  */
 abstract class HudTile : TileService() {
     override fun onStartListening() { refresh() }
     protected abstract fun refresh()
+
+    /** Runs a command, after an unlock when the phone is locked and "Private lock screen" is on. */
+    protected fun act(run: () -> Unit) { if (isLocked && Prefs(this).privateLock) unlockAndRun(run) else run() }
+
+    protected fun open(p: android.app.PendingIntent, i: android.content.Intent) {
+        if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(p)
+        else @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated") startActivityAndCollapse(i)
+    }
 
     protected fun show(label: String, active: Boolean, sub: String) {
         val t = qsTile ?: return
@@ -24,7 +32,8 @@ abstract class HudTile : TileService() {
 /** Starts a 60-minute focus session on the PC (phone Do Not Disturb, strict minimise; see focus_guard). */
 class FocusTile : HudTile() {
     private var said = ""
-    override fun onClick() { said = Quick.run(this, "Start a 60 minute focus session", "Focus 60"); refresh() }
+    override fun onClick() = act { said = Quick.run(this, "Start a 60 minute focus session", "Focus 60"); refresh() }
+    override fun onStopListening() { said = "" }           // next time the panel opens it says how things are
     override fun refresh() {
         val focusing = Telemetry.pc?.missions.orEmpty().any { it.contains("focus", ignoreCase = true) }
         show("Focus 60", focusing, said.ifEmpty { if (focusing) "Engaged" else if (Hub.connected) "Tap to engage" else "PC offline · queues" })
@@ -33,7 +42,7 @@ class FocusTile : HudTile() {
 
 /** The AC through the phone's IR blaster (plugins/aircon.py on the PC holds the codes). */
 class AcTile : HudTile() {
-    override fun onClick() { Quick.run(this, "local:ac", "AC"); refresh() }
+    override fun onClick() = act { Quick.run(this, "local:ac", "AC"); refresh() }
     override fun refresh() {
         val on = Prefs(this).acOn
         show("AC", on, if (on) "On · tap for off" else "Off · tap for on")
@@ -42,9 +51,15 @@ class AcTile : HudTile() {
 
 /** Desk mic: the phone listens, the PC's speakers answer. */
 class DeskMicTile : HudTile() {
-    override fun onClick() { Quick.run(this, "local:deskmic", "Desk mic"); refresh() }
+    override fun onClick() = act { Quick.run(this, "local:deskmic", "Desk mic"); refresh() }
     override fun refresh() {
         val on = Prefs(this).pcSpeakers
         show("Desk mic", on, if (on) "PC speakers answer" else "Phone answers")
     }
+}
+
+/** Opens the box to type to Jarvis ([AskActivity]) over whatever is on the screen. */
+class AskTile : HudTile() {
+    override fun onClick() = unlockAndRun { open(AskActivity.pending(this, 14), AskActivity.intent(this)) }
+    override fun refresh() = show("Ask Jarvis", false, "Type a question")
 }

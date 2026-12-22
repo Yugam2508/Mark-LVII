@@ -284,6 +284,11 @@ def _cool(model: str, seconds: float = _COOLDOWN_SECONDS) -> None:
             _gone.discard(model)
 
 
+def rest(model: str, seconds: float = _COOLDOWN_SECONDS) -> None:
+    """Put a model aside for a while: it takes the call but doesn't do the job."""
+    _cool(model, min(seconds, _GONE_SECONDS - 1))
+
+
 def usable_rungs(ladder) -> list:
     """The rungs worth trying now, in ladder order.
 

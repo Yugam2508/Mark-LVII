@@ -147,8 +147,8 @@ def resolve(memory: dict, cat: str, key: str, value: str = "") -> tuple[str, str
         return cat, k
     sig = _signature(k)
     same = [o for o in box if _signature(o) == sig]
-    if len(same) == 1:
-        return cat, same[0]
+    if same:
+        return cat, max(same, key=lambda o: stamp(box[o]))
     if value and not cat.startswith("core_"):
         for o, e in box.items():
             if same_statement(cat, k, value, o, value_of(e)):
@@ -252,6 +252,12 @@ def put(memory: dict, cat: str, key: str, value: str, source: str = "", when: st
                 gone = box.pop(other)
                 past += was(gone) + [{"value": value_of(gone), "until": day}]
                 out["replaced"] = out["replaced"] or value_of(gone)
+    else:                                              # two devices each spelled the key their own way
+        sig = _signature(key)
+        for other in [o for o in box if o != key and _signature(o) == sig]:
+            gone = box.pop(other)
+            past += was(gone) + [{"value": value_of(gone), "until": day}]
+            out["replaced"] = out["replaced"] or value_of(gone)
     _with_was(entry, past)
     box[key], out["changed"] = entry, True
     return out

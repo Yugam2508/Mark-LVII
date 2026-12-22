@@ -260,19 +260,21 @@ def test_fast_stop() -> None:
     import textwrap
     from pathlib import Path
     src = (Path(__file__).resolve().parent.parent / "main.py").read_text(encoding="utf-8")
-    fn = next(n for n in ast.walk(ast.parse(src))
-              if isinstance(n, ast.FunctionDef) and n.name == "_write_out")
     ns: dict = {}
-    exec(textwrap.dedent(ast.get_source_segment(src, fn)), ns)
+    for fn in ast.walk(ast.parse(src)):
+        if isinstance(fn, ast.FunctionDef) and fn.name in ("_write_out", "_restart_speakers"):
+            exec(textwrap.dedent(ast.get_source_segment(src, fn)), ns)
     write_out = ns["_write_out"]
 
     class Stream:
-        def __init__(self, fail=False):
+        def __init__(self, fail=False, on_purpose=False):
             self.active, self.fail, self.started, self.wrote = True, fail, 0, 0
+            self.on_purpose = on_purpose
 
         def write(self, d):
             if self.fail:
                 self.active = False
+                me._flush_req = self.on_purpose
                 raise RuntimeError("aborted")
             self.wrote += 1
 
@@ -280,11 +282,13 @@ def test_fast_stop() -> None:
             self.active = True
             self.started += 1
 
-    me = type("Me", (), {"_flush_req": False})()
+    import threading
+    me = type("Me", (), {"_flush_req": False, "_paused_until": 0.0, "_reply_gen": 0,
+                         "_spk_lock": threading.Lock(), "_restart_speakers": ns["_restart_speakers"]})()
     st = Stream()
     write_out(me, st, b"x")
     check("normal write passes through", st.wrote == 1 and st.started == 0)
-    me._flush_req, st = True, Stream(fail=True)
+    st = Stream(fail=True, on_purpose=True)
     write_out(me, st, b"x")
     check("an aborted write is swallowed and the stream restarted",
           st.started == 1 and st.active and me._flush_req is False)

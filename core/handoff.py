@@ -23,6 +23,7 @@ from pathlib import Path
 KEEP_TURNS = 12
 FRESH_SECONDS = 30 * 60
 _PREFIX = "handoff_"
+_here: dict[str, dict] = {}       # what a phone linked to this PC left, so it needs no shared folder
 
 
 def device_name() -> str:
@@ -65,7 +66,10 @@ def _must_seal() -> bool:
 
 
 def publish(turns: list[str], folder: Path | None = None, name: str | None = None,
-            passphrase: str | None = None) -> bool:
+            passphrase: str | None = None, at: float | None = None) -> bool:
+    at = time.time() if at is None else at
+    if turns and name and folder is None and _safe(name) != _safe(device_name()):
+        _here[_safe(name)] = {"device": name, "at": at, "turns": [t[:500] for t in turns[-KEEP_TURNS:]]}
     folder = folder or _folder()
     if folder is None or not turns:
         return False
@@ -73,7 +77,7 @@ def publish(turns: list[str], folder: Path | None = None, name: str | None = Non
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{_PREFIX}{_safe(name or device_name())}.json"
         tmp = path.with_suffix(".tmp")
-        body = {"device": name or device_name(), "at": time.time()}
+        body = {"device": name or device_name(), "at": at}
         kept = [t[:500] for t in turns[-KEEP_TURNS:]]
         pw = _passphrase() if passphrase is None else passphrase
         if not pw and passphrase is None and _must_seal():
@@ -93,12 +97,16 @@ def publish(turns: list[str], folder: Path | None = None, name: str | None = Non
 def latest_other(folder: Path | None = None, me: str | None = None,
                  now: float | None = None, passphrase: str | None = None) -> dict | None:
     """The freshest conversation another device left, or None."""
+    own = folder is None
     folder = folder or _folder()
-    if folder is None or not folder.exists():
-        return None
     me = _safe(me or device_name())
     now = time.time() if now is None else now
     best = None
+    for k, d in _here.items() if own else ():
+        if k != me and now - d["at"] <= FRESH_SECONDS and (best is None or d["at"] > best["at"]):
+            best = dict(d)
+    if folder is None or not folder.exists():
+        return best
     for p in folder.glob(f"{_PREFIX}*.json"):
         if p.stem[len(_PREFIX):] == me:
             continue

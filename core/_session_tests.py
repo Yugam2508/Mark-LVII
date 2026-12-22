@@ -129,6 +129,7 @@ def drive(sessions, until, seconds=8.0, tools=None, stream=FakeStream, prepare=N
         mock.patch("core.tasks.desktop.attach"),
         mock.patch("core.audio_watch.start"),
         mock.patch("core.keepawake.start"),
+        mock.patch("core.voice_rules.make", lambda *a, **k: None),
         mock.patch("core.handoff.publish"),
         mock.patch("core.handoff.latest_other", lambda *a, **k: None),
         mock.patch("core.transcript.append"),

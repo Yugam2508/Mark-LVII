@@ -52,6 +52,16 @@ def main() -> int:
         check("bought on the phone is ticked here", r3["lists"]["groceries"] == ["eggs"])
         with mock.patch("plugins.shopping_list.from_phone", side_effect=OSError("locked")):
             check("a list that can't be saved isn't acknowledged", "list_ack" not in pb.exchange(shop))
+        from types import SimpleNamespace as NS
+        rows = [{"source": "reminder", "enabled": True, "text": "Call mum", "next_ts": 2000.0},
+                {"source": "reminder", "enabled": True, "text": "past", "next_ts": 900.0},
+                {"source": "", "enabled": True, "text": "a routine", "next_ts": 2000.0}]
+        with mock.patch("core.routines.desktop.engine", lambda: NS(list=lambda: rows)):
+            check("only coming reminders go to the phone", pb._reminders(now=1000.0) == [{"what": "Call mum", "at": 2000}])
+        mark, first = pb.news()
+        check("a linked phone is told once", first["ack"] == 0 and pb.news(mark) == (mark, None))
+        mm.update_memory({"notes": {"wifi": "upstairs"}})
+        check("and again when something changes", pb.news(mark)[1]["memory"]["notes"]["wifi"]["value"] == "upstairs")
         check("no key in the answer", "gemini_api_key" not in json.dumps(r))
     return 1 if _failed else 0
 

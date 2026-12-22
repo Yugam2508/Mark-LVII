@@ -332,11 +332,17 @@ def handle(msg: dict) -> None:
     max_age = float(_cfg().get("max_age_hours") or 3) * 3600
     if time.time() - when > max_age:
         return
-    body = str(msg.get("message") or "")[:500]
+    body = str(msg.get("message") or "")
     try:
         data = json.loads(body)
     except ValueError:
+        if body.lstrip().startswith("{"):
+            # A PC's message that arrived damaged. It can quote an email or an event somebody else
+            # wrote, so it must never be read as something you typed on your phone.
+            print("[DeviceLink] ignored a damaged message from another PC")
+            return
         data = None
+    body = body[:500]
 
     if isinstance(data, dict) and data.get("jarvis"):
         sender = str(data.get("from", "")).lower()
@@ -417,10 +423,11 @@ def forward_alert(peer: str, item) -> bool:
     message = {"kind": "alert", "to": peer, "id": item.id, "title": item.title[:80], "text": item.outgoing,
                "about": item.kind, "key": item.key[:80], "urgent": item.level == 2, "asked": item.asked,
                "expires_min": round((item.expires - time.time()) / 60, 1)}
-    # handle() reads 500 characters; a longer message would arrive as broken JSON.
-    while message["text"] and len(json.dumps({"jarvis": 1, "from": me(), **message})) > 490:
-        message["text"] = message["text"][:-20]
-    return _send_peers(message)
+    # Before Mark CXIV a PC read 500 characters, and took what was cut off for a phone command.
+    for part in ("text", "title"):
+        while message[part] and len(json.dumps({"jarvis": 1, "from": me(), **message})) > 490:
+            message[part] = message[part][:-10]
+    return bool(message["title"]) and _send_peers(message)
 
 
 def tell_peers(hashes: list) -> bool:
