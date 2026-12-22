@@ -63,6 +63,11 @@ A plugin is one file `plugins/<name>.py` (no leading underscore) with:
   and show its result through `player` when it is done;
 - treat `player` as possibly `None` (tests and the phone dashboard).
 
+Once a voice print is set up, a guest's voice can use only the tools in `OPEN`
+(`core/guest_guard.py`); a new one is refused to guests until you add it there. An action that
+sends, deletes, or switches off a safeguard also belongs in `RISKY` (`core/injection_guard.py`),
+so that text Jarvis has read can't trigger it without the user's yes.
+
 Helper modules may live beside it with a leading underscore
 (`plugins/_helper.py`); the loader skips those. See `plugins/_template.py`.
 

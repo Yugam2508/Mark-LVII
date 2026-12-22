@@ -37,6 +37,7 @@ SAFETY
 from __future__ import annotations
 
 import base64
+import random
 import re
 import threading
 from email.message import EmailMessage
@@ -81,7 +82,8 @@ PLUGIN = {
             "message_number": {
                 "type": "INTEGER",
                 "description": "For read/reply/mark_read/summarize/draft_reply/handle/watch/archive: "
-                               "number from the last list or triage (1 = first)",
+                               "number from the last list or triage (1 = first), or the number "
+                               "given with an email alert",
             },
             "group": {
                 "type": "STRING",
@@ -107,6 +109,12 @@ PLUGIN = {
 
 _last: list[dict] = []          # messages from the last list, for "read the second one"
 _last_lock = threading.Lock()
+# Emails Jarvis brought up by himself, by a number no list reaches. They stay out of `_last`:
+# an alert must not change what "archive the second one" means to someone reading a list.
+_offered: dict[int, dict] = {}
+_list_then: list[dict] = []     # `_last` as it was at the newest offer
+_next_offer = random.randint(1000, 8999)    # not the same after a restart: old numbers may still be in the conversation
+_MAX_OFFERED = 50
 _archived: list[str] = []       # ids taken out of the inbox last time, for unarchive
 _MAX_BODY = 4000
 
@@ -170,10 +178,34 @@ def _show(player, title: str, text: str) -> None:
             pass
 
 
+def offer(item: dict) -> int:
+    """Remember an email Jarvis is about to mention unasked; returns its message_number."""
+    global _next_offer
+    with _last_lock:
+        n, _next_offer = _next_offer, _next_offer + 1
+        _offered[n] = item
+        while len(_offered) > _MAX_OFFERED:
+            del _offered[next(iter(_offered))]
+        _list_then[:] = _last
+    return n
+
+
+def _just_offered() -> dict | None:
+    """What "it" means after an alert: the email just brought up, unless a list was shown since."""
+    with _last_lock:
+        if _offered and len(_last) == len(_list_then) and all(a is b for a, b in zip(_last, _list_then)):
+            return _offered[max(_offered)]
+    return None
+
+
 def _pick(p: dict) -> dict | None:
     with _last_lock:
-        last = list(_last)
+        last, offered = list(_last), dict(_offered)
     n = p.get("message_number")
+    if n is not None and int(n) in offered:
+        return offered[int(n)]
+    if n is None and (it := _just_offered()):
+        return it
     if n is None and len(last) == 1:
         return last[0]
     if n is not None and 1 <= int(n) <= len(last):
@@ -329,6 +361,8 @@ def _targets(p: dict) -> list[dict]:
     if p.get("message_number") is not None:
         target = _pick(p)
         return [target] if target else []
+    if not p.get("group") and (it := _just_offered()):
+        return [it]
     with _last_lock:
         last = list(_last)
     group = str(p.get("group") or "all").lower()

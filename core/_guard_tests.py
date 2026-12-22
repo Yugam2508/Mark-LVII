@@ -138,6 +138,10 @@ def test_guest_gate():
         r = gg.check("send_message", {})
         check("guest: outward action refused", r and "needs" in r)
         check("guest: general tools allowed", gg.check("weather_report") is None and gg.check("web_search") is None)
+        check("guest: a tool nobody decided about is refused", gg.check("written_next_week") is not None)
+        for t in ("home_watch", "file_finder", "personal_knowledge", "sleep_log", "phone_files", "routines"):
+            check(f"guest: {t} blocked", gg.check(t) is not None)
+        check("guest: no tool is on two lists", not (gg.OPEN & (gg.PRIVATE | gg.OUTWARD) or gg.PRIVATE & gg.OUTWARD))
         for t in ("recall_memory", "calendar_control", "money_tracker", "notes", "phone_messages",
                   "file_controller", "whatsapp_message", "home_assistant"):
             check(f"guest: {t} blocked", gg.check(t) is not None)
