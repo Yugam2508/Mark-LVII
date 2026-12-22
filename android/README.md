@@ -124,7 +124,7 @@ What to know:
 - **Your day** (Mark CVII): "what's on tomorrow?", "put lunch with Sam on Friday at 1", "will it rain?", "show me my day". The calendar is
   the one already on the phone (allow *Calendar* in PROTOCOLS); the weather is from Open-Meteo, for a position rounded to about a kilometre.
 - **Reminders** for any date, once or repeating, or "when I get home" once you have said "remember this place as home" there. They are
-  notifications (allow *Notifications*). Reminders set on the PC show here too when that PC isn't linked at the time.
+  notifications (allow *Notifications*). Reminders set on the PC show here too.
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.

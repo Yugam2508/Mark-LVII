@@ -109,7 +109,7 @@ object Reminders {
     @Synchronized fun all(c: Context): List<Item> = fromJson(sp(c).getString("reminders", "[]")).sortedBy { it.at }
     private fun keep(c: Context, l: List<Item>) { sp(c).edit().putString("reminders", toJson(l)).commit() }
 
-    /** Copies of the PC's reminders, for when that PC is off at the time. */
+    /** Copies of the PC's reminders, for when you are away from that PC or it is off. */
     fun pc(c: Context): List<Item> = fromJson(sp(c).getString("pc_reminders", "[]"))
 
     @Synchronized fun fromPc(c: Context, a: JSONArray) {
@@ -158,7 +158,8 @@ object Reminders {
                 pc(c).firstOrNull { it.id == id }?.let { i ->
                     if (i.at.isAfter(now.plusMinutes(1))) { arm(c, i); return }
                     sp(c).edit().putString("pc_reminders", toJson(pc(c).filter { it.id != id })).commit()
-                    if (!Hub.connected) show(c, i, late = i.at.isBefore(now.minusMinutes(20)))   // linked: the PC says it
+                    // Also while linked: you may be out with the phone while the PC talks to an empty room.
+                    show(c, i, late = i.at.isBefore(now.minusMinutes(20)))
                     return
                 }
                 val i = all(c).firstOrNull { it.id == id } ?: return

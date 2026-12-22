@@ -15,7 +15,7 @@ changes nothing.
 The shopping lists travel the same way ("list_changes", "list_last" there, "lists", "list_ack" back;
 plugins/shopping_list.py keeps them), and "city" tells the phone where the weather is for.
 
-"reminders" are this PC's coming one-off reminders: the phone shows one only if it isn't linked at that moment.
+"reminders" are this PC's coming one-off reminders: the phone shows them too, in case you are out or the PC is off.
 While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
 is up to date when this PC is switched off.
 

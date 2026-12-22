@@ -34,7 +34,7 @@ DATE = "2026-12-22"
 CHANGELOG = [
     {"version": "CVIII", "date": "2026-12-22", "items": [
         "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
-        "Reminders set on the PC also reach you on the phone when that PC is off or out of reach at the time",
+        "Reminders set on the PC also show on the phone, so they reach you when you are out or that PC is off",
         "\"I'll confirm with her first\" or \"why would you do it\" no longer counts as a yes to a waiting message or call, on the PC or the phone",
     ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
