@@ -109,7 +109,7 @@ class ConversationPanel(
         }
         holo.setOnLongClickListener { LiveAudio.sleepNow(); true }
         holo.contentDescription = "Jarvis. Tap to talk, long-press to stop listening"
-        satLink.setOnClickListener { if (!Hub.connected && !vpnUp()) openTailscale() }
+        satLink.setOnClickListener { if (!Hub.connected && prefs.paired && !vpnUp()) openTailscale() }
 
         addView(stateLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = Hud.dpi(context, 8); bottomMargin = Hud.dpi(context, 8) })
@@ -201,18 +201,20 @@ class ConversationPanel(
         clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
         val pc = Telemetry.pc
         meta.text = SimpleDateFormat("EEE dd MMM", Locale.getDefault()).format(Date()).uppercase() + "\n" +
-            "PC · ${(pc?.mark?.ifBlank { null } ?: "JARVIS").uppercase()}\n" + if (Hub.connected) "SYS NOMINAL" else "LINK DOWN"
-        meta.setTextColor(if (Hub.connected) Hud.FAINT else Hud.AMBER_DIM)
+            "PC · ${(pc?.mark?.ifBlank { null } ?: "JARVIS").uppercase()}\n" + if (Solo.active(context)) "PHONE BRAIN" else if (Hub.connected) "SYS NOMINAL" else "LINK DOWN"
+        meta.setTextColor(if (Hub.connected || Solo.active(context)) Hud.FAINT else Hud.AMBER_DIM)
         postDelayed({ if (isAttachedToWindow) refreshClock() }, 15_000)
     }
 
     // ── Hub ──────────────────────────────────────────────────────────────────
 
     override fun onConnection(connected: Boolean, detail: String) {
-        if (!connected && !prefs.paired) onUnpaired?.let { post(it) }
-        val vpnOff = !connected && !vpnUp()
-        satLink.accent = if (connected) Hud.CYAN else Hud.AMBER
-        satLink.set(if (connected) "ON" else "OFF", when {
+        if (!connected && !prefs.usable) onUnpaired?.let { post(it) }
+        val solo = Solo.active(context)
+        val vpnOff = !connected && prefs.paired && !vpnUp()
+        satLink.accent = if (connected || solo) Hud.CYAN else Hud.AMBER
+        satLink.set(if (solo) "SOLO" else if (connected) "ON" else "OFF", when {
+            solo -> if (connected) "PHONE BRAIN · PC UP" else "PHONE BRAIN"
             connected -> "TAILSCALE · PC"
             vpnOff -> "TAP: TAILSCALE OFF"
             else -> detail.uppercase().take(22)
@@ -268,7 +270,7 @@ class ConversationPanel(
     }
 
     private fun answerConfirm(accepted: Boolean) {
-        if (confirmTitle.isNotEmpty()) Hub.sendRaw(Protocol.confirmBody(confirmTitle, accepted))
+        if (confirmTitle.isNotEmpty()) Hub.confirm(confirmTitle, accepted)
         ConfirmNote.clear(context)
         confirmTitle = ""
         if (accepted) {
@@ -280,7 +282,7 @@ class ConversationPanel(
     // ── the voice ────────────────────────────────────────────────────────────
 
     override fun onState(state: LiveAudio.State, level: Float) {
-        val waiting = LiveAudio.wakeMode && LiveAudio.wakeAvailable && !LiveAudio.awake
+        val waiting = LiveAudio.wakeMode && (LiveAudio.wakeAvailable || LiveAudio.solo) && !LiveAudio.awake
         val word = when {
             !LiveAudio.running -> "OFFLINE"
             LiveAudio.muted -> "MUTED"
@@ -298,15 +300,16 @@ class ConversationPanel(
                     !LiveAudio.running -> "TAP THE CORE"
                     LiveAudio.muted -> "TAP MIC TO UNMUTE"
                     state == LiveAudio.State.SPEAKING -> if (prefs.duplex) "TALK TO INTERRUPT" else "SPEAKING"
+                    waiting && !LiveAudio.wakeAvailable -> "TAP THE CORE TO TALK"
                     waiting -> "SAY “HEY JARVIS”"
                     LiveAudio.wakeMode && !LiveAudio.wakeAvailable -> "NO WAKE WORD ON PC"
                     else -> "JUST TALK"
                 })
             shell?.setSubtitle(when (word) {
-                "STANDBY" -> "Voice channel open · wake phrase armed"
+                "STANDBY" -> if (LiveAudio.wakeAvailable) "Voice channel open · wake phrase armed" else "Tap the core to talk"
                 "LISTENING" -> "Voice channel open · listening"
                 "SPEAKING" -> "Voice channel open · Jarvis speaking"
-                "LINKING" -> "Opening voice channel to PC"
+                "LINKING" -> "Opening voice channel"
                 "MUTED" -> "Voice channel muted"
                 else -> "Voice channel closed · tap the core"
             })
@@ -350,7 +353,7 @@ class ConversationPanel(
         val t = input.text.toString().trim()
         if (t.isEmpty()) return
         input.setText("")
-        if (Hub.send(t)) holo.state = HoloView.State.THINKING else Hud.decode(reply, "Not connected to your PC.")
+        if (Hub.send(t)) holo.state = HoloView.State.THINKING else Hud.decode(reply, "Not connected to your PC. Add a Gemini key in PROTOCOLS and I can answer from this phone.")
     }
 
     private fun quick(label: String, command: String) {
@@ -358,7 +361,7 @@ class ConversationPanel(
             holo.state = HoloView.State.THINKING
             Hud.decode(heard, "“$command”")
             Telemetry.note("QUICK", label.lowercase())
-        } else Hud.decode(reply, "Not connected to your PC.")
+        } else Hud.decode(reply, "Not connected to your PC. Add a Gemini key in PROTOCOLS and I can answer from this phone.")
     }
 
     private fun copyConversation() {

@@ -100,11 +100,11 @@ class LinkService : Service() {
         val open = PendingIntent.getActivity(this, 4, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val prefs = Prefs(this)
-        val waiting = mic && prefs.wakeWord
+        val waiting = mic && prefs.wakeWord && !(LiveAudio.solo && !LiveAudio.wakeAvailable)
         val body = noteBody(heard)
         val b = Notification.Builder(this, CHANNEL)
             .setContentTitle(when {
-                !mic -> if (Hub.connected) "Jarvis · linked to your PC" else "Jarvis · link down, retrying"
+                !mic -> if (Solo.active(this)) "Jarvis · on this phone" else if (Hub.connected) "Jarvis · linked to your PC" else "Jarvis · link down, retrying"
                 LiveAudio.muted -> "Jarvis is muted"
                 waiting -> "Jarvis — say “Hey Jarvis”"
                 else -> "Jarvis is listening"
@@ -128,7 +128,7 @@ class LinkService : Service() {
 
     /** What the notification says under its title: what you just asked, else Jarvis's last line, else missions. */
     private fun noteBody(heard: String): String {
-        if (heard.isNotBlank()) return "You: $heard · sent"
+        if (heard.isNotBlank()) return "You: $heard"
         val last = Hub.history.lastOrNull { it.speaker == "jarvis" }?.text
         if (!last.isNullOrBlank()) return last.take(240)
         return Telemetry.pc?.missions.orEmpty().joinToString(" · ")
@@ -155,7 +155,7 @@ class LinkService : Service() {
             // stay linked without the mic; opening the app turns listening back on.
             return try {
                 micNote = false
-                val linkOnly = Notification.Builder(this, CHANNEL).setContentTitle("Jarvis is linked to your PC")
+                val linkOnly = Notification.Builder(this, CHANNEL).setContentTitle(if (Solo.active(this)) "Jarvis · on this phone" else "Jarvis is linked to your PC")
                     .setContentText("Open Jarvis to start listening").setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.CYAN)
                     .setOngoing(true).build()
                 if (Build.VERSION.SDK_INT >= 34) startForeground(1, linkOnly, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -173,7 +173,7 @@ class LinkService : Service() {
     /** Post the notification again when what it shows changed (or always, with [force]). */
     fun repost(force: Boolean, heard: String) {
         val mic = micNote && LiveAudio.running
-        val key = "$mic|${LiveAudio.muted}|${Hub.connected}|${Prefs(this).pcSpeakers}|${noteBody(heard)}"
+        val key = "$mic|${LiveAudio.muted}|${LiveAudio.wakeAvailable}|${Hub.connected}|${Solo.active(this)}|${Prefs(this).pcSpeakers}|${noteBody(heard)}"
         if (!force && key == lastNote) return
         lastNote = key
         try { getSystemService(NotificationManager::class.java)?.notify(1, buildNote(mic, heard)) } catch (e: SecurityException) { }
@@ -194,7 +194,7 @@ class LinkService : Service() {
 
         /** Start (or update) the link; `listen` also opens the microphone. */
         fun start(context: Context, listen: Boolean = false) {
-            if (!Prefs(context).paired) return
+            if (!Prefs(context).usable) return
             context.startForegroundService(Intent(context, LinkService::class.java).putExtra(EXTRA_LISTEN, listen))
         }
     }

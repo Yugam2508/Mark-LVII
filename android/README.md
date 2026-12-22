@@ -89,16 +89,36 @@ is git-ignored, so your address stays out of the public repository. In PowerShel
 yours differs):
 
     New-Item -ItemType Directory -Force "$env:USERPROFILE\Jarvis\android\app\src\main\assets" | Out-Null
-    Set-Content -NoNewline "$env:USERPROFILE\Jarvis\android\app\src\main\assets\default_address.txt" "100.89.195.89:8000"
+    Set-Content -NoNewline "$env:USERPROFILE\Jarvis\android\app\src\main\assets\default_address.txt" "100.64.0.1:8000"
 
 Then **Run ▶** in Android Studio again. (Use your PC's name from the Tailscale app, e.g.
-`yugam.tail4e090e.ts.net:8000`, if you'd rather not depend on the number.)
+`my-pc.example.ts.net:8000`, if you'd rather not depend on the number.)
 
 ## Staying connected
 The PC remembers paired phones across restarts, and the app reconnects by itself with backoff. It
 keeps the link while the PC is on, awake and running Jarvis (Jarvis keeps a mains-powered PC awake
 while a phone is connected). If the app says "The PC no longer knows this phone", press Remote
 Control on the PC and enter the new key: the address is kept.
+
+## On its own, without the PC (Mark C)
+With a Gemini key on the phone, Jarvis answers here whenever the PC can't be reached, and hands back to the PC when it is
+on. On the connect screen or in **PROTOCOLS → Phone brain**:
+1. Press **Get a key** (Google AI Studio, free tier available), copy the key, paste it and press **Save**. Or, if your PC already
+   syncs with an encrypted `secrets.enc`, enter the sync passphrase instead and the phone fetches the key and memory by itself.
+2. Talk with the microphone button, or type. *Always answer on this phone* keeps it in this mode even while the PC is on.
+
+What to know:
+- **The key** is encrypted with a key held by Android's Keystore, sent only to Google in a request header, and never shared with
+  the PC, the repository or a build. **Remove key** deletes it. CI refuses a build that contains something shaped like one.
+- **Rules first**: clear commands that are typed, or sent from a widget or trigger, run at once without Gemini (`CommandRules.kt`: timers, alarms,
+  volume, media, torch, Do Not Disturb, AC, open an app, sums, conversions, time). They pass the same cases as the PC's rules.
+  Spoken commands go through Gemini Live.
+- **"Hey Jarvis"** is recognised on the phone (openWakeWord, about 4 MB downloaded once from its GitHub release; the model is licensed CC BY-NC-SA).
+  Nothing is sent until it hears the phrase.
+- **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back.
+- **Asks first**: calls, texts, WhatsApp and replies always wait for your yes. After Jarvis has read a message, notification, web page
+  or screen, other actions wait too until you speak or type again.
+- **Not from here**: PC files and apps, email, calendar, focus sessions and home routines. Jarvis offers to leave those for the PC.
 
 ## More it can do (asked on the PC or through the phone)
 Read and reply to WhatsApp/Telegram/Messages notifications, read your texts and call log, announce a ringing
@@ -125,7 +145,7 @@ PROTOCOLS to show GRANTED.
 
 ## What it does *not* do yet (so you aren't surprised)
 - Built-in codes for specific AC brands (for now you paste your AC's codes once: plugins/aircon.py), and controlling other apps beyond the above.
-- The PC has to be on and running Jarvis (hub mode keeps it that way).
+- Without a Gemini key on the phone, the PC has to be on and running Jarvis (hub mode keeps it that way).
 
 ## Build and run (about 10 minutes)
 1. Update Jarvis on the PC (**v1.8** adds the pairing endpoint this app uses).
@@ -151,5 +171,5 @@ version nudge (accept the update), Jarvis not listed as an assistant (the phone 
 
 ## Checked without a phone
 GitHub Actions builds the APK and runs the unit tests (`ProtocolTest`, `FareParseTest`, `SpeechGateTest`,
-`UpdaterTest`) on every change. The screens and the assistant registration have **not** been run on a phone:
+`UpdaterTest`, `SoloTest`, `GeminiTalkTest`, `CommandRulesTest`, `SyncVaultTest`) on every change. The screens and the assistant registration have **not** been run on a phone:
 that needs your phone.

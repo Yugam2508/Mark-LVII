@@ -374,8 +374,8 @@ def briefing_lines(today: dt.date | None = None) -> list[str]:
 PLUGIN = {
     "name": "markets",
     "description": (
-        "Financial markets: how indices, rates, currencies, commodities, crypto and any stock are doing; realised "
-        "volatility and the VIX ('is vol cheap?'); a price chart; price alerts ('tell me if the VIX goes above 25'); a "
+        "Market prices (stocks, indices, rates, currencies, commodities, crypto), volatility and the VIX, price charts, "
+        "and price alerts. For 'how are the markets', 'is vol cheap?', 'tell me if the VIX goes above 25'; also a "
         "market watchlist shown in the morning briefing. Use this instead of a web search for prices. Prices can be 15 "
         "minutes late. Never give buy or sell advice. For the price of a product in a shop use agent_watch."
     ),

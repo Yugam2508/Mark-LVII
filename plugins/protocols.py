@@ -160,8 +160,8 @@ def _steps_text(p: dict) -> str:
 PLUGIN = {
     "name": "protocols",
     "description": (
-        "Named protocols: one phrase that runs several actions, like Tony Stark's ('initiate night protocol', "
-        "'run the study protocol', 'house party protocol'). create (name + steps, in the user's words), run "
+        "Named protocols: several actions from one phrase ('initiate night protocol'), or by themselves when an app "
+        "opens, they get home, before a meeting, on an email. create (name + steps, in the user's words), run "
         "(name), list, show (name), add_step (name + steps), delete (name), ideas. A protocol can also start by "
         "itself: start_when (name + when) for 'run the study protocol whenever I open VS Code', '…when I get "
         "home', '…before my meetings'; stop_when (name) ends that. When you get the steps back "

@@ -26,8 +26,9 @@ class JarvisWidget : AppWidgetProvider() {
                 !LiveAudio.running -> "OFFLINE · TAP TO TALK"
                 LiveAudio.muted -> "MUTED"
                 LiveAudio.state == LiveAudio.State.SPEAKING -> "◂ SPEAKING ▸"
-                LiveAudio.state == LiveAudio.State.CONNECTING -> "LINKING TO PC…"
+                LiveAudio.state == LiveAudio.State.CONNECTING -> "LINKING…"
                 LiveAudio.wakeMode && LiveAudio.wakeAvailable && !LiveAudio.awake -> "STANDBY · “HEY JARVIS”"
+                LiveAudio.solo && LiveAudio.wakeMode && !LiveAudio.awake -> "STANDBY · TAP TO TALK"
                 else -> "◂ LISTENING ▸"
             }
             if (state == last) return                     // only when something changed

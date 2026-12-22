@@ -335,7 +335,8 @@ def save_review(text: str, today: dt.date | None = None) -> str:
 PLUGIN = {
     "name": "weekly_review",
     "description": (
-        "A summary of the user's week: practice and training vs last week and weekly targets, focus sessions "
+        "Review of the user's week, month or year, and what their good days have in common (sleep, mood, training, "
+        "focus). The week covers practice and training vs last week and weekly targets, focus sessions "
         "and distractions, evening journal mood, study minutes per subject, and what's coming next week "
         "(trips, goals, calendar). Use for 'weekly review', 'how did my week go?', 'week in review', "
         "'save this week's review'. With period it does the same for a month or a year ('how was my month?', "
