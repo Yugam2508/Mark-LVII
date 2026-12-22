@@ -43,10 +43,10 @@ email or deleting an event always needs a confirmation the owner presses on scre
   it being learned again. Memory search runs locally (no text is sent to a search or
   embedding service; Ollama, if used, runs on the same computer).
 - If the owner turns on device sync, memory travels between their computers through
-  a folder or git repository they choose. With a sync passphrase, memory, small memory
-  files, conversation handoffs and keys are encrypted with it before they leave the
-  computer; only general settings stay readable. Without a passphrase, memory is
-  copied in plain text.
+  a folder or git repository they choose. With a sync passphrase, everything shared
+  (memory, small memory files, conversation handoffs, settings and keys) is encrypted
+  with it before it leaves the computer. Without a passphrase, memory and settings are
+  copied in plain text, and a public repository is refused.
 - Nothing is sold, shared with anyone else, or used for advertising.
 - Google user data is used only to provide these features to the owner, in line
   with the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),

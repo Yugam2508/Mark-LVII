@@ -22,4 +22,10 @@ class SyncVaultTest {
     @Test fun refusesTheWrongPassphrase() {
         assertThrows(SyncVault.WrongPassphrase::class.java) { SyncVault.open(sealed, "wrong horse battery") }
     }
+
+    @Test fun settingsMayBeOnlyANote() {
+        assertEquals(0, SyncVault.flat("[\"Settings are encrypted in secrets.enc.\"]").length())
+        assertEquals(0, SyncVault.flat(null).length())
+        assertEquals("Puck", SyncVault.pick(SyncVault.flat("""{"[\"voice_name\"]":"Puck"}""")).voice)
+    }
 }

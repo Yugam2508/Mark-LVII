@@ -28,17 +28,18 @@ from pathlib import Path
 BRANCH = "main"
 TIMEOUT = 60
 
-DATA_README = """# Jarvis data (private)
+DATA_README = """# Jarvis data
 
 Jarvis's memory and settings, kept in step between your computers by
-`plugins/device_sync.py` in the Mark LVII code. Keep this repository **private**.
+`plugins/device_sync.py` in the Mark LVII code. With a sync passphrase everything here is encrypted; without one, keep
+this repository **private**.
 
 | File | What it is |
 | --- | --- |
 | `long_term.enc` | what Jarvis knows about you, encrypted with your sync passphrase |
 | `long_term.json` | the same, in plain text, only when no passphrase is set |
-| `settings.json` | shared settings: names, voice, plugins on/off, plugin options |
-| `secrets.enc` | API keys and tokens, encrypted with your sync passphrase |
+| `secrets.enc` | settings, API keys and tokens, encrypted with your sync passphrase |
+| `settings.json` | the settings in plain text, only when no passphrase is set |
 | `files/` | places, protocols and other small memory files (`.enc` with a passphrase) |
 | `handoff_*.json` | each computer's last few turns, so the other can carry on (encrypted with a passphrase) |
 
@@ -63,7 +64,8 @@ def available() -> bool:
 
 def _run(args: list[str], cwd: Path | None, interactive: bool = False,
          check: bool = True, want_output: bool = False) -> subprocess.CompletedProcess:
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}      # see DataRepo._identity
     if not interactive:
         env["GIT_TERMINAL_PROMPT"] = "0"     # never hang the background loop on a password prompt
         env.setdefault("GCM_INTERACTIVE", "never")
@@ -129,15 +131,15 @@ class DataRepo:
         self._seed_files()
 
     def _identity(self) -> None:
-        # Commits need a name. Use the one git already has, or a plain one local to this copy.
+        # Commits carry a name and an email address, and this history can be public: always this
+        # plain one, never the owner's own from the global git settings.
         for key, val in (("user.name", "Jarvis"), ("user.email", "jarvis@localhost")):
-            if not _run(["config", key], self.folder, check=False).stdout.strip():
-                _run(["config", key, val], self.folder)
+            _run(["config", "--local", key, val], self.folder)
 
     def _seed_files(self) -> None:
         for name, text in (("README.md", DATA_README), (".gitignore", DATA_GITIGNORE)):
             p = self.folder / name
-            if not p.exists():
+            if not p.exists() or p.read_text(encoding="utf-8", errors="replace") != text:
                 p.write_text(text, encoding="utf-8")
 
     def remote_url(self) -> str:

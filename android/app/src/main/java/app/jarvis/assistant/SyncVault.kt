@@ -49,6 +49,9 @@ object SyncVault {
     /** What the phone uses out of the PC's settings and secrets. */
     class Found(var geminiKey: String = "", var voice: String = "", var name: String = "", val ir: JSONObject = JSONObject())
 
+    /** settings.json as written by an older Jarvis. Since Mark XCVII it is only a note that the settings are in secrets.enc. */
+    fun flat(text: String?): JSONObject = try { text?.let { JSONObject(it) } } catch (e: org.json.JSONException) { null } ?: JSONObject()
+
     /**
      * Settings and secrets are flat: each key is a JSON path such as ["plugin_config","aircon","codes","on"].
      * IR codes come out as {"ac": {"on": code}, "tv": {"power": code}}.

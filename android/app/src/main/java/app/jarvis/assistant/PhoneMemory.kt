@@ -88,7 +88,7 @@ object PhoneMemory {
         try {
             val secrets = raw("secrets.enc")?.let { JSONObject(SyncVault.open(it, passphrase)) }
                 ?: return Pulled(false, "No encrypted keys in the sync copy yet. Your PC has to sync with a passphrase first.")
-            val settings = raw("settings.json")?.let { JSONObject(it) } ?: JSONObject()
+            val settings = SyncVault.flat(raw("settings.json"))
             val f = SyncVault.pick(settings, secrets)
             val p = Prefs(c)
             if (useKey && Gemini.looksLikeKey(f.geminiKey) && SecretStore(c).set(SecretStore.GEMINI, f.geminiKey.trim())) got += "Gemini key"
