@@ -29,7 +29,6 @@ from core import addons, outcome, presence
 from memory.config_manager import get_plugin_setting, save_plugin_config
 
 NAMESPACE = "conversation"
-_state = {"last": "free"}
 
 
 def _apply_followup() -> None:
@@ -73,17 +72,7 @@ def _watch() -> None:
     time.sleep(20)
     while True:
         try:
-            _apply_followup()
-            now, _why = presence.state()
-            if now == "free" and _state["last"] != "free" and \
-                    get_plugin_setting(NAMESPACE, "welcome_back", True):
-                missed = addons.take_missed()
-                if missed:
-                    addons.say("[SYSTEM] The user is back and free. In one or two short sentences, "
-                               "tell them what came in while they were busy (the cards are still on "
-                               "screen), then ask what they'd like to do first:\n"
-                               + outcome.untrusted("missed", "\n".join(missed)))
-            _state["last"] = now
+            _apply_followup()           # what you missed is told by core/attention.py
         except Exception as e:
             print(f"[Conversation] {e}")
         time.sleep(10)

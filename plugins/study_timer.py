@@ -148,7 +148,7 @@ def _run(sess: dict) -> None:
     try:
         from plugins import modes
         if sess.get("prev_mode"):
-            modes._announce_release(modes._set(sess["prev_mode"]))
+            modes._set(sess["prev_mode"])
     except Exception:
         pass
     with _lock:

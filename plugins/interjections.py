@@ -22,8 +22,10 @@ THE GATE (the part that matters)
         not away, not gaming/watching);
       * there was keyboard/mouse input in the last 2 minutes (they're here) but NOT
         in the last ~8 seconds (they're paused, not mid-sentence);
-      * it isn't quiet hours (the late-night nudge alone is exempt: quiet hours
-        assume they're asleep, and if they're typing at 01:45 that's the point);
+      * it isn't quiet hours (the late-night nudge alone may still appear then, as
+        a silent card: quiet hours mean no voice, whatever the reason);
+      * core/attention.py agrees: it paces ALL unprompted remarks together and
+        knows what the user muted or was already told;
       * the mode doesn't hold alerts (gaming/watching/hold: nothing; study:
         priority 3 only);
       * fewer than `max_per_hour` interjections in the last hour and at least 20
@@ -212,12 +214,36 @@ def _deadlines(ts: float) -> list:
 
 def _missed_count() -> int:
     from core import addons
-    return len(addons._missed)                       # read, never consumed
+    return len(addons.missed())                      # read, never consumed
 
 
 def _say(instruction: str) -> bool:
     from core import addons
-    return addons.say(instruction)
+    return addons.say_unprompted(instruction, "", lambda: None)
+
+
+def _attention(m: "Moment") -> tuple:
+    """core/attention.py: the pacing and muting every unprompted remark shares."""
+    from core import attention
+    return attention.may_speak(m.kind, ("low", "low", "normal", "urgent")[m.priority])
+
+
+def _spoke(m: "Moment") -> None:
+    from core import attention
+    attention.spoke(m.kind, "low" if m.priority < 2 else "normal", key=m.key if ":" in m.key else
+                    f"rain#{m.created:.0f}" if m.kind == "rain_soon" else "")
+
+
+def _told_already(m: "Moment") -> bool:
+    """Another feature already brought this up: the deadline radar, or the summary on coming back."""
+    from core import attention
+    if m.kind == "rain_soon":
+        return attention.recently_told("rain", 3 * 3600)
+    if m.kind == "deadline":
+        return attention.recently_told(m.key, 6 * 3600)
+    if m.kind == "welcome_back":
+        return bool(attention.missed()) or attention.recently_told("summary", STALE_MIN * 60)
+    return False
 
 
 def _show(title: str, text: str) -> None:
@@ -245,7 +271,8 @@ _env: dict[str, Callable[..., Any]] = {
     "quiet": _quiet, "battery": _battery, "disk": _disk_free_pct, "top_cpu": _top_cpu,
     "weather": _weather, "calendar": _calendar_next_morning, "deadlines": _deadlines,
     "missed": _missed_count, "say": _say, "show": _show, "get_cfg": _get_cfg,
-    "save_cfg": _save_cfg, "run_here": _run_here,
+    "save_cfg": _save_cfg, "run_here": _run_here, "attention": _attention, "spoke": _spoke,
+    "told_already": _told_already,
 }
 
 
@@ -606,7 +633,9 @@ def gate(m: Moment, ts: float, idle: float, conf: dict, quiet: Optional[bool] = 
         return False, "hourly limit reached"
     if m.priority < 3 and hist and ts - hist[-1]["ts"] < GAP_MIN * 60:
         return False, "spoke less than 20 minutes ago"
-    return True, ""
+    if quiet:
+        return True, ""                                # a silent card; nothing to pace
+    return _call("attention", m, default=(True, "")) or (True, "")
 
 
 # ── Delivery ──────────────────────────────────────────────────────────────────
@@ -627,9 +656,11 @@ def instruction(m: Moment) -> str:
     return text
 
 
-def _deliver(m: Moment, ts: float) -> bool:
-    if not _call("say", instruction(m), default=False):
-        return False                                   # no session: no card spam either
+def _deliver(m: Moment, ts: float, silent: bool = False) -> bool:
+    if not silent:
+        if not _call("say", instruction(m), default=False):
+            return False                               # no session: no card spam either
+        _call("spoke", m)
     _call("show", "JARVIS", m.screen or KINDS.get(m.kind, m.kind))
     _state["history"].append({"ts": ts, "key": m.key, "kind": m.kind, "priority": m.priority,
                               "screen": m.screen, "why": m.facts,
@@ -654,6 +685,11 @@ def tick() -> Optional[Moment]:
         for m in evaluate(c):
             if m.key in _pending or _in_cooldown(m, ts):
                 continue
+            if _call("told_already", m, default=False):
+                _state["dropped"][m.key] = ts
+                if m.kind == "welcome_back":
+                    tracker.returned = None
+                continue
             _pending[m.key] = m
             if m.kind == "welcome_back":
                 tracker.returned = None                # once per return
@@ -672,7 +708,8 @@ def tick() -> Optional[Moment]:
             ok, _why = gate(m, ts, idle, conf, quiet)
             if not ok:
                 continue
-            if _deliver(m, ts):
+            # The late-night nudge is the one thing allowed in quiet hours, and only on screen.
+            if _deliver(m, ts, silent=quiet):
                 _pending.pop(m.key, None)
                 return m
             return None                                # say() failed: try again next minute

@@ -171,7 +171,7 @@ def test_calendar_and_alerts():
     at = dt.datetime(2026, 12, 11, 13, 5, tzinfo=TZ)     # leave-by 13:13 with rain, alert 10 min before
     check("alert fires", ta.check_once(at) == 1 and len(CALLS["notify"]) == 1)
     title, text, instr, kw = CALLS["notify"][0]
-    check("alert content", title == "TIME TO LEAVE" and kw.get("kind") == "event" and "Yugam" in instr
+    check("alert content", title == "TIME TO LEAVE" and kw.get("kind") == "leave" and kw.get("urgent") and "Yugam" in instr
           and "UNTRUSTED" in instr and "umbrella" in instr, instr)
     check("dedupe: not twice", ta.check_once(at + dt.timedelta(minutes=3)) == 0 and len(CALLS["notify"]) == 1)
     SETTINGS["leave_alerts"] = False

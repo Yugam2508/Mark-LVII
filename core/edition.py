@@ -33,6 +33,7 @@ DATE = "2026-12-22"
 
 CHANGELOG = [
     {"version": "CVIII", "date": "2026-12-22", "items": [
+<<<<<<< HEAD
         "When something about you changes, Jarvis updates the fact it had instead of keeping two that disagree, and remembers what it "
         "was: \"where did I live before?\" has an answer",
         "If two of your computers, or the phone, changed the same fact, the newer change counts everywhere. An old one arriving late "
@@ -46,6 +47,14 @@ CHANGELOG = [
         "Tidying duplicates no longer mistakes two people with the same city or birthday for one fact",
         "Long conversations are read to the end for things worth remembering, dates are saved in full, and what a guest says is not "
         "saved as being about you",
+=======
+        "Everything Jarvis brings up by itself now goes through one judge: it waits for a pause instead of cutting "
+        "in, says what piled up together and once, and leaves out what is no longer true",
+        "Quiet hours now hold for every feature: silent cards at night and one summary in the morning",
+        "You're told on the device you're using: the other PC if you're at that one, otherwise the phone, and never twice",
+        "Ask \"why did you tell me that?\", \"what did I miss?\", or say \"stop telling me about X\" and \"speak up less\"",
+        "Remarks you keep cutting off turn into silent cards by themselves",
+>>>>>>> origin/main
     ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
         "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "

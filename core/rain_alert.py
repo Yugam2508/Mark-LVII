@@ -39,6 +39,9 @@ def check(now: dt.datetime | None = None) -> str:
         return ""
     g = weather.geocode(city)
     data = weather.forecast(g["lat"], g["lon"])
+    from core import attention
+    if attention.recently_told("rain", 3 * 3600):      # plugins/interjections.py got there first
+        return ""
     p = coming(data, (data.get("current") or {}).get("time", now.isoformat()))
     if not p:
         return ""
@@ -46,7 +49,8 @@ def check(now: dt.datetime | None = None) -> str:
     msg = f"Rain likely in {g['name']} within the hour ({p}%)."
     from core import addons
     addons.notify("RAIN SOON", msg, "Rain is about to start where the user is. Tell them in one short sentence, "
-                  "like a heads-up (take a jacket / bring the washing in), nothing more.", kind="weather")
+                  "like a heads-up (take a jacket / bring the washing in), nothing more.", kind="weather",
+                  key=f"rain#{now:%d-%H}")
     return msg
 
 
