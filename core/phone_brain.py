@@ -49,7 +49,7 @@ def _apply(changes) -> int:
 
 
 def _turns(turns) -> int:
-    kept = [(("user" if t.get("who") == "user" else "jarvis"), str(t.get("text") or "")[:500].strip())
+    kept = [(("user" if t.get("who") == "user" else "jarvis"), " ".join(str(t.get("text") or "")[:500].split()))
             for t in (turns if isinstance(turns, list) else [])[:40] if isinstance(t, dict)]
     lines = [(w, t) for w, t in kept if t]
     global _last_lines

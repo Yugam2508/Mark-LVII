@@ -37,7 +37,7 @@ object LinkActions {
 
     /** "User: …" and "Jarvis: …" as the PC writes them. */
     fun lines(a: org.json.JSONArray?): List<Protocol.Event.Said> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
-        val s = a!!.optString(i).trim(); val text = s.substringAfter(": ", "").trim()
+        val s = a!!.optString(i).replace(Regex("\\s+"), " ").trim(); val text = s.substringAfter(": ", "").trim()
         if (text.isEmpty()) null else Protocol.Event.Said(if (s.startsWith("User:")) "user" else "jarvis", text)
     }
 

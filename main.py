@@ -1520,7 +1520,7 @@ class JarvisLive:
         self._session_log.extend(lines)
         self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on their phone. "
                           "The last lines there, oldest first. Carry on from them if they do; don't recap "
-                          "unprompted.\n" + "\n".join(lines))
+                          "unprompted.\n" + outcome.untrusted("conversation", "\n".join(lines)))
 
     def carry_on_here(self) -> None:
         """The user moved the conversation from the phone to this PC."""
