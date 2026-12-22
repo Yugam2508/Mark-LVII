@@ -115,7 +115,8 @@ What to know:
 - **Spoken commands** (Android 13+, *Quick spoken commands* in PROTOCOLS): the first sentence after "Hey Jarvis" is also heard by Android's
   on-device speech recognition. A clear command that shows for itself runs by rule and Gemini never gets the sentence; you hear two short
   notes. Everything else goes to Gemini with nothing lost (`FirstWords.kt`, `QuickEar.kt`). Without that recogniser, all speech goes to Gemini.
-- **When Gemini can't be reached** Jarvis says why in the phone's built-in voice, because its own comes from Gemini.
+- **When Gemini can't be reached** Jarvis says why in the phone's built-in voice, because its own comes from Gemini. Spoken commands still run
+  then (timers, reminders, "what's my battery", "call mum") and are answered in that voice.
 - **"Hey Jarvis"** is recognised on the phone (openWakeWord, about 4 MB downloaded once from its GitHub release; the model is licensed CC BY-NC-SA).
   Nothing is sent until it hears the phrase.
 - **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back; while linked, changes on the PC follow within a minute.
