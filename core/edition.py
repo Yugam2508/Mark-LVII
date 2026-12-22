@@ -26,12 +26,16 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 112                     # <- the only number to change at each update
+MARK_NUMBER = 113                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CXIII", "date": "2026-12-22", "items": [
+        "Security: an alert one PC passes to the other can no longer be taken for a command from your phone, whatever the email "
+        "or event in it says",
+    ]},
     {"version": "CXII", "date": "2026-12-22", "items": [
         "A home page: AC, TV and fan remotes, routines, lights, what needs attention, and how Jarvis itself is doing. Say \"open the "
         "home dashboard\", press Home on the phone page, or SYSTEMS, Home hub, Open in the phone app",
