@@ -80,3 +80,15 @@ didn't and it goes into the next Mark.
 - Economic releases were tried live against FRED for dates and results. Release dates for 2027 are built in from the official schedules (read 22 Dec 2026) and change by themselves only once FRED lists that year. Fed meeting dates are built in up to January 2028.
 - The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
+
+## Memory: facts that change
+
+Checked with a temporary memory and scripted conversations only, never with a real Gemini key or two real PCs.
+
+- [ ] Say "I've moved to <another city>", then "where do I live?" and "where did I live before?". Both should be right.
+- [ ] Mention somebody you told Jarvis about long ago ("I need a present for <name>"), then ask for an idea. The answer after
+      that should use what it knows about them.
+- [ ] "What do you remember about me?" starts with who you are, not with a random fact.
+- [ ] "Forget <a topic>" names what will go before it does. Something with a similar word (car / career) must not be on the list.
+- [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
+- [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".
