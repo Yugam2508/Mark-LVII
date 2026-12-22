@@ -422,6 +422,18 @@ _ACTIONS = {"start": "new", "create": "new", "begin": "new", "use": "switch", "o
             "fix": "amend", "save": "export", "next": "suggest", "advise": "suggest"}
 
 
+def recent_lines(since: dt.datetime) -> list[str]:
+    """Research brief: one line per experiment with runs logged after `since` (local time)."""
+    out = []
+    for e in store.load(FILE, EMPTY)["experiments"]:
+        new = [r for r in _runs(e) if str(r.get("time", "")) >= since.isoformat(timespec="seconds")]
+        if new:
+            last = new[-1]
+            out.append(f"{e['name']}: {len(new)} new run{'s' if len(new) != 1 else ''}, the last one "
+                       f"{_kv(last.get('results') or {}, last.get('units') or {})}")
+    return out
+
+
 def _exp_or_ask(data: dict, p: dict, act: str):
     exp = _find(data, p.get("experiment", ""))
     if exp is not None:

@@ -141,7 +141,7 @@ def _work(player, whisper: bool, model: bool) -> None:
     text = " ".join(t[:1].upper() + t[1:].rstrip(".") + "." for _ok, t in results)
     _show(player, "OFFLINE", text)
     addons.notify("Offline", text, "Tell the user in one or two short sentences: " + text,
-                  kind="info" if all(ok for ok, _t in results) else "warning")
+                  kind="info" if all(ok for ok, _t in results) else "warning", asked=True)
 
 
 def _begin(player, whisper: bool, model: bool) -> None:

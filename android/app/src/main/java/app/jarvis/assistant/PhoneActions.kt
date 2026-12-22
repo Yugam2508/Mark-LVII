@@ -91,7 +91,10 @@ object PhoneActions {
             "triggers" -> TriggerEngine.pcList(context)
             "trigger_add" -> TriggerEngine.pcAdd(context, args.optString("when"), args.optString("do"))
             "trigger_remove" -> TriggerEngine.pcRemove(context, args.optString("id"))
-            "ir_send" -> IrBlaster.send(context, args.optString("code"), args.optInt("repeat", 1))
+            "ir_send" -> IrBlaster.send(context, args.optString("code"), args.optInt("repeat", 1)).also {
+                val ac = args.optString("ac")            // an AC command from the PC: the widget shows it too
+                if (it.ok && ac.isNotEmpty()) { Prefs(context).acOn = ac != "off"; HudWidget.refresh(context) }
+            }
             in PhoneVitals.abilities -> PhoneVitals.run(context, action, args)
             "cab_fare" -> FareCheck.run(context, args.optString("app"), args.optString("destination"), args.optBoolean("leave_open", false))
             else -> Result(false, "This phone doesn't know how to $action yet")

@@ -5,7 +5,7 @@ does nothing until you set it up, and any plugin can be switched off in the Plug
 
 | Add-on | What you can say | File |
 |---|---|---|
-| Gmail | "Any new emails?", "Read the first one", "Reply saying I'll be there" | `plugins/gmail_control.py` |
+| Gmail | "Any new emails?", "Read the first one", "Reply saying I'll be there", "Sort out the email from Sarah" | `plugins/gmail_control.py` |
 | Google Calendar | "What's on tomorrow?", "Add gym Friday at 6pm" | `plugins/calendar_control.py` |
 | To-do list (Google Tasks) | "Add buy milk to my list", "Tick off the second one" | `plugins/todo_list.py` |
 | Spotify | "Play Blinding Lights", "Play my workout playlist on my phone", "Move it to the desktop" | `plugins/spotify_control.py` |
@@ -339,13 +339,31 @@ you have one, then Gemini.
 Say "write my teacher an email asking for an extension and put it in my drafts". The
 draft goes into Gmail **Drafts**; nothing is sent from the writer.
 
+## 12b. From an email to your calendar and lists
+
+Say **"sort out the email from Sarah"**, **"put that in my calendar"** or **"handle number 2
+and say yes to Thursday"**. Jarvis reads the conversation and shows one card with the
+events, to-dos and errands in it. Say **"confirm"**, or press **EDIT** to fix a title, time
+or place first (clear a title to skip it). Then:
+- events go on Google Calendar with a reminder 30 minutes before, to-dos into Google Tasks
+  and things to do at a place onto your errands list;
+- anything due gets a reminder the evening before, or that morning;
+- a reply draft opens. It is sent only when you press **SEND REPLY**.
+
+Look at the lines marked ⚠: a clash, a weekday that doesn't match the date, another time
+zone, or words Jarvis couldn't find in the email. **"Undo"** removes everything it added.
+Events never get guests, so nobody is written to.
+
+**"Put my errands in the calendar"** books the whole errand run in the first free stretch
+of the next four days when every stop is open. Say it again and the old booking is replaced.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:
 - tells you about **important new email** (Gmail's important mark, or anyone on your VIP
   list), puts a **suggested reply** on screen, and sends it only if you say so and press
   CONFIRM;
-- offers to **add dates from emails** to your calendar;
+- offers to **put what an email asks for** on your calendar and lists (section 12b);
 - **reminds you before events** (15 minutes by default), and once a day lists **to-dos
   that are due**.
 
@@ -354,8 +372,7 @@ doesn't read out your old mail. Settings are in **⚙ → PLUGIN SETTINGS → PR
 ALERTS**: how often it checks, reminder time, VIP senders, and on/off switches. Say "check
 my mail now" any time.
 
-If both PCs are on, both will announce new mail. Turn proactive alerts off on the one you
-use less, or keep the laptop in study or gaming mode while the desktop is on.
+With both PCs on, the one you're using tells you and the other stays silent (§35).
 
 ## 14. Modes
 
@@ -671,8 +688,27 @@ Jarvis works out whether you're **free**, **busy** or **away**:
 | You are | Because | What Jarvis does with news |
 |---|---|---|
 | free | at the PC, not busy | says it, and after finishing something suggests a next step |
-| busy | you said so; you just spoke but not to it; another app (Discord, Zoom, Teams) is using the mic; gaming or watching mode | a **card that stays** on screen, top right, until you ✕ it |
-| away | no keyboard or mouse for 10 minutes | the card **and** a phone notification |
+| busy | you said so; you just spoke but not to it; another app (Discord, Zoom, Teams) is using the mic; gaming or watching mode; a presentation or full-screen program | a **card that stays** on screen, top right, until you ✕ it |
+| away | no keyboard, mouse or talking to Jarvis for 10 minutes | the card **and** your other PC if you're using that one, else a phone notification |
+| resting | quiet hours (23:00–07:00 unless you change them) | a silent card, and one summary in the morning; only urgent things reach the phone |
+
+**One judge for everything.** Email, reminders, leave-by alerts, deadlines, habits, weather, prices,
+finished jobs and Jarvis's own remarks all ask the same place (`core/attention.py`) before speaking:
+
+- It never starts while you're talking, and waits about 20 seconds after a conversation. Something
+  urgent (time to leave, a call, an event about to start) waits only for the first pause.
+- Things that pile up are said **together, once**. At most eight unprompted remarks an hour.
+- You're told once: not again by another feature, and not again on the other PC or the phone.
+- What is no longer true by the time you're free is left out.
+
+You can say:
+
+- **"What did I miss?"**, **"Why did you tell me that?"**, **"Why didn't you tell me about the rain?"**
+- **"Stop telling me about habits"**, **"Just show me the weather, don't say it"**, **"Tell me about habits again"**
+- **"Speak up less"** / **"Speak up more"**
+
+If you cut the same kind of remark off three times out of four, it becomes a silent card by itself for
+two weeks.
 
 Say **"I'm talking to someone"**, **"I'm on a call"** or **"give me ten minutes"** and it goes
 quiet (with the wake word on it sleeps until "Hey Jarvis"). **"I'm back"** — or just being

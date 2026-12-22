@@ -14,19 +14,20 @@ WHAT THIS DOES
                   - stale: projects, wishes and plans not touched for STALE_DAYS, and
                     wishes whose date has passed
     question_of_the_day()
-                one stale fact a day for the morning briefing: "A while ago you told me
-                <x>. Still true?" Each fact is asked once; "yes" marks it confirmed (its
+                one doubtful fact a day (a conflict first, then a stale one) for the morning
+                briefing: "A while ago you told me <x>. Still true?" Each fact is asked once; "yes" marks it confirmed (its
                 date moves to today), "no" / "not any more" removes it.
     confirm(q) / outdated(q) / merge_duplicates()
 
-    Nothing is deleted without the user saying so, except exact duplicates on merge.
+    Nothing is deleted without the user saying so, except duplicates on merge, whose wording stays
+    in the history of the fact that is kept (memory/facts.py).
 """
 from __future__ import annotations
 
 import datetime as dt
 import re
 
-from memory import memory_manager as mm
+from memory import facts, memory_manager as mm
 
 STALE_DAYS = {"projects": 120, "wishes": 180, "identity": 540, "relationships": 720,
               "preferences": 540, "notes": 365}
@@ -35,8 +36,6 @@ _WORD = re.compile(r"[a-z0-9]+")
 _SAME = [("city", "lives_in", "home_city", "location"), ("job", "work", "occupation", "role"),
          ("school", "university", "uni", "college"), ("birthday", "dob", "date_of_birth"),
          ("name", "full_name", "preferred_name")]
-_MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug",
-                                         "sep", "oct", "nov", "dec"], 1)}
 
 
 def _words(t: str) -> set[str]:
@@ -60,15 +59,15 @@ def _rows(memory: dict) -> list[tuple[str, str, str, str]]:
 
 def duplicates(memory: dict | None = None) -> list[tuple[tuple, tuple]]:
     memory = mm.load_memory() if memory is None else memory
-    rows = _rows(memory)
     out = []
-    for i, a in enumerate(rows):
-        for b in rows[i + 1:]:
-            if a[0] != b[0]:
-                continue
-            if a[2].strip().lower() == b[2].strip().lower() or (
-                    _jac(f"{a[1]} {a[2]}", f"{b[1]} {b[2]}") >= 0.75 and len(_words(a[2])) >= 2):
-                out.append((a, b))
+    seen: dict[tuple, list] = {}        # only facts that share a category and a key word can match
+    for b in _rows(memory):
+        near = {}
+        for w in set(facts.tokens(b[1])):
+            for a in seen.setdefault((b[0], w), []):
+                near[a] = None
+            seen[(b[0], w)].append(b)
+        out += [(a, b) for a in near if facts.same_statement(a[0], a[1], a[2], b[1], b[2])]
     return out
 
 
@@ -89,19 +88,8 @@ def conflicts(memory: dict | None = None) -> list[tuple[tuple, tuple]]:
 
 def _past_date(text: str, today: dt.date) -> bool:
     """A wish like 'visit Japan in March 2025' whose date is behind us."""
-    t = text.lower()
-    m = re.search(r"\b(20\d\d)-(\d\d)-(\d\d)\b", t)
-    if m:
-        try:
-            return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))) < today
-        except ValueError:
-            return False
-    m = re.search(r"\b(" + "|".join(_MONTHS) + r")[a-z]*\.?\s+(20\d\d)\b", t)
-    if m:
-        y, mo = int(m.group(2)), _MONTHS[m.group(1)]
-        return (y, mo) < (today.year, today.month)
-    m = re.search(r"\b(?:in|by|before)\s+(20\d\d)\b", t)
-    return bool(m) and int(m.group(1)) < today.year
+    day = facts.last_date(text)
+    return bool(day) and day < today
 
 
 def stale(memory: dict | None = None, today: dt.date | None = None) -> list[tuple[str, str, str, str]]:
@@ -139,7 +127,12 @@ def question_of_the_day(today: dt.date | None = None) -> str | None:
         book = memory.setdefault(BOOK, {})
         if any(isinstance(e, dict) and e.get("value") == today.isoformat() for e in book.values()):
             return None
-        for cat, key, val, reason in stale(memory, today):
+        # Two facts that can't both be true come first: the older one is asked about.
+        doubts = []
+        for a, b in conflicts(memory):
+            old, new = sorted((a, b), key=lambda r: facts.stamp(memory[r[0]][r[1]]))
+            doubts.append((*old[:3], f"you later told me {mm._pretty(new[1]).lower()}: {new[2]}"))
+        for cat, key, val, reason in doubts + stale(memory, today):
             ref = f"{cat}/{key}"
             if ref in book:
                 continue
@@ -209,15 +202,20 @@ def outdated(query: str = "") -> str | None:
 
 
 def merge_duplicates() -> int:
-    """Remove the OLDER of each exact or near-exact duplicate pair. Returns how many went."""
+    """Fold the OLDER of each pair that says the same thing into the newer one, which keeps any
+    wording it didn't have. Returns how many went."""
     n = 0
     with mm._rmw_lock:
         memory = mm.load_memory()
         for a, b in duplicates(memory):
-            older = a if (a[3] or "") <= (b[3] or "") else b
-            if older[1] in (memory.get(older[0]) or {}):
-                del memory[older[0]][older[1]]
-                n += 1
+            box = memory[a[0]]
+            if a[1] not in box or b[1] not in box:
+                continue                          # one of them went with an earlier pair
+            old, new = sorted((a[1], b[1]), key=lambda k: facts.stamp(box[k]))
+            if isinstance(box[old], dict) and isinstance(box[new], dict):
+                box[new] = facts.merge_entries(None, box[new], box[old])
+            del box[old]
+            n += 1
         if n:
             mm.save_memory(memory)
     return n

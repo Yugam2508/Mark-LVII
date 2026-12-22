@@ -3,6 +3,8 @@ package app.jarvis.assistant
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * The tools Jarvis has when the phone is on its own: every phone ability the PC can use ([PhoneActions]), plus
@@ -17,7 +19,7 @@ object PhoneTools {
     private fun b(n: String, d: String, req: Boolean = true) = P(n, "BOOLEAN", d, req)
 
     private val TOOLS = listOf(
-        Tool("web_search", "Search the web for anything current or factual you are not sure of: news, weather, prices, opening hours, scores, people, places. Use it instead of guessing.", listOf(s("query", "What to find out, with the place and date if they matter"))),
+        Tool("web_search", "Search the web for anything current or factual you are not sure of: news, prices, opening hours, scores, people, places. Use it instead of guessing.", listOf(s("query", "What to find out, with the place and date if they matter"))),
         Tool("call", "Phone someone. The app asks the user to confirm first.", listOf(s("who", "Contact name or number"))),
         Tool("text", "Send an SMS. The app shows it and asks the user to confirm first.", listOf(s("who", "Contact name or number"), s("message", "The message, in the user's words"))),
         Tool("whatsapp", "Send a WhatsApp message. The app asks the user to confirm first.", listOf(s("who", "Contact name or number"), s("message", "The message, in the user's words"))),
@@ -30,8 +32,17 @@ object PhoneTools {
         Tool("dismiss_notification", "Clear a notification.", listOf(s("app", "The app", false), s("from", "Title or sender", false))),
         Tool("answer_call", "Answer the call that is ringing.", listOf()),
         Tool("decline_call", "Decline the call that is ringing.", listOf()),
-        Tool("alarm", "Set an alarm.", listOf(i("hour", "0-23"), i("minute", "0-59"), s("label", "What for", false))),
+        Tool("alarm", "Set an alarm that rings, within the next 24 hours. For another day, or to be reminded of something, use reminder_add.", listOf(i("hour", "0-23"), i("minute", "0-59"), s("label", "What for", false))),
         Tool("timer", "Start a countdown timer.", listOf(i("seconds", "Length in seconds"), s("label", "What for", false))),
+        Tool("reminder_add", "Remind the user of something: on any date, repeating, or on arriving at or leaving a place. Shown as a notification with a sound.", listOf(s("what", "What to remind them of"), s("date", "yyyy-MM-dd; leave out for today or for a place", false), s("time", "HH:mm, 24-hour; leave out for a place", false), s("repeat", "How often", false, *Reminders.REPEATS.toTypedArray()), s("place", "'arrive home' or 'leave work' instead of a time", false))),
+        Tool("reminders", "The reminders that are set.", listOf()),
+        Tool("reminder_remove", "Remove a reminder.", listOf(s("what", "Its words or its number"))),
+        Tool("calendar", "What is in the user's calendar.", listOf(s("date", "First day: yyyy-MM-dd, today, tomorrow or a weekday", false), i("days", "How many days, 1-31", false))),
+        Tool("calendar_add", "Put an event in the user's calendar. Tell them if it clashes with something.", listOf(s("title", "What it is"), s("date", "yyyy-MM-dd"), s("start", "HH:mm, 24-hour; leave out for all day", false), i("minutes", "Length, 60 if not said", false), s("place", "Where", false))),
+        Tool("weather", "The weather and rain for one of the next seven days, here or in a city.", listOf(s("date", "yyyy-MM-dd, today, tomorrow or a weekday", false), s("city", "Leave out for where the user is", false))),
+        Tool("my_day", "Everything about one day at once: calendar, weather, reminders and shopping. Pick out what matters when you answer.", listOf(s("date", "yyyy-MM-dd, today or tomorrow", false))),
+        Tool("shopping", "The user's shopping lists, shared with the PC.", listOf(s("action", "'off' when something was bought or isn't needed", true, "add", "off", "show"), s("items", "The items with amounts, separated by commas; 'all' with off empties the list", false), s("list", "Which list; groceries if not said", false))),
+        Tool("look_at_photo", "Look at a photo or screenshot on this phone and answer a question about it: read text, say what it shows, translate a sign.", listOf(s("question", "What to find out from it"), s("kind", "Which pictures", false, "camera", "screenshots", "any"), i("index", "1 for the newest, 2 for the one before", false))),
         Tool("open_app", "Open an app by name.", listOf(s("name", "The app's name"))),
         Tool("open_url", "Open a web page.", listOf(s("url", "A full https:// address"))),
         Tool("settings", "Open a settings page (Android doesn't let apps flip Wi-Fi or Bluetooth, so the user taps once there).", listOf(s("page", "Which page", true, "bluetooth", "wifi", "hotspot", "mobile data", "nfc", "sound", "display", "location", "battery", "airplane"))),
@@ -66,7 +77,8 @@ object PhoneTools {
         Tool("forget", "Delete something from memory when the user asks.", listOf(s("what", "What to forget"))),
         Tool("remember_place", "Remember the spot where the phone is now, e.g. where the car is parked.", listOf(s("name", "What to call it"))),
         Tool("find_place", "Where a remembered spot is, with a map link.", listOf(s("name", "What it was called"))),
-        Tool("leave_for_pc", "Leave something only the PC can do (files, PC apps, email, calendar, focus sessions). It runs when the PC is next reachable. Offer this; use it when the user agrees or asks.", listOf(s("command", "The request, complete in itself"))),
+        Tool("pc_conversation", "What was said between the user and you on their PC in the last half hour. Use it when they carry on with something you know nothing about, or ask where you were.", listOf()),
+        Tool("leave_for_pc", "Leave something only the PC can do (files, PC apps, email, focus sessions). It runs when the PC is next reachable. Offer this; use it when the user agrees or asks.", listOf(s("command", "The request, complete in itself"))),
     )
 
     val names: Set<String> = TOOLS.map { it.name }.toSet()
@@ -121,6 +133,19 @@ object PhoneTools {
             "remember_place" -> place(c, a.optString("name"))
             "find_place" -> PhoneMemory.use(c) { b -> b.recall("place " + a.optString("name"), 20).firstOrNull { it.key.startsWith("place_") && it.key.contains(key(a.optString("name"))) } }
                 ?.let { done("${it.value} (saved ${it.updated})") } ?: failed("No place saved by that name")
+            "reminder_add" -> remind(c, a)
+            "reminders" -> Reminders.all(c).let { l -> done(if (l.isEmpty()) "No reminders are set" else l.joinToString("\n") { "${it.id}. ${Reminders.say(it, LocalDate.now())}" }) }
+            "reminder_remove" -> Reminders.all(c).let { l -> Reminders.find(l, a.optString("what")) }.let { hit -> when {
+                hit.isEmpty() -> failed("No reminder matches that")
+                hit.size > 1 -> failed("Several match. Ask which, and use its number: " + hit.joinToString("; ") { "${it.id}. ${Reminders.say(it, LocalDate.now())}" })
+                else -> { Reminders.remove(c, hit); done("Removed: ${hit[0].what}") } } }
+            "calendar" -> calendar(c, a)
+            "calendar_add" -> calendarAdd(c, a)
+            "weather" -> weather(c, a.optString("date"), a.optString("city"))
+            "my_day" -> myDay(c, a.optString("date"))
+            "shopping" -> shopping(c, a)
+            "look_at_photo" -> look(c, a)
+            "pc_conversation" -> of(PhoneMemory.pcConversation(c))
             "leave_for_pc" -> { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
             in names -> of(PhoneActions.run(c, name, a))
             else -> failed("There is no tool called $name on the phone")
@@ -170,6 +195,97 @@ object PhoneTools {
         return when (names.size) { 0 -> Pick.None; 1 -> Pick.One(use[0].first, use[0].second); else -> Pick.Many(names) }
     }
 
+    // ── the day ──────────────────────────────────────────────────────────────
+
+    private fun remind(c: Context, a: JSONObject): JSONObject {
+        val what = a.optString("what").trim().ifEmpty { return failed("Remind them of what?") }
+        if (c.getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == false)
+            return failed("Reminders are notifications, and those are off for Jarvis. Allow Notifications: app menu, PROTOCOLS.")
+        if (a.optString("place").isNotBlank()) return of(TriggerEngine.remindAt(c, a.optString("place"), what))
+        val now = LocalDateTime.now()
+        val time = Days.time(a.optString("time")) ?: return failed("What time? Give it as HH:mm")
+        val day = Days.parse(a.optString("date"), now.toLocalDate()) ?: return failed("Give the date as yyyy-MM-dd")
+        val repeat = a.optString("repeat").ifBlank { "none" }
+        val asked = Reminders.Item(0, what, day.atTime(time), repeat)
+        val weekend = repeat == "weekdays" && day.dayOfWeek >= java.time.DayOfWeek.SATURDAY
+        val at = if (asked.at.isAfter(now) && !weekend) asked.at else Reminders.next(asked, now) ?: return failed("${Days.whole(asked.at, now.toLocalDate()).replaceFirstChar { it.uppercase() }} has already passed")
+        return done("Reminder set: " + Reminders.say(Reminders.add(c, what, at, repeat), now.toLocalDate()))
+    }
+
+    private fun calendar(c: Context, a: JSONObject): JSONObject {
+        if (!Agenda.allowed(c)) return failed(Agenda.ASK)
+        val today = LocalDate.now()
+        val from = Days.parse(a.optString("date"), today) ?: return failed("Give the date as yyyy-MM-dd")
+        val days = a.optInt("days", 1).coerceIn(1, 31)
+        return done(Agenda.say(Agenda.read(c, from, days), from, days, today))
+    }
+
+    private fun calendarAdd(c: Context, a: JSONObject): JSONObject {
+        if (!Agenda.allowed(c)) return failed(Agenda.ASK)
+        val title = a.optString("title").trim().ifEmpty { return failed("What is it called?") }
+        val today = LocalDate.now()
+        val day = Days.parse(a.optString("date").ifBlank { return failed("Which day?") }, today) ?: return failed("Give the date as yyyy-MM-dd")
+        val all = a.optString("start").isBlank()
+        val start = day.atTime(if (all) java.time.LocalTime.MIDNIGHT else Days.time(a.optString("start")) ?: return failed("Give the start as HH:mm"))
+        val e = Agenda.Event(title, start, if (all) start.plusDays(1) else start.plusMinutes(a.optInt("minutes", 60).coerceIn(5, 1440).toLong()), all, a.optString("place").trim())
+        val clash = Agenda.clashes(e, Agenda.read(c, day, 2))
+        val name = Agenda.add(c, e) ?: return failed("There is no calendar on this phone that Jarvis can write to")
+        return done("Added to $name: $title, " + (if (all) Days.day(day, today) + ", all day" else Days.whole(start, today)) +
+            if (clash.isEmpty()) "" else ". It overlaps with " + clash.joinToString(", ") { it.title })
+    }
+
+    private val sky by lazy { Hub.client.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
+
+    /** Where the weather is wanted: the city asked for, else where the phone is, else the home city. */
+    private fun weatherPlace(c: Context, city: String): Sky.Place? {
+        if (city.isBlank()) TriggerEngine.here(c)?.let { return Sky.Place("", it.first, it.second) }
+        val name = city.ifBlank { Prefs(c).homeCity }.ifBlank { PhoneMemory.use(c) { b -> b.all().firstOrNull { it.category == "identity" && it.key in setOf("city", "home_city", "location", "hometown") }?.value.orEmpty() } }
+        return if (name.isBlank()) null else Sky.find(sky, name.substringBefore(","))
+    }
+
+    private fun weather(c: Context, date: String, city: String): JSONObject = try {
+        val day = Days.parse(date, LocalDate.now()); val p = if (day == null) null else weatherPlace(c, city)
+        when {
+            day == null -> failed("Give the date as yyyy-MM-dd")
+            p == null -> failed(if (city.isBlank()) "The phone doesn't know where it is. Allow Location, or name a city." else "There is no place called $city")
+            else -> Sky.say(Sky.forecast(sky, p), day)?.let { done((if (p.name.isEmpty()) "" else "${p.name}. ") + it) } ?: failed("The forecast only covers the next seven days")
+        }
+    } catch (e: java.io.IOException) { failed("The weather service can't be reached") }
+
+    private fun myDay(c: Context, date: String): JSONObject {
+        val today = LocalDate.now()
+        val day = Days.parse(date, today) ?: return failed("Give the date as yyyy-MM-dd")
+        val out = ArrayList<String>()
+        out += if (!Agenda.allowed(c)) "The calendar isn't allowed yet: PROTOCOLS, \"Calendar\"." else {
+            // Today's finished events are no longer news.
+            val now = LocalDateTime.now()
+            Agenda.say(Agenda.read(c, day, 1).filter { it.allDay || it.end.isAfter(now) }, day, 1, today).let { if (day == today && it.startsWith("Nothing")) "Nothing more in the calendar today" else it }
+        }
+        val w = weather(c, day.toString(), "")
+        if (w.optString("status") == "done") out += w.optString("text")
+        Reminders.all(c).filter { it.at.toLocalDate() == day }.takeIf { it.isNotEmpty() }?.let { l -> out += "Reminders: " + l.joinToString("; ") { "${Days.clock(it.at.toLocalTime())} ${it.what}" } }
+        PhoneLists.use(c) { b -> b.lists.values.sumOf { it.size } }.let { if (it > 0) out += "$it ${if (it == 1) "thing" else "things"} to buy" }
+        return done(out.joinToString("\n"))
+    }
+
+    private fun shopping(c: Context, a: JSONObject): JSONObject {
+        val items = a.optString("items"); val list = a.optString("list")
+        val r = when (a.optString("action")) {
+            "add" -> PhoneLists.use(c, change = true) { it.add(items, list) }.let { l -> if (items.isBlank()) failed("Add what?") else done(if (l.isEmpty()) "That was on the list already" else "Added ${l.joinToString(", ")}") }
+            "off" -> PhoneLists.use(c, change = true) { it.off(items, list) }.let { l -> if (l.isEmpty()) failed("Not on the list, or more than one thing matches. " + PhoneLists.use(c) { it.say(list) }) else done("Took off ${l.joinToString(", ")}") }
+            else -> return done(PhoneLists.use(c) { it.say(list) })
+        }
+        Hub.shareMemory()
+        return r
+    }
+
+    private fun look(c: Context, a: JSONObject): JSONObject {
+        val kind = a.optString("kind").let { if (it == "any") "" else it }
+        val r = PhoneActions.run(c, "photo_send", JSONObject().put("kind", kind).put("index", a.optInt("index", 1)).put("size", 1600))
+        if (!r.ok) return failed(r.text)
+        return TextTalk.look(c, a.optString("question"), r.data?.optString("jpeg_b64").orEmpty())
+    }
+
     // ── infrared ─────────────────────────────────────────────────────────────
 
     private val IR_NAMES = mapOf("aircon" to "ac", "air_con" to "ac", "air_conditioner" to "ac", "air_conditioning" to "ac", "television" to "tv", "telly" to "tv")
@@ -182,7 +298,10 @@ object PhoneTools {
         val button = listOf(want, "temp_$want", "power").firstOrNull { buttons.has(it) && (it != "power" || want in setOf("on", "off", "power")) }
             ?: return failed("The $dev remote has no $want. It has: " + buttons.keys().asSequence().joinToString(", "))
         val r = PhoneActions.run(c, "ir_send", JSONObject().put("code", buttons.getString(button)).put("repeat", a.optInt("repeat", 1)))
-        if (r.ok && dev == "ac") { p.acOn = button != "off"; HudWidget.refresh(c) }
+        if (r.ok && dev == "ac") {
+            p.acOn = button != "off"; HudWidget.refresh(c)
+            Hub.sendRaw(HomePage.acSent(button, System.currentTimeMillis()), queue = true)   // the PC keeps the AC's state and its hours
+        }
         return if (r.ok) done("Sent ${button.removePrefix("temp_")} to the ${if (dev.length <= 3) dev.uppercase() else dev.replace('_', ' ')}" + if (button == "power" && want != "power") ". It is one power button, so it may have done the opposite" else "") else failed(r.text)
     }
 
@@ -194,6 +313,7 @@ object PhoneTools {
         val p = Prefs(c); val ir = p.irCodes
         (ir.optJSONObject(dev) ?: JSONObject().also { ir.put(dev, it) }).put(button, code)
         p.irCodes = ir
+        Hub.sendRaw(HomePage.irSaved(dev, button, code), queue = true)
         return done("Saved $button for the $dev")
     }
 

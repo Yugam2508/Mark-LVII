@@ -62,7 +62,24 @@ didn't and it goes into the next Mark.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
 - [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
 
-## 6. Offline and local models
+## 6. Jarvis speaking up at the right moment
+
+- [ ] During a long chat with Jarvis, let a new important email arrive. It must not cut in; it tells you about 20 seconds after you stop.
+- [ ] Join a call, let two things arrive, hang up. You get one summary, not two announcements.
+- [ ] After 23:00 nothing is spoken by itself, only cards. The next morning brings one summary.
+- [ ] Start a full-screen video or slideshow: news comes as a card. Jarvis's own window full screen doesn't silence it.
+- [ ] With both PCs on, sit at the laptop: the desktop's news is told on the laptop, and the phone stays silent.
+- [ ] "Why did you tell me that?", "stop telling me about X", "what did I miss?".
+
+## 7. The home page and one home on every device
+
+- [ ] Laptop and hub both updated and synced. "Open the home dashboard" on each shows the same AC; the laptop's says "Through the hub".
+- [ ] Home page → Add AC codes with your model's file. Try a few in the room, untick what the AC ignores, save.
+- [ ] "AC to 24" said to the laptop makes the AC beep through the phone, and the page shows 24° on both.
+- [ ] Phone app: SYSTEMS → Home hub → Open shows the page signed in. An AC press there updates the widget.
+- [ ] With the hub off, "AC off" said to the laptop still works while the phone is linked to the laptop.
+
+## 8. Offline and local models
 
 A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was tried; these need the PC.
 
@@ -77,4 +94,17 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - Screen recording and a few Windows settings are "unverified": Jarvis presses the key and says so rather than claiming success.
 - The Android app is checked for compile errors but has never been installed from here.
 - Marks LXII to CV were built in other sessions and are not listed here.
+- The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
+
+## Memory: facts that change
+
+Checked with a temporary memory and scripted conversations only, never with a real Gemini key or two real PCs.
+
+- [ ] Say "I've moved to <another city>", then "where do I live?" and "where did I live before?". Both should be right.
+- [ ] Mention somebody you told Jarvis about long ago ("I need a present for <name>"), then ask for an idea. The answer after
+      that should use what it knows about them.
+- [ ] "What do you remember about me?" starts with who you are, not with a random fact.
+- [ ] "Forget <a topic>" names what will go before it does. Something with a similar word (car / career) must not be on the list.
+- [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
+- [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".

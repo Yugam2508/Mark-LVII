@@ -214,7 +214,7 @@ def local_model() -> None:
     hw = ls.Hardware
     check("RTX 5070", ls.choose(hw(12.0, "RTX 5070", 32, 100)).model == "qwen3.5:9b")
     check("8 GB card", ls.choose(hw(8.0, "RTX 4060", 16, 100)).model == "qwen3.5:4b")
-    check("no card, 16 GB", ls.choose(hw(0, "", 15.8, 100)).model == "qwen3.5:4b")
+    check("no card, 16 GB", ls.choose(hw(0, "", 15.8, 100)).model == "qwen3.5:2b")
     check("a tiny shared Intel chip counts as no card", ls.choose(hw(0.1, "Intel UHD", 8, 100)).model == "qwen3.5:2b")
     check("too little of everything", ls.choose(hw(0, "", 3.9, 100)) is None)
     check("nvidia-smi", ls._parse_smi("12227, NVIDIA GeForce RTX 5070\n[N/A], x\n") == (11.9, "NVIDIA GeForce RTX 5070"))
@@ -402,6 +402,27 @@ async def notices() -> None:
         check("a local model gets the instruction", addons.tell("x", "say x"))
         await asyncio.sleep(0.05)
         check("as before", len(sent) == 1 and len(announced) == 2)
+
+        # Unprompted remarks (core/attention.py): given back when there is no pause, never said anyway.
+        lost = []
+
+        async def no_pause(*a, **k):
+            return False
+
+        async def pause(*a, **k):
+            return True
+        j._wait_quiet = no_pause
+        check("accepted while someone talks", j.say_unprompted("tell", "plain", lambda: lost.append(1)))
+        await asyncio.sleep(0.1)
+        check("not said over them, handed back", lost == [1] and len(sent) == 1 and len(announced) == 2)
+        j._wait_quiet = pause
+        j.say_unprompted("tell", "plain", lambda: lost.append(1))
+        await asyncio.sleep(0.05)
+        check("said at the pause", len(sent) == 2 and lost == [1])
+        j._offline_plan = offline.Plan(has_model=False)
+        j.say_unprompted("tell", "plain words", lambda: lost.append(1))
+        await asyncio.sleep(0.05)
+        check("offline: the plain words", announced[-1] == "plain words" and len(sent) == 2)
     finally:
         addons._player, addons._say, addons._assistant = saved
 

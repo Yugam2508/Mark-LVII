@@ -35,6 +35,7 @@ import json
 import re
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -76,6 +77,23 @@ def _stem(w: str) -> str:
 
 def _bucket(feature: str) -> int:
     return int.from_bytes(hashlib.blake2b(feature.encode(), digest_size=4).digest(), "little") % BUILTIN_DIM
+
+
+@lru_cache(maxsize=20000)
+def _builtin_sparse(text: str) -> tuple[np.ndarray, np.ndarray]:
+    """The few buckets a text fills. About 1 KB each, so the memory and the log stay in reach
+    between searches: hashing them again for every question took a third of a second."""
+    v = builtin_vector(text)
+    idx = np.flatnonzero(v)
+    return idx.astype(np.int32), v[idx]
+
+
+def _builtin_sims(query: str, docs: list[str]) -> np.ndarray:
+    q = builtin_vector(query)
+    rows = [_builtin_sparse(t) for t in docs]
+    owner = np.repeat(np.arange(len(rows)), [len(i) for i, _v in rows])
+    hits = q[np.concatenate([i for i, _v in rows])] * np.concatenate([v for _i, v in rows])
+    return np.bincount(owner, weights=hits, minlength=len(rows))
 
 
 def builtin_vector(text: str) -> np.ndarray:
@@ -280,12 +298,17 @@ def similarities(query: str, docs: list[str], max_new: int | None = None) -> np.
         if len(todo) > max_new:
             prefill(todo)
             eng = _BUILTIN
+    if eng is _BUILTIN:
+        return _rescale(_builtin_sims(query, docs), _floor(eng))
     q = vectors([query], eng)
     d = vectors(docs, eng)
     floor = _floor(eng)
     if q.shape[1] != d.shape[1]:                # engine fell back mid-call
         q, d, floor = _BUILTIN.embed([query]), _BUILTIN.embed(docs), _floor(_BUILTIN)
-    sims = (d @ q[0]).astype(float)
+    return _rescale((d @ q[0]).astype(float), floor)
+
+
+def _rescale(sims: np.ndarray, floor: float) -> np.ndarray:
     return np.clip((sims - floor) / (1.0 - floor), 0.0, 1.0)
 
 
@@ -307,6 +330,7 @@ def _floor(eng) -> float:
 
 def forget_texts(texts: list[str]) -> int:
     """Drop the cached vectors of these texts from every engine's cache (forget on request)."""
+    _builtin_sparse.cache_clear()
     hashes = {_h(t) for t in texts}
     dropped = 0
     names = {p.stem for p in CACHE_DIR.glob("*.npz")} if CACHE_DIR.exists() else set()

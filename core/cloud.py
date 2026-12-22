@@ -115,7 +115,7 @@ MANIFEST = (
     "core/routines/__init__.py", "core/routines/desktop.py", "core/routines/engine.py",
     "core/routines/rules.py",
     "agents/general.md", "agents/researcher.md",
-    "memory/__init__.py", "memory/config_manager.py", "memory/memory_manager.py",
+    "memory/__init__.py", "memory/config_manager.py", "memory/facts.py", "memory/memory_manager.py",
     "actions/background_monitor.py", "actions/file_processor.py",
     "actions/system_monitor.py", "actions/web_search.py",
     "plugins/__init__.py",

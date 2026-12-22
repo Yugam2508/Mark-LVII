@@ -47,11 +47,11 @@ class FirstWords {
         const val PRE = 50
 
         /** Commands that show for themselves that they were done. What needs a spoken answer is left to Gemini's voice. */
-        private val SILENT = setOf("flashlight", "dnd", "ringer", "volume", "media", "remote", "open_app", "lock", "screenshot", "timer", "alarm")
+        private val SILENT = setOf("flashlight", "dnd", "ringer", "volume", "media", "remote", "open_app", "lock", "screenshot", "timer", "alarm", "reminder_add")
 
-        fun command(text: String): CommandRules.Hit? = CommandRules.onPhone(text)?.takeIf { it.tool in SILENT }
+        fun command(text: String): CommandRules.Hit? = CommandRules.onPhone(text)?.takeIf { it.tool in SILENT || (it.tool == "shopping" && it.args.optString("action") == "add") }
 
-        private val STARTS = ("set start turn switch put volume sound raise increase lower reduce decrease mute play pause resume next previous last skip go take " +
+        private val STARTS = ("set add start turn switch put volume sound raise increase lower reduce decrease mute play pause resume next previous last skip go take " +
             "screenshot lock timer alarm a an wake remind open launch torch flashlight flash dnd do ac air aircon the my phone silent vibrate change make").split(" ").toSet()
 
         /** False once the opening words show that no rule can fit, so there is nothing to wait for. */

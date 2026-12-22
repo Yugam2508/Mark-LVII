@@ -4,13 +4,17 @@ core/phone_brain.py — what this PC and a phone that can answer by itself tell 
 The phone app talks to Gemini on its own while no PC is reachable (android/, Solo.kt). Each time its link
 comes up, and whenever it learns something while linked, it sends:
 
-    {"type": "phone_memory", "changes": [{"id", "op": "set"|"del", "cat", "key", "value"}], "last": id,
+    {"type": "phone_memory", "changes": [{"id", "op": "set"|"del", "cat", "key", "value", "updated", "at"}], "last": id,
      "turns": [{"who": "user"|"jarvis", "text"}]}
 
 and exchange() answers with this PC's memory now ("memory"), how far it has heard the phone ("ack", "turns"),
 the voice in use, and the IR remote codes, so the phone knows the same things and can run the same remotes.
+A change carries the time it was made, so one from days ago doesn't undo what this PC heard since (memory/facts.py).
 API keys are never part of the answer. A change may arrive twice (the answer was lost); applying it again
 changes nothing.
+
+The shopping lists travel the same way ("list_changes", "list_last" there, "lists", "list_ack" back;
+plugins/shopping_list.py keeps them), and "city" tells the phone where the weather is for.
 
 The turns go into the conversation log and are left as a hand-off (core/handoff.py), so "where were we?" works here.
 """
@@ -34,7 +38,8 @@ def _apply(changes) -> int:
             mm.forget(key, cat)
             done += 1
         elif str(c.get("value") or "").strip():
-            mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone"}}})
+            mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone",
+                                          "updated": c.get("updated"), "at": c.get("at")}}})
             done += 1
     return done
 
@@ -69,6 +74,29 @@ def _ir() -> dict:
     return out
 
 
+def _lists(data: dict) -> dict:
+    """Take in the shopping changes and answer with what is still to buy. Nothing at all when the lists can't be
+    read or saved: the phone then keeps its changes for the next time."""
+    try:
+        from plugins import shopping_list
+        shopping_list.from_phone(data.get("list_changes"))
+        out = {"lists": shopping_list.still_to_buy()}
+        if isinstance(data.get("list_last"), int):
+            out["list_ack"] = data["list_last"]
+        return out
+    except Exception as e:
+        print(f"[Phone] shopping lists not shared: {type(e).__name__}: {e}")
+        return {}
+
+
+def _city() -> str:
+    try:
+        from core import weather
+        return weather.home_city()
+    except Exception:
+        return ""
+
+
 def exchange(data: dict) -> dict:
     """Take in what the phone learned and answer with what this PC knows."""
     _apply(data.get("changes"))
@@ -84,4 +112,4 @@ def exchange(data: dict) -> dict:
     except Exception:
         voice = ""
     return {"type": "phone_memory", "ack": ack, "turns": turns, "voice": voice, "ir": _ir(),
-            "memory": {c: memory.get(c) or {} for c in SHARED}}
+            "memory": {c: memory.get(c) or {} for c in SHARED}, "city": _city(), **_lists(data)}

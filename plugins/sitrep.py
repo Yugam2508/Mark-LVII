@@ -114,8 +114,7 @@ def src_inbox() -> list[tuple[int, str, str]]:
 
 def src_missed() -> list[tuple[int, str, str]]:
     from core import addons
-    with addons._lock:
-        missed = list(addons._missed)
+    missed = addons.missed()
     if not missed:
         return []
     return [(1, "MISSED", f"{len(missed)} notice{'s' if len(missed) != 1 else ''} while you were away — "
