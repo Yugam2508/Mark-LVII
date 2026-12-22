@@ -56,6 +56,14 @@ def _passphrase() -> str:
     return ""
 
 
+def _must_seal() -> bool:
+    try:
+        from plugins import device_sync
+        return bool(device_sync._passphrase())
+    except Exception:
+        return False
+
+
 def publish(turns: list[str], folder: Path | None = None, name: str | None = None,
             passphrase: str | None = None) -> bool:
     folder = folder or _folder()
@@ -68,6 +76,8 @@ def publish(turns: list[str], folder: Path | None = None, name: str | None = Non
         body = {"device": name or device_name(), "at": time.time()}
         kept = [t[:500] for t in turns[-KEEP_TURNS:]]
         pw = _passphrase() if passphrase is None else passphrase
+        if not pw and passphrase is None and _must_seal():
+            return False                      # a passphrase is set but nothing can encrypt with it
         if pw:
             from core import vault
             body["sealed"] = vault.seal(kept, pw)
