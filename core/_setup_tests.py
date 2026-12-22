@@ -169,6 +169,30 @@ def test_private_env() -> None:
 
 # ── bringing Jarvis over ─────────────────────────────────────────────────────
 
+def test_quick_replies() -> None:
+    print("faster-whisper")
+    import contextlib
+    import io
+    import subprocess
+    from unittest import mock
+
+    import setup
+    asked: list[list[str]] = []
+
+    def run(args, **_):
+        asked.append(args)
+        if "faster-whisper" in args:
+            raise subprocess.CalledProcessError(1, args)
+
+    out = io.StringIO()
+    with mock.patch.object(setup.subprocess, "run", run), mock.patch.object(setup, "_wait_until_closed"), \
+            mock.patch.object(setup, "_checklist"), contextlib.redirect_stdout(out):
+        setup.main()
+    check("setup installs it", any("faster-whisper" in a for a in asked))
+    check("a failed install doesn't stop the rest", any("playwright" in a for a in asked[-1:]) and "Setup complete" in out.getvalue())
+    check("and is said at the end", "faster-whisper did not install" in out.getvalue().split("Setup complete")[1])
+
+
 def test_join() -> None:
     print("joining from another PC")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
@@ -357,7 +381,7 @@ def test_checklist() -> None:
 
 
 if __name__ == "__main__":
-    for t in (test_installer, test_private_env, test_join, test_abilities, test_cards, test_checklist):
+    for t in (test_installer, test_private_env, test_quick_replies, test_join, test_abilities, test_cards, test_checklist):
         try:
             t()
         except Exception as e:

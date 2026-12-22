@@ -66,8 +66,9 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("WhatsApp Mum at 6pm: …", "send_later"), ("any messages?", "phone_messages"),
         ("~reply to him: on my way", "phone_messages"), ("find my phone", "phone_control"),
         ("set an alarm for 7 on my phone", "phone_control"), ("flashlight on", "phone_control"),
-        ("send this to my phone", "phone_alerts"), ("how much have I used my phone today?", "phone_vitals"),
-        ("is my phone connected?", "hub"),
+        ("send this to my phone", "phone_alerts"), ("send my last download to my phone", "phone_files"),
+        ("open what I just sent", "phone_files"), ("get my last three photos off my phone", "phone_files"), ("how much have I used my phone today?", "phone_vitals"),
+        ("is my phone connected?", "hub"), ("carry on on my phone", "conversation"),
     ]),
     ("MUSIC & VIDEO", [
         ("play my liked songs", "spotify_control"), ("what song is this?", "media_sessions"),
@@ -76,7 +77,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("HOME", [
         ("AC on", "aircon"), ("set the AC to 24", "aircon"), ("~every weeknight at 22:30 set the AC to 25", "ac_comfort"),
-        ("TV power", "ir_remote"), ("turn off the lights", "home_assistant"), ("goodnight", "home_routines"),
+        ("open the home dashboard", "hub"), ("TV power", "ir_remote"), ("turn off the lights", "home_assistant"), ("goodnight", "home_routines"),
         ("I'm leaving", "home_routines"), ("save this as movie night", "home_scenes"),
         ("is everything OK at home?", "home_health"), ("watch the house", "home_watch"),
         ("what's using the most power?", "home_energy"),
@@ -125,6 +126,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("RESEARCH & PAPERS", [
         ("do a literature review on…", "lit_review"), ("find papers on…", "paper_finder"), ("what's my research brief?", "arxiv_watch"),
+        ("when's the next CPI?", "markets"), ("remind me before the next jobs report", "deadline_radar"),
         ("who cites number 2?", "paper_finder"), ("watch arXiv for…", "arxiv_watch"),
         ("check the references in my draft", "reference_check"), ("cite it in APA", "citations"),
         ("log a run: …", "lab_notebook"), ("check my LaTeX paper", "latex_doctor"),

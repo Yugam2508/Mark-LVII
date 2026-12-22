@@ -377,6 +377,23 @@ def judge(text: str, speaker: Optional[str] = None) -> Decision:
         return Decision(True, 0.5, f"addressee error: {e}")
 
 
+def firmly_not(text: str, speaker: Optional[str] = None) -> str:
+    """Why this is clearly NOT for JARVIS, or "" when it is, or might be.
+
+    For the live engine, where the model has already heard the words and the only
+    thing left to decide is whether its answer may be spoken and its tools run. In
+    smart mode only strong evidence counts: someone else's voice, "I'm talking to
+    someone", or a call with nothing in the words that sounds like a request."""
+    try:
+        mode = settings()["mode"]
+        d = judge(text, speaker)
+        if d.addressed or (mode != "strict" and d.score > 0.2):
+            return ""
+        return d.reason or "not addressed"
+    except Exception:
+        return ""
+
+
 # ── upstream gate for the live (Gemini) engine ───────────────────────────────
 def should_gate_mic(cfg: Optional[dict] = None) -> tuple[bool, str]:
     """True when the mic should NOT be streamed to the model at all.

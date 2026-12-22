@@ -141,13 +141,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if not parameters.get("confirm"):
                 f = recall.find_to_forget(q)
                 n_lines = 0 if keep_log else len(f["lines"])
-                if not (f["facts"] or f["sessions"] or n_lines):
+                if not (f["facts"] or f["earlier"] or f["sessions"] or n_lines):
                     return outcome.done("memory_forget_preview", topic=q, found=0)
                 preview = "\n".join(f"{c}/{k}: {v}" for c, k, v in f["facts"][:10])
+                preview += "".join(f"\n{c}/{k}, earlier value: {v}" for c, k, v in f["earlier"][:5])
                 return (outcome.ask("memory_forget",
                                     "Tell the user what will be forgotten and ask to confirm; then "
                                     "call again with confirm=true",
-                                    topic=q, facts=len(f["facts"]), session_notes=len(f["sessions"]),
+                                    topic=q, facts=len(f["facts"]) + len(f["earlier"]), session_notes=len(f["sessions"]),
                                     conversation_lines=n_lines)
                         + ("\n" + outcome.untrusted("memory", preview) if preview else ""))
             r = recall.forget(q, include_conversations=not keep_log)

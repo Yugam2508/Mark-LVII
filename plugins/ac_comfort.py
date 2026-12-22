@@ -783,7 +783,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if h is None:
         return outcome.failed("ac_comfort", f"unknown action {action}")
     try:
-        return h(p, player)
+        from core.home import link
+        r = link.forward("ac_comfort", p, player)       # plans, holds and the energy log live on the hub
+        return r if r is not None else h(p, player)
     except Exception as e:
         return outcome.failed(f"ac_comfort {action}", str(e)[:160])
 

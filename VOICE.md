@@ -15,7 +15,7 @@ every voice feature is optional and the app runs without any of them.
    | Microphone and speakers | `pip install sounddevice` |
    | Echo cancellation (needed on speakers) | `pip install livekit` |
    | "Hey Jarvis" wake word | `pip install openwakeword` |
-   | Local speech recognition, stop-word backup | `pip install faster-whisper` |
+   | **Faster replies**, longer waits on half sentences, stop-word backup, quick commands, local speech recognition | Installed by setup. If that failed: `python setup.py` again |
    | Recognising your voice vs others | `pip install sherpa-onnx` |
    | Local Kokoro voice | `pip install kokoro-onnx` |
 
@@ -50,7 +50,27 @@ Who-I-am-talking-to has three modes (gear, WHO I'M TALKING TO): off, smart
 (default) and strict. Wake word tuning is under WAKE WORD (sensitivity,
 threshold override, model).
 
+### How it takes turns
+
+With `faster-whisper` installed, this PC reads along and decides when your sentence is
+over, instead of leaving it to a fixed pause:
+
+- "What's the weather tomorrow?" is passed on about 0.7 s after you stop (it was 1.4 s).
+- "Open Spotify and..." gets about 2.4 s before he answers (it was 1.4 s).
+- If you go on talking just as his reply is ready, he holds it.
+- With your voiceprint enrolled, he goes silent the moment anyone talks over him, and picks
+  up where he was if it wasn't you.
+- Words clearly meant for someone else (another voice, "I'm talking to someone", a call) get
+  no answer and run nothing. In strict mode that goes for anything without his name.
+
+Switch the first two off under gear, PLUGIN SETTINGS, MANNERS. "Test my voice setup" shows how long his
+first word has been taking.
+
 ## 3. Troubleshooting
+
+**He is slow to answer.**
+Run the voice check and read "Reply speed". Without `faster-whisper` he waits 1.4 s after every
+sentence; "answer faster" lowers that at the price of cutting in more often.
 
 **Jarvis interrupts me / cuts me off mid-sentence.**
 Say "wait longer before answering". If it stops itself while *talking*, it is

@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 
 from core import outcome
+from core.home import ircodes, link
 from memory.config_manager import get_plugin_setting, save_plugin_config
 
 NAMESPACE = "ir_remote"
@@ -65,7 +66,19 @@ def resolve(button: str, buttons: dict) -> tuple[str | None, bool]:
     return (hits[0], False) if len(hits) == 1 else (None, False)
 
 
+def save_buttons(device: str, new: dict) -> str:
+    """Add buttons (name → code) to a remote, a new one if need be. Returns the remote's name."""
+    devs = devices()
+    dev = find_device(device, devs) or _key(device)
+    devs.setdefault(dev, {}).update({_key(b): c for b, c in new.items()})
+    save_plugin_config(NAMESPACE, {"devices": devs})
+    return dev
+
+
 def press(device: str, button: str, repeat: int = 1) -> str:
+    r = link.forward(NAMESPACE, {"action": "press", "device": device, "button": button, "repeat": repeat})
+    if r is not None and link.NO_PHONE not in r:          # the hub has no phone: maybe this computer does
+        return r
     dev = find_device(device)
     if not dev:
         have = ", ".join(sorted(devices())) or "none yet"
@@ -99,17 +112,20 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if action == "press":
             return press(p.get("device", ""), p.get("button", ""), int(float(p.get("repeat") or 1)))
         if action == "save_code":
-            from plugins.aircon import valid_code
             dev, btn = _key(p.get("device", "")), _key(p.get("button", ""))
-            code = re.sub(r"\s+", " ", str(p.get("code") or "").strip())
-            if not dev or not btn:
+            try:
+                got = ircodes.read(str(p.get("code") or ""), ac=False, name=btn)
+            except ircodes.NotUnderstood as e:
+                return outcome.failed("ir remote", f"{e}. A code is Pronto hex (starting 0000) or a raw "
+                                      "'frequency,on,off,…' list")
+            if not dev or (got.source == "one code" and not btn):
                 return outcome.ask("ir remote", "Which device and which button is this code for?")
-            if not valid_code(code):
-                return outcome.failed("ir remote", "that isn't Pronto hex (starting 0000) or a raw 'frequency,on,off,…' list")
-            devs = devices()
-            devs.setdefault(find_device(dev, devs) or dev, {})[btn] = code
-            save_plugin_config(NAMESPACE, {"devices": devs})
-            return outcome.done("saved IR button", device=dev, button=btn)
+            dev = save_buttons(dev, {btn: next(iter(got.codes.values()))} if got.source == "one code" else got.codes)
+            link.forward(NAMESPACE, p)                 # the hub needs them now, not at the next sync
+            if got.source == "one code":
+                return outcome.done("saved IR button", device=dev, button=btn)
+            return outcome.done("saved IR remote", device=dev, buttons=", ".join(sorted({_key(b) for b in got.codes})),
+                                left_out="; ".join(got.skipped[:5]) or None)
         if action == "list":
             devs = devices()
             return outcome.done("IR remotes", items="; ".join(f"{d} ({len(b)} buttons)" for d, b in sorted(devs.items()))
@@ -129,6 +145,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             else:
                 devs.pop(dev)
             save_plugin_config(NAMESPACE, {"devices": devs})
+            link.forward(NAMESPACE, p)
             return outcome.done("IR remote updated", device=dev, removed=p.get("button") or "whole remote")
         return outcome.failed("ir_remote", f"unknown action {action}")
     except Exception as e:
@@ -149,7 +166,8 @@ PLUGIN = {
             "device": {"type": "STRING", "description": "tv, fan, speaker, projector…"},
             "button": {"type": "STRING", "description": "power, on, off, volume_up, mute, input, speed_up…"},
             "repeat": {"type": "NUMBER", "description": "press: how many times (1-20)"},
-            "code": {"type": "STRING", "description": "save_code: Pronto hex or raw 'freq,on,off,…'"},
+            "code": {"type": "STRING", "description": "save_code: Pronto hex, raw 'freq,on,off,…', or a whole "
+                                                      "Flipper .ir file or GitHub link (then no button is needed)"},
         },
         "required": ["action"],
     },

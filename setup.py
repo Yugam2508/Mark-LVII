@@ -4,7 +4,8 @@ Jarvis — setup. Run it once after downloading, and again after a `git pull`.
 Installs the Python dependencies for THIS operating system only: the OS-specific
 packages in requirements.txt carry `sys_platform` markers, so a macOS or Linux
 user never pulls Windows-only libraries (and vice-versa). Then it fetches the
-Playwright browsers needed for web automation (current-OS builds only).
+Playwright browsers needed for web automation (current-OS builds only) and
+faster-whisper, which lets Jarvis hear on this PC that you have finished speaking.
 
 `python setup.py --check` only prints the setup checklist (core/doctor.py): what is
 done on this computer and the one command or click that does each thing left.
@@ -70,6 +71,17 @@ def _install_packages() -> None:
         sys.exit(1)
 
 
+def _install_quick_replies() -> bool:
+    """faster-whisper (core/voice_rules.py). Not in requirements.txt, because Jarvis works without
+    it and a PC where it can't be installed must still get everything else."""
+    try:
+        _run("Installing local speech recognition, for faster spoken replies…",
+             [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "faster-whisper"])
+        return True
+    except (subprocess.CalledProcessError, OSError):
+        return False
+
+
 def _check_python() -> None:
     """Fail immediately and clearly rather than deep inside a pip resolver.
 
@@ -115,6 +127,7 @@ def main() -> None:
 
     # requirements.txt filters OS-specific extras by itself via pip markers.
     _install_packages()
+    quick_replies = _install_quick_replies()
 
     # Chromium covers Chrome/Edge/Opera/Brave/Vivaldi; Firefox for Firefox.
     # (Safari automation additionally needs: python -m playwright install webkit)
@@ -161,6 +174,9 @@ def main() -> None:
         )
 
     print(f"\n✅ Setup complete: {_mark()}")
+    if not quick_replies:
+        print("⚠️  faster-whisper did not install (the reason is above). Everything works, but spoken")
+        print("    replies start about half a second later. To try again, run this same command.")
     if not _has_key():
         print("   Start it with:  python main.py")
         print("   The first screen brings everything over from your other PC, or takes a free Gemini key.")

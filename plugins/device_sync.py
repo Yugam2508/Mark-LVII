@@ -71,7 +71,7 @@ import time
 from pathlib import Path
 
 from core import outcome, vault
-from memory import config_manager, memory_manager
+from memory import config_manager, facts, memory_manager
 from memory.config_manager import BASE_DIR, CONFIG_DIR, get_plugin_setting
 
 NAMESPACE = "device_sync"
@@ -252,7 +252,21 @@ def _unflatten(flat: dict[tuple[str, str], object], categories: set[str]) -> dic
 
 def merge(base: dict, ours: dict, theirs: dict) -> tuple[dict, int, int]:
     """Three-way merge of two memory stores. Returns (merged, taken_in, sent_out)."""
-    flat, taken_in, sent_out = merge_flat(_flatten(base), _flatten(ours), _flatten(theirs))
+    b, o, t = _flatten(base), _flatten(ours), _flatten(theirs)
+    flat, taken_in, sent_out = merge_flat(b, o, t)
+    # A fact both computers touched since they last agreed. "Ours" would let a laptop that was
+    # off all week put its old value back, so for facts the newer one counts, the other stays in
+    # its history, and a fact deleted there isn't revived by having been said again here.
+    for k in set(b) | (set(o) & set(t)):
+        bv, ov, tv = b.get(k), o.get(k), t.get(k)
+        if k[0] not in facts.CATEGORIES or ov == tv or ov == bv or tv == bv:
+            continue
+        if ov is None or tv is None:
+            if facts.value_of(ov or tv) == facts.value_of(bv):
+                flat.pop(k, None)
+            continue
+        flat[k] = facts.merge_entries(bv, ov, tv)
+        facts.drop_forgotten(flat[k], k[1], {h for c, h in flat if c == memory_manager.FORGOTTEN})
     cats = {c for (c, _) in flat} | set(ours) | set(theirs)
     return _unflatten(flat, cats), taken_in, sent_out
 
