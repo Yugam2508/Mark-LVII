@@ -1,0 +1,71 @@
+# Not yet tested on real hardware
+
+Everything from Mark LX and Mark LXI was checked only in a Linux container with fakes: unit tests, a compile
+of the Android app, and screenshots of the interface drawn offscreen. **None of it has been run on the real
+PC, the real phone or the real WhatsApp / Spotify / Notion accounts.** This page is the list of what still
+needs a real try, in the order that matters most. Tick a line when it worked; write what happened when it
+didn't and it goes into the next Mark.
+
+`TESTING.md` has the longer step-by-step version (sections 7b to 7k).
+
+## 1. First: the things that went wrong before
+
+- [ ] **Saving.** "Remember that my locker code is 1234", then "what's my locker code?". It must not say "saved" unless it was.
+- [ ] **Screenshot.** "Take a screenshot" saves a file in Pictures\Screenshots and says where. It must not open the snipping overlay.
+- [ ] **Notion.** "Add a long note to Notion" (more than 100 lines). It reports how many blocks it wrote; open the page and count.
+- [ ] **Deep thinking.** Ordinary questions are answered by the normal model. "Think harder about X" uses the stronger one.
+- [ ] **API trouble.** With a wrong key or no internet the screen shows why ("Jarvis can't connect" plus the reason). "Run diagnostics" checks the key.
+- [ ] **Forgetting.** Talk for a while, close and reopen Jarvis, ask what you were talking about. "Search my conversations for X" finds it.
+
+## 2. PC
+
+- [ ] Bluetooth: "turn bluetooth on / off", "what's paired".
+- [ ] "Install VLC" / "uninstall VLC" (winget, asks first). "Run `dir` in Downloads". A dangerous command must ask first.
+- [ ] "Organise my Downloads", then "undo the organise". Nothing recent or half-downloaded may move.
+- [ ] "Open example.com". "Shut down in 10 minutes" then "cancel the shutdown". "Clean my temp files".
+- [ ] "Record my screen" (Win+Alt+R, reported as unverified on purpose).
+- [ ] Spotify: "play my liked songs", "play my playlist X". A Jam is not possible and it should say so.
+- [ ] WhatsApp on the PC: "WhatsApp Mum I'm late" (desktop app, else web). It presses Enter only if WhatsApp is in front.
+- [ ] Lecture notes / dictation: start, talk, say "stop taking notes". The file must exist on disk. It stops by itself after 4 minutes of silence.
+- [ ] Windows: "switch to Chrome", "snap this left", "move this to my other screen", "show the desktop", "close Notepad", "what windows are open".
+- [ ] Clipboard history ("what did I copy earlier"), "what's my day like" (calendar + to-dos + weather), the interpreter, screen time.
+- [ ] Weather: "what's the weather" (say your home city once), "will it rain", the rain alert, and the weather line in the morning briefing.
+- [ ] Battery alerts on the laptop at 20% and 10%.
+- [ ] PC care: wifi, updates, recycle bin, speed test, startup apps, battery, IP, power plan, eject.
+- [ ] Protocols, "what's running?" and "stop everything", display control (brightness, night light, screens).
+- [ ] Backups: "back up Jarvis", then check `OneDrive\JARVIS Backups`. Restore asks first. Check it sits well beside device sync.
+- [ ] Tray: the Quick menu, the Ctrl+Alt+S and Ctrl+Alt+M summon keys, the wake word toggle.
+- [ ] Interface: boot sequence, globe, readouts (CPU / MEM / NET / GPU / PHN), beams to cards, tilt with the mouse.
+- [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
+
+## 3. Phone (OnePlus 13), after installing the app
+
+- [ ] ⋮ → Permissions & setup: every line can be fixed with one tap and turns to a tick.
+- [ ] Notification access on, Accessibility on, Jarvis set as assistant, battery set to unrestricted.
+- [ ] "Hey Jarvis" with the app open, then the whole conversation by voice. Tapping the orb wakes it; long-press sleeps it.
+- [ ] Talking over Jarvis stops it (interrupt). With "talk over Jarvis" off it must not hear itself.
+- [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
+- [ ] Widget, quick-settings tile, and Share → Jarvis from another app.
+- [ ] Confirmation cards: answer one on the phone (only when away from the desk or the phone is the mic).
+- [ ] Calls and texts by name, "where's my phone", "find my phone", contacts.
+- [ ] Open an app / site; settings toggles (bluetooth, wifi, hotspot, data, NFC); volume; flashlight; timer; alarm; do not disturb; ringer.
+- [ ] Read WhatsApp messages out, reply (asks first), dismiss. Incoming calls announced; answer / decline.
+- [ ] "What did Mum text me?" and "did anyone call?".
+- [ ] Accessibility control: "read my screen", "scroll down", "tap Send", "type hello", "go back", "go home", screenshot, lock. Risky taps (pay, delete, send) must ask first.
+- [ ] Remember and find places ("this is my gym", "navigate to my gym").
+- [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
+
+## 5. Mark XCVII: a new PC finds your other copies
+
+- [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button shows the setup checklist.
+- [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
+- [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
+
+## 4. Known gaps, so nobody is surprised
+
+- A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
+- Screen recording and a few Windows settings are "unverified": Jarvis presses the key and says so rather than claiming success.
+- The Android app is checked for compile errors but has never been installed from here.
+- Marks LXII to XCVI were built in other sessions and are not listed here.
+- Mark XCVII (new PC finds your other copies) is only tested with fake folders; see section 5.

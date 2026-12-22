@@ -26,12 +26,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 96                      # <- the only number to change at each update
+MARK_NUMBER = 97                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "XCVII", "date": "2026-12-22", "items": [
+        "A new PC says what it can already see of you: the setup checklist now lists a OneDrive sync folder or daily "
+        "backups from your other PC and the exact step to use them, instead of only \"sync is off\"",
+        "On a PC that doesn't know you yet, Get started opens with \"Bring over what Jarvis knows\"",
+        "An unreadable memory file is never taken for an empty one, so it can't invite an overwrite",
+    ]},
     {"version": "XCVI", "date": "2026-12-22", "items": [
         "Offline mode: when the internet goes, Jarvis says so and keeps working on this PC instead of retrying "
         "forever, then switches back by himself when it returns",
