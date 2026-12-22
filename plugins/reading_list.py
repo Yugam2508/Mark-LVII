@@ -7,6 +7,10 @@ plugins/reading_list.py — things to read, watch, listen to or play later.
     "What's on my watch list?"                    action=list kind=watch
     "Pick something for me to watch tonight"      action=pick kind=watch
     "I've watched Dune" / "done with the second one"  action=done query=Dune | number=2
+    "I've read it, the proof is the good part"       action=done query=it note="the proof is the good part"
+
+A paper on the list is the same paper everywhere: after "what's on my reading list?", paper_finder can
+summarise number 2, and marking one done here records it as read there, with what you said about it.
 
 Kept as a Google Tasks list called "Reading & Watching" — so it is on your phone
 in the Google Tasks app, and both PCs share it. Links are stored in the notes,
@@ -28,7 +32,6 @@ NAMESPACE = "reading_list"
 LIST_NAME = "Reading & Watching"
 KINDS = ("read", "watch", "listen", "play")
 TAG = {"read": "📖", "watch": "🎬", "listen": "🎧", "play": "🎮"}
-_last: list[dict] = []
 _lock = threading.Lock()
 
 
@@ -110,15 +113,17 @@ def items(kind: str | None = None) -> list[dict]:
     return [i for i in out if not kind or i["kind"] == kind]
 
 
-def add(item: str, kind: str | None = None, note: str = "") -> dict:
+def add(item: str, kind: str | None = None, note: str = "", link: str = "") -> dict:
     item = item.strip()
-    link = item if item.startswith(("http://", "https://")) else ""
     k = _kind_for(item, kind)
-    title = _title_for(link) if link else item
+    title = item
+    if item.startswith(("http://", "https://")):
+        link, title = item, _title_for(item)
     svc = _tasks()
     if svc is None:
         with _lock, _md_path().open("a", encoding="utf-8") as f:
-            f.write(f"- [ ] {TAG[k]} {title}" + (f" <{link}>" if link else "") + "\n")
+            f.write(f"- [ ] {TAG[k]} {title}" + (f" <{link}>" if link else "") + "\n"
+                    + (f"  - {' '.join(note.split())}\n" if note else ""))
     else:
         svc.tasks().insert(tasklist=_list_id(svc), body={
             "title": f"{TAG[k]} {title}", "notes": "\n".join(x for x in (link, note) if x)}).execute()
@@ -149,13 +154,65 @@ def pick_one(kind: str | None = None) -> str:
     return f"{TAG[e['kind']]} {e['title']}"
 
 
+# ── the same list for the paper tools ─────────────────────────────────────────
+
+def _remember_shown(pool: list[dict]) -> None:
+    """What is on screen is what numbers refer to from now on, here and in paper_finder."""
+    from plugins import _life_store as store, _paper_notes as notes, paper_finder as pf
+    data = store.load(pf.FILE, pf.EMPTY)
+    pf.set_last([(notes.of_entry(e, data) if e["kind"] == "read" else None)
+                 or {"title": e["title"], "not_paper": True} for e in pool], "reading list")
+
+
+def _find(pool: list[dict], ref: str, may_be_paper: bool) -> tuple[dict | None, dict | None]:
+    """(the list entry, the paper) that a number, "it" or some words mean. Either can be None."""
+    from plugins import _life_store as store, _paper_notes as notes, paper_finder as pf
+    data = store.load(pf.FILE, pf.EMPTY)
+    entry = paper = None
+    if pf.spoken_ref(ref):
+        shown = next(iter(pf.pick(data, ref)), None)
+        if shown is None:
+            n = pf.spoken_ref(ref)                          # nothing was shown yet: count down the list itself
+            entry = pool[int(n) - 1] if n.isdigit() and not data["last"] and 0 < int(n) <= len(pool) else None
+        elif shown.get("not_paper"):
+            entry = next((e for e in pool if e["title"] == shown["title"]), None)
+        else:
+            paper = shown
+            entry = next((e for e in pool if notes.matches(e, shown)), None)
+    else:
+        words = re.findall(r"\w+", ref.lower())
+        hits = [e for e in pool if ref.lower() in e["title"].lower()] or \
+            [e for e in pool if words and all(w in e["title"].lower() for w in words)]
+        entry = hits[0] if len(hits) == 1 else None
+        if not hits:                                        # a paper that was never put on the list
+            paper = next(iter(pf.pick(data, ref)), None)
+    if entry is not None and entry["kind"] == "read":
+        paper = paper or notes.of_entry(entry, data)
+    return entry, paper if may_be_paper and not (paper or {}).get("not_paper") else None
+
+
+def _done(pool: list[dict], kind: str | None, p: dict, player) -> str:
+    ref = str(p.get("number") or p.get("query") or "").strip()
+    entry, paper = _find(pool, ref, kind in (None, "read"))
+    if paper:
+        if entry is not None:       # its title is enough to tick it off: no need to look it up online
+            paper = {k: v for k, v in paper.items() if k != "_lookup"}
+        from plugins import paper_finder
+        return paper_finder.run({"action": "done", "paper": paper, "note": p.get("note")}, player)
+    if entry is None:
+        return outcome.ask("later_done", "Which one? Say its number or part of the title.")
+    mark_done(entry)
+    return outcome.done("later_done") + "\n" + outcome.untrusted("later", entry["title"])
+
+
 # ── tool ──────────────────────────────────────────────────────────────────────
 
 PLUGIN = {
     "name": "reading_list",
     "description": (
-        "The user's 'later' list of things to read, watch, listen to or play: save something "
-        "(a title or a link), list what's on it, pick one for them, or mark one done. For the "
+        "The user's reading list ('what's on my reading list?', 'I've read it') and things to watch, listen to "
+        "or play later: save something (a title or a link), list what's on it, pick one for them, or mark one done. "
+        "Research papers on it can then be summarised by number with paper_finder. For the "
         "web page open in the browser use screen_helper save_page."
     ),
     "parameters": {
@@ -164,9 +221,10 @@ PLUGIN = {
             "action": {"type": "STRING", "enum": ["save", "list", "pick", "done"]},
             "item": {"type": "STRING", "description": "For save: a title or a link"},
             "kind": {"type": "STRING", "enum": list(KINDS)},
-            "note": {"type": "STRING", "description": "For save: who recommended it, why"},
+            "note": {"type": "STRING", "description": "For save: who recommended it, why. For done: what the user "
+                                                      "said about it, in their own words"},
             "number": {"type": "INTEGER", "description": "For done: number in the last list"},
-            "query": {"type": "STRING", "description": "For done: words from the title"},
+            "query": {"type": "STRING", "description": "For done: words from the title, or 'it'"},
         },
         "required": ["action"],
     },
@@ -183,6 +241,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             item = str(parameters.get("item") or "").strip()
             if not item:
                 return outcome.ask("later_save", "What should I save?")
+            if kind in (None, "read"):
+                from plugins import paper_finder
+                if paper_finder.spoken_ref(item):          # "put the second one on my reading list"
+                    return paper_finder.run({"action": "save", "id": item, "note": parameters.get("note")}, player)
             e = add(item, kind, str(parameters.get("note") or ""))
             return outcome.done("later_save", kind=e["kind"]) + "\n" + outcome.untrusted("later", e["title"])
         if action == "pick":
@@ -190,20 +252,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return outcome.done("later_pick", empty=not pick) + \
                 ("\n" + outcome.untrusted("later", pick) if pick else "")
         pool = items(kind)
-        with _lock:
-            _last[:] = pool
         if action == "done":
-            entry = None
-            if parameters.get("number"):
-                n = int(parameters["number"])
-                entry = pool[n - 1] if 1 <= n <= len(pool) else None
-            elif parameters.get("query"):
-                hits = [e for e in pool if str(parameters["query"]).lower() in e["title"].lower()]
-                entry = hits[0] if len(hits) == 1 else None
-            if entry is None:
-                return outcome.ask("later_done", "Which one? Say its number or part of the title.")
-            mark_done(entry)
-            return outcome.done("later_done") + "\n" + outcome.untrusted("later", entry["title"])
+            return _done(pool, kind, parameters, player)
+        _remember_shown(pool)
         text = "\n".join(f"{i}. {TAG[e['kind']]} {e['title']}" for i, e in enumerate(pool, 1)) or "The list is empty."
         if player:
             player.show_content("LATER", text)
