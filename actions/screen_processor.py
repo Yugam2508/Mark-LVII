@@ -58,9 +58,13 @@ def _load_config() -> dict:
 
 def _save_config_key(key: str, value) -> None:
     try:
-        cfg = _load_config()
-        cfg[key] = value
-        _CONFIG_PATH.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
+        # Through config_manager's lock and one-step write: rewriting the file here
+        # after a failed read left this one key where every setting and key had been.
+        from memory import config_manager as cm
+        with cm._lock:
+            cfg = cm._read_for_write()
+            cfg[key] = value
+            cm._write_config(cfg)
     except Exception as e:
         print(f"[Vision] ⚠️  Could not save config key '{key}': {e}")
 

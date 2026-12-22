@@ -64,6 +64,13 @@ _SCHEDULING = ("WHEN_IDLE", "SILENT", "INTERRUPT")
 META_KEYS = ("tier", "brief")
 
 
+def given(parameters) -> dict:
+    """The arguments that were really given. Models, small local ones above all,
+    fill every optional field with null; `parameters.get("path", "")` then hands
+    the tool None instead of its default, and it fails on the first .strip()."""
+    return {k: v for k, v in (parameters or {}).items() if v is not None}
+
+
 def strip_meta(decls):
     """Declarations without META_KEYS. Non-dict entries pass through untouched;
     a declaration carrying none is returned as the same object, so what an API
@@ -159,7 +166,7 @@ class ActionRegistry:
         if rec is None or not rec.valid:
             return f"Action '{name}' is not available."
         try:
-            return _call_handler(rec.handler, parameters, ctx or {}) or "Done."
+            return _call_handler(rec.handler, given(parameters), ctx or {}) or "Done."
         except Exception as e:
             self._logger(f"Action '{name}' crashed during run(): {e}")
             traceback.print_exc()

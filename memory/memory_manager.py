@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import time
 from datetime import datetime
 from threading import Lock, RLock
 from pathlib import Path
@@ -78,22 +80,93 @@ def _empty_memory() -> dict:
         "notes":         {},
     }
 
-def load_memory() -> dict:
-    if not MEMORY_PATH.exists():
-        return _empty_memory()
-    with _lock:
+# ── The file itself ──────────────────────────────────────────────────────────
+# It used to be rewritten in place. A PC switched off (or Jarvis closed) in the
+# middle of that left half a file, which was then read as "nothing remembered":
+# the next save wrote that emptiness down, and device sync carried it to the
+# other computers as if everything had been deleted. So: a write replaces the
+# file in one step, an hourly copy is kept, and a file that cannot be read is set
+# aside and restored, with a mark that tells device sync to ADD what the shared
+# copy has instead of believing that anything was deleted here.
+BACKUP_EVERY = 3600.0
+
+
+def _beside(tag: str) -> Path:
+    return MEMORY_PATH.with_name(f"{MEMORY_PATH.stem}.{tag}.json")
+
+
+def _parse(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("not a memory file")
+    return data
+
+
+def _write_file(memory: dict) -> None:
+    """Replace the memory file in one step. Hold _lock."""
+    MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    bak = _beside("bak")
+    try:
+        if not bak.exists() or time.time() - bak.stat().st_mtime > BACKUP_EVERY:
+            bak_text = json.dumps(_parse(MEMORY_PATH), ensure_ascii=False)
+            bak.write_text(bak_text, encoding="utf-8")
+    except (OSError, ValueError):
+        pass                                  # first save, or nothing worth copying
+    tmp = _beside("tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(memory, f, indent=2, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    for attempt in range(20):
         try:
-            data = json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                base = _empty_memory()
-                for key in base:
-                    if key not in data:
-                        data[key] = {}
-                return data
-            return _empty_memory()
-        except Exception as e:
-            print(f"[Memory] ⚠️ Load error: {e}")
-            return _empty_memory()
+            os.replace(tmp, MEMORY_PATH)
+            return
+        except PermissionError:               # Windows: a virus scan holds it for a moment
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
+
+
+def _read_file() -> dict | None:
+    """The memory file, or None when there is none. Hold _lock."""
+    error: Exception | None = None
+    for _ in range(20):
+        try:
+            return _parse(MEMORY_PATH)
+        except FileNotFoundError:
+            return None
+        except ValueError as e:
+            error = e
+            break
+        except OSError as e:                  # held by another program for a moment
+            error = e
+            time.sleep(0.05)
+    if not isinstance(error, ValueError):
+        raise OSError(f"memory file is in use: {error}")
+    print(f"[Memory] ⚠️ long_term.json is damaged ({error}); restoring the last copy")
+    os.replace(MEMORY_PATH, _beside(f"broken-{int(time.time())}"))
+    try:
+        data = _parse(_beside("bak"))
+    except (OSError, ValueError):
+        data = {}
+    _beside("recovered").write_text("{}", encoding="utf-8")
+    _write_file(data)
+    return data
+
+
+def recovered() -> bool:
+    """The memory here was restored after damage and may lack recent things."""
+    return _beside("recovered").exists()
+
+
+def recovery_done() -> None:
+    _beside("recovered").unlink(missing_ok=True)
+
+
+def load_memory() -> dict:
+    with _lock:
+        data = _read_file()
+    return {**_empty_memory(), **(data or {})}
 
 def _all_entries(memory: dict) -> list[tuple]:
     entries = []
@@ -121,7 +194,10 @@ def _trim_to_limit(memory: dict) -> dict:
     if len(json.dumps(memory, ensure_ascii=False)) <= MEMORY_MAX_CHARS:
         return memory
     entries = _all_entries(memory)
-    entries.sort(key=lambda t: t[2].get("updated", "0000-00-00"))
+    # Bookkeeping (old daily digests first) goes before anything the user told us.
+    # What they asked to be forgotten is not up for dropping at all.
+    entries = [e for e in entries if e[0] != FORGOTTEN]
+    entries.sort(key=lambda t: (t[0] not in HIDDEN_CATEGORIES, t[2].get("updated", "0000-00-00")))
     dropped = []
     for cat, key, _ in entries:
         if len(json.dumps(memory, ensure_ascii=False)) <= MEMORY_MAX_CHARS:
@@ -143,12 +219,8 @@ def save_memory(memory: dict) -> None:
     if not isinstance(memory, dict):
         return
     memory = _trim_to_limit(memory)
-    MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
     with _lock:
-        MEMORY_PATH.write_text(
-            json.dumps(memory, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        _write_file(memory)
 
 
 def _truncate_value(val: str) -> str:
@@ -524,11 +596,7 @@ def save_session_summary(summary: str, language: str = "") -> None:
         sessions.append(entry)
         memory["sessions"] = sessions[-_SESSION_MAX:]
         with _lock:
-            MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-            MEMORY_PATH.write_text(
-                json.dumps(memory, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            _write_file(memory)
     print(f"[Memory] 📝 Session saved ({entry['date']}): {summary[:60]}…")
 
 
@@ -537,20 +605,15 @@ def pop_last_session() -> dict | None:
     Return AND remove the most recent session entry.
     Calling this consumes the entry so it is never repeated in future briefings.
     """
-    with _lock:
-        if not MEMORY_PATH.exists():
-            return None
+    with _rmw_lock, _lock:
         try:
-            memory   = json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
+            memory   = _read_file() or {}
             sessions = memory.get("sessions", [])
             if not isinstance(sessions, list) or not sessions:
                 return None
             entry = sessions.pop()          # remove the last entry
             memory["sessions"] = sessions
-            MEMORY_PATH.write_text(
-                json.dumps(memory, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            _write_file(memory)
             return entry
         except Exception as e:
             print(f"[Memory] ⚠️ pop_last_session error: {e}")
