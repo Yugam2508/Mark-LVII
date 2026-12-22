@@ -9,6 +9,7 @@ temporary folder is read or written.
 from __future__ import annotations
 
 import json
+import re
 import os
 import sys
 import tempfile
@@ -138,7 +139,8 @@ def test_passphrase_leaves_nothing_readable():
         a.sync()
         text = everything_in(shared)
         for private in ("Mina", "Sam", "user_name", "gym", KEY, "my exam"):
-            assert private not in text, private
+            # As a word: the sealed text is long enough to hold any three letters by chance.
+            assert not re.search(rf"\b{re.escape(private)}\b", text), private
         with a.on():
             cm.save_assistant_config("JARVIS", "Samira")
         a.sync(), b.sync()
