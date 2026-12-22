@@ -23,6 +23,10 @@ if _platform.system() == "Windows":
         def __init__(self, args, **kw):
             kw["creationflags"] = kw.get("creationflags", 0) | _subprocess.CREATE_NO_WINDOW
             kw.pop("startupinfo", None)   # drop any stale/shared STARTUPINFO
+            # Text output is decoded with the system code page, and one byte it doesn't
+            # know (git prints UTF-8) lost the whole output with an IndexError.
+            if kw.get("text") or kw.get("universal_newlines") or kw.get("encoding"):
+                kw.setdefault("errors", "replace")
             super().__init__(args, **                       kw)
 
     _subprocess.Popen = _Popen
@@ -73,8 +77,7 @@ except Exception as _e:
 try:
     from core import update_guard as _update_guard
     if _update_guard.on_boot():
-        import os as _os
-        _os.execv(_sys.executable, [_sys.executable, *_sys.argv])
+        _update_guard.start_again()
 except Exception as _e:
     print(f"[update_guard] skipped: {type(_e).__name__}: {_e}")
 

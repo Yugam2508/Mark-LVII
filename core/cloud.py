@@ -2786,8 +2786,8 @@ def install(port: int, host: str) -> None:
     # service writes (long_term.json). Handing the folder over would hand over
     # that code. So it stays root's, group-writable with the sticky bit: the
     # service may create its data files, but may not replace, rename or delete
-    # anything root owns. long_term.json is written in place (no temp file, no
-    # rename), so owning just that file is enough.
+    # anything root owns. long_term.json is replaced in one step (a temp file,
+    # then a rename), which the sticky bit allows because the service owns that file.
     mem = dest / "memory"
     _sh("chown", f"root:{SERVICE_USER}", str(mem))
     mem.chmod(0o1770)

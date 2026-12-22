@@ -938,6 +938,8 @@ def game_updater(parameters: dict, player=None, speak=None) -> str:
     p         = parameters or {}
     action    = p.get("action",    "update").lower().strip()
     platform  = p.get("platform",  "both").lower().strip()
+    if platform not in ("steam", "epic"):
+        platform = "both"
     game_name = (p.get("game_name") or "").strip() or None
     app_id    = (p.get("app_id")    or "").strip() or None
     hour      = int(p.get("hour",   3))

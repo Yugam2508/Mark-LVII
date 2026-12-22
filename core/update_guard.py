@@ -184,6 +184,16 @@ def _launch() -> subprocess.Popen:
     return subprocess.Popen([sys.executable, str(REPO / "main.py")], **kw)
 
 
+def start_again() -> None:
+    """Replace this process with a fresh Jarvis, after a rollback. Does not return."""
+    if sys.platform == "win32":
+        # Windows' execv doesn't quote: a Python under "C:\Program Files" would be asked
+        # to run a script called "Files\...". The new copy waits for this one's lock.
+        _launch()
+        raise SystemExit(0)
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+
+
 def watch(delay: float = 6.0) -> int:
     """Start the updated Jarvis; if it dies with an error in the first
     WATCH_SECONDS, roll back and start the previous version instead."""

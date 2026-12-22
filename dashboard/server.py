@@ -140,7 +140,7 @@ def _decrypt(aes_key: bytes, enc_b64: str) -> str:
 _BLOCK_CACHE = None
 
 
-def blocking_firewall_rules() -> list:
+def blocking_firewall_rules(refresh: bool = False) -> list:
     """Inbound Windows BLOCK rules aimed at the interpreter running this app.
 
     Public, read-only and never elevated, so the interface can warn about the
@@ -160,7 +160,7 @@ def blocking_firewall_rules() -> list:
     # opens — a second of frozen interface every time, for an answer that only
     # changes when somebody edits their firewall.
     global _BLOCK_CACHE
-    if _BLOCK_CACHE is not None:
+    if _BLOCK_CACHE is not None and not refresh:
         return _BLOCK_CACHE
     import os
     import subprocess
@@ -362,7 +362,7 @@ def _ensure_network_access(*ports: int) -> None:
         # Remove the blocks FIRST. Adding an allow rule beside a block rule
         # changes nothing at all — Windows resolves the conflict in the block's
         # favour — so this is the line that actually fixes the connection.
-        for rule_name in blocked:
+        for rule_name in sorted({name for name, _program in blocked}):
             bat_lines.append(
                 f'netsh advfirewall firewall delete rule '
                 f'name="{rule_name}" dir=in'
@@ -407,6 +407,7 @@ def _ensure_network_access(*ports: int) -> None:
                 [bat_path], capture_output=True, timeout=8, shell=True
             )
             if r.returncode == 0:
+                blocking_firewall_rules(refresh=True)
                 print(f"[Dashboard] Firewall configured for {', '.join(str(pt) for pt in ports)}.")
                 try:
                     os.unlink(bat_path)
@@ -438,7 +439,7 @@ def _ensure_network_access(*ports: int) -> None:
                 # dialog was accepted, not that netsh did what was asked — and
                 # the whole point of this release is not to report an outcome
                 # nobody looked at.
-                still = blocking_firewall_rules()
+                still = blocking_firewall_rules(refresh=True)
                 if still:
                     print("[Dashboard] ⚠️  Windows is STILL blocking inbound "
                           "connections to this interpreter.")
@@ -750,6 +751,8 @@ def _read(name: str) -> str:
 # twice never notices it exists.
 _TOKEN_TTL_SECONDS = 12 * 3600
 _LOGIN_MAX_TRIES   = 6
+_PHONE_SEND_SECONDS = 3.0       # a phone that takes longer than this to accept a message is gone
+_PORT_RETRY_SECONDS = 15.0
 _LOGIN_WINDOW      = 300.0      # seconds the counter looks back over
 _LOGIN_LOCKOUT     = 300.0      # seconds an address waits after using them up
 
@@ -883,7 +886,9 @@ class DashboardServer:
     async def send_phone_audio(self, pcm: bytes) -> None:
         for ws in list(self._audio_out):
             try:
-                await ws.send_bytes(pcm)
+                # A phone that walked out of Wi-Fi range doesn't close anything: the send just waits,
+                # and Jarvis's voice waited with it until the link timed out, up to 40 seconds later.
+                await asyncio.wait_for(ws.send_bytes(pcm), _PHONE_SEND_SECONDS)
             except Exception:
                 self._audio_out.pop(ws, None)
 
@@ -891,7 +896,7 @@ class DashboardServer:
         """Tell the phone to drop whatever it has queued (Jarvis was interrupted)."""
         for ws in list(self._audio_out):
             try:
-                await ws.send_json({"type": "flush"})
+                await asyncio.wait_for(ws.send_json({"type": "flush"}), _PHONE_SEND_SECONDS)
             except Exception:
                 self._audio_out.pop(ws, None)
 
@@ -1075,7 +1080,7 @@ class DashboardServer:
         dead: set[WebSocket] = set()
         for ws in list(self._clients):
             try:
-                await ws.send_json(msg)
+                await asyncio.wait_for(ws.send_json(msg), _PHONE_SEND_SECONDS)
             except Exception:
                 dead.add(ws)
         self._clients -= dead
@@ -1631,7 +1636,46 @@ class DashboardServer:
                              log_level="warning")
         print(f"[Dashboard] Type by hand:  {self._ip}:{PORT}  "
               f"(sends you to the secure page)")
-        await uvicorn.Server(cfg).serve()
+        await self._listen(cfg)
+
+    async def _listen(self, cfg) -> None:
+        """Serve `cfg`, waiting for its port when something else has it.
+
+        The socket is opened and closed here rather than by uvicorn, for two reasons.
+        uvicorn answers a taken port with sys.exit(), which from inside a task ends the
+        whole engine, voice included. And after an engine crash nothing closed its
+        socket, so the restarted engine found the port taken by itself and the phone
+        stayed cut off until Jarvis was closed.
+        """
+        import socket as _socket
+        import sys as _sys
+        while True:
+            sock = _socket.socket()
+            # On Windows this option lets two programs share a port, so never there.
+            # Elsewhere it only skips the wait after the previous run closed.
+            if _sys.platform != "win32":
+                sock.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+            try:
+                sock.bind(("0.0.0.0", cfg.port))
+                break
+            except OSError as exc:
+                sock.close()
+                if not self._bind_error:
+                    # uvicorn's own message has nowhere to go under pythonw.exe, and the
+                    # HUD would show a QR code that leads nowhere: say it there.
+                    self._bind_error = (
+                        f"port {cfg.port} is already in use — another copy of JARVIS is "
+                        f"probably running. Close it; the phone dashboard starts by itself "
+                        f"once the port is free ({exc.__class__.__name__})")
+                    print(f"[Dashboard] {self._bind_error}")
+                await asyncio.sleep(_PORT_RETRY_SECONDS)
+        self._bind_error = ""
+        try:
+            await uvicorn.Server(cfg).serve(sockets=[sock])
+        except SystemExit:
+            print("[Dashboard] the phone page could not start; see the error above")
+        finally:
+            sock.close()
 
     async def serve(self) -> None:
         if not _DEPS_OK:
@@ -1674,7 +1718,7 @@ class DashboardServer:
         # way; without a secure context it simply cannot encrypt, and it says
         # so on screen rather than pretending.
         if use_ssl:
-            asyncio.create_task(self._serve_redirector())
+            self._redirector = asyncio.create_task(self._serve_redirector())
         else:
             print("[Dashboard] Plain HTTP on your local network. Commands are "
                   "not encrypted; the pairing key still gates access.")
@@ -1689,34 +1733,6 @@ class DashboardServer:
                if use_ssl else {}),
         )
 
-        # CAN THIS PORT ACTUALLY BE TAKEN?
-        #
-        # uvicorn raises when the port is busy, and under pythonw.exe there is
-        # no console for that to be seen in — so a second JARVIS, or anything
-        # else already on 8000, produced a dashboard that was silently dead
-        # while the HUD went on showing a QR code pointing at it. The phone
-        # then reports ERR_CONNECTION_REFUSED, which is true and impossible to
-        # act on.
-        #
-        # Asking first costs a millisecond and turns that into a sentence.
-        import socket as _socket
-        # No SO_REUSEADDR. On Windows that option lets a second socket bind a
-        # port another socket already holds — which is exactly the condition
-        # being tested for, so setting it made the probe always succeed.
-        _probe = _socket.socket()
-        try:
-            _probe.bind(("0.0.0.0", SECURE_PORT if use_ssl else PORT))
-        except OSError as exc:
-            _probe.close()
-            self._bind_error = (
-                f"port {SECURE_PORT if use_ssl else PORT} is already in use — "
-                f"another copy of JARVIS is probably running. Close it and "
-                f"restart, or the phone dashboard will stay unreachable "
-                f"({exc.__class__.__name__})")
-            print(f"[Dashboard] {self._bind_error}")
-            return
-        _probe.close()
-
         print(f"[Dashboard] {self.get_url()}")
         print("[Dashboard] Press 'Remote Control' in JARVIS UI to get the QR code.")
-        await uvicorn.Server(cfg).serve()
+        await self._listen(cfg)

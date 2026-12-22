@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 94                      # <- the only number to change at each update
+MARK_NUMBER = 96                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "XCIV", "date": "2026-12-22", "items": [
+    {"version": "XCVI", "date": "2026-12-22", "items": [
         "Offline mode: when the internet goes, Jarvis says so and keeps working on this PC instead of retrying "
         "forever, then switches back by himself when it returns",
         "With a local model (Ollama) he can still hold a conversation offline. Without one, basic commands work: "
@@ -40,6 +40,19 @@ CHANGELOG = [
         "Questions he can't answer offline are kept, and he offers to pick them up once he's back online",
         "\"What works if the internet goes down?\" shows where you stand, \"get ready to work offline\" downloads "
         "speech recognition for it, and \"practise being offline\" tries it without unplugging anything",
+    ]},
+    {"version": "XCV", "date": "2026-12-22", "items": [
+        "Your memory is safer: it is written in one step with an hourly backup, and a damaged file is put aside and "
+        "restored instead of starting empty",
+        "Sync between PCs can't spread a loss: a missing, locked or half-synced file on one side used to count as \"deleted\" "
+        "and wipe memory, settings or keys everywhere. Now both sides are joined. Forgetting something still syncs",
+        "When memory is full, Jarvis drops its own bookkeeping before anything it knows about you",
+        "Phone link: the Windows firewall repair really removes the block (it never did), the page comes back after an "
+        "engine crash, and a phone that leaves Wi-Fi no longer freezes the voice for up to 40 seconds",
+        "Commands waiting for a PC now run when it starts with slow Wi-Fi, \"all my PCs\" hears every answer, and with no "
+        "internet Jarvis says nothing was sent",
+        "Fixed: YouTube summaries (copy the link and ask; they had stopped working altogether), about 15 tools that failed on an empty value, choosing "
+        "a camera could erase settings, and undoing a bad update when Python is in Program Files",
     ]},
     {"version": "XCIII", "date": "2026-12-22", "items": [
         "Voice runs on Gemini 3.8 Live: Google set 17 November 2026 as the end date of both voice models Jarvis used before",

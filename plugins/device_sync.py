@@ -435,8 +435,10 @@ def _read_shared_files(folder: Path, passphrase: str) -> dict:
         except vault.WrongPassphrase:
             raise RuntimeError("Shared files are encrypted with a different passphrase than this "
                                "computer's. Nothing was changed.")
-        except (OSError, UnicodeDecodeError, ValueError, KeyError):
+        except FileNotFoundError:
             pass
+        except (OSError, UnicodeDecodeError, ValueError, KeyError):
+            raise RuntimeError("The shared files are being synced right now; trying again later.")
     return out
 
 
@@ -450,8 +452,10 @@ def _local_files() -> dict:
     for name in SHARED_FILES:
         try:
             out[name] = (_mem_dir() / name).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+        except FileNotFoundError:
             pass
+        except (OSError, UnicodeDecodeError):    # locked is not deleted
+            raise RuntimeError(f"{name} is in use right now; trying again in a minute.")
     return out
 
 
@@ -503,18 +507,66 @@ class _Retry(Exception):
     pass
 
 
+def _settings_were_lost() -> bool:
+    """api_keys.json is gone, or was set aside as unreadable, since the last agreed round.
+    What is missing from it now was not switched off by anybody."""
+    if not config_manager.CONFIG_FILE.exists():
+        return True
+    try:
+        agreed = SNAPSHOT_FILE.stat().st_mtime
+    except OSError:
+        return False
+    for p in CONFIG_DIR.glob(config_manager.CONFIG_FILE.name + ".broken-*"):
+        stamp = p.name.rsplit("-", 1)[-1]
+        if stamp.isdigit() and int(stamp) >= int(agreed):
+            return True
+    return False
+
+
+def _forget_losses(folder: Path, base: dict) -> dict:
+    """`base` without every part that one side has LOST, as opposed to emptied.
+
+    A three-way merge reads "was agreed, is not there now" as a deletion and repeats it on the
+    other side. That is right for one forgotten fact and ruinous for a missing or damaged file:
+    without its base, that part becomes a first meeting, and both sides keep everything."""
+    base = dict(base)
+    if memory_manager.recovered() or not memory_manager.MEMORY_PATH.exists():
+        base.pop("memory", None)
+    if _settings_were_lost():
+        base.pop("settings", None)
+        base.pop("secrets", None)
+    if not (folder / SETTINGS_NAME).exists():
+        base.pop("settings", None)
+    if not (folder / SECRETS_NAME).exists():
+        base.pop("secrets", None)
+    if not (folder / FILES_DIR).exists():
+        base.pop("files", None)
+    return base
+
+
 def _round(folder: Path, repo) -> tuple[int, int, str]:
     """Merge once. Raises _Retry when GitHub refused the push."""
     note = ""
     base = _load_base()
     passphrase = _passphrase()
-    raw_set = _read_json(folder / SETTINGS_NAME) or {}
+    raw_set = _read_json(folder / SETTINGS_NAME)
+    if raw_set is None:
+        if (folder / SETTINGS_NAME).exists():
+            raise RuntimeError("The shared settings are being synced right now; trying again later.")
+        raw_set = {}
     if _crypto_ok() and _replace_public_topics(raw_set, base.get("settings", {}), passphrase):
         _status["topics_replaced"] = True
 
     # ours
-    ours_mem = memory_manager.load_memory()
-    ours_set, ours_sec = classify(config_manager.load_api_keys())
+    try:
+        ours_mem = memory_manager.load_memory()
+    except OSError as e:
+        raise RuntimeError(f"{e}; trying again in a minute.")
+    ours_cfg = config_manager.load_api_keys()
+    if not ours_cfg and config_manager.CONFIG_FILE.exists():
+        raise RuntimeError("This computer's settings can't be read right now; trying again in a minute.")
+    ours_set, ours_sec = classify(ours_cfg)
+    base = _forget_losses(folder, base)
     ours_files = _local_files()
 
     # theirs
@@ -602,17 +654,21 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
 
     # only now, with the shared copy accepted, change this computer — merged three ways
     # against what we read, so anything said in the last few seconds is kept too
-    now_mem = memory_manager.load_memory()
-    final_mem = mem if now_mem == ours_mem else merge(ours_mem, now_mem, mem)[0]
-    if final_mem != now_mem:
-        memory_manager.save_memory(copy.deepcopy(final_mem))
-    now_set, now_sec = classify(config_manager.load_api_keys())
-    final_set = st if now_set == ours_set else merge_flat(ours_set, now_set, st)[0]
-    final_sec = None
-    if sync_secrets:
-        final_sec = sec if now_sec == ours_sec else merge_flat(ours_sec, now_sec, sec)[0]
-    if final_set != now_set or (final_sec is not None and final_sec != now_sec):
-        _apply_settings(final_set, final_sec)
+    # (each under its own lock: a fact saved between our read and our write must survive)
+    with memory_manager._rmw_lock:
+        now_mem = memory_manager.load_memory()
+        final_mem = mem if now_mem == ours_mem else merge(ours_mem, now_mem, mem)[0]
+        if final_mem != now_mem:
+            memory_manager.save_memory(copy.deepcopy(final_mem))
+        memory_manager.recovery_done()
+    with config_manager._lock:
+        now_set, now_sec = classify(config_manager._read_for_write())
+        final_set = st if now_set == ours_set else merge_flat(ours_set, now_set, st)[0]
+        final_sec = None
+        if sync_secrets:
+            final_sec = sec if now_sec == ours_sec else merge_flat(ours_sec, now_sec, sec)[0]
+        if final_set != now_set or (final_sec is not None and final_sec != now_sec):
+            _apply_settings(final_set, final_sec)
     now_files = _local_files()
     final_fl = fl if now_files == ours_files else merge_flat(ours_files, now_files, fl)[0]
     _write_local_files(now_files, final_fl)
