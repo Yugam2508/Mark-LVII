@@ -1,0 +1,4 @@
+- On the phone without internet, spoken commands run at once, and Jarvis says why when one fails
+- When Gemini goes away in the middle of something, the phone says what was already done, so you don't ask for it twice
+- A waiting message or call nobody answers within 90 seconds is taken off the phone's screen, and Jarvis says it wasn't done
+- When Gemini refuses the phone's key and your PC has a newer one in the encrypted sync, the phone fetches it
