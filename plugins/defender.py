@@ -223,7 +223,7 @@ def _log(player, text: str) -> None:
 def _announce(title: str, text: str, instruction: str, urgent: bool = False) -> None:
     try:
         from core import addons
-        addons.notify(title, text, instruction, kind="security", urgent=urgent)
+        addons.notify(title, text, instruction, kind="security", urgent=urgent, asked=True)
     except Exception:
         pass
 

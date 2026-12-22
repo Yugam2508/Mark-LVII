@@ -108,10 +108,11 @@ def _download(player) -> None:
         text = (f"Speech recognition is downloaded ({time.time() - t0:.0f} s). Voice now works without internet."
                 if ok else "The download finished but the model can't be found. Try again.")
         addons.notify("Offline", text, "Tell the user in one short sentence: " + text,
-                      kind="info" if ok else "warning")
+                      kind="info" if ok else "warning", asked=True)
     except Exception as e:
         text = f"The speech recognition download failed: {str(e)[:150]}"
-        addons.notify("Offline", text, "Tell the user in one short sentence: " + text, kind="warning")
+        addons.notify("Offline", text, "Tell the user in one short sentence: " + text, kind="warning",
+                      asked=True)
     finally:
         _busy.clear()
 

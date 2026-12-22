@@ -369,17 +369,14 @@ def _offer(w: dict) -> None:
     text = summary_text(w)
     title = (f"Mark {_roman(w['mark_new'])} is ready" if w["mark_new"] > w["mark_now"]
              else "An update is ready")
-    shown = addons.edit(title, [], [
+    card = lambda: addons.edit(title, [], [
         {"label": "UPDATE NOW", "primary": True, "busy": "Updating…", "close": True,
          "run": lambda _values: update(restart=True)},
     ], note=text + "\n\nOr later: say \"update yourself\", press the UPDATE badge, or Ctrl+K → Update.")
-    if shown:
-        addons.say("[SYSTEM] An update is ready and its card is on screen. In one short sentence, "
-                   "tell the user they can press UPDATE NOW or say 'update yourself'.")
-    else:
-        addons.notify(title, text + '\nSay "update yourself" to install it.',
-                      "[SYSTEM] An update for you is ready. In one short sentence, tell the user "
-                      "and that they can say 'update yourself'.", phone=False)
+    addons.notify(title, text + '\nSay "update yourself" to install it.',
+                  "[SYSTEM] An update for you is ready. In one short sentence, tell the user "
+                  "and that they can say 'update yourself'.", kind="update", phone=False,
+                  key=f"update:{w['target']}", show=card)
 
 
 def _daily() -> None:
