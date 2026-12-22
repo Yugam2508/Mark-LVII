@@ -288,6 +288,37 @@ def test_pipeline_keeps_quiet_notes_quiet():
     asyncio.run(go())
 
 
+def test_local_engine_forgets_what_it_no_longer_sends():
+    from providers.engine_pipeline import PipelineEngine
+
+    async def go():
+        e = PipelineEngine(NS(caps={}), None, None)
+        e._queue_generation = mock.Mock()
+        for i in range(400):
+            await e.send_client_content(turns={"parts": [{"text": f"{i} " + "x" * 2000}]})
+        assert e._history[-1]["content"].startswith("399 ")
+        assert len(json.dumps(e._history)) < e._history_chars + 5000, len(e._history)
+    asyncio.run(go())
+
+
+def test_window_slows_down_when_nobody_is_there():
+    try:
+        from gui.hud import HudCanvas
+    except ImportError as e:                    # no Qt libraries on this machine
+        print(f"      skipped: {e}")
+        return
+    hud = NS(_active_at=time.time() - 3600, state="LISTENING", window=lambda: NS(isActiveWindow=lambda: True))
+
+    def every(idle):
+        with mock.patch("core.presence.idle_seconds", lambda: idle):
+            return HudCanvas._calm_interval(hud)
+    assert every(5) == 0 and every(300) == 0.25 and every(3000) == 1.0
+    hud._active_at = time.time() - 10           # just spoken to, from across the room
+    assert every(3000) == 0
+    hud.state = "SLEEPING"
+    assert every(5) == 0.1
+
+
 def _main() -> int:
     failed = 0
     found = [(n, f) for n, f in globals().items() if n.startswith("test_")]

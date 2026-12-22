@@ -817,6 +817,7 @@ class JarvisLive:
         self.ui.on_voice_change   = self._on_voice_change     # voice picker → rebuild session
         self.ui.on_audio_device_change = self._on_audio_device_change
         self._reconnect_event: asyncio.Event | None = None
+        self._setup_failures = 0      # sessions in a row that died right after connecting
         self._reconnect_keep = True   # False → next rebuild drops the resumption handle
 
         # ── Session resumption ─────────────────────────────────────────
@@ -4590,7 +4591,11 @@ class JarvisLive:
                     except Exception as _e:
                         print(f"[Offline] {_e}")
                 else:
-                    self._conn_backoff = 3
+                    # Failing right after connecting, again and again (Google overloaded, a
+                    # setup it dislikes): wait longer each time, up to a minute. It used to
+                    # try every 3 seconds for as long as that lasted.
+                    self._setup_failures = self._setup_failures + 1 if at_setup else 0
+                    self._conn_backoff = min(3 * 2 ** max(0, self._setup_failures - 1), 60)
             finally:
                 self.session = None
                 self._session_tg = None

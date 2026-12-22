@@ -514,6 +514,9 @@ class PipelineEngine:
         # the MICROPHONE heard and nothing else, so injected text never appears
         # there. The engine matches it — the transcript is emitted where speech
         # is actually recognised, in `flush_microphone`.
+        # What no longer fits is never sent again; keeping it grew without end (screenshots
+        # included) on a PC that stays on for weeks.
+        self._history = self._trimmed()
         self._history.append({"role": "user", "content": content})
         if not turn_complete:
             return              # context for the next answer, not a request for one
