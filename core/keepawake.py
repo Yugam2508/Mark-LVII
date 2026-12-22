@@ -50,8 +50,8 @@ def phone_linked() -> bool:
 def hub_mode() -> bool:
     """This PC is the always-on hub: stay awake whenever it is plugged in, phone or no phone."""
     try:
-        from memory.config_manager import get_plugin_setting
-        return bool(get_plugin_setting("conversation", "hub_mode", False))
+        from core import hub_role
+        return hub_role.is_hub()
     except Exception:
         return False
 
