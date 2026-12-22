@@ -25,7 +25,8 @@ except Exception:                        # no PortAudio or no sound server (a CI
         PortAudioError=type("PortAudioError", (Exception,), {}))
 
 import main
-from core import apihealth, gemini
+from core import apihealth, gemini, offline
+from core.offline_brain import OfflineBrain
 from core.plugin_loader import PluginRecord, PluginRegistry, discover_plugins
 from google.genai import errors
 
@@ -104,8 +105,10 @@ class NoDevice(FakeStream):
         raise main.sd.PortAudioError("Error querying device -1")
 
 
-def drive(sessions, until, seconds=8.0, tools=None, stream=FakeStream, prepare=None):
+def drive(sessions, until, seconds=8.0, tools=None, stream=FakeStream, prepare=None,
+          down=None):
     """Run the real loop over scripted sessions until `until(j, opened)` or time is up.
+    `down` is [is the internet gone], which a script may change; None switches offline mode off.
     Returns (jarvis, [(model, resume handle) of each connect], finished)."""
     ui = mock.MagicMock()
     ui.muted, ui.current_file, ui._win._ready = False, None, True
@@ -131,6 +134,13 @@ def drive(sessions, until, seconds=8.0, tools=None, stream=FakeStream, prepare=N
         mock.patch("core.transcript.append"),
         mock.patch("dashboard.server.DashboardServer", side_effect=RuntimeError("off in tests")),
         mock.patch.object(main.JarvisLive, "_save_session_summary", mock.AsyncMock()),
+        mock.patch.object(offline, "check", lambda: bool(down and down[0])),
+        mock.patch.object(offline, "confirm_down", lambda: bool(down and down[0])),
+        mock.patch.object(offline, "enabled", lambda: down is not None),
+        mock.patch.object(offline, "setup_is_local", lambda: False),
+        mock.patch.object(offline, "make_plan", lambda log=None: offline.Plan(llm=OfflineBrain())),
+        mock.patch.object(offline, "WATCH_S", 0.1),
+        mock.patch.object(offline, "RECHECK_S", 0.1),
     ]
     for p in patches:
         p.start()
@@ -238,6 +248,32 @@ def test_go_away_reconnects_with_the_conversation():
                           prepare=lambda j: setattr(j, "_last_user_speech", 0.0))
     assert ok and opened[1][1] == "H1", opened
     assert said(j).count("online") == 1 and "Applying" not in said(j), said(j)
+
+
+def test_an_outage_and_back():
+    """Online, the line drops, the offline engine takes over, the internet returns."""
+    down, plans = [False], []
+
+    async def cut():
+        down[0] = True
+        raise OSError("getaddrinfo failed")
+
+    async def restore():
+        plans.append(j_box[0]._offline_plan)
+        j_box[0]._note_user("explain black holes")
+        offline.remember_question("explain black holes")
+        down[0] = False
+        await asyncio.sleep(3600)
+    j_box = []
+    handle = msg(session_resumption_update=NS(resumable=True, new_handle="H1"))
+    third = Session()
+    j, opened, ok = drive([Session(handle, cut), Session(restore), third],
+                          lambda j, o: len(o) >= 3 and third.sent, prepare=j_box.append, down=down)
+    assert ok and plans[0] is not None, (opened, said(j))
+    # Neither the offline engine nor the server afterwards gets the old handle.
+    assert opened[1][1] is None and opened[2][1] is None, opened
+    assert j._offline_plan is None and "No internet" in said(j) and "internet is back" in said(j), said(j)
+    assert "black holes" in str(third.sent), third.sent
 
 
 # ── tools ────────────────────────────────────────────────────────────────────

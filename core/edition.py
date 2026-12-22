@@ -26,12 +26,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 93                      # <- the only number to change at each update
+MARK_NUMBER = 94                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "XCIV", "date": "2026-12-22", "items": [
+        "Offline mode: when the internet goes, Jarvis says so and keeps working on this PC instead of retrying "
+        "forever, then switches back by himself when it returns",
+        "With a local model (Ollama) he can still hold a conversation offline. Without one, basic commands work: "
+        "time, timers, volume, music keys, opening apps, notes, unit conversions and the last saved weather",
+        "Questions he can't answer offline are kept, and he offers to pick them up once he's back online",
+        "\"What works if the internet goes down?\" shows where you stand, \"get ready to work offline\" downloads "
+        "speech recognition for it, and \"practise being offline\" tries it without unplugging anything",
+    ]},
     {"version": "XCIII", "date": "2026-12-22", "items": [
         "Voice runs on Gemini 3.8 Live: Google set 17 November 2026 as the end date of both voice models Jarvis used before",
         "Jarvis keeps listening while a tool works: you can stop it, it can tell you how it's going, and a long job is no "

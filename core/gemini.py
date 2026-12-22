@@ -764,6 +764,33 @@ def _provider_call(model: str, contents, config, timeout_ms: int):
     return _Reply(text_out)
 
 
+def _offline(probe: bool = False) -> bool:
+    """Is the internet known to be gone? Costs nothing while it is up."""
+    try:
+        from core import offline
+        return offline.enabled() and (offline.check() if probe else offline.is_down())
+    except Exception:
+        return False
+
+
+def _is_network_error(e: BaseException) -> bool:
+    low = f"{type(e).__name__}: {e}".lower()
+    return any(k in low for k in ("connecterror", "connecttimeout", "getaddrinfo", "gaierror",
+                                  "name resolution", "network is unreachable", "timeouterror",
+                                  "cannot connect", "connection attempts failed"))
+
+
+def _is_local_rung(model: str) -> bool:
+    if not model.startswith(PROVIDER_PREFIX):
+        return False
+    try:
+        from memory.config_manager import get_provider_config
+        from providers.llm_openai import _is_own_hardware
+        return _is_own_hardware(str(get_provider_config(model[len(PROVIDER_PREFIX):]).get("base_url") or ""))
+    except Exception:
+        return False
+
+
 def call(contents, tier: str = FAST, config=None,
          timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "",
          provider: str = ""):
@@ -823,12 +850,22 @@ def call(contents, tier: str = FAST, config=None,
             print("[Gemini] nothing on this ladder can read a recording")
             return None
 
+    # No internet: every hosted rung would wait out its own deadline, one after
+    # the other, to say so. Only a model on the user's own hardware can answer.
+    if _offline():
+        ladder = tuple(m for m in ladder if _is_local_rung(m))
+        if not ladder:
+            print("[Gemini] offline — no local model for this")
+            return None
+
     cl = None
     tried = usable_rungs(ladder)
-    key_refused = False
+    key_refused = network_gone = False
     for model in tried:
         if key_refused and not model.startswith(PROVIDER_PREFIX):
             continue                     # same key, same answer — a provider does not use it
+        if network_gone and not _is_local_rung(model):
+            continue
         try:
             if model == LIVE:
                 reply = _live_call(contents, config, timeout_ms, resolved_key)
@@ -861,6 +898,8 @@ def call(contents, tier: str = FAST, config=None,
                       f"{_UNAVAILABLE_SECONDS // 60} minutes")
             else:
                 print(f"[Gemini] {model}: {type(e).__name__}: {msg[:140]}")
+                if _is_network_error(e):
+                    network_gone = _offline(probe=True)
     return None
 
 
