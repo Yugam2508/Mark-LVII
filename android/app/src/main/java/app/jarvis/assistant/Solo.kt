@@ -123,7 +123,7 @@ object Solo {
 
         companion object {
             /** Tools that bring in text somebody else wrote. */
-            val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "calendar", "my_day", "look_at_photo", "pc_conversation")
+            val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "now_playing", "calendar", "my_day", "look_at_photo", "pc_conversation")
             val ACTS = setOf("open_url", "trigger_add", "trigger_remove", "calendar_add", "reminder_remove", "leave_for_pc", "remember", "forget", "save_remote", "dismiss_notification", "dnd", "ringer")
             val HANDS = setOf("tap", "type_text")
         }

@@ -54,6 +54,9 @@ didn't and it goes into the next Mark.
 - [ ] Accessibility control: "read my screen", "scroll down", "tap Send", "type hello", "go back", "go home", screenshot, lock. Risky taps (pay, delete, send) must ask first.
 - [ ] Remember and find places ("this is my gym", "navigate to my gym").
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
+- [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
+- [ ] Mark CXV, moving: "carry on on my phone" with the app open and closed (closed needs one tap), then "carry on on my PC", with and without a microphone on the PC.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
 
 ## 5. Mark CVI: a new PC finds your other copies

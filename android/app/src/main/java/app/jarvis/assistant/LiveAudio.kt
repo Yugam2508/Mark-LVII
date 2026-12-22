@@ -154,6 +154,7 @@ object LiveAudio {
                     retry = 2000L
                     startPlayback()
                     startCapture(webSocket)
+                    if (System.currentTimeMillis() < wakeUntil) wakeNow()
                 }
 
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -180,6 +181,7 @@ object LiveAudio {
         startPlayback()
         SoloVoice.begin(c)
         startCapture(null)
+        if (System.currentTimeMillis() < wakeUntil) wakeNow()
     }
 
     /** The PC came or went, or a setting changed: move to the right one, but never in the middle of a conversation. */
@@ -326,8 +328,13 @@ object LiveAudio {
         main.post { JarvisWidget.refresh(ctx) }
     }
 
+    /** The conversation is moving to this phone: when the microphone opens in the next minutes, no "Hey Jarvis" is needed. */
+    fun wakeSoon() { wakeUntil = System.currentTimeMillis() + WAKE_SOON_MS }
+    const val WAKE_SOON_MS = 10 * 60_000L
+    @Volatile private var wakeUntil = 0L
+
     /** Tap on the orb: wake Jarvis without saying the phrase. */
-    fun wakeNow() { muted = false; if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
+    fun wakeNow() { muted = false; wakeUntil = 0L; if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
     fun sleepNow() { if (solo) { flush(); SoloVoice.sleep() } else socket?.send("""{"type":"sleep_now"}""") }
 
     /** Tap while Jarvis is talking: silence the speaker here at once and tell the PC to stop. */

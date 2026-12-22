@@ -53,6 +53,9 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         pc.addView(bars, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(context, 34)).apply { topMargin = Hud.dpi(context, 4) })
         col.addView(pc, lp(4))
 
+        val playing = NowPlayingPanel(context)
+        col.addView(playing, lp(10))
+
         val ops = HudPanel(context, Hud.AMBER)
         ops.addView(hrow(context, Hud.label(context, "Active missions", Hud.AMBER), spacer(context), Hud.label(context, "From PC", Hud.AMBER_DIM, 8f)))
         ops.addView(missions, lp(6))
@@ -105,7 +108,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         events.addView(log, lp(6))
         col.addView(events, lp(10))
 
-        listOf(pc, ops, sig, vit, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
+        listOf(pc, playing, ops, sig, vit, link, pair, events).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(context, 12f)) }
         refresh()
     }
 
