@@ -43,6 +43,14 @@ class SpeechGate(
         return emptyList()
     }
 
+    companion object {
+        /**
+         * For the wake phrase listener on the phone: opens for much quieter sound than speech sent to the PC, and
+         * hands over a second from before it, so a soft or distant "Hey Jarvis" is still heard whole.
+         */
+        fun forWakePhrase() = SpeechGate(preRollFrames = 25, hangFrames = 38, minLevel = 0.002f, overFloor = 1.35f)
+    }
+
     /** Let everything through for a while (e.g. right after Jarvis asks a question). */
     fun hold() { open = true; quiet = 0 }
 }

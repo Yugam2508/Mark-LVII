@@ -94,6 +94,13 @@ class SoloTest {
         assertEquals(false, Approvals.verdict("yes… no, cancel that")); assertNull(Approvals.verdict("what does it say?"))
     }
 
+    @Test fun aChangedMindIsNotAYes() {
+        assertEquals(false, Approvals.verdict("No, send it to Mum instead")); assertEquals(false, Approvals.verdict("wait, send it to Bob"))
+        assertEquals(true, Approvals.verdict("No problem, go ahead"))
+        for (s in listOf("send it to Mum instead", "go ahead but say eight", "send it at five", "do it tomorrow", "yes but change the time to four")) assertNull(s, Approvals.verdict(s))
+        assertEquals(true, Approvals.verdict("yes, send it to her"))
+    }
+
     @Test fun memoryKeepsWhatThePcHasNotHeard() {
         val m = MemoryBook()
         m.replace(JSONObject("""{"identity":{"name":{"value":"Sam"}},"notes":{"bin_day":{"value":"Bins go out on Tuesday","updated":"2026-01-01"}},"episodes":{"x":{"value":"hidden"}}}"""))

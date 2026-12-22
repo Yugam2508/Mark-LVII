@@ -349,6 +349,29 @@ def check_todos(state: dict, cfg: dict) -> list[str]:
     return [f"{how}: {len(due)} to-dos"]
 
 
+def check_unanswered(state: dict, cfg: dict) -> list[str]:
+    """Emails the user asked us to watch that still have no answer on the day."""
+    from plugins import _followups, gmail_control
+    if not _followups.watched():
+        return []
+    svc = gauth.service("gmail", "v1")
+    if svc is None:
+        return []
+    done = []
+    for it in _followups.due(svc):
+        with gmail_control._last_lock:           # "draft a nudge" means this one
+            gmail_control._last[:] = [it]
+        text = f"{it['who']} hasn't answered: {it['subject']}\nSent {it['sent'].strftime('%a %d %b')}"
+        instruction = ("[SYSTEM] The user asked to be told if this email they sent got no answer by today, and it "
+                       "has none. Say so in one short sentence and offer to draft a nudge (only if they say yes: "
+                       "gmail_control with action=draft_reply, message_number=1; it is never sent without them).\n"
+                       + outcome.untrusted("email", text))
+        how = addons.notify("NO ANSWER YET", text, instruction, asked=True, kind="email",
+                            key=f"unanswered:{it['id']}")
+        done.append(f"{how}: no answer from {it['who']}")
+    return done
+
+
 # ── the loop ──────────────────────────────────────────────────────────────────
 
 def check_once() -> list[str]:
@@ -358,7 +381,7 @@ def check_once() -> list[str]:
     with _lock:
         state = _load_state()
         results = []
-        for fn in (check_calendar, check_email, check_todos):
+        for fn in (check_calendar, check_email, check_todos, check_unanswered):
             try:
                 results += fn(state, cfg)
             except Exception as e:  # one failing check must not stop the others

@@ -51,7 +51,18 @@ didn't and it goes into the next Mark.
 - [ ] "Hey Jarvis" with the app open, then the whole conversation by voice. Tapping the orb wakes it; long-press sleeps it.
 - [ ] Talking over Jarvis stops it (interrupt). With "talk over Jarvis" off it must not hear itself.
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
-- [ ] Widget, quick-settings tile, and Share → Jarvis from another app.
+- [ ] PROTOCOLS → Home Screen & tiles: add both widgets and the tiles. Resize the HUD widget from one row to full height:
+      nothing is cut off, and the buttons you chose are there. Torch and Quiet work from it.
+- [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
+      controls have Pause PC.
+- [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
+- [ ] Lock the phone: Ask on the notification works. Then turn on "Private lock screen": replies are hidden and buttons ask
+      for an unlock.
+- [ ] Text size Large in every tab, with the phone's own font size turned up too.
+- [ ] Battery: a night with "Hey Jarvis" on, and one with the PC off. Settings → Battery → Jarvis, compared with before.
+      "Hey Jarvis" from across a quiet room and with music on still wakes it.
+- [ ] After an hour with the screen off, unlock: the link comes back within a few seconds.
+- [ ] Share → Jarvis from another app.
 - [ ] Confirmation cards: answer one on the phone (only when away from the desk or the phone is the mic).
 - [ ] Calls and texts by name, "where's my phone", "find my phone", contacts.
 - [ ] Open an app / site; settings toggles (bluetooth, wifi, hotspot, data, NFC); volume; flashlight; timer; alarm; do not disturb; ringer.
@@ -90,7 +101,7 @@ didn't and it goes into the next Mark.
 
 ## 8. Installing, updating and first run
 
-- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and a Mark number of 121 or more, and the last sync line starts with "in sync".
+- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and a Mark number of 123 or more, and the last sync line starts with "in sync".
 - [ ] New PC: "BRING EVERYTHING OVER" with the laptop's passphrase. Jarvis starts without asking for a key and knows you.
 - [ ] F1, type "phone": everything it can do with the phone. Ask "what can you do with my papers?".
 - [ ] Ctrl+K → Setup checklist: the buttons do what they say.

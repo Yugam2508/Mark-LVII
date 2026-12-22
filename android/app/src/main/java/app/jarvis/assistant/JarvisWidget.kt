@@ -1,48 +1,45 @@
 package app.jarvis.assistant
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 
 /**
- * The home-screen widget: what Jarvis is doing right now (listening, waiting for "Hey Jarvis", speaking, off),
- * and one tap to open it listening.
+ * The small home-screen widget: what Jarvis is doing right now, one tap to talk, and beside it a button to type,
+ * or to stop listening while the microphone is open.
  */
 class JarvisWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
+    // A widget that was just placed, or a launcher that restarted, has nothing yet: draw even if the state is the same.
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) { last = ""; refresh(context) }
 
     companion object {
-        private var last = ""
+        @Volatile private var last = ""
 
         fun refresh(context: Context?) {
             val c = context?.applicationContext ?: return
             HudWidget.refresh(c)                          // the big HUD widget and the lock-screen controls follow too
             LinkService.refresh(c)
-            val state = when {
-                !LiveAudio.running -> "OFFLINE · TAP TO TALK"
-                LiveAudio.muted -> "MUTED"
-                LiveAudio.state == LiveAudio.State.SPEAKING -> "◂ SPEAKING ▸"
-                LiveAudio.state == LiveAudio.State.CONNECTING -> "LINKING…"
-                LiveAudio.wakeMode && LiveAudio.wakeAvailable && !LiveAudio.awake -> "STANDBY · “HEY JARVIS”"
-                LiveAudio.solo && LiveAudio.wakeMode && !LiveAudio.awake -> "STANDBY · TAP TO TALK"
-                else -> "◂ LISTENING ▸"
-            }
-            if (state == last) return                     // only when something changed
-            last = state
-            val manager = AppWidgetManager.getInstance(c)
-            val ids = manager.getAppWidgetIds(ComponentName(c, JarvisWidget::class.java))
+            val on = LiveAudio.running
+            val state = if (on) VoiceState.line() else "TAP TO TALK"
+            if ("$on|$state" == last) return              // only when something changed
+            val manager = AppWidgetManager.getInstance(c) ?: return
+            val ids = try { manager.getAppWidgetIds(ComponentName(c, JarvisWidget::class.java)) } catch (e: Exception) { return }
             if (ids.isEmpty()) return
-            val open = PendingIntent.getActivity(c, 9, Intent(c, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-            val views = RemoteViews(c.packageName, R.layout.jarvis_widget).apply {
-                setTextViewText(R.id.widget_state, state)
-                setOnClickPendingIntent(R.id.widget_root, open)
-            }
-            manager.updateAppWidget(ids, views)
+            last = "$on|$state"
+            try { manager.updateAppWidget(ids, views(c, on, state)) } catch (e: Exception) { }
+        }
+
+        fun views(c: Context, on: Boolean, state: String): RemoteViews = RemoteViews(c.packageName, R.layout.jarvis_widget).apply {
+            setTextViewText(R.id.widget_state, state)
+            setOnClickPendingIntent(R.id.widget_root, Quick.talk(c, 15))
+            setContentDescription(R.id.widget_root, "Jarvis, ${state.lowercase()}. Tap to talk")
+            setViewVisibility(R.id.widget_stop, if (on) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_type, if (on) View.GONE else View.VISIBLE)
+            setOnClickPendingIntent(R.id.widget_stop, LinkService.stopListening(c))
+            setOnClickPendingIntent(R.id.widget_type, AskActivity.pending(c, 14))
         }
     }
 }

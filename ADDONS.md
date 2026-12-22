@@ -354,6 +354,10 @@ Look at the lines marked ⚠: a clash, a weekday that doesn't match the date, an
 zone, or words Jarvis couldn't find in the email. **"Undo"** removes everything it added.
 Events never get guests, so nobody is written to.
 
+**"Who hasn't answered me?"** lists emails you sent 3 to 21 days ago that got no answer.
+**"Tell me if Sarah hasn't replied by Friday"** makes Jarvis check at 17:00 that day and offer
+to draft a nudge. An automatic "I'm away" doesn't count as an answer.
+
 **"Put my errands in the calendar"** books the whole errand run in the first free stretch
 of the next four days when every stop is open. Say it again and the old booking is replaced.
 

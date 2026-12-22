@@ -35,7 +35,7 @@ class JarvisTile : TileService() {
         val on = LiveAudio.running
         t.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         t.label = "Jarvis"
-        if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (on) (if (LiveAudio.muted) "Muted" else "Listening") else "Off"
+        if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (on) VoiceState.line().lowercase().replaceFirstChar { it.uppercase() }.replace("hey jarvis", "Hey Jarvis") else "Off · tap to talk"
         t.updateTile()
     }
 }

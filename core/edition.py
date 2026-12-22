@@ -26,13 +26,13 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 121                     # <- the only number to change at each update
+MARK_NUMBER = 123                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
-DATE = "2026-12-22"
+DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXXI", "date": "2026-12-22", "items": [
+    {"version": "CXXIII", "date": "2026-12-23", "items": [
         "One line in PowerShell now installs, updates or repairs Jarvis, however old the copy is. It asks everything at the start, keeps "
         "your settings, sets code you changed aside instead of stopping, and syncs at the end",
         "A new PC needs only your sync passphrase: press BRING EVERYTHING OVER on the first screen and memory, settings and keys "
@@ -44,6 +44,43 @@ CHANGELOG = [
         "A mistyped Gemini key is caught on the first screen, with the reason",
         "python setup.py and jarvis_sync.py always use Jarvis's own Python, so packages no longer land in the wrong one",
         "Faster spoken replies work without a separate step: setup now installs faster-whisper, and carries on with a note if that fails",
+    ]},
+    {"version": "CXXI", "date": "2026-12-23", "items": [
+        "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",
+        "\"Tell me if Sarah hasn't replied by Friday\": Jarvis checks at 17:00 that day, speaks up only if there is no answer, and "
+        "offers to draft a nudge. An automatic \"I'm away\" doesn't count as an answer",
+        "A reply drafted after your own last email goes to the person you wrote to, not back to you",
+    ]},
+    {"version": "CXX", "date": "2026-12-22", "items": [
+        "What you ask Jarvis to forget stays forgotten when a phone that was out of reach comes back with something said before that, "
+        "and an old \"forget that\" from the phone no longer removes what you have told him since",
+        "If your devices each filed the same fact under their own spelling, the next change makes it one fact again",
+        "\"Sort out this email\": a meeting that moves keeps its length, an invite for several days covers all of them, and times in "
+        "Outlook invites from Europe, America and Australia are converted to yours",
+        "A reply panel that can't open no longer makes Jarvis lose track of what he has already told you",
+        "A spoken yes to a waiting message or action counts once you have finished speaking, so \"send it... to Mum instead\" no longer "
+        "sends it. \"No\", \"stop\" and \"wait\" still act at once",
+    ]},
+    {"version": "CXIX", "date": "2026-12-22", "items": [
+        "\"No, send it to Mum instead\" no longer counts as a yes to a waiting message, on this PC or the phone: it cancels. \"Wait\" cancels too",
+        "\"Yes but change the time\" and \"do it tomorrow\" are not a yes either: the question stays open",
+    ]},
+    {"version": "CXVIII", "date": "2026-12-22", "items": [
+        "The phone app uses less battery: nothing animates while nobody is looking, the PC stops messaging a phone that is asleep, "
+        "and the wake phrase rests while the room is silent",
+        "Home Screen widgets show what's next and your own choice of eight buttons, with more lines the taller you make them",
+        "The widget shows what is playing on the phone or the PC, with play and pause, and the lock screen can pause the PC",
+        "New \"Ask Jarvis\" tile: type a command over any app",
+        "Add the widgets and tiles from inside the app, under PROTOCOLS",
+        "Bigger, clearer text and buttons on the phone, with three text sizes and an optional private lock screen",
+    ]},
+    {"version": "CXVII", "date": "2026-12-22", "items": [
+        "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
+        "Reminders set on the PC also show on the phone, so they reach you when you are out or that PC is off",
+        "\"I'll confirm with her first\" or \"why would you do it\" no longer counts as a yes to a waiting message or call, on the PC or the phone",
+        "On the phone, \"call mum\" and \"text Asha saying I'm late\" are put up for your yes at once, without Gemini. Without internet, "
+        "spoken commands still work and are answered in the phone's own voice",
+        "A conversation on the phone survives Android closing the app, and still reaches the PC afterwards",
     ]},
     {"version": "CXVI", "date": "2026-12-22", "items": [
         "Faster spoken replies: with faster-whisper installed this PC notices that your sentence is finished and says so to Gemini about 0.7 "

@@ -223,12 +223,13 @@ def _next(svc, p, player) -> str:
     return _listing("calendar_next", events, "next", player)
 
 
-def times(when: dt.datetime | dt.date, all_day: bool, minutes: int = 60, clear: bool = False) -> dict:
+def times(when: dt.datetime | dt.date, all_day: bool, minutes: int = 60, clear: bool = False,
+          days: int = 1) -> dict:
     """The start and end of an event for Google. `clear` also empties the other kind of
     time, which a patch needs when a timed event becomes an all-day one or back."""
     if all_day:
         out = {"start": {"date": when.isoformat()},
-               "end": {"date": (when + dt.timedelta(days=1)).isoformat()}}
+               "end": {"date": (when + dt.timedelta(days=max(1, days))).isoformat()}}
     else:
         out = {"start": {"dateTime": when.isoformat()},
                "end": {"dateTime": (when + dt.timedelta(minutes=minutes)).isoformat()}}
@@ -239,8 +240,8 @@ def times(when: dt.datetime | dt.date, all_day: bool, minutes: int = 60, clear: 
 
 
 def event_body(title: str, when: dt.datetime | dt.date, all_day: bool, minutes: int = 60,
-               location: str = "", description: str = "", reminder=None) -> dict:
-    body: dict = {"summary": title, **times(when, all_day, minutes)}
+               location: str = "", description: str = "", reminder=None, days: int = 1) -> dict:
+    body: dict = {"summary": title, **times(when, all_day, minutes, days=days)}
     if location:
         body["location"] = location
     if description:

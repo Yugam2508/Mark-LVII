@@ -55,7 +55,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("new mission: …", "mission_control"), ("mission status", "mission_control"),
     ]),
     ("EMAIL, CALENDAR & NOTES", [
-        ("any emails that need a reply?", "gmail_control"), ("sort out the email from…", "gmail_control"), ("draft a reply saying…", "gmail_control writer"),
+        ("any emails that need a reply?", "gmail_control"), ("sort out the email from…", "gmail_control"), ("who hasn't answered me?", "gmail_control"),
+        ("tell me if Sarah hasn't replied by Friday", "gmail_control"), ("draft a reply saying…", "gmail_control writer"),
         ("when am I free tomorrow?", "calendar_control"), ("brief me on my next meeting", "meeting_brief"),
         ("add … to my list", "todo_list"), ("add this to my Jarvis ideas page", "notion"),
         ("find … in my Drive", "google_drive"), ("what do my notes say about…", "knowledge_base"),

@@ -16,11 +16,17 @@ changes nothing.
 The shopping lists travel the same way ("list_changes", "list_last" there, "lists", "list_ack" back;
 plugins/shopping_list.py keeps them), and "city" tells the phone where the weather is for.
 
+"reminders" are the coming one-off reminders of this PC ("pc"): the phone shows them too, in case you are out or the PC is off.
+While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
+is up to date when this PC is switched off.
+
 The turns go into the conversation log, are left as a hand-off (core/handoff.py), and recent ones go into the
 conversation that is running here, so it simply carries on.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 
 from memory import memory_manager as mm
@@ -28,6 +34,12 @@ from memory import memory_manager as mm
 SHARED = ("core_self", "core_user", "identity", "preferences", "projects", "relationships", "wishes", "notes")
 MAX_CHANGES = 500
 _last_lines: list = []
+
+
+def _at(change: dict) -> float:
+    """When the phone made a change (epoch seconds); 0 from an app that doesn't tell."""
+    at = change.get("at")
+    return float(at) if isinstance(at, (int, float)) else 0.0
 
 
 def _apply(changes) -> int:
@@ -39,7 +51,7 @@ def _apply(changes) -> int:
         if cat not in SHARED or not key:
             continue
         if c.get("op") == "del":
-            mm.forget(key, cat)
+            mm.forget(key, cat, _at(c))
             done += 1
         elif str(c.get("value") or "").strip():
             mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone",
@@ -110,6 +122,24 @@ def _lists(data: dict) -> dict:
         return {}
 
 
+def _reminders(now: float | None = None) -> list[dict]:
+    now = time.time() if now is None else now
+    try:
+        from core.routines import desktop
+        eng = desktop.engine()
+        out = [{"what": r["text"][:300], "at": int(r["next_ts"])} for r in (eng.list() if eng else [])
+               if r.get("source") == "reminder" and r.get("enabled") and now < r.get("next_ts", 0) < now + 60 * 86400]
+        return sorted(out, key=lambda r: (r["at"], r["what"]))[:50]
+    except Exception as e:
+        print(f"[Phone] reminders not shared: {type(e).__name__}: {e}")
+        return []
+
+
+def _pc() -> str:
+    from core import handoff
+    return handoff.device_name()
+
+
 def _city() -> str:
     try:
         from core import weather
@@ -122,15 +152,26 @@ def exchange(data: dict) -> dict:
     """Take in what the phone learned and answer with what this PC knows."""
     _apply(data.get("changes"))
     turns = _turns(data.get("turns"))
-    memory = mm.load_memory()
     try:
         ack = int(data.get("last") or 0)
     except (TypeError, ValueError):
         ack = 0
+    return {**_known(), "ack": ack, "turns": turns, **_lists(data)}
+
+
+def _known() -> dict:
     try:
         from memory.config_manager import get_voice
         voice = get_voice()
     except Exception:
         voice = ""
-    return {"type": "phone_memory", "ack": ack, "turns": turns, "voice": voice, "ir": _ir(),
-            "memory": {c: memory.get(c) or {} for c in SHARED}, "city": _city(), **_lists(data)}
+    memory = mm.load_memory()
+    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(),
+            "memory": {c: memory.get(c) or {} for c in SHARED}}
+
+
+def news(seen: str = "") -> tuple[str, dict | None]:
+    """(mark, message): the message for a linked phone when anything differs from what `seen` stood for, else None."""
+    now = {**_known(), "ack": 0, "turns": 0, **_lists({})}
+    mark = hashlib.sha256(json.dumps(now, sort_keys=True, default=str).encode()).hexdigest()
+    return mark, (now if mark != seen else None)
