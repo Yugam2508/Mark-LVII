@@ -10,6 +10,7 @@ plugins/long_term_memory.py — ask the memory real questions, and make it forge
     forget       "Forget everything about my ex." First call previews, second (confirm=true)
                  removes it from facts, session notes, the log and the search cache, and
                  stops automatic learning from picking it up again (memory/recall.py)
+    show         "Show me what you remember."  opens the MEMORY panel to search, correct or forget
     status       which search engine is running
 
 The logic lives in memory/recall.py, memory/extract.py and memory/semantic.py.
@@ -27,14 +28,15 @@ PLUGIN = {
         "(people); 'what do I like', 'what are my preferences' (preferences); 'what have you "
         "learned/picked up about me' (learned); 'forget X', 'delete everything about X', 'never "
         "remember X' (forget: call FIRST without confirm to see what would go, tell the user, and "
-        "call again with confirm=true only after they say yes); which search engine is used "
+        "call again with confirm=true only after they say yes); 'show me what you remember', 'let me correct what "
+        "you know' (show: opens the memory panel on the PC, query = what to search it for); which search engine is used "
         "(status). Prefer this over saying you don't remember."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING", "enum": ["about", "person", "people", "preferences",
-                                                  "learned", "forget", "status"]},
+                                                  "learned", "forget", "show", "status"]},
             "query": {"type": "STRING",
                       "description": "about/forget: the topic in a few words. person: the name"},
             "confirm": {"type": "BOOLEAN",
@@ -161,6 +163,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return outcome.done("memory_forget", topic=q, facts=r["facts"],
                                 session_notes=r["sessions"], conversation_lines=r["lines"],
                                 will_not_relearn=True)
+
+        if action == "show":
+            if not hasattr(player, "show_memory"):
+                return outcome.failed("memory_show", "the memory panel is only on the PC's own window")
+            from memory import browse
+            player.show_memory(q)
+            return outcome.done("memory_show", facts=len(browse.rows(q)), search=q or None)
 
         if action == "status":
             from memory import extract, semantic

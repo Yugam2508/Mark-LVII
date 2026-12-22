@@ -8,9 +8,10 @@ YUGAM EDITION"), the status bar, the WHAT'S NEW panel that opens once after each
 update (and when the header label is clicked), and to the assistant itself
 through plugins/about_jarvis.py, so "what's new?" has a real answer.
 
-To release: raise MARK_NUMBER by one, set DATE, and put a new entry at the top
-of CHANGELOG with "version": MARK. (Entries before Mark LVIII keep their old
-"1.x" numbers.)
+To release: put a few bullets in changes/<name>.md and leave this file alone. When
+the pull request is merged, core/changes.py raises MARK_NUMBER, sets DATE and adds
+the entry at the top of CHANGELOG (see changes/README.md). (Entries before Mark
+LVIII keep their old "1.x" numbers.)
 """
 from __future__ import annotations
 
@@ -26,23 +27,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 122                     # <- the only number to change at each update
+MARK_NUMBER = 123                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
-    {"version": "CXXII", "date": "2026-12-22", "items": [
-        "Reminders, briefings and typed questions no longer get lost when the connection to Gemini drops or is renewed (about "
-        "every ten minutes): Jarvis asks again on the next connection, and says a reminder word for word if there is no model",
-        "Two PCs: one that stayed on now hears what you said on the other, so \"where were we?\" works on either, also when one of "
-        "them just made a remark by itself",
-        "Check-ins back off when nobody answers, instead of talking to an empty room all day",
-        "A one-off reminder that fell due while the PC was off is said when it is back, with the time it was due",
-        "\"Wake me up tomorrow at 7\", said during the day, means 7 in the morning again (it was set for 7 in the evening), on the "
-        "PC and the phone",
-        "A used-up Gemini quota is called that, not a billing problem",
-        "Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change",
+    {"version": "CXXIII", "date": "2026-12-23", "items": [
+        "Updates reach you sooner: changes made at the same time no longer wait for each other over the Mark number, and their checks run faster",
+        "When the phone sends the AC two commands in quick succession, the hub hears them in the right order, so it no longer thinks the AC is off when it is on",
+    ]},
+    {"version": "CXXII", "date": "2026-12-23", "items": [
+        "The MEMORY panel has a search box, and \"show me what you remember about Ayse\" opens it already filled in",
+        "Open a fact to see what you said and when, how Jarvis learnt it, and what it was before",
+        "Correct a fact there, and say if it changed or was wrong: a wrong one is not kept or learnt again",
+        "Forget a fact or one of its older values there, with or without the conversation lines about it. Your other devices follow",
     ]},
     {"version": "CXXI", "date": "2026-12-23", "items": [
         "\"Who hasn't answered me?\" lists the emails you sent that are still waiting for a reply, the ones with a question first",
