@@ -23,7 +23,7 @@ from pathlib import Path
 _DEPS_OK = False
 try:
     from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
-    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
     import uvicorn
     _DEPS_OK = True
 except ImportError:
@@ -1232,6 +1232,51 @@ class DashboardServer:
                 return JSONResponse({"error": f"holo: {e}"}, status_code=500)
             return JSONResponse(data)
 
+        @app.get("/home", response_class=HTMLResponse)
+        async def home_page():
+            # The hub page: the house and Jarvis's own health (core/home/board.py). Like "/", the page
+            # itself holds nothing; everything on it comes from the two calls below, which check the login.
+            return HTMLResponse(_read("home.html"))
+
+        @app.get("/api/home/board")
+        async def home_board(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            try:
+                from core.home import board
+                return JSONResponse(await asyncio.to_thread(board.board))
+            except Exception as e:
+                print(f"[Dashboard] home board: {type(e).__name__}: {e}")
+                return JSONResponse({"error": "the home board is unavailable"}, status_code=500)
+
+        @app.post("/api/home/do")
+        async def home_do(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            try:
+                body = await req.json()
+            except Exception:
+                return JSONResponse({"ok": False, "text": "Bad request"}, status_code=400)
+            from core.home import board
+            return JSONResponse(await asyncio.to_thread(board.do, body))
+
+        @app.post("/api/home/link")
+        async def home_link(req: Request):
+            """Another of your computers asking the hub (core/home/link.py): sealed with the hub key, no login."""
+            who = _who(req)
+            if self._throttle.blocked_for(who) > 0:
+                return Response(status_code=429)
+            from core.home import link
+            body = b""
+            async for part in req.stream():
+                body += part
+                if len(body) > link.MAX_BYTES:
+                    return Response(status_code=413)
+            code, answer = await asyncio.to_thread(link.serve, body)
+            if code == 403:
+                self._throttle.record_failure(who)
+            return Response(answer, status_code=code, media_type="application/octet-stream")
+
         @app.get("/auto-login")
         async def auto_login(req: Request, key: str = "", next: str = ""):
             """QR code target — validates one-time key, creates session, redirects phone."""
@@ -1253,6 +1298,7 @@ class DashboardServer:
 </div></body></html>""")
 
             del self._pending_keys[key]
+            land    = {"holo": "/holo", "home": "/home"}.get(next, "/")
             tok     = secrets.token_urlsafe(32)
             dev_tok = secrets.token_urlsafe(32)
             self._tokens[tok] = time.time()
@@ -1279,7 +1325,7 @@ class DashboardServer:
   sessionStorage.setItem('jarvis_token','{tok}');
   sessionStorage.setItem('jarvis_key','{key}');
   localStorage.setItem('jarvis_device_token','{dev_tok}');
-  setTimeout(function(){{location.replace('{"/holo" if next == "holo" else "/"}')}},400);
+  setTimeout(function(){{location.replace('{land}')}},400);
 </script>
 <p>Connecting to JARVIS…</p>
 </body></html>""")
@@ -1593,7 +1639,8 @@ class DashboardServer:
                                 from core import phone_events
                                 await asyncio.to_thread(phone_events.handle, {k: data.get(k) for k in
                                                                               ("type", "text", "event", "level",
-                                                                               "wifi", "ip")})
+                                                                               "wifi", "ip", "command", "at",
+                                                                               "device", "button", "code")})
                             except Exception as e:
                                 print(f"[Dashboard] phone event: {e}")
                     elif data.get("type") == "phone_memory":

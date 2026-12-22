@@ -182,7 +182,10 @@ object PhoneTools {
         val button = listOf(want, "temp_$want", "power").firstOrNull { buttons.has(it) && (it != "power" || want in setOf("on", "off", "power")) }
             ?: return failed("The $dev remote has no $want. It has: " + buttons.keys().asSequence().joinToString(", "))
         val r = PhoneActions.run(c, "ir_send", JSONObject().put("code", buttons.getString(button)).put("repeat", a.optInt("repeat", 1)))
-        if (r.ok && dev == "ac") { p.acOn = button != "off"; HudWidget.refresh(c) }
+        if (r.ok && dev == "ac") {
+            p.acOn = button != "off"; HudWidget.refresh(c)
+            Hub.sendRaw(HomePage.acSent(button, System.currentTimeMillis()), queue = true)   // the PC keeps the AC's state and its hours
+        }
         return if (r.ok) done("Sent ${button.removePrefix("temp_")} to the ${if (dev.length <= 3) dev.uppercase() else dev.replace('_', ' ')}" + if (button == "power" && want != "power") ". It is one power button, so it may have done the opposite" else "") else failed(r.text)
     }
 
@@ -194,6 +197,7 @@ object PhoneTools {
         val p = Prefs(c); val ir = p.irCodes
         (ir.optJSONObject(dev) ?: JSONObject().also { ir.put(dev, it) }).put(button, code)
         p.irCodes = ir
+        Hub.sendRaw(HomePage.irSaved(dev, button, code), queue = true)
         return done("Saved $button for the $dev")
     }
 

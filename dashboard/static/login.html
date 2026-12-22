@@ -153,6 +153,7 @@
   </div>
 
   <script>
+    const NEXT = new URLSearchParams(location.search).get('next') === 'home' ? '/home' : '/';
     // Try auto-reconnect with stored device token (set on first QR login)
     (async function() {
       let devTok = localStorage.getItem('jarvis_device_token');
@@ -169,7 +170,7 @@
         if (d.ok && d.token) {
           sessionStorage.setItem('jarvis_key', d.key);
           sessionStorage.setItem('jarvis_token', d.token);
-          location.replace('/');
+          location.replace(NEXT);
           return;
         }
       } catch (_) {}
@@ -223,7 +224,7 @@
       if (data.ok && data.token) {
         sessionStorage.setItem('jarvis_key', key);
         sessionStorage.setItem('jarvis_token', data.token);
-        location.href = '/';
+        location.href = NEXT;
       } else {
         inp.value = '';
         inp.focus();

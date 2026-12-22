@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050b12"><title>JARVIS · Home</title>
+<style>
+:root{--bg:#050b12;--panel:#0a1521;--raise:#10202f;--line:#1b3245;--ink:#e6f3fa;--soft:#a3bccb;--faint:#7591a3;
+--c:#5ee7ff;--c-ink:#04222b;--ok:#4dffa6;--warn:#ffb547;--bad:#ff7a86;
+--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--sans);
+padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left))}
+.wrap{max-width:1440px;margin:0 auto}
+header{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;margin-bottom:16px}
+h1{font-size:15px;font-weight:600;letter-spacing:.3em;margin:0;color:var(--c)}
+#where{color:var(--soft);font-size:14px}#clock{margin-left:auto;font-size:28px;font-weight:300;font-variant-numeric:tabular-nums}
+header a{color:var(--soft);font-size:14px}
+#note{display:none;border:1px solid var(--warn);color:var(--warn);padding:10px 14px;border-radius:8px;margin-bottom:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.col{display:grid;gap:16px;min-width:0}
+@media(max-width:1100px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.col:last-child{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.cols,.col:last-child{grid-template-columns:minmax(0,1fr)}#clock{font-size:22px}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+h2{font-size:14px;font-weight:600;margin:0;color:var(--soft)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;min-height:28px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--raise);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--c)}button:active{transform:translateY(1px)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+button.on{background:var(--c);border-color:var(--c);color:var(--c-ink);font-weight:600}
+button.quiet{background:none;border-color:transparent;color:var(--soft);min-height:36px;padding:4px 8px;text-decoration:underline;text-underline-offset:3px}
+.big{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.big b{font-size:64px;font-weight:200;line-height:1;font-variant-numeric:tabular-nums}.big p{margin:0 0 6px;color:var(--soft)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row>.grow{flex:1 1 68px;padding:8px 6px}
+.temps{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;margin-top:12px}.temps button{padding:8px 0}
+.list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.item{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.item>div{min-width:0;overflow-wrap:anywhere}.item small,.sub{display:block;color:var(--faint);font-size:13.5px}
+.item small.bad{color:var(--bad)}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}.keys button{padding:8px;overflow-wrap:anywhere;font-size:15px}
+.st{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 8px;align-items:baseline}
+.st i{font-style:normal;text-align:center}.st span{color:var(--soft);font-size:14.5px;overflow-wrap:anywhere}
+.ok i{color:var(--ok)}.warn i{color:var(--warn)}.bad i{color:var(--bad)}.info i{color:var(--faint)}
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px;margin-bottom:14px}
+.gauges div{background:var(--raise);border-radius:8px;padding:8px 10px}.gauges small{display:block;color:var(--faint);font-size:13px}
+.gauges b{font-weight:500;font-variant-numeric:tabular-nums}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:104px;margin-top:8px}
+.bars div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:12.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+.bars i{display:block;width:min(24px,70%);background:var(--c);border-radius:4px 4px 0 0;margin:3px 0 0}
+.bars span{border-top:1px solid var(--line);width:100%;text-align:center;padding-top:3px}
+.chart{margin-top:16px}.none{color:var(--faint);margin:0}
+details>summary{cursor:pointer;color:var(--soft);min-height:32px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:20px;overflow:auto}
+dialog::backdrop{background:rgba(0,5,10,.75)}dialog h2{font-size:20px;color:var(--ink);margin-bottom:8px}dialog p{color:var(--soft);margin:0 0 12px}
+label{display:block;font-size:14px;color:var(--soft);margin:12px 0 4px}
+input,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+textarea{min-height:120px;font:13px/1.4 ui-monospace,Consolas,monospace}
+.code{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center}.code input[type=checkbox]{width:20px;height:20px;accent-color:var(--c)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(560px,calc(100vw - 32px));background:var(--raise);
+border:1px solid var(--ok);border-radius:8px;padding:12px 18px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:20}
+#toast.show{opacity:1}#toast.bad{border-color:var(--bad)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body><div class="wrap">
+<header><h1>JARVIS</h1><span id="where">Connecting…</span><a href="/">Talk to Jarvis</a><span id="clock"></span></header>
+<div id="note" role="status"></div>
+<main class="cols">
+  <div class="col"><section id="ac"></section><section id="routines"></section></div>
+  <div class="col"><section id="devices"></section><section id="remotes"></section></div>
+  <div class="col"><section id="health"></section><section id="problems"></section></div>
+</main></div>
+<dialog id="add"></dialog><div id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+// Everything on this page is built as text nodes, never as HTML: device and routine names come from outside.
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k in e && typeof v === 'boolean') e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+  return e;
+}
+const nice = s => { s = String(s || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+const button = (text, fn, cls) => h('button', {type: 'button', class: cls, onclick: ev => fn(ev.currentTarget)}, text);
+const head = (title, ...right) => h('div', {class: 'head'}, h('h2', {}, title), ...right);
+
+// ── signing in ──────────────────────────────────────────────────────────────
+const hash = new URLSearchParams(location.hash.slice(1)), given = hash.get('t');      // the phone app opens the page signed in
+if (given) { sessionStorage.setItem('jarvis_token', given); history.replaceState(null, '', '/home'); }
+const inApp = hash.get('app') === '1';                                   // its window can't pick files, and "/" closes it
+if (inApp) document.querySelector('header a').textContent = 'Close';
+async function again() {                                  // a wall tablet outlives its 12-hour login
+  const device = localStorage.getItem('jarvis_device_token');
+  if (!device) return false;
+  const r = await fetch('/api/device-login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({device_token: device})});
+  const d = await r.json().catch(() => ({}));
+  if (!d.ok) return false;
+  sessionStorage.setItem('jarvis_token', d.token); sessionStorage.setItem('jarvis_key', d.key);
+  return true;
+}
+async function api(path, body) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + (sessionStorage.getItem('jarvis_token') || '')}, body: body && JSON.stringify(body)});
+    if (r.status !== 401) return r.json();
+    if (i || !await again()) { location.replace('/login?next=home'); return new Promise(() => {}); }
+  }
+}
+
+// ── pressing things ─────────────────────────────────────────────────────────
+let toastTimer;
+function toast(text, ok) {
+  const t = $('toast'); t.textContent = text; t.className = 'show' + (ok ? '' : ' bad');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, ok ? 2500 : 7000);
+}
+async function press(request, el) {
+  if (el) el.disabled = true;
+  let r;
+  try { r = await api('/api/home/do', request); } catch (e) { r = {ok: false, text: "Can't reach Jarvis"}; }
+  if (el) el.disabled = false;
+  toast(r.text || (r.ok ? 'Done' : "It didn't work"), r.ok);
+  load();
+  return r;
+}
+
+// ── the parts ───────────────────────────────────────────────────────────────
+const time = s => String(s || '').slice(11, 16);
+const what = c => c === 'on' ? 'on' : c === 'off' ? 'off' : /^temp_/.test(c) ? c.slice(5) + '°' : nice(c);
+function when(iso) {
+  const d = new Date(iso), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  return (days === 0 ? '' : days === 1 ? 'tomorrow ' : d.toLocaleDateString([], {weekday: 'short'}) + ' ') + time(iso);
+}
+function ago(sec) { const m = Math.round((Date.now() / 1000 - sec) / 60);
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
+
+function ac(a) {
+  if (!a) return [head('Air conditioner'), h('p', {class: 'none'}, "Can't read the AC right now.")];
+  const add = button('Add codes', () => openAdd('ac'), 'quiet');
+  if (!a.codes) return [head('Air conditioner'),
+    h('p', {class: 'sub'}, "Jarvis doesn't have your AC's remote yet. Load a file for its brand and model, then try each code in the room and keep the ones it answers to."),
+    h('div', {class: 'row'}, button('Add AC codes', () => openAdd('ac'), 'on'))];
+  const on = a.power === 'on', off = a.power === 'off';
+  const parts = [];
+  if (a.room !== null && a.room !== undefined) parts.push('Room ' + a.room.toFixed(1) + '°');
+  if (a.since) parts.push((on ? 'On' : 'Off') + ' since ' + when(a.since));
+  if (a.hold) parts.push('Holding the room at ' + a.hold.target + '°' + (a.hold.until ? ' until ' + time(a.hold.until) : ''));
+  const max = Math.max(1, ...a.days.map(d => d.hours)), total = a.days.reduce((s, d) => s + d.cost, 0);
+  return [head('Air conditioner', add),
+    h('div', {class: 'big'}, h('b', {}, on ? (a.setpoint ? a.setpoint + '°' : 'On') : off ? 'Off' : '?'),
+      h('p', {}, parts.join(' · ') || 'Not used by Jarvis yet', h('span', {class: 'sub'}, 'The last command sent. An AC never answers back.'))),
+    h('div', {class: 'row'},
+      h('button', {type: 'button', class: 'grow' + (on ? ' on' : ''), disabled: !a.can_on, 'aria-pressed': String(on), onclick: e => press({do: 'ac', command: 'on'}, e.currentTarget)}, 'On'),
+      h('button', {type: 'button', class: 'grow' + (off ? ' on' : ''), disabled: !a.can_off, 'aria-pressed': String(off), onclick: e => press({do: 'ac', command: 'off'}, e.currentTarget)}, 'Off'),
+      a.temps.length > 1 && h('button', {type: 'button', class: 'grow', onclick: e => press({do: 'ac_nudge'}, e.currentTarget)}, 'Cooler'),
+      a.temps.length > 1 && h('button', {type: 'button', class: 'grow', onclick: e => press({do: 'ac_nudge', warmer: true}, e.currentTarget)}, 'Warmer')),
+    a.temps.length > 0 && h('div', {class: 'temps'}, a.temps.map(t => h('button', {type: 'button', class: on && a.setpoint === t ? 'on' : '',
+      'aria-label': 'Set to ' + t + ' degrees', onclick: e => press({do: 'ac', command: 'temp_' + t}, e.currentTarget)}, t + '°'))),
+    a.modes.length > 0 && h('div', {class: 'row'}, a.modes.map(m => button(nice(m), b => press({do: 'ac', command: m}, b)))),
+    h('div', {class: 'row'}, [[60, '1 h'], [120, '2 h'], [240, '4 h']].map(([m, t]) =>
+      h('button', {type: 'button', disabled: !a.can_off, onclick: e => press({do: 'ac_timer', minutes: m, command: 'off'}, e.currentTarget)}, 'Off in ' + t)),
+      button(on ? "It's actually off" : "It's actually on", b => press({do: 'ac_mark', on: !on}, b), 'quiet')),
+    a.next.length > 0 && h('div', {class: 'item', style: 'margin-top:12px'}, h('div', {}, 'Coming up: ' + a.next.map(n => what(n.command) + ' ' + when(n.at)).join(', ')),
+      a.next.some(n => n.kind === 'timer') && button('Cancel timers', b => press({do: 'ac_timers_off'}, b), 'quiet')),
+    a.days.some(d => d.hours) && h('div', {class: 'chart'}, h('h2', {}, 'Hours on, last 7 days · about ' + a.currency + total.toFixed(2)),
+      h('div', {class: 'bars', role: 'img', 'aria-label': a.days.map(d => d.date + ': ' + d.hours + ' hours').join(', ')},
+        a.days.map(d => h('div', {title: d.date + ': ' + d.hours.toFixed(1) + ' h, ' + a.currency + d.cost.toFixed(2)}, d.hours ? d.hours.toFixed(1) : '',
+          h('i', {style: 'height:' + Math.round(56 * d.hours / max) + 'px'}),
+          h('span', {}, new Date(d.date + 'T12:00').toLocaleDateString([], {weekday: 'short'}))))))];
+}
+
+const DAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function routines(list) {
+  const rows = (list || []).map(r => {
+    const by = [r.at && r.at + (r.days.length < 7 ? ' ' + r.days.map(d => DAYS[d]).join(' ') : ' daily'),
+      r.on === 'arrive' && 'when you get home', r.on === 'leave' && 'when you leave', !r.enabled && 'switched off'].filter(Boolean).join(' · ');
+    return h('li', {class: 'item'}, h('div', {}, nice(r.name), h('small', {}, r.steps.join(', ')),
+      by && h('small', {}, 'By itself: ' + by),
+      r.last_run > 0 && h('small', {class: r.failed.length ? 'bad' : ''}, 'Last run ' + ago(r.last_run) + (r.last_by ? ' (' + r.last_by + ')' : '') + (r.failed.length ? '. Didn’t work: ' + r.failed.join('; ') : ''))),
+      r.running ? button('Stop', b => press({do: 'routine', name: r.name, stop: true}, b)) : button('Run', b => press({do: 'routine', name: r.name}, b)));
+  });
+  return [head('Routines'), rows.length ? h('ul', {class: 'list'}, rows) : h('p', {class: 'none'}, "Can't read the routines right now."),
+    h('p', {class: 'sub', style: 'margin:12px 0 0'}, 'Change one by voice: “add alarm 7:30 to goodnight”.')];
+}
+
+const LIVE = ['on', 'playing', 'open'];
+function devices(d) {
+  if (!d || d.state === 'reading') return [head('Lights and plugs'), h('p', {class: 'none'}, 'Reading Home Assistant…')];
+  if (d.state === 'off') return [head('Lights and plugs'), h('p', {class: 'none'}, 'Home Assistant isn’t set up. Add its address and token in Jarvis: Plugin settings, Home Assistant.')];
+  if (d.state === 'down') return [head('Lights and plugs'), h('p', {class: 'none'}, 'Home Assistant doesn’t answer: ' + d.text)];
+  const items = d.items.filter(i => i.kind !== 'scene'), scenes = d.items.filter(i => i.kind === 'scene');
+  const lit = items.filter(i => LIVE.includes(i.state)).length;
+  return [head('Lights and plugs', h('span', {class: 'sub'}, lit + ' on')),
+    items.length ? h('div', {class: 'keys'}, items.map(i => { const on = LIVE.includes(i.state), gone = i.state === 'unavailable';
+      return h('button', {type: 'button', class: on ? 'on' : '', disabled: gone, 'aria-pressed': String(on), onclick: e => press({do: 'device', id: i.id, on: !on}, e.currentTarget)},
+        i.name + (gone ? ' (offline)' : on && i.level !== null ? ' ' + i.level + '%' : '')); })) : h('p', {class: 'none'}, 'No lights or plugs in Home Assistant yet.'),
+    d.more > 0 && h('p', {class: 'sub'}, 'And ' + d.more + ' more in Home Assistant.'),
+    scenes.length > 0 && [h('h2', {style: 'margin:16px 0 8px'}, 'Scenes'), h('div', {class: 'keys'}, scenes.map(s => button(s.name, b => press({do: 'device', id: s.id, on: true}, b))))]].flat();
+}
+
+function remotes(list) {
+  return [head('Remotes', button('Add a remote', () => openAdd(''), 'quiet')),
+    (list || []).length ? h('div', {class: 'list'}, list.map(r => h('div', {}, h('h2', {style: 'margin:4px 0 8px'}, r.device.length < 4 ? r.device.toUpperCase() : nice(r.device)),
+      h('div', {class: 'keys'}, r.buttons.map(b => button(nice(b), el => press({do: 'remote', device: r.device, button: b}, el)))))))
+      : h('p', {class: 'none'}, 'No TV, fan or speaker remote saved yet.')];
+}
+
+const ICON = {ok: '✓', warn: '▲', bad: '✕', info: '·'}, WORD = {ok: 'fine', warn: 'needs a look', bad: 'broken', info: 'note'};
+const line = (level, name, text) => h('li', {class: 'st ' + level}, h('i', {title: WORD[level], 'aria-label': WORD[level]}, ICON[level]), h('div', {}, name, ' ', h('span', {}, text)));
+function up(s) { return s < 3600 ? Math.floor(s / 60) + ' min' : s < 172800 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' days'; }
+function one(x, title) {
+  const v = x.vitals || {}, g = [];
+  if (v.cpu !== undefined) g.push(['CPU', v.cpu + '%'], ['Memory', v.mem + '%'], ['Disk free', v.disk_free + '%']);
+  if (v.battery !== undefined && v.battery !== null) g.push(['Battery', v.battery + '%' + (v.plugged ? ' +' : '')]);
+  g.push(['Running', up(x.up_seconds)]);
+  return [head(title, h('span', {class: 'sub'}, 'Mark ' + x.mark)), h('div', {class: 'gauges'}, g.map(([k, t]) => h('div', {}, h('small', {}, k), h('b', {}, t)))),
+    x.checks.length ? h('ul', {class: 'list'}, x.checks.map(c => line(c.level, c.name, c.text))) : h('p', {class: 'none'}, 'Checking…')];
+}
+function health(d) {
+  const out = one(d.health, d.via === 'hub' ? 'Jarvis on the hub (' + d.health.name + ')' : 'Jarvis');
+  if (d.here) out.push(h('details', {style: 'margin-top:12px'}, h('summary', {}, 'This computer (' + d.here.name + ')'), h('div', {style: 'margin-top:8px'}, one(d.here, nice(d.here.name)))));
+  return out;
+}
+function problems(p) {
+  if (!p || !p.ready) return [head('Around the house'), h('p', {class: 'none'}, 'Checking batteries, sensors and the AC remote…')];
+  return [head('Around the house'), p.items.length ? h('ul', {class: 'list'}, p.items.map(i => line(i.level, i.what, i.text)))
+    : h('ul', {class: 'list'}, line('ok', 'Everything works', ''))];
+}
+
+// ── adding codes ────────────────────────────────────────────────────────────
+function openAdd(device) {
+  const box = $('add'), isAc = device === 'ac';
+  const dev = h('input', {id: 'dev', value: device, placeholder: 'tv, fan, speaker…', autocomplete: 'off'});
+  const text = h('textarea', {id: 'codes', spellcheck: 'false', placeholder: 'Paste the file, a GitHub link to it, or lines like\noff: 0000 006D 0022 …\ntemp_24: 38000,9000,4500,…'});
+  const file = h('input', {type: 'file', id: 'file', accept: '.ir,.json,.txt,.csv', onchange: async e => { const f = e.target.files[0]; if (f) { text.value = await f.text(); read(); } }});
+  const out = h('div', {});
+  async function read(b) {
+    if (!isAc && !dev.value.trim()) { toast('What is this remote for?', false); dev.focus(); return; }
+    if (b) b.disabled = true;
+    const r = await api('/api/home/do', {do: 'codes_read', text: text.value, device: isAc ? 'ac' : dev.value}).catch(() => ({ok: false, text: "Can't reach Jarvis"}));
+    if (b) b.disabled = false;
+    if (!r.ok) { toast(r.text, false); return; }
+    const rows = Object.entries(r.codes).map(([name, code]) => ({name, code, tick: h('input', {type: 'checkbox', checked: true, 'aria-label': 'Keep ' + name})}));
+    out.replaceChildren(h('p', {style: 'margin-top:16px'}, r.text + '. Stand in the room with the phone pointed at it, try a few, and untick what it ignores.'),
+      h('ul', {class: 'list'}, rows.map(x => h('li', {class: 'code'}, x.tick, h('div', {}, isAc ? what(x.name) : nice(x.name), h('small', {class: 'sub'}, x.name)),
+        button('Try', async el => { el.disabled = true; const t = await api('/api/home/do', {do: 'codes_try', code: x.code}).catch(() => ({ok: false, text: "Can't reach Jarvis"})); el.disabled = false; toast(t.text, t.ok); })))),
+      ...(r.skipped.length ? [h('details', {style: 'margin-top:12px'}, h('summary', {}, r.skipped.length + ' left out'), h('ul', {}, r.skipped.map(s => h('li', {}, s))))] : []),
+      h('div', {class: 'row'}, button('Save the ticked ones', async el => {
+        const keep = Object.fromEntries(rows.filter(x => x.tick.checked).map(x => [x.name, x.code]));
+        const s = await press({do: 'codes_save', device: isAc ? 'ac' : dev.value, codes: keep}, el); if (s.ok) box.close(); }, 'on'),
+        button('None ticked', () => rows.forEach(x => { x.tick.checked = false; }), 'quiet')));
+  }
+  box.replaceChildren(h('h2', {}, isAc ? 'Add AC codes' : 'Add a remote'),
+    h('p', {}, isAc ? 'Best: the SmartIR file for your AC’s model (it has every temperature). A Flipper Zero .ir file, a GitHub link to either, or a pasted list work too.'
+      : 'A Flipper Zero .ir file for its brand, a GitHub link to one, or a pasted list.'),
+    ...(isAc ? [] : [h('label', {for: 'dev'}, 'What is it for?'), dev]),
+    ...(inApp ? [] : [h('label', {for: 'file'}, 'A file from this device'), file]),
+    h('label', {for: 'codes'}, inApp ? 'Paste the file, a link or a list' : 'Or paste it'), text,
+    h('div', {class: 'row'}, button('Read the codes', read, 'on'), button('Close', () => box.close())), out);
+  box.showModal();
+}
+
+// ── keeping up ──────────────────────────────────────────────────────────────
+const drawn = {};
+function draw(id, data, make) {                          // only what changed, so a press or a scroll isn't disturbed
+  const key = JSON.stringify(data); if (drawn[id] === key) return; drawn[id] = key;
+  const open = $(id).querySelector('details')?.open;
+  $(id).replaceChildren(...make(data).filter(Boolean));
+  if (open && $(id).querySelector('details')) $(id).querySelector('details').open = true;
+}
+function render(d) {
+  if (d.error) throw new Error(d.error);
+  $('where').textContent = [d.via === 'hub' ? 'Through the hub' : '', /^(home|away)/.test(d.presence || '') ? 'You’ve been ' + d.presence : ''].filter(Boolean).join(' · ');
+  const note = d.via === 'alone' ? (d.hub_name || 'The hub') + ' doesn’t answer, so this is what this computer knows by itself.' : '';
+  $('note').textContent = note; $('note').style.display = note ? 'block' : 'none';
+  if (d.devices) delete d.devices.age; if (d.problems) delete d.problems.age;
+  draw('ac', d.ac, ac); draw('routines', d.routines, routines); draw('devices', d.devices, devices);
+  draw('remotes', d.remotes, remotes); draw('health', {health: d.health, here: d.here, via: d.via}, health); draw('problems', d.problems, problems);
+}
+let loading = false;
+async function load() {
+  if (loading) return; loading = true;
+  try { render(await api('/api/home/board')); }
+  catch (e) { $('note').textContent = 'Can’t reach Jarvis. Trying again…'; $('note').style.display = 'block'; }
+  loading = false;
+}
+setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); }, 1000);
+setInterval(() => { if (!document.hidden) load(); }, 6000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+load();
+</script></body></html>

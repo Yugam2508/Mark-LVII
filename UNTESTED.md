@@ -62,6 +62,14 @@ didn't and it goes into the next Mark.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
 - [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
 
+## 6. The home page and one home on every device
+
+- [ ] Laptop and hub both updated and synced. "Open the home dashboard" on each shows the same AC; the laptop's says "Through the hub".
+- [ ] Home page → Add AC codes with your model's file. Try a few in the room, untick what the AC ignores, save.
+- [ ] "AC to 24" said to the laptop makes the AC beep through the phone, and the page shows 24° on both.
+- [ ] Phone app: SYSTEMS → Home hub → Open shows the page signed in. An AC press there updates the widget.
+- [ ] With the hub off, "AC off" said to the laptop still works while the phone is linked to the laptop.
+
 ## 4. Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
