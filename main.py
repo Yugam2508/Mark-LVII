@@ -90,6 +90,7 @@ import time
 import json
 import sys
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -100,9 +101,9 @@ from google import genai
 from google.genai import types
 from ui import JarvisUI
 from memory.memory_manager import (
-    load_memory, update_memory, format_memory_for_prompt,
+    load_memory, format_memory_for_prompt,
     save_session_summary, pop_last_session,
-    search_memory, set_trim_notifier,
+    save_fact, search_memory, set_trim_notifier,
 )
 
 # The file-backed tools (open_app, web_search, browser_control, …) are no longer
@@ -532,7 +533,9 @@ TOOL_DECLARATIONS = [
             "name, age, city, job, preferences, hobbies, relationships, projects, or future plans. "
             "Do NOT call for: weather, reminders, searches, or one-time commands. "
             "Do NOT announce that you are saving — just call it silently. "
-            "Values must be in English regardless of the conversation language."
+            "Values must be in English regardless of the conversation language. "
+            "When a fact changes, save it under the SAME key as the old one; the old value is kept as history. "
+            "Write dates in full (2026-03-14, not 'next Friday')."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -702,6 +705,11 @@ class _SilentSpeaker:
     def stop(self) -> None: ...
     def abort(self) -> None: ...
     def close(self) -> None: ...
+
+
+# Saving and looking up facts, one at a time and in the order asked: tool calls run side by side,
+# so "it's Delft… no, Singapore" could otherwise be stored the wrong way round.
+_memory_line = ThreadPoolExecutor(1, thread_name_prefix="memory")
 
 
 class JarvisLive:
@@ -1508,7 +1516,6 @@ class JarvisLive:
 
         The loop owns a pool of our own rather than asyncio's default, sized so
         a long coding job or a slow tool cannot starve address lookups."""
-        from concurrent.futures import ThreadPoolExecutor
         loop = asyncio.get_running_loop()
         ex = getattr(loop, "_default_executor", None)
         dead = ex is not None and (getattr(ex, "_shutdown", False)
@@ -2380,15 +2387,17 @@ class JarvisLive:
                 _mem_result = {"result": "NOT SAVED: a key and a value are both needed", "silent": False}
             else:
                 try:
-                    update_memory({category: {key: {"value": value}}})
-                    _stored = (load_memory().get(category, {}) or {}).get(key)
-                    _stored_v = _stored.get("value") if isinstance(_stored, dict) else _stored
+                    _saved = await asyncio.get_running_loop().run_in_executor(
+                        _memory_line, save_fact, category, key, value)
+                    _stored_v = _saved["stored"]
                     if not _stored_v:
                         _mem_result = {"result": "NOT SAVED: the memory store did not keep it", "silent": False}
                     elif len(str(value)) > len(str(_stored_v)):
                         _mem_result = {"result": "saved, but shortened; for long text use the notes or dictation tool",
                                        "silent": False}
-                    print(f"[Memory] 💾 save_memory: {category}/{key} = {value}")
+                    elif _saved["replaced"]:       # it changed: the model may have the old one in its prompt
+                        _mem_result["replaces"] = _saved["replaced"]
+                    print(f"[Memory] 💾 save_memory: {_saved['category']}/{_saved['key']} = {value}")
                 except Exception as _e:
                     _mem_result = {"result": f"NOT SAVED: {str(_e)[:120]}", "silent": False}
             self._show_resting_state()
@@ -2402,11 +2411,11 @@ class JarvisLive:
 
         try:
             if name == "recall_memory":
-                # Local file search: no network, no second model. Kept out of
-                # the executor deliberately — it is a dictionary scan over a few
-                # hundred short strings, and a thread hop would cost more than
-                # the work itself.
-                result = search_memory(args.get("query", ""), limit=8)
+                # Local search, but not always instant: a big memory, or a local
+                # embedding model (Ollama) answering over HTTP, would hold up the
+                # voice if it ran on this loop.
+                result = await loop.run_in_executor(
+                    _memory_line, search_memory, str(args.get("query") or ""), 8)
 
             elif name == "undo":
                 if str(args.get("action", "")).lower().strip() == "list":
@@ -3078,15 +3087,20 @@ class JarvisLive:
                                     pass
                                 self._last_out_logged = ""   # new exchange
                                 self.ui.write_log(f"You: {full_in}")
-                                self._session_log.append(f"User: {full_in}")
+                                # A guest's "I live in Paris" is not a fact about the owner
+                                # (memory/extract.py reads only the User lines).
+                                from core import guest_guard
+                                _guest = guest_guard.guest_talking()
+                                self._session_log.append(f"{'Guest' if _guest else 'User'}: {full_in}")
                                 try:
                                     from core import transcript as _tr
-                                    _tr.append("You", full_in)
+                                    _tr.append("Guest" if _guest else "You", full_in)
                                 except Exception:
                                     pass
                                 self._log_last_at = time.time()
                                 self._publish_handoff()
-                                self._keep_task(asyncio.create_task(self._memory_hint(full_in)))
+                                if not _guest:
+                                    self._keep_task(asyncio.create_task(self._memory_hint(full_in)))
                                 if self._dashboard:
                                     self._keep_task_of(self._dashboard.broadcast({
                                         "type": "log", "speaker": "user",
@@ -3615,7 +3629,7 @@ class JarvisLive:
         try:
             from memory import extract
             learned = await asyncio.to_thread(
-                extract.learn_from_conversation, log[-60:], self._asst_name)
+                extract.learn_from_conversation, log, self._asst_name)
             if learned:
                 self.ui.write_log(f"SYS: Remembered {len(learned)} new thing"
                                   f"{'s' if len(learned) != 1 else ''} from our chat: "
