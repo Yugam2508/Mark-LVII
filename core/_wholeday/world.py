@@ -61,6 +61,7 @@ class Live:
         tools = [f for t in _get(setup, "tools", default=[]) or []
                  for f in _get(t, "functionDeclarations", "function_declarations", default=[])]
         self.tools = {f["name"] for f in tools}
+        self.model = str(setup.get("model") or "")
         self.turns: asyncio.Queue = asyncio.Queue()
         self.answers: asyncio.Queue = asyncio.Queue()
         self.known = self.instructions        # plus every quiet note it is given
@@ -117,6 +118,8 @@ class Gemini:
         app     turns Jarvis itself sends ([REMINDER ...], a briefing): their start repeated back, so a
                 test can look for them in what was said.
         else    "I heard: ..."
+        refuse  {part of a model's name: (close code, reason)}: what it says instead of opening a
+                conversation, such as a used-up quota. "" is every model.
     """
 
     def __init__(self, world):
@@ -128,6 +131,8 @@ class Gemini:
         self.calls = self.handles = self.cut_off = 0
         self.port = 0
         self.errors: list[str] = []
+        self.refuse: dict = {}
+        self.refused: list = []              # (time, pc, model)
 
     def live(self, pc: str) -> Live | None:
         return next((s for s in reversed(self.sessions) if s.pc == pc and not s.closed), None)
@@ -188,6 +193,10 @@ class Gemini:
             return
         s = Live(self, pc, ws, first["setup"])
         side = not s.tools
+        if no := next((v for k, v in self.refuse.items() if k in s.model), None):
+            self.refused.append((self.world.now(), pc, s.model))
+            await ws.close(*no)
+            return
         await s.send(setupComplete={})
         worker = None
         if not side:

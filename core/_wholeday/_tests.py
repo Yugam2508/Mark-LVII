@@ -59,7 +59,7 @@ def background(pc) -> Counter:
 def healthy(w: World) -> None:
     """True after any day, whatever happened in it."""
     for pc in w.pcs.values():
-        crashes = [t for t in pc.tracebacks()]
+        crashes = [t for t in pc.tracebacks() if not (w.gemini.refused and "exceeded your current quota" in t)]
         assert not crashes, f"{len(crashes)} tracebacks on {pc.name}, the first:\n{crashes[0]}"
     assert not w.gemini.errors, w.gemini.errors
     assert w.gemini.cut_off == 0, "a conversation was cut off instead of moved to a new connection in time"
@@ -202,6 +202,74 @@ def day_phone(w: World) -> None:
     assert got["ack"] == 1 and got["memory"]["notes"]["parking"]["value"] == "level 3", got
     assert pc.memory()["parking"] == "level 3"
     assert "I heard: good night" in phone.ask("good night")
+
+
+def day_same_fact(w: World) -> None:
+    """Both PCs change the same fact while the laptop is away: the later word wins on both."""
+    hub, laptop = w.pc("aftershock", hub=True), w.pc("g14", morning_brief_enabled=False)
+    hub.start()
+    laptop.start()
+    hub.ask("remember that my office is room 12")
+    w.minutes(4)
+    assert laptop.memory().get("office") == "room 12", laptop.memory()
+    for last, first, final in ((laptop, hub, "level 9"), (hub, laptop, "tower B")):
+        laptop.internet(False)
+        put = "from memory import memory_manager as mm\nmm.update_memory({'notes': {'office': {'value': %r}}})"
+        first.run(put % "the older answer")
+        w.minutes(5)
+        last.run(put % final)
+        w.minutes(5)
+        laptop.internet(True)
+        w.minutes(6)
+        got = [pc.memory().get("office") for pc in (hub, laptop)]
+        assert got == [final, final], f"{last.name} said {final!r} last, but they have {got}"
+
+
+def day_long_away(w: World) -> None:
+    """The PC is off from Monday to Friday: what fell due is said once, not once for each day."""
+    pc = w.pc("aftershock", hub=True, sync=False, morning_brief_enabled=False)
+    pc.start()
+    pc.ask("remind me at 15:00 to post the parcel")
+    pc.ask("every weekday at 08:30 say time for the stand-up")
+    pc.crash()
+    w.until(12, each=3600)
+    for _ in range(4):
+        w.until(11, 50, each=3600)
+    assert w.now().weekday() == 4, w.now()
+    pc.start()
+    back = w.now()
+    w.minutes(20)
+    assert len(pc.said("post the parcel (this was due Monday", back)) == 1, pc.shown[-8:]
+    assert len(pc.said("stand-up", back)) <= 1, pc.said("stand-up", back)
+    assert "I heard" in pc.ask("I am back")
+    again = w.now()
+    w.until(18)
+    assert not pc.said("post the parcel", again), "the same missed reminder came again"
+
+
+def day_quota(w: World) -> None:
+    """Gemini refuses for a while: first one model, then all of them, then it is well again."""
+    pc = w.pc("aftershock", hub=True, sync=False, morning_brief_enabled=False)
+    pc.start()
+    pc.ask("remind me at 09:30 to call the bank")
+    first = w.gemini.live("aftershock").model
+    full = (1011, "You exceeded your current quota, please check your plan and billing details")
+    w.gemini.refuse = {first.split("/")[-1]: full}
+    w.minutes(15)                               # the next connection finds the model used up
+    assert "I heard" in pc.ask("still there"), pc.shown[-5:]
+    assert w.gemini.live("aftershock").model != first
+    w.until(9, 20)
+    w.gemini.refuse = {"": full}
+    w.until(9, 40)
+    assert pc.saw("usage limit") and not pc.saw("billing is the problem"), pc.shown[-8:]
+    tries = len(w.gemini.refused)
+    w.until(11)
+    assert len(w.gemini.refused) - tries < 250, f"{len(w.gemini.refused) - tries} attempts in 80 minutes"
+    w.gemini.refuse = {}
+    w.minutes(15)
+    assert "I heard" in pc.ask("and now"), pc.shown[-5:]
+    w.minutes(5)
+    assert len(pc.said("call the bank")) == 1, "the reminder that fell due meanwhile"
 
 
 # ── running them ─────────────────────────────────────────────────────────────

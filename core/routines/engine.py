@@ -17,7 +17,9 @@ DELIVERY, AND WHAT HAPPENS WHEN IT CANNOT HAPPEN NOW
     hours late, a spoken instruction forty-five minutes late, a background task
     six hours late. Past that it is skipped, said so in the log, and moved on
     to its next time. That is also how a routine that fell due while the
-    computer was off is handled when it comes back.
+    computer was off is handled when it comes back. The exception is a one-off
+    reminder: there is no next time, so it is said whenever it can be, with the
+    moment it was due.
 
     A background task needs nobody listening, so it never waits for that.
 
@@ -379,6 +381,12 @@ class RoutineEngine:
             self._advance(r["id"], dt, note="held back by quiet hours")
             return
         if late > self.grace(r):
+            if r["kind"] == "say" and R.next_fire(r["trigger"]["rule"], dt) is None:
+                if ready:
+                    due = self.local_dt(nxt)
+                    self._fire({**r, "text": f"{r['text']} (this was due {due:%A %d %B, %H:%M})"})
+                    self._advance(r["id"], dt)
+                return
             self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
             return
         if r["kind"] != "task" and not ready:
