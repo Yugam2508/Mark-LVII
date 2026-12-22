@@ -564,6 +564,12 @@ class PipelineEngine:
                 return
             yield msg
 
+    async def announce(self, text: str) -> None:
+        """Say a fixed sentence without asking a model for it."""
+        await self._emit(Msg.said(text))
+        await self._speak(text)
+        await self._emit(Msg.turn_end())
+
     async def close(self) -> None:
         self._closed = True
         if self._gen and not self._gen.done():
@@ -1303,6 +1309,12 @@ class PipelineEngine:
                 _gg.note_turn(_lab)
                 if _lab == "other" and _gg.enabled():
                     _model_text = "[GUEST] " + text
+            except Exception:
+                pass
+            try:
+                from core import offline_brain
+                if isinstance(self._llm, offline_brain.OfflineBrain):
+                    offline_brain.note_user(text)
             except Exception:
                 pass
             await self.send_client_content(

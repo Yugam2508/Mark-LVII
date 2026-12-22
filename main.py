@@ -728,6 +728,7 @@ class JarvisLive:
         # Set only when a local pipeline is running, so push-to-talk can tell it
         # the turn is over. Live decides that on the server; nothing does here.
         self._engine               = None
+        self._offline_plan         = None    # core/offline.Plan while the internet is gone
         # Deadline for "we sent a turn and the server has said nothing since".
         # None means nothing is outstanding. Armed by the send sites, cleared by
         # the first frame of ANY response, watched by _watch_stall().
@@ -1475,6 +1476,13 @@ class JarvisLive:
                 getattr(self._dashboard, "_bind_error", "")
                 or getattr(self._dashboard, "_tailscale_note", "") or "")
 
+    def _note_user(self, text: str) -> None:
+        """These words are the user's, not something the app injected. Only the
+        offline command matcher needs to know; see core/offline_brain.py."""
+        if self._offline_plan is not None:
+            from core import offline_brain
+            offline_brain.note_user(text)
+
     def _on_text_command(self, text: str):
         if not self._loop or not self.session:
             return
@@ -1485,6 +1493,7 @@ class JarvisLive:
             self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
             return
         self._last_user_speech = time.monotonic()    # typing keeps it awake too
+        self._note_user(text)
         asyncio.run_coroutine_threadsafe(
             self.session.send_client_content(
                 turns={"role": "user", "parts": [{"text": text}]},
@@ -1846,6 +1855,9 @@ class JarvisLive:
         if self._engine_caps is not None:
             _caps = self._engine_caps
             _blocked = set()
+            if self._offline_plan is not None:
+                from core import offline as _off
+                _blocked |= _off.NETWORK_TOOLS
             if not _caps.get("vision"):
                 _blocked |= {"screen_process", "close_camera"}
             if not _caps.get("tools"):
@@ -3738,6 +3750,7 @@ class JarvisLive:
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
                     self._last_user_speech = time.monotonic()
+                    self._note_user(text)
                     await self.session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]},
                         turn_complete=True,
@@ -3782,6 +3795,9 @@ class JarvisLive:
         the same ones the engine gets a moment later, and a misconfiguration is
         reported while there is still a Gemini session to fall back to.
         """
+        if self._offline_plan is not None:
+            return {**(getattr(self._offline_plan.llm, "caps", {}) or {}),
+                    "audio_out": self._offline_plan.tts is not None}
         if self._engine_mode() != "pipeline":
             return None
         try:
@@ -3832,6 +3848,73 @@ class JarvisLive:
             print(f"[JARVIS] Pipeline engine unavailable: {e}")
             return None
 
+    # ── no internet ──────────────────────────────────────────────────────────
+    def _check_offline(self) -> None:
+        """Before each connect: is the internet gone, and what can stand in?
+
+        Sets `_offline_plan`, or clears it. Blocking (a few seconds only when the
+        connection really is down), so the run loop calls it on a thread."""
+        try:
+            from core import offline
+            down = offline.enabled() and (offline.check() if self._offline_plan is not None
+                                          else offline.confirm_down())
+            if not down:
+                was, self._offline_plan = self._offline_plan, None
+                if was is not None:
+                    self._back_online = True
+                    self.ui.write_log("SYS: The internet is back.")
+                return
+            if not offline.forced() and offline.setup_is_local():
+                return                          # nothing of this setup needs the internet
+            fresh = self._offline_plan is None
+            self._offline_plan = offline.make_plan(self.ui.write_log)
+            if fresh:
+                self._offline_said = False
+                # The server's handle is no use to another engine, and is out of date
+                # once turns are spoken without it. Without a handle, each engine is
+                # given the last turns as text instead (_build_config).
+                self._resume_handle = None
+                self.ui.write_log(f"SYS: No internet. {self._offline_plan.describe()}.")
+        except Exception as e:
+            print(f"[Offline] check failed: {type(e).__name__}: {e}")
+            self._offline_plan = None
+
+    async def _watch_offline(self) -> None:
+        """Session-scoped: switch engines when the internet goes or comes back."""
+        from core import offline
+        if not offline.enabled():
+            return
+        if self._offline_plan is not None:
+            if not getattr(self, "_offline_said", True):
+                self._offline_said = True
+                if self._engine is not None and self._awake:
+                    await self._engine.announce(
+                        "The internet is down. I'm running on this computer until it's back."
+                        if self._offline_plan.has_model else
+                        "The internet is down, so only basic commands work until it's back.")
+            ups = 0
+            while ups < 2:                      # one lucky packet is not a connection
+                await asyncio.sleep(offline.WATCH_S if ups == 0 else offline.RECHECK_S)
+                ups = 0 if await asyncio.to_thread(offline.check) else ups + 1
+            self.request_reconnect(reason="internet is back")
+            return
+        if getattr(self, "_back_online", False):
+            self._back_online = False
+            waiting = offline.take_questions()
+            if waiting:
+                self.plugin_say(
+                    "The internet connection is back after an outage. While you were offline the user "
+                    "asked the things below and you could not answer. Say in one short sentence that "
+                    "you're back and offer to pick them up. Do NOT carry any of them out before the user "
+                    "says yes, they may be out of date:\n- " + "\n- ".join(waiting))
+        if await asyncio.to_thread(offline.setup_is_local):
+            return
+        while True:
+            await asyncio.sleep(offline.WATCH_S)
+            if await asyncio.to_thread(offline.confirm_down):
+                self.request_reconnect(reason="the internet is gone")
+                return
+
     @asynccontextmanager
     async def _open_session(self, live_model: str, config):
         """The conversation, from whichever engine is configured.
@@ -3856,6 +3939,19 @@ class JarvisLive:
         from memory.config_manager import get_pipeline, get_provider_config
         from providers import registry
         from providers.engine_pipeline import PipelineEngine
+
+        plan = self._offline_plan
+        if plan is not None:
+            engine = PipelineEngine(plan.llm, plan.stt, plan.tts,
+                                    config=config, log=self.ui.write_log)
+            engine.auto_turn = not self._ptt_enabled
+            self._engine = engine
+            try:
+                yield engine
+            finally:
+                self._engine = None
+                await engine.close()
+            return
 
         pipe = get_pipeline()
 
@@ -3995,6 +4091,7 @@ class JarvisLive:
                 live_model = LIVE_MODEL
                 print(f"[JARVIS] Live model: {live_model}")
 
+                await asyncio.to_thread(self._check_offline)
                 _resumed_with = self._resume_handle is not None
 
                 # Decided BEFORE the config is built, because the tool
@@ -4132,6 +4229,7 @@ class JarvisLive:
                     self._reconnect_event.clear()  # ignore requests from before this session
                     tg.create_task(self._watch_reconnect())
                     tg.create_task(self._watch_stall())
+                    tg.create_task(self._watch_offline())
                     tg.create_task(self._send_realtime())
                     tg.create_task(self._listen_audio())
                     tg.create_task(self._receive_audio())
@@ -4315,6 +4413,12 @@ class JarvisLive:
                         f"NET: Connection failed — retrying in {_conn_backoff}s. "
                         "(a VPN may be required)"
                     )
+                    try:
+                        from core import offline
+                        if offline.enabled() and await asyncio.to_thread(offline.check):
+                            self._conn_backoff = 1      # the offline engine takes over at once
+                    except Exception as _e:
+                        print(f"[Offline] {_e}")
                 else:
                     self._conn_backoff = 3
             finally:

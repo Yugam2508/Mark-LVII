@@ -26,12 +26,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 95                      # <- the only number to change at each update
+MARK_NUMBER = 96                      # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "XCVI", "date": "2026-12-22", "items": [
+        "Offline mode: when the internet goes, Jarvis says so and keeps working on this PC instead of retrying "
+        "forever, then switches back by himself when it returns",
+        "With a local model (Ollama) he can still hold a conversation offline. Without one, basic commands work: "
+        "time, timers, volume, music keys, opening apps, notes, unit conversions and the last saved weather",
+        "Questions he can't answer offline are kept, and he offers to pick them up once he's back online",
+        "\"What works if the internet goes down?\" shows where you stand, \"get ready to work offline\" downloads "
+        "speech recognition for it, and \"practise being offline\" tries it without unplugging anything",
+    ]},
     {"version": "XCV", "date": "2026-12-22", "items": [
         "Your memory is safer: it is written in one step with an hourly backup, and a damaged file is put aside and "
         "restored instead of starting empty",
