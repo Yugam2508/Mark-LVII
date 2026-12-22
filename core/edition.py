@@ -26,16 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 108                     # <- the only number to change at each update
+MARK_NUMBER = 109                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
-    {"version": "CVIII", "date": "2026-12-22", "items": [
+    {"version": "CIX", "date": "2026-12-22", "items": [
         "A linked phone hears within a minute what changed on this PC (memory, shopping lists, reminders), so it knows it when the PC goes off",
         "Reminders set on the PC also show on the phone, so they reach you when you are out or that PC is off",
         "\"I'll confirm with her first\" or \"why would you do it\" no longer counts as a yes to a waiting message or call, on the PC or the phone",
+    ]},
+    {"version": "CVIII", "date": "2026-12-22", "items": [
+        "Everything Jarvis brings up by itself now goes through one judge: it waits for a pause instead of cutting "
+        "in, says what piled up together and once, and leaves out what is no longer true",
+        "Quiet hours now hold for every feature: silent cards at night and one summary in the morning",
+        "You're told on the device you're using: the other PC if you're at that one, otherwise the phone, and never twice",
+        "Ask \"why did you tell me that?\", \"what did I miss?\", or say \"stop telling me about X\" and \"speak up less\"",
+        "Remarks you keep cutting off turn into silent cards by themselves",
     ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
         "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "

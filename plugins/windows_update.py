@@ -235,11 +235,11 @@ def _search_worker(player) -> None:
                 addons.notify("Windows updates", f"{len(updates)} waiting. Open Windows Update to install.",
                               "The Windows Update search finished: " + str(len(updates)) + " update(s) waiting. "
                               "Tell the user briefly; JARVIS never installs them, they can open Windows Update. "
-                              + outcome.untrusted("windows_update", names), kind="info")
+                              + outcome.untrusted("windows_update", names), asked=True)
             else:
                 addons.notify("Windows updates", "Windows is up to date.",
                               "The Windows Update search finished: nothing is waiting. Tell the user briefly.",
-                              kind="info")
+                              asked=True)
         except Exception:
             pass
     except subprocess.TimeoutExpired:

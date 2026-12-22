@@ -387,7 +387,7 @@ def _scan_job(player) -> None:
                 "Disk space report ready", summary,
                 "Tell the user the disk space scan finished: " + summary +
                 " The details are on screen; offer to clear old installers, temp files or caches.",
-                kind="info")
+                asked=True)
         except Exception:
             pass
     except Exception as e:

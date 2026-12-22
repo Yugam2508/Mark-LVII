@@ -249,6 +249,49 @@ def test_offline_send_says_so():
         assert res.startswith("status=failed") and "nothing was sent" in res and time.time() - start < 2, res
 
 
+def test_alert_goes_to_the_pc_in_use_and_is_confirmed():
+    """The desktop hands an alert to the laptop you are at; the laptop says it took it."""
+    from core import attention
+    sent, took = [], []
+
+    def publish(_kind, body, **_kw):
+        assert len(body) <= 500, len(body)          # handle() reads no more than that
+        sent.append(json.loads(body))
+        return True
+
+    def arrive(n, body, age=0):
+        dl.handle({"id": str(n), "time": time.time() - age, "message": json.dumps(body)})
+
+    alerts = mock.patch("plugins.phone_alerts._cfg", lambda: {"detail": "sender_subject", "when": "away",
+                                                              "away_minutes": 10})
+    with mock.patch.object(_ntfy, "publish", publish), alerts:
+        with _pc():
+            assert not dl.tell_peers(["x"]) and not sent     # one PC only: nothing leaves it
+        with _pc(peers={"desktop": {}}):
+            assert dl.active_peer() == ""
+            arrive(1, {"jarvis": 1, "kind": "here", "from": "desktop", "on": True})
+            assert dl.active_peer() == "desktop"
+            arrive(2, {"jarvis": 1, "kind": "hello", "from": "desktop", "ip": "1.2.3.4"})
+            assert dl.active_peer() == "desktop"             # a hello doesn't forget it
+            item = attention.Item("Email from Zoë", "é" * 900, "SECRET", kind="email", key="mail:1",
+                                  expires=time.time() + 600)
+            assert dl.forward_alert("desktop", item)
+            alert = sent.pop()
+            assert alert["to"] == "desktop" and "SECRET" not in json.dumps(alert) and alert["text"], alert
+            arrive(3, {"jarvis": 1, "kind": "here", "from": "desktop", "on": False})
+            assert dl.active_peer() == ""
+        alert.update({"from": "desktop", "to": "laptop"})
+        with _pc(peers={"desktop": {}}), \
+             mock.patch.object(attention, "from_peer", lambda d, s: took.append((d["kind"], s)) or True):
+            arrive(4, alert, age=3600)
+            assert not took                                  # an hour old: too late to bring up
+            arrive(5, alert)
+            assert took == [("email", "desktop")] and sent[-1]["kind"] == "alerted" and sent[-1]["id"] == item.id
+        with mock.patch("plugins.phone_alerts._cfg", lambda: {"detail": "minimal"}), \
+             _pc(peers={"desktop": {}}):
+            assert not dl.forward_alert("desktop", item)     # "no details leave this PC"
+
+
 def test_send_to_all_collects_every_answer():
     def publish(_kind, body, **_kw):
         for pc in ("desktop", "hub"):

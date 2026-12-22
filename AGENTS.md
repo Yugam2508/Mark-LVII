@@ -70,6 +70,14 @@ A new plugin is **enabled automatically** the moment its file exists — nothing
 needs to be registered or switched on. Never edit `config/api_keys.json` to
 "enable" one; that file holds the user's API keys and settings.
 
+## Speaking up on its own
+
+Anything the user did not just ask for goes through `core.addons.notify(title, text, instruction, ...)`,
+never `addons.say()`. `core/attention.py` behind it decides whether it is said now, at the next pause,
+as a card, on another device, or not at all because it is a repeat. Pass `asked=True` for the result of
+a request, `key="subject:id#remark"` when it has a stable id, `level="low"` for nice-to-know,
+`expires_min` when it stops being true.
+
 ## Asking a model for something
 
 Always go through `core.gemini` — it has deadlines, a fallback ladder and the
