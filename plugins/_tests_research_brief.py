@@ -22,6 +22,7 @@ from plugins import (_research_brief as rb, arxiv_watch as aw, daily_briefing as
                      lab_notebook as lab, markets as mk)
 
 data_lab.STATE = _tmp / "data_lab.json"
+REAL_FETCH = aw.fetch
 SETTINGS: dict = {}
 rb._setting = lambda key, default: SETTINGS.get(key, default)
 FAILS: list[str] = []
@@ -68,6 +69,32 @@ def test_arxiv_announcement_lag():
     feed.insert(0, paper("2", "Submitted before, shown after", t0 - dt.timedelta(hours=6)))
     got = aw.check_all(t0 + dt.timedelta(days=1))["rough volatility"]
     check("late announcement found, old and seen ones not", [p["id"] for p in got] == ["2"], got)
+
+
+def test_arxiv_from_the_feed():
+    """The same lag through the Atom format arXiv documents, from the request down."""
+    wipe()
+    store.save(aw.FILE, {**aw.EMPTY, "topics": [{"name": "rough volatility", "query": "x", "category": ""}]})
+    aw.fetch = REAL_FETCH
+    t0 = dt.datetime(2026, 12, 21, 23, 0, tzinfo=UTC)
+
+    def entry(pid, when):
+        return (f"<entry><id>http://arxiv.org/abs/{pid}v1</id><published>{when:%Y-%m-%dT%H:%M:%SZ}</published>"
+                f"<updated>{when:%Y-%m-%dT%H:%M:%SZ}</updated><title>Paper\n  {pid}</title><summary>  Text. </summary>"
+                f"<author><name>A One</name></author><arxiv:primary_category term='q-fin.PR'/></entry>")
+    entries = [entry("2612.00001", t0 - dt.timedelta(days=1))]
+    asked = []
+
+    def http(params):
+        asked.append(params)
+        return ("<?xml version='1.0' encoding='UTF-8'?><feed xmlns='http://www.w3.org/2005/Atom' "
+                "xmlns:arxiv='http://arxiv.org/schemas/atom'><title>ArXiv Query</title>" + "".join(entries) + "</feed>")
+    aw._http_get = http
+    aw.check_all(t0)
+    entries.insert(0, entry("2612.00002", t0 - dt.timedelta(hours=6)))
+    got = aw.check_all(t0 + dt.timedelta(days=1))["rough volatility"]
+    check("late announcement found in a real-shaped feed", [p["id"] for p in got] == ["2612.00002"], got)
+    check("newest first is asked for", asked[-1]["sortBy"] == "submittedDate" and asked[-1]["sortOrder"] == "descending")
 
 
 def test_arxiv_daily_retry():
