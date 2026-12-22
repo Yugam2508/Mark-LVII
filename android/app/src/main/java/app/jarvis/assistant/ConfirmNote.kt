@@ -22,7 +22,7 @@ object ConfirmNote {
         if (card.kind == "confirm_done") { nm.cancel(ID); return }
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Confirmations", NotificationManager.IMPORTANCE_HIGH))
         fun answer(ok: Boolean, code: Int) = PendingIntent.getBroadcast(c, code,
-            Intent(c, ConfirmReceiver::class.java).putExtra("title", card.title).putExtra("ok", ok),
+            Intent(c, ConfirmReceiver::class.java).putExtra("title", card.title).putExtra("ok", ok).putExtra(Quick.EXTRA_UNLOCKS, android.os.Build.VERSION.SDK_INT >= 31),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.AMBER)
@@ -44,7 +44,11 @@ object ConfirmNote {
 class ConfirmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val title = intent.getStringExtra("title") ?: return
-        Hub.confirm(title, intent.getBooleanExtra("ok", false))
+        val ok = intent.getBooleanExtra("ok", false)
+        if (ok && !intent.getBooleanExtra(Quick.EXTRA_UNLOCKS, false) && Locked.guarded(context)) {      // Android 11 and older
+            android.widget.Toast.makeText(context, "Unlock your phone first", android.widget.Toast.LENGTH_SHORT).show(); return
+        }
+        Hub.confirm(title, ok)
         ConfirmNote.clear(context)
     }
 }

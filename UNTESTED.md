@@ -56,8 +56,10 @@ didn't and it goes into the next Mark.
 - [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
-- [ ] Lock the phone: Ask on the notification works. Then turn on "Private lock screen": replies are hidden and buttons ask
-      for an unlock.
+- [ ] Lock the phone. From the lock screen: the AC tile and Pause PC work at once; Focus 60, CONFIRM and "text mum hello" in
+      the Ask box ask for an unlock. The assistant button (long-press power) asks for the unlock, then Jarvis listens.
+- [ ] A watch, if you have one: the Ask box there still takes any command while the phone is locked.
+- [ ] After two days: "how much battery do you use on my phone?" gives a figure with and without listening.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
 - [ ] Battery: a night with "Hey Jarvis" on, and one with the PC off. Settings → Battery → Jarvis, compared with before.
       "Hey Jarvis" from across a quiet room and with music on still wakes it.

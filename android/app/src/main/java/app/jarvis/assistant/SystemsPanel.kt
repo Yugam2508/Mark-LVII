@@ -156,7 +156,8 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
         cells.level = phonePct / 100f
         val assistant = SetupPanel.isAssistant(context)
         phoneState.text = "MIC ${if (LiveAudio.running && !LiveAudio.muted) "LIVE" else "OFF"} · WAKE ${if (Prefs(context).wakeWord) "ARMED" else "OFF"}\n" +
-            "ASSIST ${if (assistant) "SET" else "UNSET"} · ${android.os.Build.MODEL.uppercase().take(12)}"
+            "ASSIST ${if (assistant) "SET" else "UNSET"} · ${android.os.Build.MODEL.uppercase().take(12)}" +
+            PowerLog.short(context).let { if (it.isEmpty()) "" else "\nUSES ${it.uppercase()}" }
         val lines = Telemetry.log.toList().takeLast(7)
         log.text = if (lines.isEmpty()) "AWAITING EVENTS" else android.text.SpannableStringBuilder().apply {
             lines.forEachIndexed { i, l ->

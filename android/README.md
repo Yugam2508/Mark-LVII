@@ -154,12 +154,16 @@ PROTOCOLS to show GRANTED.
   app), *Focus 60*, *AC* and *Desk mic*.
 - **Lock screen**: the Jarvis notification has an **Ask** box (type a command without opening the app), Talk and
   Focus 60, or Mute and Stop while listening. Answers to anything started outside the app come back as a notification.
-  Anyone holding the locked phone can use these; PROTOCOLS → *Display & lock screen* → *Private lock screen* hides the
-  replies and makes the buttons ask for an unlock first.
+- **While the phone is locked** only harmless things run from a button, tile, widget or the Ask box: timers and reminders,
+  music, sound, torch, lights, the AC, sums and the time. Everything else, and the assistant button, asks for an unlock
+  first. Loosen it with PROTOCOLS → *Display & lock screen* → *Ask for an unlock*. Whether replies can be read on the lock
+  screen follows Android's own setting for sensitive notifications. A paired watch and your voice ("Hey Jarvis") are not
+  held back. The rules are in `Locked.kt`.
 - **Text size**: Compact, Standard or Large, in the same panel.
 - **Battery**: animations stop when the screen is off or the app is hidden, the PC sends its status only to a phone somebody
   is looking at, a missing PC is looked for less often (and at once when the screen or the network comes back), and the wake
-  phrase model runs only when there is sound. The rules are in `Power.kt`.
+  phrase model runs only when there is sound. The rules are in `Power.kt`. Ask "how much battery do you use on my phone?"
+  (or see SYSTEMS → *This phone*): it measures the drop with the screen off, with and without Jarvis listening.
 - **Smartwatch**: those answers are ordinary notifications, so a paired watch mirrors them; on Wear OS the Ask box
   takes your voice. PROTOCOLS → *Replies to lock screen & watch* sends every answer there while the app is closed.
 - **Notification digest**: SYSTEMS → *Signal intercepts*, a notification with *Brief me* / *Clear*, and the PC can

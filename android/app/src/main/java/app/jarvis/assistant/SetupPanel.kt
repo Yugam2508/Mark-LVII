@@ -232,7 +232,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = Hud.dpi(activity, 6) })
             }
         })
-        toggle("Private lock screen", if (prefs.privateLock) "Replies hidden, buttons ask you to unlock" else "Replies and buttons work without unlocking", prefs.privateLock, display) {
+        toggle("Ask for an unlock", if (prefs.privateLock) "Locked: only timers, sound, torch, lights and AC work" else "Locked: anyone holding the phone can use Jarvis", prefs.privateLock, display) {
             prefs.privateLock = it; LinkService.refresh(activity, force = true); refresh() }
         refreshRules()
 
