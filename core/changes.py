@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 _OWNER_TIME = timezone(timedelta(hours=8))      # the date the owner sees; GitHub's machines run on UTC
-_NUMBER = re.compile(r"^MARK_NUMBER = (\d+)", re.M)
+_NUMBER = re.compile(r"^MARK_NUMBER = (\d+).*$", re.M)
 _DATE = re.compile(r'^DATE = "[^"]*"', re.M)
 _TOP = "CHANGELOG = [\n"
 
@@ -73,7 +73,7 @@ def number(source: str, entries: list[list[str]], date: str) -> str:
         lines = "".join(f"        {json.dumps(i, ensure_ascii=False)},\n" for i in bullets)
         entry = f'    {{"version": "{roman(mark)}", "date": "{date}", "items": [\n{lines}    ]}},\n'
         source = source.replace(_TOP, _TOP + entry, 1)
-    source = _NUMBER.sub(f"MARK_NUMBER = {mark}", source, count=1)
+    source = _NUMBER.sub(f"MARK_NUMBER = {mark}                     # <- raised by core/changes.py after each merge", source, count=1)
     return _DATE.sub(f'DATE = "{date}"', source, count=1)
 
 
