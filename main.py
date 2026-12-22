@@ -843,6 +843,8 @@ class JarvisLive:
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
+        self._context_waiting: list[str] = []      # see note_context()
+        self._context_busy = False
 
         self._enhanced_live = True  # proactive audio; auto-disabled if the server rejects it
         self._tuned_live    = True  # turn-taking / media / thinking knobs; same fallback
@@ -1417,6 +1419,72 @@ class JarvisLive:
         self._reconnect_reason = reason
         if loop and ev is not None:
             loop.call_soon_threadsafe(ev.set)
+
+    def note_context(self, text: str) -> bool:
+        """Thread-safe: something the model should know, without answering it. Waits for a session
+        when there is none, and for a quiet moment, so it never cuts an answer short."""
+        loop = getattr(self, "_loop", None)
+        if not loop:
+            return False
+
+        async def _note():
+            self._context_waiting.append(text)
+            del self._context_waiting[:-6]
+            await self._give_context()
+
+        asyncio.run_coroutine_threadsafe(_note(), loop)
+        return True
+
+    async def _give_context(self) -> None:
+        """Hand over what note_context() collected, once nobody is speaking."""
+        if self._context_busy:
+            return
+        self._context_busy = True
+        try:
+            while self._context_waiting and self.session and self.can_phrase():
+                if not await self._wait_quiet(30.0, hold_quiet=False):
+                    await asyncio.sleep(1)
+                    continue
+                if not self.session:
+                    return                       # kept for the next session
+                waiting, self._context_waiting = self._context_waiting, []
+                try:
+                    await self.session.send_client_content(
+                        turns={"role": "user", "parts": [{"text": "\n\n".join(waiting)}]}, turn_complete=False)
+                except Exception as e:
+                    self._context_waiting = waiting + self._context_waiting
+                    print(f"[Context] not handed over: {e}")
+                    return
+        finally:
+            self._context_busy = False
+
+    def heard_on_phone(self, lines: list[str]) -> None:
+        """What was said to Jarvis on the phone while this PC was away joins the conversation here."""
+        self._session_log.extend(lines)
+        self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on their phone. "
+                          "The last lines there, oldest first. Carry on from them if they do; don't recap "
+                          "unprompted.\n" + "\n".join(lines))
+
+    def carry_on_here(self) -> None:
+        """The user moved the conversation from the phone to this PC."""
+        def go():
+            # First the phone lets go: until then the answer would still come out of it.
+            try:
+                self.phone_hand_back()
+                time.sleep(0.8)
+            except Exception as e:
+                print(f"[Handoff] the phone didn't answer: {e}")
+            self.wake(reason="carrying on from the phone")
+            self._last_user_speech = time.monotonic()
+            self.ui.write_log("SYS: Carrying on here from the phone.")
+            self.plugin_say("[SYSTEM] The user just moved this conversation from their phone to this PC and is "
+                            "listening here now. Say one short line that shows you have the thread, then wait.")
+        threading.Thread(target=go, daemon=True, name="carry_on_here").start()
+
+    def phone_hand_back(self) -> dict:
+        """The phone stops listening. With no microphone open on this PC it stays the microphone, and only
+        the voice moves here. Blocks for the phone's answer: not for the engine's own thread."""
+        return self._dashboard.call_phone_sync("hand_back", {"desk": not getattr(self, "_mic_open_at", 0.0)}, 8)
 
     def _publish_handoff(self) -> None:
         """Leave the last turns in the shared folder for another device (core/handoff.py)."""
@@ -2233,6 +2301,9 @@ class JarvisLive:
         """What the upload box holds, for a tool that was not told which file or folder."""
         current = self.ui.current_file
         if not current:
+            from core import phone_files
+            if name == "file_processor" and not args.get("file_path") and phone_files.just_arrived():
+                args["file_path"] = phone_files.just_arrived()
             return
         # file_processor: fall back to the currently-uploaded file when none is given
         if name == "file_processor" and not args.get("file_path"):
@@ -4281,6 +4352,11 @@ class JarvisLive:
             except Exception as _e:
                 print(f"[PhoneState] {_e}")
             try:
+                from core import phone_files as _pf
+                _pf.start()                               # "JARVIS To Phone": files put there go to the phone
+            except Exception as _e:
+                print(f"[PhoneFiles] {_e}")
+            try:
                 from plugins import hub as _hub
                 _hub.startup_check(self.ui)
                 from core import hub_role as _hub_role
@@ -4462,6 +4538,9 @@ class JarvisLive:
 
                     if self._dashboard:
                         await self._dashboard.broadcast({"type": "status", "state": "active"})
+
+                    if self._context_waiting:
+                        self._keep_task(asyncio.create_task(self._give_context()))
 
                     self._reconnect_event.clear()  # ignore requests from before this session
                     tg.create_task(self._watch_reconnect())

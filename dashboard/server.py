@@ -809,6 +809,12 @@ class DashboardServer:
         self._audio_in: dict[WebSocket, dict] = {}    # desk-mic phones: microphone only, the PC speaks
         self._pending_calls: dict[str, "asyncio.Future"] = {}
         self._loop = None
+        # What this PC is playing, for phones that are showing it (core/pc_media.py).
+        from core.pc_media import Watcher
+        self._media = Watcher(self._send_media)
+        self._uploaded: dict[str, dict]   = {}   # X-File-Id → the answer it got, for a phone that asks again
+        self._presses: set                = set()
+        self._run_id, self._sent          = secrets.token_hex(4), 0
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
@@ -939,6 +945,30 @@ class DashboardServer:
             raise RuntimeError("the phone link isn't running")
         fut = asyncio.run_coroutine_threadsafe(self.call_phone(action, args, timeout), loop)
         return fut.result(timeout + 3)
+
+    # ── what this PC is playing ───────────────────────────────────────────
+
+    def _send_media(self, tracks: list) -> None:
+        """From the watcher's thread, to the phones that asked."""
+        loop = self._loop
+        if loop is None:
+            return
+
+        async def go():
+            for ws in self._media.watchers:
+                try:
+                    await asyncio.wait_for(ws.send_json({"type": "pc_media", "tracks": tracks}), _PHONE_SEND_SECONDS)
+                except Exception:
+                    await asyncio.to_thread(self._media.watch, ws, False)
+        asyncio.run_coroutine_threadsafe(go(), loop)
+
+    async def _media_press(self, data: dict) -> None:
+        from core import pc_media
+        try:
+            print(f"[Media] from the phone: "
+                  f"{await asyncio.to_thread(pc_media.press, str(data.get('key') or ''), str(data.get('id') or '')[:200])}")
+        except Exception as e:
+            print(f"[Media] {type(e).__name__}: {e}")
 
     # ── one-time key management ───────────────────────────────────────────
 
@@ -1075,6 +1105,9 @@ class DashboardServer:
         live_only = msg.get("type") in ("phone_wake", "pc_status") or (msg.get("type") == "card"
                                                          and msg.get("kind") in ("confirm", "confirm_done"))
         if not live_only:
+            # A phone that links again gets the last lines again: by this it knows the ones it has.
+            self._sent += 1
+            msg = {**msg, "seq": f"{self._run_id}-{self._sent}", "at": round(time.time(), 3)}
             self._history.append(msg)
         if len(self._history) > 300:
             self._history = self._history[-300:]
@@ -1476,6 +1509,12 @@ class DashboardServer:
                 if not _auth(req):
                     return JSONResponse({"error": "Unauthorized"}, status_code=401)
 
+                # The phone keeps a file until it hears it arrived. When only the answer got
+                # lost it sends the file again, under the same id: once is enough here.
+                fid = req.headers.get("x-file-id", "")[:80]
+                if fid and fid in self._uploaded:
+                    return JSONResponse(self._uploaded[fid])
+
                 safe = _safe_filename(file.filename or "upload")
                 dest = self._uploads_dir / safe
                 stem, suffix = Path(safe).stem, Path(safe).suffix
@@ -1514,7 +1553,14 @@ class DashboardServer:
                     "size": size,
                     "saved_to": str(self._uploads_dir),
                 }))
-                return JSONResponse({"ok": True, "name": dest.name, "size": size})
+                answer = {"ok": True, "name": dest.name, "size": size}
+                if fid:
+                    self._uploaded[fid] = answer
+                    while len(self._uploaded) > 200:
+                        self._uploaded.pop(next(iter(self._uploaded)))
+                from core import phone_files
+                await asyncio.to_thread(phone_files.received, dest, size)
+                return JSONResponse(answer)
         else:
             @app.post("/api/upload")
             async def upload_unavailable(req: Request):
@@ -1522,6 +1568,17 @@ class DashboardServer:
                     {"error": "File uploads require: pip install python-multipart"},
                     status_code=503,
                 )
+
+        @app.get("/api/drop/{fid}")
+        async def drop(fid: str, req: Request):
+            """A file this PC offered the phone (core/phone_files.py). The id alone opens nothing."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core import phone_files
+            path = await asyncio.to_thread(phone_files.offered, fid)
+            if path is None:
+                return JSONResponse({"error": "Not on offer any more"}, status_code=404)
+            return FileResponse(str(path), filename=path.name, media_type="application/octet-stream")
 
         @app.get("/api/files")
         async def list_files(req: Request):
@@ -1573,6 +1630,24 @@ class DashboardServer:
                         self._phones[websocket] = {"name": str(data.get("name") or "phone")[:40],
                                                    "abilities": [str(a)[:30] for a in (data.get("abilities") or [])][:120]}
                         await self.broadcast({"type": "sys", "text": f"Phone linked: {self._phones[websocket]['name']}."})
+                        from core import phone_files
+                        phone_files.on_phone_linked()          # files that waited for it
+                    elif data.get("type") == "media_watch":
+                        if websocket in self._phones:
+                            await asyncio.to_thread(self._media.watch, websocket, bool(data.get("on")))
+                            if data.get("on") and self._media.last:
+                                await websocket.send_json({"type": "pc_media", "tracks": self._media.last})
+                    elif data.get("type") == "media_control":
+                        if websocket in self._phones:
+                            press = asyncio.create_task(self._media_press(data))
+                            self._presses.add(press)
+                            press.add_done_callback(self._presses.discard)
+                    elif data.get("type") == "carry_on_here":
+                        if websocket in self._phones:
+                            from core import addons
+                            a = addons.assistant()
+                            if a is not None:
+                                a.carry_on_here()
                     elif data.get("type") == "result":
                         fut = self._pending_calls.get(str(data.get("id") or ""))
                         if fut is not None and not fut.done():
@@ -1625,6 +1700,7 @@ class DashboardServer:
                 self._socket_tokens.pop(websocket, None)
                 self._clients.discard(websocket)
                 self._phones.pop(websocket, None)
+                await asyncio.to_thread(self._media.watch, websocket, False)
 
         return app
 

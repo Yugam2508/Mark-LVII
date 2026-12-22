@@ -26,12 +26,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 107                     # <- the only number to change at each update
+MARK_NUMBER = 108                     # <- the only number to change at each update
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-22"
 
 CHANGELOG = [
+    {"version": "CVIII", "date": "2026-12-22", "items": [
+        "Files between the phone and the PC, both ways: \"send that PDF to my phone\" saves it in the phone's Download/Jarvis folder, "
+        "and Share, then Jarvis, on the phone sends photos, documents and anything else to the PC. A file waits when the other one is away",
+        "Files put in Downloads / JARVIS To Phone go to the phone by themselves, and \"get my last three photos off my phone\" "
+        "fetches the originals",
+        "The phone's SYSTEMS page shows what is playing on the PC and on the phone, with previous, pause and next for each. "
+        "\"Pause\" said to Jarvis reaches the phone's music when nothing plays on the PC",
+        "Move a conversation: \"carry on on my phone\" and \"carry on on my PC\", or the button on SYSTEMS. A PC without a "
+        "microphone keeps using the phone's",
+        "What you told Jarvis on the phone while the PC was away joins the conversation on the PC",
+        "Linking again no longer repeats old lines in the phone's conversation",
+    ]},
     {"version": "CVII", "date": "2026-12-22", "items": [
         "The phone does more without the PC: it reads and adds to the calendar, tells the weather and the rain, and \"my day\" puts "
         "it all together",
