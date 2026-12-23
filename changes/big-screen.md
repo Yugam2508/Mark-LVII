@@ -1,3 +1,4 @@
 - The big screen: say "show me the big screen" (or Ctrl+Shift+B) and Jarvis fills a monitor with a living core that listens, thinks and speaks with you. With two monitors it takes the one you're not using, or the one you name
 - Panels for today, home, running tasks, research and music slide in beside it when Jarvis talks about them or something happens, and leave again. "Show my tasks on the big screen" keeps one up; click a panel to send it away
 - It only opens when you ask, never sits on top of your other windows, slows down when nobody is there, and stands still when Windows' animation effects are off
+- The situation report tells you when to leave again, and a deadline that has passed no longer counts as a red alert
