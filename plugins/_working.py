@@ -661,7 +661,11 @@ class _Core:
                 raise WorkingError(f"'{str(raw)[:30]}' can't be used as a symbol")
             self.declared.add(name)
             self.meaning[name] = str(info.get("meaning") or "")
-            self.symbol(name, str(info.get("unit") or "").strip(), str(info.get("value") if info.get("value") is not None else "").strip())
+            value = str(info.get("value") if info.get("value") is not None else "").strip()
+            for other, its in symbols.items():                              # v = 0.8 c with c = 3e8: this problem's c, not the exact one
+                if other != raw and other in _units.CONSTANTS and isinstance(its, dict) and str(its.get("value") or "").strip():
+                    value = re.sub(rf"(?<![\w^]){re.escape(other)}(?!\w)", lambda _m: f"({str(its['value']).strip()})", value)
+            self.symbol(name, str(info.get("unit") or "").strip(), value)
         self.known = set(self.declared)
         self.relations: list[_Eq] = []
         self.pieces: list = []                                               # every tree of the problem, for its integers

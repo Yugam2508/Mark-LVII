@@ -299,6 +299,9 @@ def _step(p: dict, player) -> str:
                 "rounded": "that step is right, rounded; say so and ask for the next one",
                 "one_of": "true, but not the whole answer: it leaves solutions out. Ask if there are others, or why they don't count"}[v]
         return outcome.done("problem_step", verdict=v, note=note) + "\n" + head + "\n" + _guide(w)
+    if r["defines"]:
+        return outcome.done("problem_step", verdict="new_symbol", name=r["defines"], note="they gave something a name of its own; that is fine and is used "
+                            "from now on. Ask how it helps, or for the next step") + "\n" + head + "\n" + _guide(w)
     if v == "unknown":
         return outcome.done("problem_step", verdict="not_checked", why=r["why"], note="this one could not be checked by calculation. Say that. If it brings "
                             "in a new symbol or an idea, ask what it stands for") + "\n" + head + "\n" + _guide(w)

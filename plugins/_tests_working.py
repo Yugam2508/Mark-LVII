@@ -124,6 +124,15 @@ cases("gas", problem({"p": "|Pa", "V": "2.0 L|L", "n": "0.10 mol|mol", "R": "8.3
     p = 1.24e5[Pa]
     p = 124[kPa]""", "p = 0.10*8.314*25/0.0020\np = 1.04e4[Pa]")
 
+cases("near light speed", problem({"v": "0.8 c|m/s", "c": "3e8 m/s|m/s", "gamma": "|", "t": "|s", "t_0": "2 s|s"},
+                                  ["gamma = 1/sqrt(1 - v^2/c^2)", "t = gamma t_0"], ["t"]), "gamma = 1/0.6\ngamma = 5/3\nt = 10/3", "gamma = 0.6")
+cases("orbit", problem({"G": "6.674e-11 N m^2/kg^2|N m^2/kg^2", "M": "5.97e24 kg|kg", "r": "6.77e6 m|m", "v": "|m/s", "T": "|s"},
+                       ["G M/r^2 = v^2/r", "T = 2 pi r/v"], ["T"]), "v = sqrt(G M/r)\nv = 7.67[km/s]\nT = 92.4[min]\nT^2 = 4 pi^2 r^3/(G M)", "T = 55.5[min]")
+cases("trigonometry", problem({"x": "|rad"}, ["2 sin(x)^2 + 3 cos(x) = 0"], ["x"]), "2(1 - cos(x)^2) + 3 cos(x) = 0\n(2 cos x + 1)(cos x - 2) = 0\ncos x = -1/2",
+      "cos x = 1/2")
+cases("parity", problem({"C": "10||", "S": "100||", "K": "95||", "r": "0.05||", "T": "1||", "P": "||"}, ["C - P = S - K exp(-r T)"], ["P"]),
+      "P = C - S + K exp(-r T)\nP = 10 - 100 + 90.37\nP = 0.37", "P = C + S - K exp(-r T)")
+
 # ── algebra and calculus ──
 cases("quadratic", problem({"x": "|"}, ["x^2 - 5x + 6 = 0"], ["x"]), """
     (x - 2)(x - 3) = 0
@@ -197,7 +206,7 @@ for line in ("x = 10^10^10", "x = 200!^2", "x = int(1/x, x, 0, 1)", "x = sum(n^n
     check(f"'{line[:24]}' can't be decided", got == "unknown", got)
 check("and none of it takes long", slowest < 5, round(slowest, 1))
 c = Checker(problem({"x": "|", "y": "|"}, ["x + y = 10"], ["x"]))
-check("too few relations: a number is neither right nor wrong", c.check("x = 4")["verdict"] == "unknown", c.check("x = 4")))
+check("too few relations: a number is neither right nor wrong", c.check("x = 4")["verdict"] == "unknown", c.check("x = 4"))
 
 # ── how a line is read ──
 for text, same in (("v² = u² + as", "v^2 = u^2 + a s"), ("θ = 30°", "theta = 30[deg]"), ("x = 1, 2 or 3", "x = 1 or x = 2 or x = 3"),
