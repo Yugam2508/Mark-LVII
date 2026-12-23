@@ -1062,6 +1062,27 @@ def unseen() -> bool:
         return False
 
 
+def never_seen() -> bool:
+    try:
+        from memory.config_manager import get_plugin_setting
+        return not get_plugin_setting("edition", "last_seen", "")
+    except Exception:
+        return False
+
+
+def marks_since_seen() -> int:
+    """How many CHANGELOG entries are newer than the last one looked at on this computer."""
+    try:
+        from memory.config_manager import get_plugin_setting
+        last = str(get_plugin_setting("edition", "last_seen", "") or "")
+    except Exception:
+        return 0
+    for i, e in enumerate(CHANGELOG):
+        if e["version"] == last:
+            return i
+    return len(CHANGELOG) if last else 0
+
+
 def mark_seen() -> None:
     try:
         from memory.config_manager import save_plugin_config

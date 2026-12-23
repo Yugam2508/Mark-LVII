@@ -806,6 +806,14 @@ It is held in memory only, deliberately: writing it to disk would make a fresh l
 
 ## ⚡ Quick Start
 
+**Windows:** open PowerShell and paste this. The same line installs, updates and repairs:
+
+```powershell
+irm https://raw.githubusercontent.com/Yugam2508/Mark-LVII/main/install-windows.ps1 | iex
+```
+
+**macOS and Linux:**
+
 ```bash
 git clone https://github.com/Yugam2508/Mark-LVII.git
 cd Mark-LVII
@@ -834,7 +842,7 @@ python main.py
 | **YouTube on the HUD** | `yt-dlp`, installed by `setup.py`. Without it, local files and direct URLs still play and YouTube links open in the browser with an explanation |
 | **Wake word** *(optional)* | One-click download from ⚙ → WAKE WORD (`openwakeword`, a few MB, fully local) |
 | **A different engine** *(optional)* | Nothing extra. ⚙ → ENGINE & PROVIDERS talks to any local or hosted model over HTTP using a library the app already has |
-| **Local speech recognition** *(optional)* | `faster-whisper`, installed from the same panel. **CPU is the default** — a GPU is an option, never a requirement |
+| **Local speech recognition** | `faster-whisper`, installed by `setup.py`; its small model downloads the first time Jarvis starts. Without it, spoken replies start a little later. **CPU is the default** — a GPU is an option, never a requirement |
 | **Local voice** *(optional)* | `piper-tts` for a neural voice in ~50 languages, one click from the panel — or nothing at all, and it uses the voices your OS already has |
 
 ---

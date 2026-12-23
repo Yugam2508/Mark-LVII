@@ -19,7 +19,7 @@ didn't and it goes into the next Mark.
 
 ## 2. PC
 
-- [ ] **Taking turns by voice** (install `faster-whisper` first). The console prints "First word N ms after you stopped". Ask
+- [ ] **Taking turns by voice** (setup installs `faster-whisper`; the first start downloads its small model). The console prints "First word N ms after you stopped". Ask
       "what's the time?" (quick), then "open Spotify and..." with a two-second pause before "...play some jazz" (he must wait).
       Checked so far with synthetic voices and the real recogniser, never with a microphone or a Gemini key.
 - [ ] Talk over a long answer. He goes quiet within about a third of a second and answers all of what you said. With your voiceprint
@@ -91,7 +91,7 @@ didn't and it goes into the next Mark.
 
 ## 5. Mark CVI: a new PC finds your other copies
 
-- [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button shows the setup checklist.
+- [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button asks for the sync passphrase.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
 - [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
 
@@ -120,6 +120,13 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - [ ] "Practise being offline", then "open notepad", "add milk to my shopping list", "what's 12 plus 30": each answered within a few seconds on the desktop.
 - [ ] Turn the Wi-Fi off in the middle of a talk and on again: one sentence when it switches, and back to the usual voice at a pause.
 - [ ] When the Gemini voice runs out of quota (nothing to do but notice): Jarvis says it is using a backup, keeps answering, and returns by itself.
+
+## 9. Installing, updating and first run
+
+- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and the newest Mark number, and the last sync line starts with "in sync".
+- [ ] New PC: "BRING EVERYTHING OVER" with the laptop's passphrase. Jarvis starts without asking for a key and knows you.
+- [ ] F1, type "phone": everything it can do with the phone. Ask "what can you do with my papers?".
+- [ ] Ctrl+K → Setup checklist: the buttons do what they say.
 
 ## 4. Known gaps, so nobody is surprised
 
