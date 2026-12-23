@@ -831,23 +831,41 @@ confirm anything.
 Jarvis can hand coding jobs to the Claude Code that's signed in on the PC (your Claude
 subscription, no API key) and tell you when they're done.
 
-- **"Ask Claude Code to add dark mode to my portfolio"** — starts a job in that project.
-  By default it **plans first** and changes nothing; Jarvis reads you the gist.
-- **"Go ahead"** — carries out the plan with file edits allowed (you confirm by voice or
-  on screen first).
-- **"Tell Claude to also update the README"** — a follow-up in the same Claude session.
+- **"Ask Claude Code to fix the failing test in my QuantJulia folder"** — Jarvis reads the task,
+  the folder and the test command back and waits for your yes, every time. Then it works on a
+  new git branch (`jarvis/fix-failing-test`).
+- When it's done, Jarvis says what changed and whether the tests pass, and shows the diff. He
+  looks both up himself: he runs the project's tests before and after, and hands a failure back
+  to Claude Code up to twice.
+- **"Show me the diff"**, **"keep it"** (a commit on that branch, nothing else), **"undo that"**
+  (puts back exactly what the job changed and returns to your branch; your own uncommitted
+  changes stay).
+- **"Just plan it"** reads the project and changes nothing. **"Go ahead"** then carries it out,
+  after your yes.
+- **"Tell Claude to also update the README"** — a follow-up on the same branch.
 - **"What's Claude Code doing?"**, **"stop Claude Code"**, **"open Claude Code in my
   thesis folder"** (an interactive window), **"which projects do you know?"**
 
-Projects: folders directly inside `~/Projects`, `~/Code`, `~/source/repos` or
-`~/Documents/GitHub` are found by name. Add others in ⚙ → PLUGIN SETTINGS → **CLAUDE CODE
-CONTROL** (`site=C:\Code\portfolio; jarvis=C:\Users\you\Mark-LVII`), or say "add my
-portfolio project at …".
+What it can't do: Claude Code gets no command line in a project job, only reading and editing
+files in that one folder, so it can't push, merge, delete or run anything. Merging and pushing
+are yours. The project's own tests do run, as they would if you ran them, and they include what
+it just wrote.
 
-Permissions: **plan** (read only), **edits** (edit files; shell commands only from the
-list you allow, e.g. `git status, npm test, pytest`), **full** (anything — off unless you
-switch it on, and always confirmed). Progress shows in the log and as a CLAUDE CODE
-satellite; the result arrives the presence-aware way (spoken, card, or phone).
+Folders: ones directly inside `~/Projects`, `~/Code`, `~/source/repos` or `~/Documents/GitHub`
+are found by name, and the first job in one asks if that folder is allowed. Add others by
+voice ("add my portfolio project at …") or in ⚙ → PLUGIN SETTINGS → **CLAUDE CODE CONTROL**
+(`site=C:\Code\portfolio; thesis=D:\Uni\thesis`). A folder without a git history gets one if you
+agree. The copy of Jarvis that is running only allows plans.
+
+Tests are found for Julia, Python (pytest), npm, Cargo and Go projects. For anything else put
+the command in settings (`thesis=python check.py`).
+
+Money: jobs use your Claude plan. If Claude Code is signed in with an API key instead, Jarvis
+says so and starts nothing; if the plan runs out half-way and paid usage would begin, he stops
+the job. "Allow jobs that cost money" in the settings changes that.
+
+Whole-computer jobs ("clean up my Downloads drive") still plan first, and run commands only if
+you've allowed that and said yes to the plan.
 
 ---
 
