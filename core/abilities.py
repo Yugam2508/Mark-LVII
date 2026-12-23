@@ -70,7 +70,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("WhatsApp Mum at 6pm: …", "send_later"), ("any messages?", "phone_messages"),
         ("~reply to him: on my way", "phone_messages"), ("find my phone", "phone_control"),
         ("set an alarm for 7 on my phone", "phone_control"), ("flashlight on", "phone_control"),
-        ("remind me to buy milk when I leave work", "phone_control"),
+        ("remind me to buy milk when I leave work", "phone_control"), ("driving mode", "phone_control"),
         ("send this to my phone", "phone_alerts"), ("send my last download to my phone", "phone_files"),
         ("open what I just sent", "phone_files"), ("get my last three photos off my phone", "phone_files"), ("how much have I used my phone today?", "phone_vitals"),
         ("is my phone connected?", "hub"), ("carry on on my phone", "conversation"),

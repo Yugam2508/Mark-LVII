@@ -31,7 +31,7 @@ object PhoneActions {
         "notifications", "reply_notification", "dismiss_notification", "recent_calls",
         "send_to_phone", "location", "dnd", "texts", "alarm", "screenshot", "lock", "answer_call", "decline_call",
         "screen_read", "tap", "scroll", "type_text", "nav", "ringer", "cab_fare", "ir_info", "ir_send",
-        "notification_digest", "triggers", "trigger_add", "trigger_remove") + PhoneVitals.abilities + LinkActions.abilities + PlaceActions.abilities + SelfCheck.ABILITY
+        "notification_digest", "triggers", "trigger_add", "trigger_remove", "on_the_move") + PhoneVitals.abilities + LinkActions.abilities + PlaceActions.abilities + SelfCheck.ABILITY
 
     class Result(val ok: Boolean, val text: String, val data: JSONObject? = null)
 
@@ -87,6 +87,8 @@ object PhoneActions {
             "lock" -> globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "Phone locked")
             "whatsapp" -> whatsapp(context, args.optString("number"), args.optString("message"))
             "navigate" -> navigate(context, args.optString("where"))
+            "on_the_move" -> GoMode.tool(context, args)
+            "note" -> PhoneNotes.tool(context, args)
             "ir_info" -> IrBlaster.info(context)
             "notification_digest" -> digest(context, args.optBoolean("clear", false), args.optBoolean("post", false), args.optString("app"))
             "triggers" -> TriggerEngine.pcList(context)
@@ -497,7 +499,7 @@ object PhoneActions {
         if (where.isBlank()) return Result(false, "Where to?")
         // A place saved here under that name; otherwise the words are for the map app.
         val to = PlaceStore.get(context, where)?.let { "${it.lat},${it.lon}" } ?: where
-        return guarded(context, Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(to))))
+        return guarded(context, Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(to) + (if (!GoMode.on) "" else when (GoMode.how) { GoHow.CYCLE -> "&mode=b"; GoHow.DRIVE -> "&mode=d"; else -> "&mode=w" }))))
     }
 
     /** Stops "find my phone" (called when the app is opened). */

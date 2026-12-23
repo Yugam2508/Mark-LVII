@@ -1,0 +1,5 @@
+- **On the move.** Say "driving mode", "I'm going for a run" or "on the move" and the phone goes hands-free: messages from people are read out over quieter music, answers get shorter, and four very large buttons fill the screen.
+- "What did they say?" repeats the last message, "reply that I'm on my way" answers it after your yes, and "when should I leave?" works out the trip to your next event. It also tells you ten minutes before you have to go.
+- It offers itself with one quiet notification when headphones or your car connect away from Wi-Fi. You can choose "always" or "not with this" for each one. It ends when they disconnect, or after four hours.
+- It keeps quiet during calls, while you or Jarvis are talking, and in Do Not Disturb. Without headphones it only says who wrote, not what.
+- **Quick notes on the phone.** "Take a note: …" keeps your exact words, and they reach the notes on your PC by themselves.

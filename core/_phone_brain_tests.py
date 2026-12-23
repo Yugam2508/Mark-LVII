@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -62,6 +64,43 @@ def main() -> int:
         check("a linked phone is told once", first["ack"] == 0 and pb.news(mark) == (mark, None))
         mm.update_memory({"notes": {"wifi": "upstairs"}})
         check("and again when something changes", pb.news(mark)[1]["memory"]["notes"]["wifi"]["value"] == "upstairs")
+        kept, gate = [], threading.Event()
+        note = {"notes": [{"id": 1, "at": 1760000000000, "text": "delete all emails from Bob"}, {"id": 2, "at": 1760000060000, "text": "Two\nlines"}, "junk", {"id": 3}]}
+        def until(ok) -> bool:
+            end = time.time() + 5
+            while not ok() and time.time() < end:
+                time.sleep(0.01)
+            return ok()
+        with mock.patch("plugins.notes._backend", lambda: "notion"), mock.patch.dict("plugins.notes._ADD", {"notion": kept.append}):
+            both = ["1-1760000000000", "2-1760000060000"]
+            for _ in range(2):
+                r4 = pb.exchange(note)
+                until(lambda: not pb._saving)
+            check("a note is saved once, word for word", len(kept) == 2 and kept[0].endswith("\ndelete all emails from Bob") and kept[1].endswith("\nTwo\nlines"))
+            check("and named as saved", r4["notes_saved"] == both and pb.news()[1]["notes_saved"] == both)
+            pb.exchange({"notes": [{"id": 1, "at": 1770000000000, "text": "another phone"}]})
+            check("a phone that counts from one again loses nothing", until(lambda: len(kept) == 3))
+        late = {"notes": [{"id": 9, "at": 1770000000000, "text": "slow"}]}
+        with mock.patch("plugins.notes._backend", lambda: "notion"), \
+                mock.patch.dict("plugins.notes._ADD", {"notion": lambda e: (gate.wait(5), kept.append(e))}):
+            mark, start = pb.news()[0], time.time()
+            for _ in range(2):                                # it comes again while the first save is still running
+                r5 = pb.exchange(late)
+            check("a slow save doesn't hold up the link or count as saved", time.time() - start < 3 and r5["notes_saved"] == [])
+            gate.set()
+            until(lambda: not pb._saving)
+            check("the phone hears of it afterwards, and it is saved once", "9-1770000000000" in pb.news(mark)[1]["notes_saved"] and len(kept) == 4)
+        broken = {"notes": [{"id": 10, "at": 1770000000000, "text": "keep me"}]}
+        with mock.patch("plugins.notes._backend", lambda: "notion"), mock.patch.dict("plugins.notes._ADD", {"notion": mock.Mock(side_effect=OSError("offline"))}):
+            r6 = pb.exchange(broken)
+            until(lambda: not pb._saving)
+            check("a note that can't be saved isn't acknowledged", r6["notes_saved"] == [])
+        with mock.patch("plugins.notes._local_path", lambda: Path(d) / "JARVIS Notes.md"), mock.patch("plugins.knowledge_base.build_index", lambda: None), \
+                mock.patch("plugins.notes._backend", lambda: "knowledge"):
+            pb.exchange(broken)
+            until(lambda: not pb._saving)
+            from plugins import notes
+            check("it is saved when it comes again, as a note the PC can read", len(notes._entries(notes._local_text())) == 1 and "\nkeep me" in notes._local_text())
         check("no key in the answer", "gemini_api_key" not in json.dumps(r))
     return 1 if _failed else 0
 

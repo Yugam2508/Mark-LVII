@@ -81,6 +81,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] The same said to the PC with the phone linked: it lands on the phone once, and Jarvis says so. With the phone off, it says it isn't set.
 - [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
       `memory/places.json` is empty on both PCs after a sync.
+- [ ] On the move, with headphones and the PC off: "I'm going for a walk" opens four big buttons. A WhatsApp message is read out over
+      quieter music, "what did they say?" repeats it, "reply that I'm on my way" asks and sends after a yes, "take a note: …" keeps it.
+      On the loudspeaker only the sender's name is said. During a phone or WhatsApp call it stays quiet until the call ends.
+      An event with an address in the next four hours: "when should I leave?", and it speaks up ten minutes before. Taking the
+      headphones out ends it after a minute.
+- [ ] Off Wi-Fi, connect headphones or the car: one quiet offer, no sound. "Always with …" starts it by itself next time.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
