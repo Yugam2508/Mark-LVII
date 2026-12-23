@@ -86,6 +86,11 @@ def healthy(w: World) -> None:
     assert w.gemini.cut_off == 0, "a conversation was cut off instead of moved to a new connection in time"
 
 
+def knows(w: World, pc, text: str) -> None:
+    """Wait until its conversation has been told this."""
+    w.live_until(lambda: (s := w.gemini.live(pc.name)) and text in s.known, f"{pc.name} to hear of {text}")
+
+
 def near(times: list, hour: int, minute: int, slack: int = 10) -> bool:
     """Exactly one of them, and at that time of day (a jump in time is up to five minutes)."""
     if len(times) != 1:
@@ -150,11 +155,11 @@ def day_two_pcs(w: World) -> None:
     w.sync()
     laptop.start()
     w.sync(1)
-    w.minutes(1, each=5)                       # it looks every few seconds, and waits for a quiet moment
+    knows(w, laptop, "Kyoto")                  # it looks every few seconds, and waits for a quiet moment
     assert "Kyoto" in laptop.ask("where were we"), laptop.spoken[-3:]
     laptop.ask("make it Osaka instead")
     w.sync()
-    w.minutes(1, each=5)
+    knows(w, hub, "Osaka")
     assert "Osaka" in hub.ask("where were we"), "the desktop did not hear of what was said on the laptop"
 
     # Both learn something while the laptop has no internet, one of them about the same thing.
@@ -289,6 +294,7 @@ def day_quota(w: World) -> None:
     w.until(9, 20)
     w.gemini.refuse = {"": full}
     w.until(9, 40)
+    w.live_until(lambda: pc.reminded("call the bank"), "the reminder, with no model to phrase it")
     assert len(pc.reminded("call the bank")) == 1, pc.shown[-8:]
     assert pc.saw("usage limit") and not pc.saw("billing is the problem"), pc.shown[-8:]
     tries = len(w.gemini.refused)
