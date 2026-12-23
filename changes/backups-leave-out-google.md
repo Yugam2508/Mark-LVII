@@ -1,1 +1,0 @@
-- Backups no longer copy this PC's Google sign-in, or the prices and parcels Jarvis read from your email, to OneDrive
