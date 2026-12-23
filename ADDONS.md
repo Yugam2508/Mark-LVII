@@ -654,7 +654,29 @@ any time.
 "Start a 25-minute study session on chemistry", "study maths for 50 minutes, one round",
 "how long's left?", "stop studying", "how much did I study this week?". Study mode is on
 during the session. In breaks you get three quick questions from your own notes on that
-subject (knowledge folder) if you want them.
+subject if you want them, starting with topics that went badly. "Start studying" at the time
+of a planned revision session picks its subject.
+
+### The study coach: quizzes from your own notes, and a revision plan
+
+- **"Quiz me on chapter 3"**, "quiz me on diffraction", "pages 10 to 20 of the optics notes",
+  "8 questions on lecture 4". Jarvis finds that part in the files he can search (section 6), asks
+  out loud one question at a time, and marks what you say against the page the question came
+  from. "Skip that one", "put them on screen", "stop the quiz" and "no, I was right" all work.
+- **"Quiz me on what I'm weak at."** A topic that went badly comes back the next day, one that
+  went well after longer and longer breaks. The morning briefing names the ones that are due.
+- **"Plan my revision for the optics exam on the 12th."** Every chapter once, weak topics again
+  a few days later, and a mixed self-test the day before, fitted around your calendar. You see
+  the whole plan on one card, and nothing is booked before your yes. "I didn't do Thursday's,
+  plan it again" and "cancel my revision plan" change only sessions Jarvis booked himself;
+  one you moved by hand stays where you put it.
+- **"What should I study now?"** adds what the other study tools know: flashcards due, coming
+  exams and the mark you need, and your study time.
+
+Questions, answers and passages are never written down. The names of topics, their files and
+dates are kept in `JARVIS Life/` in your knowledge folder. With the Gemini voice on, the
+passages a quiz is made from do go to Gemini. Chapters are found by a heading or a file name such as
+"Chapter 3"; scanned pages can't be read.
 
 ## 28. Screen helper
 
