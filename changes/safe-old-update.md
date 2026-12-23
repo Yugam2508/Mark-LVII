@@ -1,4 +1,0 @@
-- The one-line update tries the new version before it finishes. If the packages can't be installed or it doesn't start, your old version comes back by itself, with your own changes where they were
-- A file of yours with the same name as a new Jarvis file no longer stops the update. Yours is kept in config/set-aside
-- Before an update, your settings and memory are copied to config/before-update, and the copy is removed after a week
-- A command one computer passes to the hub is asked again when Windows drops the connection, and still done only once

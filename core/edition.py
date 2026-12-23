@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 156                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 157                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLVII", "date": "2026-12-23", "items": [
+        "The one-line update tries the new version before it finishes. If the packages can't be installed or it doesn't start, your old version comes back by itself, with your own changes where they were",
+        "A file of yours with the same name as a new Jarvis file no longer stops the update. Yours is kept in config/set-aside",
+        "Before an update, your settings and memory are copied to config/before-update, and the copy is removed after a week",
+        "A command one computer passes to the hub is asked again when Windows drops the connection, and still done only once",
+    ]},
     {"version": "CLVI", "date": "2026-12-23", "items": [
         "**Two messages from one request, on the PC too.** Ask for messages to Asha and Ben and both are asked about, one after the other. Before, the second question replaced the first without a word. The same goes for calls, deletions and anything else that needs your yes.",
     ]},
