@@ -17,9 +17,8 @@ _started = False
 
 def _linked() -> bool:
     try:
-        from core import addons
-        d = getattr(addons.assistant(), "_dashboard", None)
-        return bool(d is not None and d._phones)
+        from plugins import phone_control
+        return bool(phone_control.phone_info())
     except Exception:
         return False
 

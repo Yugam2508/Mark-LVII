@@ -31,8 +31,7 @@ class _TooOld(Exception):
 
 def _phone(action: str, args: dict | None = None) -> dict:
     from plugins import phone_control as pc
-    d = pc._dashboard()
-    info = d.phone_info() if d is not None and hasattr(d, "phone_info") else None
+    info = pc.phone_info()
     if info is None:
         raise RuntimeError("no phone is linked to this PC. The Jarvis app does this by itself: say it to the phone")
     if action not in (info.get("abilities") or ()):

@@ -24,6 +24,9 @@ class LinkTest {
         val a = FileNames.queued(1000, "a~b.txt"); val b = FileNames.queued(1000, "a~b.txt"); val later = FileNames.queued(20000, "0.txt")
         assertEquals("a~b.txt", FileNames.shown(a))
         assertNotEquals(FileNames.id(a), FileNames.id(b))
+        val asked = FileNames.queued(1000, "c@d.txt", "my-laptop")
+        assertTrue(FileNames.id(asked).endsWith("@my-laptop")); assertEquals("c@d.txt", FileNames.shown(asked))
+        assertFalse(FileNames.queued(1000, "c.txt", "../x").contains("@"))
         assertEquals(listOf(a, b, later), listOf(later, b, a).sorted())
         assertTrue(FileNames.id(a).length < 80)
     }

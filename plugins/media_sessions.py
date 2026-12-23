@@ -164,9 +164,8 @@ def describe(s: dict) -> str:
 def _phone_call(action: str, args: dict) -> dict:
     """The linked phone's answer about its own players, or {} (no phone, an older app, no access)."""
     try:
-        from plugins.phone_control import _dashboard, phone
-        d = _dashboard()
-        info = d.phone_info() if d is not None else None
+        from plugins.phone_control import phone, phone_info
+        info = phone_info()
         if not info or action not in info["abilities"]:
             return {}
         return phone(action, args, 6)

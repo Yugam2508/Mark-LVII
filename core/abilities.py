@@ -169,6 +169,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("~I spent 12 on lunch", "money_tracker"), ("~add milk to the shopping list", "shopping_list"),
         ("plan my meals this week", "meal_planner"), ("what's expiring soon?", "renewals"),
         ("whose birthday is next?", "important_dates"), ("who should I catch up with?", "keep_in_touch"),
+        ("tell me about Priya before I see her", "long_term_memory"), ("~Priya wants a film camera, remember that for a present", "important_dates"),
         ("what trips are coming up?", "trips"), ("save a bit: …", "comedy_notebook"),
     ]),
     ("LOOKING BACK & MARKETS", [

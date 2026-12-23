@@ -27,12 +27,22 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 181                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 183                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXXIII", "date": "2026-12-24", "items": [
+        "Ask \"tell me about Priya before I see her\": how you know each other, what you last talked about, what either of you promised or owes, her birthday and your gift ideas, in one answer",
+        "Jarvis keeps gift ideas for people, with or without a birthday, and won't suggest what you already gave",
+        "\"I called Aarav yesterday\", said in passing, counts for someone you wanted to stay in touch with",
+        "Promises, birthdays, gift ideas, loans and who to keep in touch with move from readable OneDrive files into the encrypted memory once your sync has a passphrase. \"Forget everything about ...\" now covers them and your meeting notes too",
+    ]},
+    {"version": "CLXXXII", "date": "2026-12-24", "items": [
+        "While your phone is linked to the hub (the desktop or a Raspberry Pi), your other PCs can use it too: read its messages, call and text with it, see its photos, and send files both ways. Calls and texts still ask first, on the PC you're at.",
+        "With a Raspberry Pi as the hub, what you share from the phone goes to the PC you're using, or waits up to a week until one is on.",
+    ]},
     {"version": "CLXXXI", "date": "2026-12-24", "items": [
         "A trigger on your phone (\"when I leave work, text Mum\") no longer pushes away a question your PC is asking you, and your spoken yes never counts for the trigger's question: that one waits its turn and needs a press",
         "A trigger waits until Jarvis has finished answering you, and what it does no longer counts as one of your own habits",

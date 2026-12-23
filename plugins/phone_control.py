@@ -30,12 +30,22 @@ def _dashboard():
     return getattr(a, "_dashboard", None)
 
 
+def phone_info() -> dict | None:
+    """{"name", "abilities"} of the phone this PC can use: linked here, or to the hub (core/home/phone_relay.py)."""
+    d = _dashboard()
+    info = d.phone_info() if d is not None and hasattr(d, "phone_info") else None
+    if info:
+        return info
+    from core.home import phone_relay
+    return phone_relay.phone_info()
+
+
 def phone(action: str, args: dict | None = None, timeout: float = 25.0) -> dict:
     from core.home import phone_clock
     if phone_clock.current():                  # part of a timed routine, which the phone may have run already
         args = {**(args or {}), "due": phone_clock.current()}
     d = _dashboard()
-    if d is None or not getattr(d, "phone_info", lambda: True)():   # no phone here: the hub's phone can do the home things
+    if d is None or not getattr(d, "phone_info", lambda: True)():   # no phone here: the hub's phone does it
         from core.home import link
         r = link.phone(action, args or {}, timeout)
         if r is not None:
