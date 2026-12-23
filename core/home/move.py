@@ -187,7 +187,7 @@ def take(anyway: bool = False, tries: int = 3, pause: float = 2.0) -> tuple[bool
     if got is None and not anyway:
         if "doesn't know that request" in why:
             why = f"Jarvis on it is older than here. Update {name} first"
-        return False, f"{name} didn't hand the home over: {why}. Nothing was changed."
+        return False, f"{name} didn't hand the home over: {why}. Nothing was changed. Is it on, with Jarvis running?"
     if got is not None:
         _unpack(got.get("home") or {})
     else:

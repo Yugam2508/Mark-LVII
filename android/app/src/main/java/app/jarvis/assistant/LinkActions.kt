@@ -87,7 +87,7 @@ object LinkActions {
 
     /** Go on at the PC: it gets what was said here, takes the microphone back and speaks up. Returns a line for the user. */
     fun carryOnPc(context: Context): String {
-        if (!Hub.connected) return "Your PC isn't reachable right now"
+        if (!Hub.pc) return "Your PC isn't reachable right now"
         main.post {
             if (LiveAudio.solo) LiveAudio.sleepNow()             // puts what was just said on record first
             Hub.shareMemory()

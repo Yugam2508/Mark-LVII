@@ -52,6 +52,9 @@ object Hub {
     @Volatile var connected = false
         private set
 
+    /** Linked to a PC, not to a hub that only looks after the home ([Prefs.hubTalks]). */
+    val pc: Boolean get() = connected && prefs?.hubTalks != false
+
     fun add(l: Listener) { listeners.add(l); l.onConnection(connected, if (connected) "Connected" else "Not connected") }
     fun remove(l: Listener) { listeners.remove(l) }
 
@@ -157,12 +160,46 @@ object Hub {
                     val p = Prefs(context)
                     p.baseUrl = baseUrl
                     p.deviceToken = reply.deviceToken
+                    p.pairedAt = System.currentTimeMillis(); p.hubTalks = true
                     main.post { done(true, "Paired") }
                 } else {
                     main.post { done(false, reply.error ?: "The PC refused the key") }
                 }
             }
         })
+    }
+
+    // ── the home moves to another computer ───────────────────────────────────
+
+    /**
+     * The old hub says where the home lives now (core/home/move.py), at once and again each time the phone links to it.
+     * The new hub knows this phone already, so it only has to be tried and then used. Someone who has linked the phone
+     * to this PC by hand since then meant it, so that stays. Not on the main thread.
+     */
+    fun followHome(c: Context, moved: org.json.JSONObject): Boolean {
+        val p = Prefs(c)
+        val at = moved.optLong("at") * 1000
+        val url = Protocol.parseAddress(moved.optString("url"))?.baseUrl ?: return false
+        if (!p.paired || at <= 0 || p.pairedAt >= at || url == p.baseUrl) return false
+        val login = Request.Builder().url("$url/api/device-login")
+            .post("""{"device_token":"${p.deviceToken}"}""".toRequestBody(JSON)).build()
+        val known = try { http.newCall(login).execute().use { Protocol.parseAuth(it.body?.string().orEmpty()).token != null } } catch (e: Exception) { false }
+        if (!known) return false                         // not reachable from here yet: the next link to the old hub asks again
+        p.baseUrl = url; p.pairedAt = at; p.hubTalks = true
+        emit(Protocol.Event.Said("jarvis", "The home moved to ${moved.optString("name").ifBlank { "another computer" }}. This phone is linked to it now.", at = System.currentTimeMillis()))
+        main.post { val old = socket; socket = null; old?.close(1000, "moved"); emitConnection(false, "Moving to the new hub"); retry = 2000L; if (wantConnected) openSocket() }
+        return true
+    }
+
+    /** What the linked computer says about itself, with its memory. */
+    fun onPc(c: Context, o: org.json.JSONObject) {
+        o.optJSONObject("hub_moved")?.let { if (followHome(c, it)) return }
+        val talks = o.optBoolean("talks", true)
+        val p = Prefs(c)
+        if (p.hubTalks == talks) return
+        p.hubTalks = talks
+        LiveAudio.routeCheck()
+        main.post { HudWidget.refresh(c); LinkService.refresh(c) }
     }
 
     // ── connection ───────────────────────────────────────────────────────────
@@ -231,7 +268,11 @@ object Hub {
                             }
                             if (text.startsWith("{") && text.contains("\"phone_memory\"")) {
                                 val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
-                                if (o?.optString("type") == "phone_memory") { appContext?.let { c -> worker.execute { try { PhoneMemory.onPc(c, o) } catch (e: Exception) { } } }; return }
+                                if (o?.optString("type") == "phone_memory") { appContext?.let { c -> worker.execute { try { PhoneMemory.onPc(c, o); onPc(c, o) } catch (e: Exception) { } } }; return }
+                            }
+                            if (text.startsWith("{") && text.contains("\"hub_moved\"")) {
+                                val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
+                                if (o?.optString("type") == "hub_moved") { appContext?.let { c -> worker.execute { followHome(c, o) } }; return }
                             }
                             val e = Protocol.parseEvent(text) ?: return
                             when (e) {
@@ -349,6 +390,7 @@ object Hub {
 
     private fun flushPcQueue(ws: WebSocket) {
         val p = prefs ?: return
+        if (!p.hubTalks) return                          // they are for a PC
         synchronized(outbox) {
             val q = p.pcQueue
             if (q.length() == 0) return

@@ -339,6 +339,9 @@ def join(passphrase: str = "") -> int:
 def _move(anyway: bool) -> tuple[bool, str]:
     from core.home import move
     from plugins import device_sync
+    if device_sync._folder() is None and not anyway:
+        return False, ("This computer doesn't know your others yet, so there could be two hubs. Bring your settings over "
+                       "first: .venv/bin/python -m core.box join")
     ok, text = move.take(anyway)
     if ok and device_sync._folder() is not None:    # the other computers hear about it
         text += "\nDevice sync: " + str(device_sync.sync_once())
@@ -358,7 +361,7 @@ def take_over(anyway: bool = False) -> int:
         ok, text = _move(anyway)
     print(text)
     if not ok:
-        print("Turn that computer on and try again, or add --anyway to start without it.")
+        print("Then try again, or add --anyway to be the hub without it.")
     return 0 if ok else 1
 
 
