@@ -150,3 +150,15 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] In the phone app, PROTOCOLS > Phone brain > WHAT JARVIS REMEMBERS, with the PC off: correct one fact and forget another. Both say they wait for your PC.
   Start the PC: a minute later its MEMORY panel shows the same, and the phone's note is gone.
 - [ ] Ask Jarvis on the phone "show me what you remember about <name>": the page opens with that search.
+
+## World clock and home time while travelling
+
+Checked with the shared rule cases, the phone's rules on a plain JVM and the PC's tests. Never on the real phone, and
+never across a real change of time zone.
+
+- [ ] On the phone with no internet: "what time is it in London?", "what's 3pm in New York?", "convert 9am IST to my time".
+- [ ] "What time is it at home?" says Singapore (the phone takes the zone it's on when the update first runs). "My home is Singapore"
+      on the PC and on the phone answers "Home is Singapore now."
+- [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
+      Singapore: "Back on Singapore time". No second note while you stay in the same zone.
+- [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
