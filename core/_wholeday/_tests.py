@@ -87,7 +87,7 @@ def healthy(w: World) -> None:
 
 
 def near(times: list, hour: int, minute: int, slack: int = 10) -> bool:
-    """Exactly one of them, and at that time of day (a jump in time is up to two minutes)."""
+    """Exactly one of them, and at that time of day (a jump in time is up to five minutes)."""
     if len(times) != 1:
         return False
     at = times[0].replace(hour=hour, minute=minute, second=0, microsecond=0)

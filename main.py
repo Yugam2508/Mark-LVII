@@ -1404,7 +1404,7 @@ class JarvisLive:
                 self._note_user(turn["text"])   # the offline matcher answers only the user's words
             await self._ask_model(turn["text"], turn["plain"], turn["user"], again=turn)
 
-    def _model_failed(self, line: str) -> str:
+    def _model_failed(self, line: str) -> list[str]:
         """The engine could not get an answer and is about to say `line`: what to say instead.
 
         A reminder has its own words, which need no model. A question is kept for the
@@ -1413,7 +1413,7 @@ class JarvisLive:
         ready = [t["plain"] for t in turns if t["plain"] and not t["user"]]
         kept = [t for t in turns if t["user"] or not t["plain"]]
         self._failed_turns = (self._failed_turns + kept)[-10:]
-        return " ".join(ready + ([line] if not ready or any(t["user"] for t in kept) else []))
+        return ready + ([line] if not ready or any(t["user"] for t in kept) else [])
 
     def plugin_say(self, instruction: str, plain: str = "") -> None:
         """

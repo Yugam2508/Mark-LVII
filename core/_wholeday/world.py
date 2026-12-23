@@ -651,7 +651,7 @@ class World:
             time.sleep(0.15)
             self.settle()
 
-    def until(self, hour: int, minute: int = 0, each: float = 120.0) -> None:
+    def until(self, hour: int, minute: int = 0, each: float = 300.0) -> None:
         """Live on until the next time the clock shows this."""
         at = self.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
         if at <= self.now():

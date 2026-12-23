@@ -46,6 +46,8 @@ class Clock:
         self.pausing: dict = {}                       # function -> how many of it wait for time to pass
         self.waiting: list = []                       # events somebody waits on with a time limit
         self.wakes: dict = {}                         # each pause under way -> when it is over
+        self.working: dict = {}                       # work handed to a thread -> [real start, its thread]
+        self.asleep: set = set()                      # threads that wait for time to pass
         self._timers: list = []                       # (simulated monotonic, n, loop, future)
         self._n = 0
 
@@ -74,6 +76,15 @@ class Clock:
                 loop.call_soon_threadsafe(lambda f=fut: f.done() or f.set_result(None))
             except RuntimeError:
                 pass                                   # that loop has ended
+
+    def at_work(self) -> bool:
+        """Is something done in a thread that is over in a moment of real time (a look at whether
+        the internet is there, a file)? Time that moves on meanwhile would cut it short. What takes
+        longer is a listener, or stuck, and isn't waited for."""
+        now = self.real_mono()
+        return (any(now - start < 3 and thread not in self.asleep
+                    for start, thread in list(self.working.values()))
+                or any(t.name == "net-probe" for t in threading.enumerate()))
 
     def waking(self) -> bool:
         """Did the last move end a pause whose code has not gone on yet? On a busy machine a thread
@@ -119,8 +130,10 @@ class Clock:
                 clock.pausing[who] = clock.pausing.get(who, 0) + 1
                 me = object()
                 clock.wakes[me] = end
+                clock.asleep.add(threading.get_ident())
                 while (left := end - clock.mono()) > 0:
                     clock.moved.wait(left)
+                clock.asleep.discard(threading.get_ident())
                 del clock.wakes[me]
                 clock.pausing[who] -= 1
 
@@ -144,6 +157,7 @@ class Clock:
             me = object()
             with clock.moved:
                 clock.wakes[me] = end
+                clock.asleep.add(threading.get_ident())
                 clock.waiting.append(event)
             try:
                 while (left := end - clock.mono()) > 0 and not event.is_set():
@@ -151,9 +165,26 @@ class Clock:
             finally:
                 with clock.moved:
                     clock.waiting.remove(event)
+                    clock.asleep.discard(threading.get_ident())
                     del clock.wakes[me]
             return event.is_set()
         threading.Event.wait = wait
+
+        real_to_thread = asyncio.to_thread
+
+        def to_thread(fn, /, *a, **k):
+            if not clock.mine(sys._getframe(1)):
+                return real_to_thread(fn, *a, **k)
+
+            def work():
+                me = object()
+                clock.working[me] = (clock.real_mono(), threading.get_ident())
+                try:
+                    return fn(*a, **k)
+                finally:
+                    del clock.working[me]
+            return real_to_thread(work)
+        asyncio.to_thread = asyncio.threads.to_thread = to_thread
 
         real_asleep = asyncio.sleep
 
@@ -370,7 +401,7 @@ class Remote:
         elif m["do"] == "net":
             self.net.online = m["online"]
         elif m["do"] == "busy":
-            if self.clock.waking():
+            if self.clock.waking() or self.clock.at_work():
                 return True
             a = sys.modules["core.addons"].assistant()
             if a is None:

@@ -45,6 +45,7 @@ ROOT = Path(__file__).resolve().parent
 PACKAGES = ("core", "gui", "actions", "dashboard", "memory", "providers", "plugins")
 TOP_MODULES = ("ui", "main", "jarvis_sync", "setup")
 SUITE_TIMEOUT = 600
+ALONE = ("core._wholeday._tests",)          # keeps every core busy by itself, so it runs after the others
 _ENV = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONIOENCODING": "utf-8",
         "PYTHONUTF8": "1", "JARVIS_NO_LOG_FILE": "1", "JARVIS_TESTING": "1"}
 
@@ -380,9 +381,12 @@ def run_suites(filters: list[str], jobs: int = 1) -> list[str]:
             failures += _report(m, *_run_suite(m, ROOT))
         return failures
     with ThreadPoolExecutor(jobs) as pool:
-        running = {pool.submit(_run_in_copy, m): m for m in mods}
+        running = {pool.submit(_run_in_copy, m): m for m in mods if m not in ALONE}
         for done in as_completed(running):
             failures += _report(running[done], *done.result())
+    for m in mods:
+        if m in ALONE:
+            failures += _report(m, *_run_in_copy(m))
     return failures
 
 
