@@ -71,32 +71,17 @@ def resolve(who: str) -> tuple[str, str, list]:
 PLUGIN = {
     "name": "phone_control",
     "description": (
-        "Uses the user's Android phone: call someone, send a text, find the phone (rings loudly), "
-        "check battery and connection, look up a contact's number; open an app by name (open_app), "
-        "open a website (open_url), open the Bluetooth/Wi-Fi/sound/display settings page "
-        "(settings; Android won't let apps flip Bluetooth or Wi-Fi themselves, so say it is one tap "
-        "on the page), phone volume, flashlight, set a timer, play/pause/next on whatever the phone "
-        "is playing (media), start navigation (navigate); send text or a link (or the PC clipboard) to the "
-        "phone (send_to_phone: copied there and shown as a notification); where the phone is (location, "
-        "gives a map link); Do Not Disturb on/off (dnd, with on); set an alarm (alarm: hour, minute, label); "
-        "take a screenshot on the phone (screenshot) or lock it (lock); operate the app open on the phone: read "
-        "what's on its screen (screen_read), tap a button by its words (tap + button), scroll up/down (scroll + "
-        "direction), type into the box in focus (type_text + text), go back / home / recents / notifications "
-        "(nav + nav_to); the ringer: normal / vibrate / silent (ringer + mode); remember where something is "
-        "(remember_place + place, e.g. 'car' for 'remember where I parked', 'home' for 'this is home') and find it again "
-        "(find_place; navigate with that name opens directions); reminders for arriving at or leaving a place: "
-        "remind_at_place + trigger_when ('leave work', 'arrive home', 'leave here') + message, with each_time for "
-        "'every time', set once on the phone, which needn't know the place yet; list them (place_reminders) or drop one "
-        "(place_reminder_remove + message); places_to_phone moves places saved earlier in synced memory onto the phone only; the phone's "
-        "notification digest, folded by app (notification_digest; clear=true starts the next one from now); "
-        "automation triggers that run on the phone by themselves — list (triggers), add (trigger_add + trigger_when "
-        "such as '07:30', 'weekdays 7am', 'arrive home', 'leave work', and trigger_do: a command for Jarvis like "
-        "'Turn the AC on', or 'digest' / 'dnd on'), remove (trigger_remove + trigger_id). A place trigger pins the "
-        "spot where the phone is when it is added. For a multi-step job on the phone, "
-        "read the screen, act, and read again. For a person pass the name or number. "
-        "Calls and texts need the user's confirmation, which this tool asks for. Not for messages on "
-        "WhatsApp or email — use those tools. For music by name use spotify_control with the phone as the device."
-    ),
+        "The user's Android phone. call, text (both ask the user first), contacts, find_phone (rings loudly),"
+        " status (battery, connection), location (a map link), open_app, open_url, volume, flashlight, timer,"
+        " alarm, media (whatever it is playing), navigate, dnd, ringer, screenshot, lock. settings opens a "
+        "settings page (apps can't flip Bluetooth or Wi-Fi: say it is one tap there). send_to_phone copies "
+        "text or a link there. remember_place ('remember where I parked'), find_place. remind_at_place: a "
+        "reminder on arriving at or leaving a place; place_reminders lists them, place_reminder_remove drops "
+        "one. places_to_phone keeps saved places on the phone only. notification_digest: its notifications. "
+        "To work the app open on it: screen_read, tap, scroll, type_text (into the box in focus), nav; read, "
+        "act, read again. triggers / trigger_add / trigger_remove: automations the phone runs itself, at a "
+        "time or a place (pinned where the phone is when added). Not for WhatsApp or email. For music by name"
+        " use spotify_control with the phone as the device."),
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -108,35 +93,35 @@ PLUGIN = {
                                                     "triggers", "trigger_add", "trigger_remove",
                                                     "remind_at_place", "place_reminders", "place_reminder_remove",
                                                     "places_to_phone"]},
-            "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home', 'leave work'. "
-                                                              "For remind_at_place: 'arrive home', 'leave work' or 'leave here'"},
-            "each_time": {"type": "BOOLEAN", "description": "For remind_at_place: every time, not just the next"},
-            "trigger_do": {"type": "STRING", "description": "For trigger_add: what Jarvis should do then, in words"},
-            "trigger_id": {"type": "STRING", "description": "For trigger_remove: the id from triggers"},
-            "clear": {"type": "BOOLEAN", "description": "For notification_digest: start the next digest from now"},
-            "place": {"type": "STRING", "description": "For remember_place / find_place: what to call it, e.g. 'car'"},
+            "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home'. "
+                                                              "For remind_at_place also 'leave here'"},
+            "each_time": {"type": "BOOLEAN", "description": "For remind_at_place: every time, not once"},
+            "trigger_do": {"type": "STRING", "description": "For trigger_add: what to do then, in words"},
+            "trigger_id": {"type": "STRING", "description": "For trigger_remove: id from triggers"},
+            "clear": {"type": "BOOLEAN", "description": "For notification_digest: start afresh from now"},
+            "place": {"type": "STRING", "description": "For remember_place / find_place: its name, e.g. 'car'"},
             "mode": {"type": "STRING", "enum": ["normal", "vibrate", "silent"], "description": "For ringer"},
-            "button": {"type": "STRING", "description": "For tap: the words on the button or item to tap"},
+            "button": {"type": "STRING", "description": "For tap: the words on the button"},
             "nav_to": {"type": "STRING", "enum": ["back", "home", "recents", "notifications", "quick settings"],
                        "description": "For nav"},
-            "label": {"type": "STRING", "description": "For timer/alarm: what it's for, e.g. 'swim'"},
-            "title": {"type": "STRING", "description": "For send_to_phone: a short heading"},
-            "hour": {"type": "INTEGER", "description": "For alarm: hour 0-23"},
-            "minute": {"type": "INTEGER", "description": "For alarm: minute 0-59"},
-            "text": {"type": "STRING", "description": "For send_to_phone: the text or link; empty = what's on the PC clipboard"},
-            "name": {"type": "STRING", "description": "For open_app: the app's name, e.g. 'Spotify'"},
-            "url": {"type": "STRING", "description": "For open_url: a full https:// address"},
+            "label": {"type": "STRING", "description": "For timer/alarm: what it's for"},
+            "title": {"type": "STRING", "description": "For send_to_phone: heading"},
+            "hour": {"type": "INTEGER", "description": "For alarm: 0-23"},
+            "minute": {"type": "INTEGER", "description": "For alarm: 0-59"},
+            "text": {"type": "STRING", "description": "For send_to_phone; empty = the PC clipboard"},
+            "name": {"type": "STRING", "description": "For open_app: the app"},
+            "url": {"type": "STRING", "description": "For open_url: full https:// address"},
             "page": {"type": "STRING", "description": "For settings: bluetooth, wifi, hotspot, mobile data, nfc, sound, "
                                                       "display, location, battery"},
-            "level": {"type": "INTEGER", "description": "For volume: 0-100"},
-            "direction": {"type": "STRING", "description": "For volume: up or down"},
-            "on": {"type": "BOOLEAN", "description": "For flashlight: true or false"},
-            "seconds": {"type": "INTEGER", "description": "For timer: length in seconds"},
-            "key": {"type": "STRING", "description": "For media: play, pause, next or previous"},
-            "where": {"type": "STRING", "description": "For navigate: the destination"},
+            "level": {"type": "INTEGER", "description": "For volume, 0-100"},
+            "direction": {"type": "STRING", "description": "Up or down"},
+            "on": {"type": "BOOLEAN", "description": "flashlight/dnd"},
+            "seconds": {"type": "INTEGER", "description": "For timer"},
+            "key": {"type": "STRING", "description": "For media: play, pause, next, previous"},
+            "where": {"type": "STRING", "description": "For navigate: destination"},
             "who": {"type": "STRING", "description": "Contact name or phone number"},
-            "message": {"type": "STRING", "description": "For text: the message, in the user's words. For remind_at_place: "
-                                                         "what to remind them of. For place_reminder_remove: words from it"},
+            "message": {"type": "STRING", "description": "For text: in the user's words. For remind_at_place: "
+                                                         "what to remind them of. place_reminder_remove: words from it"},
         },
         "required": ["action"],
     },

@@ -142,7 +142,7 @@ def run_routine(name: str, source: str = "voice", host_factory=None, wait: float
     PC you are at, while the AC, remotes and phone steps go through the hub by themselves (core/home/link.py).
     `due`: when a timed run should have started, so the phone can tell whether it has done it by itself already.
     """
-    shared = link.routine(name) if source in ("voice", "manual") else None
+    shared = link.routine(name) if source in ("voice", "manual") and not store.stays_here(name) else None
     if shared is not None and not shared.get("found"):
         return {"ok": False, "error": f"no home routine called '{name}'", "have": shared.get("have") or []}
     with _lock:
