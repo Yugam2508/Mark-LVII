@@ -28,6 +28,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] WhatsApp on the PC: "WhatsApp Mum I'm late" (desktop app, else web). It presses Enter only if WhatsApp is in front.
 - [ ] "Take notes" while a lecture video plays: a red RECORDING bar stays on top of every window. "Stop taking notes" ends it, the notes hold a summary, formulas and to-dos, one card offers the to-dos, and `config\recordings` is empty afterwards.
 - [ ] The same with the phone as the microphone, and once from the back of a real room (ask the others first): is the text good enough?
+- [ ] On the phone alone (mobile data, PC unlinked): "take notes" while a lecture video plays for ten minutes, then lock the phone. The red
+      recording line is on the lock screen, "stop taking notes" ends it (or STOP does), and a notification says the notes are ready. Are the words good
+      enough? Then link the PC: the same notes are in *Lectures and meetings*, and "quiz me on them" works.
+- [ ] While the phone records, take a call, and let it run for an hour with the screen off: nothing after the call is missing. How much battery did it use?
 - [ ] Dictation: start, talk, "end dictation". It stops by itself after 4 quiet minutes.
 - [ ] Windows: "switch to Chrome", "snap this left", "move this to my other screen", "show the desktop", "close Notepad", "what windows are open".
 - [ ] Clipboard history ("what did I copy earlier"), "what's my day like" (calendar + to-dos + weather), the interpreter, screen time.

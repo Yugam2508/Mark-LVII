@@ -56,7 +56,7 @@ class LinkService : Service() {
     }
     // Another network (home Wi-Fi, mobile data after a tunnel): the PC may be reachable from here.
     private val network = object : android.net.ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: android.net.Network) = Hub.nudge(this@LinkService)
+        override fun onAvailable(network: android.net.Network) { Hub.nudge(this@LinkService); Lecture.goOn(this@LinkService) }
     }
 
     // Looks for a new build of the app while it isn't on the screen (the Updater decides if a check is due).
@@ -84,6 +84,7 @@ class LinkService : Service() {
         PhoneVitals.StepWatch.start(this)   // keeps today's step tally right across midnight
         PhoneVitals.ChargeWatch.start(this) // "tell me when the phone is at 80%"
         try { Routines.arm(this) } catch (e: Exception) { }
+        Lecture.goOn(this)             // a recording Android cut short, notes that still wait for Gemini
         HomeWatch.start(this)          // home Wi-Fi joined / left -> home routines on the PC
         handler.postDelayed(updateTick, 60 * 1000L)
     }
@@ -114,9 +115,9 @@ class LinkService : Service() {
         // Whether the microphone stays part of this service. Mute keeps it (the mic is only paused);
         // only "Stop listening" drops it.
         val listen = when (intent?.action) {
-            ACTION_STOP_LISTEN -> false
-            ACTION_MUTE -> LiveAudio.running
-            else -> (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true && (Prefs(this).openMic || Interpreter.active)) || LiveAudio.running
+            ACTION_STOP_LISTEN -> Lecture.active
+            ACTION_MUTE -> LiveAudio.running || Lecture.active
+            else -> (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true && (Prefs(this).openMic || Interpreter.active)) || LiveAudio.running || Lecture.active
         }
         val canMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val micOn = startForegroundCompat(listen && canMic)
@@ -131,6 +132,7 @@ class LinkService : Service() {
      * listening — or Talk and Focus when not.
      */
     private fun buildNote(mic: Boolean, heard: String = ""): Notification {
+        Lecture.sign(this, CHANNEL)?.let { return it }
         val stop = PendingIntent.getService(this, 1, Intent(this, LinkService::class.java).setAction(ACTION_STOP_LISTEN),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val mute = PendingIntent.getService(this, 2, Intent(this, LinkService::class.java).setAction(ACTION_MUTE),
