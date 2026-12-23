@@ -411,6 +411,22 @@ things to Thursday"**. Jarvis shows one card before anything happens:
 Say **"confirm"**, or press **EDIT** to change a time (empty = stays). **"Undo"** puts the moves back.
 Reminders sent to Telegram by the cloud helper keep their old time there.
 
+## 12e. Subscriptions, free trials and bills
+
+**"What am I subscribed to, and what does it cost?"** or **"look for subscriptions in my email"**. Jarvis reads
+receipts, renewals, trials and bills from about the last year and lists what he found on one card:
+- **subscriptions** with the price, how often and the next date. A guess is marked ⚠;
+- **free trials** with the day they end;
+- **bills** still to pay, as a to-do with the due date.
+
+Say **"confirm"**, or press **EDIT** to correct or drop a line (empty name = skip). **"Undo"** takes it all back.
+He tells you 3 days, 1 day and on the day before a trial ends, the day before a monthly renewal, and two weeks,
+3 days and 1 day before a yearly one. He **never pays or cancels anything**.
+
+He looks only when you ask. For one look a day, switch it on in **⚙ → PLUGIN SETTINGS → SUBSCRIPTIONS AND BILLS**;
+the warnings can be switched off there too. Prices found in email stay on that PC, so another PC shows the
+subscription without its price until you look there as well.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:

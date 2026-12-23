@@ -410,6 +410,10 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] After a few weeks of journal/practice entries: "what was I doing a month ago?"; "compare this month with
       last year". Nothing breaks when there's no data yet.
 
+- [ ] "Look for subscriptions in my email" → one card with prices and dates and nothing saved before "confirm"; then
+      "what am I subscribed to and what does it cost?". "Undo" removes them. A price that is wrong: tell Claude the
+      kind of email it came from (not the amounts).
+
 ## 7q. Goals, sleep, gear wear, lent and owed (Mark LXXVII)
 
 - [ ] "Goal for this quarter: race-ready"; "key result: swim 40 km", "key result: meditation 80%", "key result:

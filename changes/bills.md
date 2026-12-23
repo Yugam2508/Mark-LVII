@@ -1,0 +1,3 @@
+- "Look for subscriptions in my email": Jarvis lists subscriptions, free trials and unpaid bills from your receipts on one card, and keeps them only after your yes. He never pays or cancels anything
+- "What am I subscribed to and what does it cost?" gives the total a month and a year
+- A warning before a free trial ends or a subscription renews. One look a day for new ones is off until you switch it on in PLUGIN SETTINGS
