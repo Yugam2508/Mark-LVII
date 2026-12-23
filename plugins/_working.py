@@ -69,11 +69,13 @@ _SAFE = (_Undecided, _Mismatch, RecursionError, ArithmeticError, ValueError, Typ
 
 
 class _Clock:
+    """Counts this thread's own work, not the time on the wall: a computer busy with something else must not turn
+    a wrong line into one that can't be judged."""
     def __init__(self, seconds: float):
-        self.end = time.monotonic() + seconds
+        self.end = time.thread_time() + seconds
 
     def tick(self) -> None:
-        if time.monotonic() > self.end:
+        if time.thread_time() > self.end:
             raise _TimeUp
 
 
@@ -2463,7 +2465,7 @@ class Checker:
         """The worlds of a slightly different problem; None when it has none."""
         if key not in self._variants:
             try:
-                self._variants[key] = _Truth(self.core, _Clock(0.25), light=True, **changes)
+                self._variants[key] = _Truth(self.core, _Clock(0.6), light=True, **changes)
             except _TimeUp:
                 return None
             except (WorkingError, *_SAFE):
