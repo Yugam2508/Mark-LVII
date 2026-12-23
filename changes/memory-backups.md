@@ -1,0 +1,9 @@
+- "Put my memory back to how it was on Monday": Jarvis shows what would come back, change or go, and waits for your yes. "Bring back what I lost" keeps everything newer. Either can be undone
+- Daily backups are encrypted with your sync passphrase and opened again to prove they work. Old ones thin out: two weeks of all, then weekly, then monthly for about half a year. "Do my backups work?" checks them
+- Fixed: the readable backups in OneDrive held your sync passphrase and phone topics. The older ones are encrypted by themselves after this update
+- Fixed: a restored backup was undone by the next sync
+- When another device drops or replaces many facts at once, a backup is made first and a card tells you. No backup, no change
+- A damaged file in the synced copy is mended from your computers instead of stopping sync for good
+- scrub-history first keeps the old history and Jarvis as he is now on your PC, encrypted and checked, and stops if that fails. Afterwards it says what GitHub still keeps, and gives you the text to ask GitHub to clear it
+- New PC without a sync copy: python jarvis_sync.py restore --everything
+- New: python jarvis_sync.py change-passphrase gives every device a new sync passphrase safely. The other PCs keep everything and ask for the new one. Worth doing once: OneDrive's recycle bin can keep the old readable backups for about 30 days
