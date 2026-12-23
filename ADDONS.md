@@ -759,16 +759,21 @@ passages a quiz is made from do go to Gemini. Chapters are found by a heading or
   lets you look for the slip and only then names it: a sign, a factor of 2, a missing square,
   degrees taken as radians, a unit. Another way of writing the same thing is right too, and so is
   a rounded number.
+- **Vectors and matrices** work the same way: dot and cross products, lengths, unit vectors, matrix
+  products, determinants, inverses, row operations on a system of equations, eigenvalues and
+  eigenvectors (any multiple counts). He names the entry that is wrong ("row 2, column 1", "the
+  middle component") and the usual slips: a cross product in the wrong order, rows and columns
+  swapped, a forgotten division by the determinant. Inverses go up to 3 by 3.
 - **"Check my working"** with a photo of your page. He names the exact line where it went wrong.
   Lines after it that follow correctly from the slip aren't counted as new mistakes.
 - **"Give me a hint"** starts with a nudge, then the idea, then the step. "Show me how it's done"
   gives the whole way. "Another one like that" and "a problem on something I'm weak at" give practice.
 
 The working is on the screen as proper formulas. Steps are checked by calculation, not by the
-model: units, algebra, derivatives, integrals, statistics and Black-Scholes prices. The model does
+model: units, algebra, derivatives, integrals, statistics, Black-Scholes prices, vectors and matrices. The model does
 set the problem up. If its own solution doesn't hold when it is calculated, Jarvis says he isn't
-sure. Vectors, matrices, proofs and drawings can't be checked this way; he says so and talks them
-through. A topic with mistakes joins your weak topics. The problem and your working aren't saved
+sure. A **proof** can't be checked this way: he can show that a line is false, but beyond that he only
+gives his opinion, and he says so. The same goes for drawings. A topic with mistakes joins your weak topics. The problem and your working aren't saved
 with your notes: only the topic is. The last few pictures of the working stay in the PC's temporary
 folder, and photos and pages go to Gemini to be read.
 

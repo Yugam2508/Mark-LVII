@@ -9,7 +9,8 @@ plugins/problem_coach.py — working through a physics, maths or finance problem
     "Another one like that" / "a problem on something I'm weak at"     action=another / start about="weak"
 
 Hints come before answers. Whether a step is true is calculated (plugins/_working.py), never the model's opinion, and the working is
-drawn as proper formulas (plugins/_formula.py). plugins/_problem.py reads the problem. How it went is counted for its topic beside the
+drawn as proper formulas (plugins/_formula.py), vectors and matrices too (plugins/_vectors.py). A proof can't be calculated: there Jarvis only
+comments, and says so. plugins/_problem.py reads the problem. How it went is counted for its topic beside the
 quizzes of study_coach, so a topic with mistakes comes back. The problem and the working themselves are kept in memory only.
 """
 from __future__ import annotations
@@ -20,7 +21,7 @@ import uuid
 from pathlib import Path
 
 from core import addons, outcome, private_talk
-from plugins import _formula, _life_store as store, _mathline, _problem, _study_quiz as sq, _working
+from plugins import _formula, _life_store as store, _mathline, _problem, _study_quiz as sq, _vectors, _working
 
 WAIT = 4.0                       # seconds reading may take before "one moment" is said
 OK = ("right", "rounded", "one_of")
@@ -33,7 +34,8 @@ class _Work:
     """One problem and what has been done on it."""
 
     def __init__(self, problem: dict):
-        self.problem, self.checker = problem, _working.Checker(problem)
+        self.problem, self.checker = problem, _vectors.checker(problem)
+        self.proof = bool(problem.get("proof"))
         self.rows: list[dict] = []           # what check() returned, in order
         self.slips = 0                       # wrong steps so far
         self.missed = 0                      # wrong tries in a row at this step
@@ -82,7 +84,7 @@ class _Work:
             self.missed += 1
         if not (self.rows and self.rows[-1]["line"] == line):
             self.rows.append(r)
-        self.done = self.done or r["goal"] and r["verdict"] in ("right", "rounded")
+        self.done = self.done or r["goal"] and r["verdict"] in ("right", "rounded") and not self.proof
         return r
 
     def next_step(self) -> int:
@@ -123,9 +125,16 @@ def _givens(problem: dict) -> list[dict]:
             return _formula.plain(_mathline.parse(f"{name} = {number}" + (f"[{unit}]" if unit else ""), problem["symbols"]))
         except _mathline.LineError:
             return f"{name} = {value}"
-    known = [pretty(n, i["value"]) for n, i in problem["symbols"].items() if i["value"]]
+    known = [pretty(n, i["value"]) for n, i in problem["symbols"].items() if i["value"] and not i.get("shape")]
+    drawn = [{"tree": _vectors.given(n, i), "mark": "given"} for n, i in problem["symbols"].items() if i["value"] and i.get("shape")]
+    if problem.get("proof"):
+        return drawn + [{"text": "To prove. Lines can be tested with numbers; the proof itself can't be checked by calculation", "mark": "given"}]
     find = ", ".join(problem["goal"]) or problem["goal_expr"]
-    return [{"text": "Given: " + ",  ".join(known), "mark": "given"}] * bool(known) + [{"text": "Find: " + find, "mark": "given"}]
+    try:
+        find = ", ".join(_formula.plain(_mathline.parse(x, problem["symbols"])) for x in problem["goal"] or [find])
+    except _mathline.LineError:
+        pass
+    return [{"text": "Given: " + ",  ".join(known), "mark": "given"}] * bool(known) + drawn + [{"text": "Find: " + find, "mark": "given"}]
 
 
 def _row(r: dict, step: int, note: str | None = None) -> dict:
@@ -151,8 +160,16 @@ def _show(player, title: str, rows: list[dict], note: str = "") -> bool:
     return True
 
 
+def _rows(w: _Work, rows: list[dict]) -> list[dict]:
+    """In a proof nothing gets a tick: a line that holds for some numbers isn't proved."""
+    if not w.proof:
+        return [_row(r, i + 1, r.get("note")) for i, r in enumerate(rows)]
+    return [_row({**r, "verdict": "unknown"} if r["verdict"] in OK + ("carried",) else r, i + 1,
+                 "holds for the numbers tried" if r["verdict"] in OK else r.get("note")) for i, r in enumerate(rows)]
+
+
 def _draw(w: _Work, player, note: str = "") -> None:
-    _show(player, w.problem["title"], _givens(w.problem) + [_row(r, i + 1) for i, r in enumerate(w.rows)], note)
+    _show(player, w.problem["title"], _givens(w.problem) + _rows(w, [{**r, "note": None} for r in w.rows]), note)
 
 
 # ── what the talking model is told ────────────────────────────────────────────
@@ -163,6 +180,21 @@ def _private(text: str) -> str:
 
 STEP = ("When they say or write a step, call problem_coach action=step with said (their words) and line (the same step in the notation, exactly as "
         "they said it, NEVER corrected). Don't judge a step yourself")
+
+
+PROOF = ("This is a PROOF. You can only comment on it, not verify it: calculation can show that a line is false, never that a proof is complete. Say that "
+         "plainly, once at the start and again when they ask if it is right, and never call the proof correct")
+
+
+def _proof_step(w: _Work, r: dict, head: str) -> str:
+    v = r["verdict"]
+    if v in ("wrong", "unit"):
+        w.first_slip = w.first_slip or r["clue"]
+        return outcome.done("problem_step", verdict="false", note="numbers were found for which this line doesn't hold. If it is an assumption of theirs (as in a "
+                            "proof by contradiction) that is fine; otherwise say that the line is false, and let them find why. " + PROOF) + "\n" + head + (_private(f"\nClue: {r['clue']}") if r["clue"] else "")
+    return outcome.done("problem_step", verdict="holds_for_numbers_tried" if v in OK else "not_checked",
+                        note=("it held for the numbers tried, which is not a proof. " if v in OK else "it could not be calculated. ")
+                        + "Give your opinion as an opinion: does it follow from the line before, is a case missing? " + PROOF) + "\n" + head + "\n" + _guide(w)
 
 
 def _guide(w: _Work) -> str:
@@ -187,7 +219,7 @@ def _opened(w: _Work, player, extra: str = "") -> str:
     note = ("say in a sentence what the problem is and the numbers you read, then ask what they would do first. DON'T solve it, name the formula or "
             "give the answer. " + STEP)
     if not p["sure"]:
-        note += (". You could not solve it completely yourself, so ask them to confirm the numbers (action=correct changes one), and say that you "
+        note += (". " + PROOF) if w.proof else (". You could not solve it completely yourself, so ask them to confirm the numbers (action=correct changes one), and say that you "
                  "may have misread it")
     return outcome.done("problem", id=p["id"], sure=p["sure"], answer_in_book=extra or None, note=note) + "\n" + _private(_facts(p)) + "\n" + _guide(w)
 
@@ -275,7 +307,7 @@ def _heard(p: dict, w: _Work) -> tuple[str, str]:
     except _mathline.LineError:
         return _problem.to_line(said or line, w.problem), ""
     # The model can mend a slip while writing it down. Where the plain words give another verdict, they are asked.
-    plain = _problem._by_rule(said, set(names)) if said else ""
+    plain = _problem._by_rule(said, names) if said else ""
     if plain:
         a, b = w.judge(line), w.judge(plain)
         if a["verdict"] in OK and b["verdict"] in ("wrong", "unit"):
@@ -307,6 +339,8 @@ def _step(p: dict, player) -> str:
     _draw(w, player)
     v = r["verdict"]
     head = _private(f"Their step: {_said_back(r)}")
+    if w.proof:
+        return _proof_step(w, r, head)
     if v in OK:
         if w.done:
             return _finish(w, player, head)
@@ -341,7 +375,7 @@ def _check(p: dict, player) -> str:
     if w is None:
         return outcome.failed("problem_check", "no problem is open", offer="start with the problem itself, then check the working")
     turn = _turn
-    typed = [x.strip() for x in str(p.get("text") or "").replace(";", "\n").splitlines() if x.strip()]
+    typed = [x.strip() for x in re.split(r"\n|;(?![^(\[]*[)\]])", str(p.get("text") or "")) if x.strip()]
 
     def work():
         if typed:
@@ -367,10 +401,14 @@ def _checked(w: _Work, lines: list[dict], player) -> str:
     w.rows = rows if bad is None else rows[:bad + 1]            # they carry on from the slip
     w.slips += bad is not None
     w.missed = 2 * (bad is not None)
-    w.done = bad is None and any(r["goal"] and r["verdict"] in ("right", "rounded") for r in rows)
-    _show(player, w.problem["title"], _givens(w.problem) + [_row(r, i + 1, r["note"]) for i, r in enumerate(rows)])
+    w.done = bad is None and any(r["goal"] and r["verdict"] in ("right", "rounded") for r in rows) and not w.proof
+    _show(player, w.problem["title"], _givens(w.problem) + _rows(w, rows))
     read = "\n".join(f"line {i + 1}: {_formula.plain(r['tree']) if r['tree'] else r['text']} [{r['verdict']}]" for i, r in enumerate(rows))
     unread = [i + 1 for i, r in enumerate(rows) if r["verdict"] == "unknown"]
+    if w.proof:
+        return outcome.done("problem_check", false_line=f"line {bad + 1}" if bad is not None else None, not_checked=", ".join(map(str, unread)) or None,
+                            note=("name the line that fails for some numbers: fine if it is an assumption, otherwise it is false. " if bad is not None else "no line was found to be false, but that doesn't make it a proof. ")
+                            + "Then comment on the argument: does each line follow, are all cases there? " + PROOF) + "\n" + _private(read)
     if bad is None:
         if w.done:
             return _finish(w, player, _private(read))
@@ -423,8 +461,12 @@ def _solution(player) -> str:
         return outcome.failed("problem_solution", "you could not solve this one in a way that could be checked; say so")
     w.shown = True
     checked = w.checker.check_all([s["line"] for s in steps])["lines"]
-    _show(player, w.problem["title"], _givens(w.problem) + [_row(r, i + 1, s["why"]) for i, (r, s) in enumerate(zip(checked, steps))])
+    _show(player, w.problem["title"], _givens(w.problem) + [_row({**r, "verdict": "unknown"} if w.proof else r, i + 1, s["why"])
+                                                            for i, (r, s) in enumerate(zip(checked, steps))])
     text = "\n".join(f"{i + 1}. {_said_back(r)}: {s['why']}" for i, (r, s) in enumerate(zip(checked, steps)))
+    if w.proof:
+        return outcome.done("problem_solution", verified=False, note="this is an outline of your own that nobody has verified: say that first, then give the "
+                            "idea of each step. " + PROOF) + "\n" + _private(text)
     return outcome.done("problem_solution", sure=w.problem["sure"], note="walk them through it briefly, one idea at a time; it is on the screen. Then offer another "
                         "one like it, so they do it themselves") + "\n" + _private(f"{text}\nAnswer: {w.answer() or 'the last line'}") + _saved(w)
 
@@ -481,9 +523,13 @@ def _correct(p: dict, player) -> str:
     w = _work
     if w is None:
         return outcome.failed("problem_correct", "no problem is open")
-    name, value = str(p.get("symbol") or "").strip(), str(p.get("value") or "").strip().replace("[", " ").replace("]", " ")
+    name, value = str(p.get("symbol") or "").strip(), str(p.get("value") or "").strip()
     if name not in w.problem["symbols"]:
         return outcome.failed("problem_correct", f"the symbols are {', '.join(w.problem['symbols'])}")
+    shape = w.problem["symbols"][name].get("shape")
+    if shape and _vectors.shape_of({"value": value}) != shape:
+        return outcome.failed("problem_correct", f"{name} needs all its entries, like {w.problem['symbols'][name]['value'] or '(1, 2, 3)'}")
+    value = value if shape else value.replace("[", " ").replace("]", " ")
     symbols = {**w.problem["symbols"], name: {**w.problem["symbols"][name], "value": value}}
     problem = {**w.problem, "symbols": symbols, "id": uuid.uuid4().hex[:6], "answer": ""}
     try:
@@ -535,7 +581,8 @@ PLUGIN = {
         "did I go wrong', 'give me a problem on X'. "
         "start: from, which, file/about/page, or text; about='weak' or from=practice for a new one. step: each step they say: said = their words, line = "
         "the same step EXACTLY as said, mistakes included, in this notation: v^2 = u^2 + 2 a s; space or * for times; units in square brackets after a "
-        "number 3.0[kg]; sqrt() sin() ln() exp(); diff(y, x), int(f, x, a, b); theta; x = 2 or x = 3. Never judge or correct a step yourself. check: a "
+        "number 3.0[kg]; sqrt() sin() ln() exp(); diff(y, x), int(f, x, a, b); theta; x = 2 or x = 3; vec(1, 2, 3), "
+        "mat(1, 2; 3, 4), dot(a, b), cross(a, b), det(A), inv(A). Never judge or correct a step yourself. check: a "
         "whole page of their working (from=photo/screen, or text with one line per step). hint, solution (only when they ask for the answer), correct "
         "(symbol, value: a misread number), another, show, stop. For a plain sum use physics_calc; for a quiz on notes use study_coach."
     ),

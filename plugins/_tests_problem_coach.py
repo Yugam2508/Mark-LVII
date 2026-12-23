@@ -2,7 +2,7 @@
 Working through a problem, from the photo to the weak topics:  python -m plugins._tests_problem_coach
 
 Real pictures, a real PDF, the real checker and the real drawing; only the model is made up.
-The parts have tests of their own (_tests_working.py, _tests_formula.py).
+The parts have tests of their own (_tests_working.py, _tests_vectors.py, _tests_formula.py).
 """
 from __future__ import annotations
 
@@ -243,6 +243,79 @@ for action in ("step", "check", "hint", "solution", "correct", "show"):
     check(f"{action} without a problem", "status=failed" in run(action=action, line="x = 1"))
 model(DROP)
 check("a weak topic gives a new problem", "Falling stone" in run(action="start", about="weak"))
+
+# ── vectors and matrices ──
+TORQUE = {
+    "title": "Torque on a lever", "topic": "cross product", "statement": "A force acts at the end of a lever. Find the torque.",
+    "symbols": {"r": {"meaning": "position", "value": "(1, 2, 0) m", "unit": "m"}, "F": {"meaning": "force", "value": "[3, -1, 2] N", "unit": "N"},
+                "tau": {"meaning": "torque", "value": "", "unit": "N m", "shape": "3"}},
+    "relations": ["tau = cross(r, F)"], "goal": ["tau"], "goal_expr": "", "answer": "(4, -2, -7) N m", "proof": False,
+    "steps": [{"line": "tau = cross(r, F)", "why": "torque is r cross F", "hint": "Which product gives a vector?"},
+              {"line": "tau = vec(2*2 - 0*(-1), 0*3 - 1*2, 1*(-1) - 2*3)[N m]", "why": "write out the components", "hint": "Which entries go into x?"},
+              {"line": "tau = vec(4, -2, -7)[N m]", "why": "work them out", "hint": "Mind the signs"}]}
+m = model(TORQUE)
+r = pr.read(P)
+check("a problem with vectors is read", r["status"] == "ok" and r["problem"]["sure"] and "answer_differs" not in r and
+      [i.get("shape") for i in r["problem"]["symbols"].values()] == ["3", "3", "3"], r)
+check("the model is told how to write them", "cross(a, b)" in m.prompts[0] and "mat(1, 2; 3, 4)" in m.prompts[0])
+model({**TORQUE, "answer": "(4, 2, -7) N m"})
+check("a printed vector that differs is noticed", pr.read(P).get("answer_differs") == "(4, -2, -7) N m")
+bad = copy.deepcopy(TORQUE)
+bad["relations"] = ["tau = cross(r, G)"]
+m = model(bad, TORQUE)
+check("an unknown vector goes back", pr.read(P)["problem"]["sure"] and "uses G" in m.prompts[1])
+matrix = {"symbols": {"A": {"meaning": "", "value": "[1, 2; 3, 4]", "unit": "", "shape": "2x2"}, "a": {"meaning": "", "value": "", "unit": "", "shape": "3"},
+                      "b": {"meaning": "", "value": "", "unit": "", "shape": "3"}, "c": {"meaning": "", "value": "", "unit": "", "shape": "3"}}}
+m = model()
+for said, line in (("c equals a cross b", "c = a × b"), ("a dot b is five", "a · b = 5"), ("the determinant of A is minus two", "det A = - 2"),
+                   ("c equals the vector one, minus two, and three", "c = vec(1, - 2, 3)"), ("the length of a is 3", "norm(a) = 3"), ("c is 2 i hat minus k hat", "c = 2 i_hat - k_hat")):
+    got = pr.to_line(said, matrix)
+    check(f"'{said}'", got and pr._mathline.parse(got, matrix["symbols"]) == pr._mathline.parse(line, matrix["symbols"]), got)
+model(TORQUE)
+out = run(action="start", text="A force acts at the end of a lever, find the torque.")
+check("the start with vectors gives no answer", "status=done" in out and "-7" not in out, out)
+out = run(action="step", said="tau is r cross F", line="tau = cross(r, F)")
+check("a right step with vectors", "verdict=right" in out, out)
+out = run(action="step", said="tau is F cross r", line="tau = r × F")
+check("the order mended while writing is asked about", "status=ask" in out, out)
+out = run(action="step", said="", line="tau = (4, 2, -7)[N m]")
+check("a wrong component, without the clue at first", "verdict=wrong" in out and "tries=1" in out, out)
+out = run(action="hint")
+check("then the clue names it", "middle component" in out, out)
+out = run(action="step", said="", line="tau = (4, -2, -7)[N m]")
+check("the vector solves it", "problem_solved" in out and "slips=1" in out, out)
+out = run(action="correct", symbol="F", value="(3, -1)")
+check("a vector is corrected as a whole", "status=failed" in out, out)
+out = run(action="correct", symbol="F", value="(3, -1, 1) N")
+check("and then the rest follows", "status=done" in out and "minus seven newton metres [wrong]" in out, out)
+out = run(action="check", text="tau = cross(r, F); tau = vec(2, -1, -5)[N m]; norm(tau) = sqrt(30)[N m]")
+check("a page of lines with vectors", 'first_mistake="line 2"' in out and "follow_from_it=1" in out, out)
+check("a semicolon inside a matrix is no new line", len(pc.re.split(r"\n|;(?![^(\[]*[)\]])", "A = mat(1, 2; 3, 4); x = 2")) == 2)
+run(action="stop")
+
+# ── a proof ──
+PROOF = {
+    "title": "Transpose of a product", "topic": "matrix proofs", "statement": "Prove that (AB)^T = B^T A^T for all matrices.",
+    "symbols": {"A": {"meaning": "a matrix", "value": "", "unit": "", "shape": "2x2"}, "B": {"meaning": "a matrix", "value": "", "unit": "", "shape": "2x2"}},
+    "relations": [], "goal": [], "goal_expr": "", "answer": "", "proof": True,
+    "steps": [{"line": "transpose(A B) = transpose(B) transpose(A)", "why": "compare the entries", "hint": "What is entry i, j of each side?"}]}
+model(PROOF)
+out = run(action="start", text="Prove that the transpose of A B is B transpose A transpose")
+check("a proof is opened, and he says he can't verify it", "status=done" in out and "only comment on it, not verify" in out and "misread" not in out, out)
+before = len(sq.weakest(20))
+out = run(action="step", said="", line="transpose(A B) = transpose(A) transpose(B)")
+check("a line of a proof can be shown to be false", "verdict=false" in out, out)
+check("an assumption about one letter isn't", "verdict=not_checked" in run(action="step", said="", line="A = transpose(A)"))
+out = run(action="step", said="", line="transpose(A B) = transpose(B) transpose(A)")
+check("one that holds is not called proved", "holds_for_numbers_tried" in out and "not a proof" in out and "problem_solved" not in out, out)
+check("and gets no tick on screen", all(r["mark"] != "right" for r in pc._rows(pc._work, pc._work.rows)))
+out = run(action="check", text="transpose(A B) = transpose(B) transpose(A)")
+check("a whole proof isn't called right either", "doesn't make it a proof" in out, out)
+out = run(action="solution")
+check("his own outline is not called verified", "verified=False" in out or "verified=false" in out or "nobody has verified" in out, out)
+run(action="stop")
+check("a proof doesn't count for the topics", len(sq.weakest(20)) == before)
+
 pc.WAIT, slow = 0.05, model(DROP)
 slow.slow = 0.4
 out = run(action="start", text="A stone of 2 kg falls 20 metres, how fast does it land?")
