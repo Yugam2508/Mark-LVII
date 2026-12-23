@@ -212,7 +212,7 @@ PLUGIN = {
     "description": (
         "The user's reading list ('what's on my reading list?', 'I've read it') and things to watch, listen to "
         "or play later: save something (a title or a link), list what's on it, pick one for them, or mark one done. "
-        "Research papers on it can then be summarised by number with paper_finder. For the "
+        "Research papers on it can then be summarised by number with paper_finder, or read together with read_paper. For the "
         "web page open in the browser use screen_helper save_page."
     ),
     "parameters": {
