@@ -620,9 +620,15 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             cmd = str(parameters.get("command") or "").strip()
             if not cmd:
                 return outcome.ask("device_send", f"What should the {device} do?")
-            lines = _send(device, cmd)
-            return outcome.done("device_send", device=device) + "\n" + \
-                outcome.untrusted("device", "\n".join(lines))
+            def send() -> str:
+                return outcome.done("device_send", device=device) + "\n" + \
+                    outcome.untrusted("device", "\n".join(_send(device, cmd)))
+            if any(verb in ("shutdown", "restart") for verb, _ in parse(cmd)):
+                from core import closing, confirm
+                if not closing.power_was_asked():       # the model thought of it by itself
+                    return confirm.request("device_power", f"Send to the {device}: {cmd}"[:120],
+                                           "It switches off or restarts, and anything unsaved there is lost.", send)
+            return send()
         if action == "status":
             lines = _send(device, "status", wait=10)
             return outcome.done("device_status", device=device) + "\n" + \

@@ -113,6 +113,8 @@ from memory.memory_manager import (
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
 from core import hub_care as _hub_care, offline_brain, outcome
+from core.home import store as home_store
+from core import closing
 from core import interpreting
 from core import quick_commands
 from core import room_recorder
@@ -151,6 +153,7 @@ WAKE_SLEEP_TIMEOUT = 120.0   # seconds (2 minutes)
 
 # How long a rule waits for its tool before saying "On it" (core/quick_commands.py).
 QUICK_LIMIT = 6.0
+GOODNIGHT_ONCE_S = 120.0    # the goodnight routine isn't started a second time by the same goodnight
 YIELD_LIMIT = 2.5       # seconds a finished reply waits for the user to stop talking
 PAUSE_LIMIT = 1.6       # seconds the speakers are held while a voice is recognised (speaker_id: 1.3)
 
@@ -880,6 +883,7 @@ class JarvisLive:
         self._sys_monitor      = SystemMonitor()  # persistent cooldown state
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
+        self._goodnight_at = float("-inf")         # when the goodnight routine was last started here
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
         self._context_waiting: list[str] = []      # see note_context()
         # The live interpreter (core/interpreting.py) has a session of its own.
@@ -1763,6 +1767,8 @@ class JarvisLive:
             pass
         if self._find_declaration(q.tool) is None:
             return None, ""
+        if q.tool == "home_routines":
+            self._goodnight_at = time.monotonic()
         t0 = time.monotonic()
         job = asyncio.get_running_loop().run_in_executor(
             None, self._run_tool_for_plugin, q.tool, dict(q.args))
@@ -2164,6 +2170,11 @@ class JarvisLive:
             run.set_result(result if said is not None else None)
         if said is not None:
             self.ui.write_log(f"SYS: ⚡ {said}")
+
+    def _goodnight_unanswered(self, text: str) -> bool:
+        """The user said goodnight and nothing else, Jarvis answered, and nobody ran the routine."""
+        return (closing.is_goodnight(text) and not getattr(self, "_turn_tool", False)
+                and time.monotonic() - self._goodnight_at > GOODNIGHT_ONCE_S and quick_commands.allowed())
 
     def _on_text_command(self, text: str):
         if not self._loop:
@@ -2800,6 +2811,16 @@ class JarvisLive:
             args["folder"] = current
             args["mode"] = "improve"
 
+    async def _just_said(self) -> str:
+        """What the user has just said or typed. A spoken request's words can arrive a moment after the
+        model's tool call."""
+        for _ in range(8):
+            words = injection_guard.words_since(time.monotonic() - 30.0)
+            if words:
+                return words
+            await asyncio.sleep(0.1)
+        return ""
+
     async def _execute_tool(self, fc) -> types.FunctionResponse:
         name = fc.name
         args = dict(fc.args or {})
@@ -2813,6 +2834,18 @@ class JarvisLive:
                 return types.FunctionResponse(id=fc.id, name=name, response={"result": rest[0]})
             done = await self._execute_tool(types.FunctionCall(id=fc.id, name=rest[0], args=rest[1]))
             return types.FunctionResponse(id=fc.id, name=name, response=done.response)
+
+        if name == "shutdown_jarvis":
+            _said = await self._just_said()
+            if closing.is_goodnight(_said):     # some models take it for the end of the session
+                print("[JARVIS] 🌙 goodnight is the routine, not a shutdown")
+                name, args = "home_routines", {"action": "run", "name": "goodnight"}
+                if time.monotonic() - self._goodnight_at < GOODNIGHT_ONCE_S:
+                    return types.FunctionResponse(id=fc.id, name=fc.name, response={
+                        "result": "The goodnight routine has already run. Jarvis stays on. Say nothing more."})
+        if name == "home_routines" and str(args.get("action") or "") == "run" \
+                and home_store.key(str(args.get("name") or "")) == "goodnight":
+            self._goodnight_at = time.monotonic()
 
         print(f"[JARVIS] 🔧 {name}  {args}")
         _t_tool = time.monotonic()
@@ -2972,7 +3005,6 @@ class JarvisLive:
                     result = "Specify action (add/remove/list) and a topic."
 
             elif name == "shutdown_jarvis":
-                self.ui.write_log("SYS: Shutdown requested.")
                 async def _do_shutdown():
                     # The goodbye is said while the summary is written, and the
                     # process ends once the goodbye has been HEARD — a fixed 1.5 s
@@ -3001,7 +3033,17 @@ class JarvisLive:
                     await asyncio.gather(_goodbye(), self._wrap_up())
                     self._stop_engines()
                     _exit_process(0)
-                self._keep_task(asyncio.create_task(_do_shutdown()))
+
+                def _close() -> str:                # on any thread
+                    self.ui.write_log("SYS: Shutdown requested.")
+                    loop.call_soon_threadsafe(lambda: self._keep_task(asyncio.create_task(_do_shutdown())))
+                    return "Closing."
+                if closing.asks_to_close(_said):
+                    _close()
+                else:                               # the model thought of it, not the user
+                    result = confirm_gate.request(
+                        "close_jarvis", "Close Jarvis",
+                        "Reminders, routines and the voice stop until Jarvis is opened again.", _close)
 
             elif self._action_registry.has(name):
                 _ctx = {"player": self.ui, "speak": self.speak,
@@ -3611,6 +3653,7 @@ class JarvisLive:
 
                             full_in = " ".join(in_buf).strip()
                             self._room_talk("")
+                            _guest_turn = False
                             if full_in:
                                 try:
                                     from core import dictation as _dict
@@ -3622,7 +3665,7 @@ class JarvisLive:
                                 # A guest's "I live in Paris" is not a fact about the owner
                                 # (memory/extract.py reads only the User lines).
                                 from core import guest_guard
-                                _guest = guest_guard.guest_talking()
+                                _guest = _guest_turn = guest_guard.guest_talking()
                                 self._session_log.append(f"{'Guest' if _guest else 'User'}: {full_in}")
                                 try:
                                     from core import transcript as _tr
@@ -3667,6 +3710,10 @@ class JarvisLive:
                                     self.plugin_say(_claims.CORRECTION)
                             except Exception as _e:
                                 print(f"[Claims] {_e}")
+                            # "Goodnight" answered with words only: the routine still runs.
+                            if full_out and not _guest_turn and self._goodnight_unanswered(full_in):
+                                self._keep_task(asyncio.create_task(
+                                    self._voice_quick(quick_commands.match(full_in), full_in)))
                             # Kept until the spoken answer: "let me check" ends a turn
                             # of its own, and the "saved" that follows is backed.
                             if full_out and not self._tools_running:

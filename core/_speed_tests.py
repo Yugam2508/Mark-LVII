@@ -314,6 +314,110 @@ def test_voice_rule_needs_to_be_addressed():
         assert len(done) == 2
 
 
+# ── goodnight, and closing Jarvis (core/closing.py) ──────────────────────────
+
+def test_what_the_words_asked_for():
+    from core import closing
+    for t in ("Shut down.", "Jarvis, shut yourself down", "close jarvis please", "goodbye", "Bye, Jarvis",
+              "turn yourself off now", "end the session", "please exit"):
+        assert closing.asks_to_close(t), t
+    for t in ("", "goodnight", "I'm tired", "shut down the pc", "how do I close you", "don't shut down",
+              "close the window", "stop", "Stop, Jarvis", "Jarvis, close", "that was a long day"):
+        assert not closing.asks_to_close(t), t
+    for t in ("update my games and shut down when they're done", "turn off the desktop", "restart the laptop",
+              "switch the gaming pc off"):
+        assert closing.asks_for_power(t), t
+    for t in ("", "goodnight", "update my games", "don't shut down", "turn off the lights", "turn it off"):
+        assert not closing.asks_for_power(t), t
+
+
+def closes(said, calls=("shutdown_jarvis",), words_only=False):
+    """What happens when `said` is spoken and the model makes `calls`: (routine runs, closed, questions, answers)."""
+    ran, closed, asked = [], [], []
+    from core import injection_guard
+    script = [st.msg(server_content=st.content(input_transcription=NS(text=said)))] if said else []
+    if words_only:
+        script.append(st.msg(server_content=st.content(output_transcription=NS(text="Goodnight, sleep well."))))
+    script += [st.call(n, f"c{i}") for i, n in enumerate(calls)]
+    s = st.Session(*script, st.msg(server_content=st.content(turn_complete=True)))
+    state = {}
+
+    def until(j, o):
+        if len(s.responses) >= len(calls) and (calls or j._session_log):
+            state.setdefault("at", time.monotonic())
+        return "at" in state and time.monotonic() - state["at"] > 0.4
+
+    async def wrap_up(self):
+        closed.append(1)
+        await asyncio.sleep(3600)
+    injection_guard.user_typed("")
+    with mock.patch.object(main.JarvisLive, "_wrap_up", wrap_up), \
+            mock.patch.object(main.JarvisLive, "_stop_engines", lambda self: None), \
+            mock.patch.object(main, "_exit_process", lambda code: None), \
+            mock.patch.object(main.confirm_gate, "request",
+                              lambda key, title, detail, run, **k: asked.append(title) or "[CONFIRMATION_PENDING] x"):
+        _, _, ok = st.drive([s], until, prepare=with_parameters, tools={
+            "home_routines": lambda parameters: ran.append(parameters) or "status=done action=home_run name=goodnight"})
+    assert ok, (said, calls)
+    return ran, closed, asked, [r.response["result"] for r in s.responses]
+
+
+def test_goodnight_is_the_routine_whatever_the_model_picks():
+    run = {"action": "run", "name": "goodnight"}
+    ran, closed, asked, told = closes("Goodnight, Jarvis.")
+    assert ran == [run] and not closed and not asked and "home_run" in told[0], (ran, closed, asked, told)
+    ran, closed, asked, told = closes("Goodnight.", ("shutdown_jarvis", "shutdown_jarvis"))
+    assert ran == [run] and not closed and not asked and "already run" in " ".join(told), (ran, told)
+    ran, closed, asked, _ = closes("Goodnight.", (), words_only=True)        # it only said goodnight back
+    assert ran == [run] and not closed and not asked, ran
+    ran, *_ = closes("Goodnight.", ())                      # no answer: that was said to someone else
+    assert not ran
+
+
+def test_goodnight_typed_skips_the_model():
+    ran, s, sent = [], st.Session(), []
+
+    def until(j, o):
+        if j.session is not None and not sent:
+            sent.append(1)
+            j._on_text_command("goodnight")
+        return s.sent
+    j, _, ok = st.drive([s], until, prepare=with_parameters, tools={
+        "home_routines": lambda parameters: ran.append(parameters) or "status=done action=home_run name=goodnight steps=5"})
+    assert ok and ran == [{"action": "run", "name": "goodnight"}] and not s.sent[0]["turn_complete"]
+    assert "The goodnight routine is done." in st.said(j), st.said(j)
+
+
+def test_jarvis_closes_by_itself_only_after_a_yes():
+    for said in ("It's been a long day, I think that's all", ""):
+        ran, closed, asked, told = closes(said)
+        assert not ran and not closed and asked == ["Close Jarvis"] and "PENDING" in told[0], (said, closed, asked)
+    ran, closed, asked, _ = closes("Shut yourself down, Jarvis.")
+    assert closed and not asked and not ran
+
+
+def test_a_pc_is_switched_off_only_on_request():
+    from actions import game_updater
+    from core import injection_guard
+    from plugins import device_link
+    asked, sent, threads = [], [], []
+    with mock.patch("core.confirm.request", lambda key, title, detail, run, **k: asked.append(title) or "PENDING"), \
+            mock.patch.object(device_link, "_send", lambda d, c, **k: sent.append(c) or ["ok"]), \
+            mock.patch.object(game_updater.threading, "Thread", lambda **k: threads.append(k) or mock.MagicMock()):
+        def off():
+            device_link.run({"action": "send", "device": "desktop", "command": "shut down"})
+            game_updater._shutdown_when_done(Path("."))
+        injection_guard.user_typed("update my games")
+        off()
+        assert len(asked) == 2 and not sent and not threads, (asked, sent, threads)
+        device_link.run({"action": "send", "device": "desktop", "command": "open spotify"})
+        assert len(asked) == 2 and sent == ["open spotify"]
+        injection_guard.user_typed("shut down the desktop")
+        off()
+        assert len(asked) == 2 and len(sent) == 2 and len(threads) == 1
+    injection_guard.user_typed("")
+
+
 # ── the local listener ───────────────────────────────────────────────────────
 
 class Vad:
