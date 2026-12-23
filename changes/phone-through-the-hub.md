@@ -1,0 +1,2 @@
+- While your phone is linked to the hub (the desktop or a Raspberry Pi), your other PCs can use it too: read its messages, call and text with it, see its photos, and send files both ways. Calls and texts still ask first, on the PC you're at.
+- With a Raspberry Pi as the hub, what you share from the phone goes to the PC you're using, or waits up to a week until one is on.

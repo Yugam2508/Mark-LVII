@@ -6,7 +6,7 @@ schedule made there stayed there. With a hub set up (core/hub_role.py) the other
 
     forward(tool, args, player)   run aircon / ac_comfort / ir_remote / home_routines on the hub.
                                   None = do it here (this is the hub, there is none, or it doesn't answer)
-    phone(action, args)           use the phone that is linked to the hub (IR, do not disturb, ringer, alarm…)
+    phone(action, args)           use the phone that is linked to the hub, as if it were linked here
     routine(name) / ran(...)      the hub's copy of a routine, to run HERE ("lock the pc" means this PC),
                                   and how it went, so "what ran last?" has one answer
     ac_sent(command)              the AC got a code some other way; the hub keeps the record
@@ -19,8 +19,9 @@ HOW IT IS PROTECTED
     One POST to /api/home/link on the hub's phone page, sealed in both directions with a key only your own
     computers have. The hub makes it and device sync carries it, always encrypted ("private" in its name).
     Every message carries a time and a one-time number: a recorded one can't be sent again, and asking twice
-    because the first answer got lost does the thing once. Only what is listed below can be asked for:
-    no calls, no messages, no reading the phone's screen. "hand_home" gives the whole home to another of your
+    because the first answer got lost does the thing once. Only what is listed below can be asked for.
+    That includes the phone's messages and calls (core/home/phone_relay.py): the PC you are at asks you first,
+    just as it does with a phone of its own. "hand_home" gives the whole home to another of your
     computers that has become the hub (core/home/move.py).
 """
 from __future__ import annotations
@@ -36,10 +37,9 @@ from collections import deque
 from core import hub_role, outcome
 
 TOOLS = ("aircon", "ac_comfort", "ir_remote", "home_routines")
-PHONE_ACTIONS = ("ir_info", "ir_send", "dnd", "ringer", "alarm", "volume", "lock")
 PATH = "/api/home/link"
 MAX_AGE = 300.0               # seconds a message stays good, which also covers two clocks that disagree a bit
-MAX_BYTES = 200_000
+MAX_BYTES = 1_600_000         # one piece of a file (phone_relay.PART), sealed
 ANSWER_SECONDS = 25.0
 NO_PHONE = "no phone is connected"
 
@@ -68,17 +68,25 @@ def _box(direction: str):
 
 
 def seal(direction: str, data: dict) -> bytes:
+    """`raw` in it (bytes, a piece of a file) travels as it is, after the first line: JSON has no line breaks."""
+    raw = data.get("raw")
+    if isinstance(raw, bytes):
+        head = json.dumps({k: v for k, v in data.items() if k != "raw"}, ensure_ascii=False).encode("utf-8")
+        return _box(direction).encrypt(head + b"\n" + raw)
     return _box(direction).encrypt(json.dumps(data, ensure_ascii=False).encode("utf-8"))
 
 
 def unseal(direction: str, blob: bytes) -> dict:
     from cryptography.fernet import InvalidToken
     try:
-        d = json.loads(_box(direction).decrypt(blob))
+        head, line, raw = _box(direction).decrypt(blob).partition(b"\n")
+        d = json.loads(head)
     except (InvalidToken, ValueError, TypeError) as e:
         raise Unavailable("the hub key doesn't match") from e
     if not isinstance(d, dict):
         raise Unavailable("not a message")
+    if line:
+        d["raw"] = raw
     return d
 
 
@@ -196,7 +204,8 @@ def forward(tool: str, args: dict, player=None) -> str | None:
 
 def phone(action: str, args: dict, timeout: float) -> dict | None:
     """The phone linked to the hub does it. None = not possible that way."""
-    if action not in PHONE_ACTIONS or not client():
+    from core.home import phone_relay
+    if action in phone_relay.NOT_PASSED or not client():
         return None
     try:
         return dict(ask("phone", timeout=timeout + 5, action=action, args=args, wait=timeout).get("answer") or {})
@@ -322,13 +331,33 @@ def _op_tool(d: dict) -> dict:
     return {"result": result, "shown": screen.shown[:3]}
 
 
+def _phone_here() -> bool:
+    from core import addons
+    d = getattr(addons.assistant(), "_dashboard", None)
+    return d is not None and bool(d.phone_info())
+
+
+def _relay(name: str):
+    def op(d: dict) -> dict:
+        from core.home import phone_relay
+        return getattr(phone_relay, name)(d)
+    return op
+
+
 def _op_phone(d: dict) -> dict:
     action = str(d.get("action") or "")
-    if action not in PHONE_ACTIONS:
-        return {"refused": "that phone action isn't available from another computer"}
+    from core.home import phone_relay
     from plugins.phone_control import phone as ask_phone
+    args = dict(d.get("args") or {})
+    if action in phone_relay.NOT_PASSED:
+        return {"refused": "that phone action isn't available from another computer"}
+    if action == "photo_files":
+        args["for"] = phone_relay.tag(d.get("from") or "")       # they come back to the PC that asked
     try:
-        a = ask_phone(action, dict(d.get("args") or {}), min(20.0, float(d.get("wait") or 10)))
+        if not phone_relay.allowed(action):
+            raise RuntimeError("no phone is connected to the hub" if not _phone_here() else
+                               "the Jarvis app on the phone doesn't know that; let it update first")
+        a = ask_phone(action, args, min(phone_relay.MAX_WAIT, float(d.get("wait") or 10)))
     except Exception as e:
         a = {"ok": False, "text": str(e)[:200]}
     return {"answer": a}
@@ -411,7 +440,11 @@ def _op_note_done(d: dict) -> dict:
 
 _OPS = {"tool": _op_tool, "phone": _op_phone, "routine": _op_routine, "ran": _op_ran, "ac_sent": _op_ac_sent,
         "snapshot": _op_snapshot, "adopt": _op_adopt, "note_done": _op_note_done,
-        "reminders": _op_reminders, "hand_home": _op_hand_home}
+        "reminders": _op_reminders, "hand_home": _op_hand_home, "phone_look": _relay("op_look"),
+        "phone_get": _relay("op_get"), "phone_got": _relay("op_got"), "phone_put": _relay("op_put"),
+        "phone_part": _relay("op_part"), "phone_go": _relay("op_go")}
+# Doing these twice changes nothing, so their answers (a megabyte each) aren't kept for a second question.
+_AGAIN = frozenset({"phone_look", "phone_get", "phone_got", "phone_part"})
 
 
 def serve(body: bytes) -> tuple[int, bytes]:
@@ -432,26 +465,35 @@ def serve(body: bytes) -> tuple[int, bytes]:
         from core.home import move
         if d.get("op") != "hand_home" or not move.waits_for(str(d.get("from") or "")):
             return 404, b""
+    with _lock:                                        # what the phone said is private: no longer than a repeat needs it
+        for e in _done.values():
+            if e.get("phone") and now - e["at"] > 180:
+                e["answer"] = None
+    if d.get("op") in _AGAIN:
+        return 200, seal("answer", {**_answer(d), "nonce": nonce})
     with _lock:
         for n in [n for n, e in _done.items() if now - e["at"] > 2 * MAX_AGE + 60]:
             del _done[n]
         entry = _done.get(nonce)
         first = entry is None
         if first:
-            entry = _done[nonce] = {"at": now, "event": threading.Event(), "answer": None}
+            entry = _done[nonce] = {"at": now, "phone": d.get("op") == "phone", "event": threading.Event(), "answer": None}
     if not first:                                      # the same request by another route: same answer
-        entry["event"].wait(ANSWER_SECONDS)
+        entry["event"].wait(max(ANSWER_SECONDS, float(d.get("wait") or 0)))
         return (200, seal("answer", entry["answer"])) if entry["answer"] else (503, b"")
+    entry["answer"] = {**_answer(d), "nonce": nonce}
+    entry["event"].set()
+    return 200, seal("answer", entry["answer"])
+
+
+def _answer(d: dict) -> dict:
     _here.serving = True
     try:
         op = _OPS.get(str(d.get("op")))
-        answer = op(d) if op else {"refused": "the hub's Jarvis doesn't know that request"}
+        return op(d) if op else {"refused": "the hub's Jarvis doesn't know that request"}
     except Exception as e:
         print(f"[Home] {d.get('op')} for {d.get('from')}: {type(e).__name__}: {e}")
-        answer = ({"result": outcome.failed(str(d.get("tool")), f"on the hub: {e}"[:200])} if d.get("op") == "tool"
+        return ({"result": outcome.failed(str(d.get("tool")), f"on the hub: {e}"[:200])} if d.get("op") == "tool"
                   else {"refused": f"it went wrong on the hub: {type(e).__name__}"})
     finally:
         _here.serving = False
-    entry["answer"] = {**answer, "nonce": nonce}
-    entry["event"].set()
-    return 200, seal("answer", entry["answer"])

@@ -166,7 +166,7 @@ def _hub() -> dict:
         from core import hub_role
         from core.home import move
         where = move.new_address()
-        return {**({"talks": False} if hub_role.is_box() else {}), **({"hub_moved": where} if where else {})}
+        return {**({"talks": False, "files": True} if hub_role.is_box() else {}), **({"hub_moved": where} if where else {})}
     except Exception as e:
         print(f"[Phone] hub: {type(e).__name__}: {e}")
         return {}

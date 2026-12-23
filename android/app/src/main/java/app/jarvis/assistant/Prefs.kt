@@ -36,6 +36,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("hubTalks", true)
         set(v) = sp.edit().putBoolean("hubTalks", v).apply()
 
+    /** That hub passes files on to the PC in use (core/home/phone_relay.py). */
+    var hubFiles: Boolean
+        get() = sp.getBoolean("hubFiles", false)
+        set(v) = sp.edit().putBoolean("hubFiles", v).apply()
+
     var deviceToken: String
         get() = sp.getString("device", "") ?: ""
         set(v) = sp.edit().putString("device", v).apply()
