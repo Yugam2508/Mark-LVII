@@ -27,12 +27,58 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 129                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 138                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXXVIII", "date": "2026-12-23", "items": [
+        "After a power cut, restart or crash the hub says once how long it was off and why, and the home page lists what needs a look, with a button for each",
+        "Routines and AC timers that fell due while Jarvis was off are no longer silently lost: up to 15 minutes late they run, later they are skipped and offered. The AC is never switched on late, but a missed \"AC off\" is still sent",
+        "AC timers and plans keep trying when the phone isn't linked yet, instead of giving up after one attempt",
+        "The phone gets an alert when the hub restarted and nobody has signed in to Windows (run hub-setup.ps1 once more), or when Jarvis keeps stopping. The laptop says when the hub has gone quiet",
+        "No opening briefing to an empty room when the hub starts by itself",
+    ]},
+    {"version": "CXXXVII", "date": "2026-12-23", "items": [
+        "A morning briefing, a meeting brief, missed alerts, recorded notes and a mission's findings can quote other people. After one of these, Jarvis asks before it sends, deletes or runs anything you didn't ask for",
+    ]},
+    {"version": "CXXXVI", "date": "2026-12-23", "items": [
+        "Ask your phone \"What did I miss?\", also when the PC is off: missed calls first, then people, then the rest, in a few sentences",
+        "\"Reply to Sarah that I'm on my way\" answers her message from the phone after your yes, and the question shows exactly which chat it goes to",
+        "One-time codes and bank messages are no longer read out or sent from the phone to the PC; Jarvis only says there were some",
+    ]},
+    {"version": "CXXXV", "date": "2026-12-23", "items": [
+        "The research brief tells you when a new paper cites one you saved or read. Ask \"is anyone citing my papers?\" for the last month's",
+    ]},
+    {"version": "CXXXIV", "date": "2026-12-23", "items": [
+        "Ask \"what time is it in London?\", \"what's 3pm here in New York?\", \"convert 9am IST to my time\" or \"how far ahead is Tokyo?\". It's answered at once, on the PC and on the phone, even with no internet",
+        "Say \"my home is Singapore\" once. While you're travelling, \"what time is it?\" gives the time where you are and at home, and \"what time is it at home?\" works too",
+        "When the phone moves to another time zone, one quiet note shows the time there and at home, and another when you're back on home time. The phone takes the time zone it's on when this version first runs as home until you say otherwise",
+        "\"When it's 1am in Singapore, what time is it in Ahmedabad?\" and other conversions between two places, with a date, go to a new world clock that knows about summer time",
+    ]},
+    {"version": "CXXXIII", "date": "2026-12-23", "items": [
+        "When Jarvis tells you about a new email while you're looking at a list, \"archive the second one\" still means the list you're looking at",
+        "\"Archive it\" straight after an email alert archives that one email",
+        "Nothing in an email or web page can switch off the home watch, your voice print, the network or USB watch, or roll Jarvis back, without your yes",
+        "Someone else speaking to Jarvis (once your voice print is set up) can only use general things: questions, weather, sums and music. Newer abilities such as the file finder, sleep log and home watch had been left open to them",
+        "Notes about your life say so when they came from something Jarvis read and not from you",
+    ]},
+    {"version": "CXXXII", "date": "2026-12-23", "items": [
+        "The brief before a meeting or class says what was agreed last time and which of your to-dos from it are still open; classes now find their emails by course code",
+        "Tell Jarvis what came out of a meeting, or say \"put the action items on my list\" after he took notes: your to-dos, what others owe you and the next date come up on one card and are added after one yes",
+        "When a meeting with other people ends he asks once, at a quiet moment, whether anything came out of it. Off switch: PLUGIN SETTINGS, MEETING BRIEFS",
+    ]},
+    {"version": "CXXXI", "date": "2026-12-23", "items": [
+        "On the phone without internet, spoken commands run at once, and Jarvis says why when one fails",
+        "When Gemini goes away in the middle of something, the phone says what was already done, so you don't ask for it twice",
+        "A waiting message or call nobody answers within 90 seconds is taken off the phone's screen, and Jarvis says it wasn't done",
+        "When Gemini refuses the phone's key and your PC has a newer one in the encrypted sync, the phone fetches it",
+    ]},
+    {"version": "CXXX", "date": "2026-12-23", "items": [
+        "Ask \"price a one-year S&P put 5% out\", \"what's the implied vol of this option?\" or \"what are the Greeks?\". Jarvis lists every input it used and where it came from; \"and the call?\" keeps the rest",
+        "\"How does realised volatility compare with the VIX?\" now also says what the VIX promised against what then happened over the past year",
+    ]},
     {"version": "CXXIX", "date": "2026-12-23", "items": [
         "\"Sort out this email\" also reads what is attached: a ticket becomes a calendar event in your own time zone with its booking reference, and an unpaid bill a to-do with the amount and due date. PDFs, Word files, scans and photos work; as before, nothing is added until you say yes, and Jarvis never pays anything",
         "\"Summarise that email\" covers its attached files",

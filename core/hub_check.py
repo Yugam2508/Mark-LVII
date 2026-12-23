@@ -10,9 +10,11 @@ looks at Windows' own settings and changes none of them; hub-setup.ps1 is what c
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 TASK_NAME = "JARVIS hub watchdog"
 RUN_VALUE = "JARVIS_AI"                 # the same name AUTO-START in the window uses
@@ -84,6 +86,13 @@ def problems() -> list[tuple[str, str]]:
             if t:
                 out.append((f"Windows is set to {name} after {max(1, t // 60)} minutes when Jarvis isn't "
                             "running to stop it", "run hub-setup.ps1"))
+    try:
+        free = shutil.disk_usage(Path(__file__).resolve().parent).free / 1e9
+        if free < 3:
+            out.append((f"only {free:.1f} GB of disk space is left, and Jarvis can't save without it",
+                        "empty the Recycle Bin or uninstall something"))
+    except OSError:
+        pass
     s = tailnet.status(refresh=True)
     if not s.get("installed"):
         out.append(("Tailscale isn't installed, so nothing reaches it from outside your Wi-Fi",

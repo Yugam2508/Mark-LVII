@@ -71,6 +71,7 @@ class LinkService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        try { TravelNote.attach(this) } catch (e: Exception) { }
         try {
             registerReceiver(batteryLow, android.content.IntentFilter(Intent.ACTION_BATTERY_LOW))
             watching = true

@@ -21,7 +21,7 @@ import json
 import threading
 import time
 
-from core import hub_role, outcome
+from core import hub_care, hub_role, outcome
 from core.home import ac_state, ircodes, link, store
 
 SWITCHABLE = ("light", "switch", "fan", "input_boolean", "scene")
@@ -79,7 +79,8 @@ def _ac() -> dict:
         days.append({"date": d, "hours": h, "cost": cost})
     plans = ac_comfort.load()
     temps = sorted(ac_comfort.saved_temps())
-    coming = [{"at": i["at"], "command": i["command"], "id": i["id"], "kind": "timer"} for i in aircon._load()]
+    coming = [{"at": i["at"], "command": i["command"], "id": i["id"], "kind": "timer"} for i in aircon._load()
+              if dt.datetime.fromisoformat(i["at"]) > now]
     if not plans["paused"]:
         for p in plans["plans"]:
             t = ac_comfort.next_fire(p, now) if p.get("days") else (
@@ -152,7 +153,7 @@ def _problems() -> dict:
     items = sorted(value or [], key=lambda p: ("bad", "warn", "info").index(p["level"]))
     return {"ready": value is not None, "age": age,
             "items": [{"level": p["level"], "what": str(p["what"])[:80], "text": str(p["problem"])[:160]}
-                      for p in items[:30]]}
+                      for p in items[:30] if not p["key"].startswith("hub:")]}       # the Hub line says those
 
 
 # ── Jarvis himself ───────────────────────────────────────────────────────────
@@ -280,7 +281,7 @@ def _presence() -> str:
 def local() -> dict:
     out: dict = {"time": dt.datetime.now().isoformat(timespec="seconds"), "health": health()}
     for key, fn in (("ac", _ac), ("remotes", _remotes), ("routines", _routines), ("devices", _devices),
-                    ("problems", _problems), ("presence", _presence), ("phones", _phones)):
+                    ("problems", _problems), ("notes", hub_care.notes), ("presence", _presence), ("phones", _phones)):
         try:
             out[key] = fn()
         except Exception as e:
@@ -293,7 +294,7 @@ def board() -> dict:
     """What the page shows here: the hub's board when another computer is the hub and answers."""
     from_hub = link.snapshot()
     if from_hub:
-        return {**from_hub, "via": "hub", "here": health()}
+        return {**from_hub, "via": "hub", "here": {**health(), "notes": hub_care.notes()}}
     out = local()
     other = hub_role.other()
     return {**out, "via": "alone" if other else "self", "hub_name": (other or {}).get("name") or ""}
@@ -403,7 +404,15 @@ def _do_codes_save(q: dict) -> dict:
     return {**r, "text": f"Saved {len(clean)} codes" if r["ok"] else r["text"]}
 
 
-ACTIONS = {"ac": _do_ac, "ac_nudge": _do_ac_nudge, "ac_mark": _do_ac_mark, "ac_timer": _do_ac_timer,
+def _do_note_done(q: dict) -> dict:
+    note = str(q.get("id") or "")
+    hub_care.done(note)
+    if link.client():
+        link.ask("note_done", timeout=8, id=note)
+    return {"ok": True, "text": "Done"}
+
+
+ACTIONS = {"note_done": _do_note_done, "ac": _do_ac, "ac_nudge": _do_ac_nudge, "ac_mark": _do_ac_mark, "ac_timer": _do_ac_timer,
            "ac_timers_off": _do_ac_timers_off, "remote": _do_remote, "routine": _do_routine, "device": _do_device,
            "codes_read": _do_codes_read, "codes_try": _do_codes_try, "codes_save": _do_codes_save}
 

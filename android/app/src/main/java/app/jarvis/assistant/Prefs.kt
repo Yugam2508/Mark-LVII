@@ -168,4 +168,18 @@ class Prefs(context: Context) {
     fun forgetDevice() = sp.edit().remove("device").apply()
 
     fun forget() = sp.edit().remove("base").remove("device").apply()
+
+    /** The home time zone ("Asia/Singapore") and how to say it, for the time at home while travelling (TravelNote). */
+    var homeZone: String
+        get() = sp.getString("homeZone", "") ?: ""
+        set(v) = sp.edit().putString("homeZone", v).apply()
+
+    var homeName: String
+        get() = sp.getString("homeName", "") ?: ""
+        set(v) = sp.edit().putString("homeName", v).apply()
+
+    /** The time zone the last travel note was about ("" when the phone is on home time). */
+    var travelZone: String
+        get() = sp.getString("travelZone", "") ?: ""
+        set(v) = sp.edit().putString("travelZone", v).apply()
 }

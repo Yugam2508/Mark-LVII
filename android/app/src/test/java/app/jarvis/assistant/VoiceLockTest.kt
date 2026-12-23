@@ -19,9 +19,11 @@ class VoiceLockTest {
         assertFalse(LockRules.harmlessTool("reminder_add", JSONObject().put("place", "arrive home")))
         // Every other tool waits, one added later too.
         val open = PhoneTools.names.filter { LockRules.harmlessTool(it, none) }.toSet()
-        for (t in listOf("call", "text", "whatsapp", "contacts", "texts", "notifications", "calendar", "calendar_add", "my_day", "recall", "remember", "forget",
+        for (t in listOf("call", "text", "whatsapp", "contacts", "texts", "notifications", "notification_digest", "reply_notification", "calendar", "calendar_add", "my_day", "recall", "remember", "forget",
             "reminders", "location", "find_place", "look_at_photo", "screen_read", "tap", "open_app", "leave_for_pc", "pc_conversation", "carry_on_at_pc", "photos_to_pc", "shopping"))
             assertTrue(t, t in PhoneTools.names && t !in open)
+        assertTrue(LockRules.harmlessTool("world_clock", JSONObject().put("action", "time").put("place", "Tokyo")))
+        assertFalse("changes a setting", LockRules.harmlessTool("world_clock", JSONObject().put("action", "home").put("place", "Tokyo")))
         assertFalse(LockRules.harmlessTool("something_new", none))
     }
 

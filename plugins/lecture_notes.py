@@ -44,13 +44,26 @@ def finish() -> str:
     saved = notes.run({"action": "add", "title": f"{kind.title()} notes — {title}",
                        "text": notes_text + f"\n\nFull transcript: {info.get('path')}"})
     ok = not outcome.is_problem(saved)
+    try:                                                # for the brief before the next one, and its to-dos
+        import datetime as dt
+        from plugins import _meetings, meeting_brief
+        now = dt.datetime.now().astimezone()
+        named = title if title != kind else ""
+        ev = meeting_brief.held(named, now, days=1)
+        end = meeting_brief._parse_time(((ev or {}).get("end") or {}).get("dateTime", ""))
+        if end is None or now - end > dt.timedelta(hours=1):
+            ev = None                                   # the last thing in the calendar was not this
+        _meetings.keep(_meetings.describe(ev, title, now), notes_text)
+    except Exception as e:
+        print(f"[lecture_notes] not kept for next time: {e}")
     try:
         addons.show(f"{kind.upper()} NOTES — {title}", notes_text[:3500])
     except Exception:
         pass
     return outcome.done("notes_finish", words=words, notes_saved="yes" if ok else "NO", transcript=str(info.get("path")),
-                        note="give the gist in two or three sentences and mention any deadline or action item") \
-        + "\n" + outcome.untrusted("notes", notes_text[:4000])
+                        note="give the gist in two or three sentences and mention any deadline or action item; if there are "
+                             "any, offer to put them on their lists (meeting_brief action=after, no notes)") \
+        + "\n" + outcome.untrusted("recording", notes_text[:4000])
 
 
 def _auto_finish() -> None:

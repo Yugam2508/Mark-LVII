@@ -112,7 +112,7 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
-from core import offline_brain, outcome
+from core import hub_care as _hub_care, offline_brain, outcome
 from core import quick_commands
 from core import toolset
 from core import voicectl as _vc
@@ -3350,6 +3350,8 @@ class JarvisLive:
                                 # A spoken "confirm" / "cancel" answers an on-screen
                                 # confirmation. From the microphone transcript only.
                                 try:
+                                    from core import guest_guard
+                                    guest_guard.note_input("spoken")
                                     if confirm_gate.hear(txt) is not None:
                                         injection_guard.answered()
                                 except Exception:
@@ -4322,7 +4324,7 @@ class JarvisLive:
 
     def _forward_phone_audio(self, data: bytes) -> None:
         from core import guest_guard
-        guest_guard.note_input("phone")
+        guest_guard.note_phone_sound(data)
         self._queue_mic({"data": data, "mime_type": "audio/pcm"})
 
     def _get_phone_wake(self):
@@ -4972,7 +4974,7 @@ class JarvisLive:
                     # With routines it is the "Opening briefing" routine, which
                     # keeps the same rules (first connect only, not asleep).
                     if self._routines is not None:
-                        self._routines.session_started(self._awake)
+                        self._routines.session_started(self._awake and not _hub_care.nobody_there())
                     elif not self._briefing_sent and get_brief_enabled() and self._awake:
                         self._briefing_sent = True
                         tg.create_task(self._send_startup_briefing())

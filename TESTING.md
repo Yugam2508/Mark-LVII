@@ -377,6 +377,11 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       "which run had the lowest period?"; "amend run 2 period 1.73 s, re-timed" (history kept); "export it".
 - [ ] With Google connected, put a meeting with someone in the calendar 12 minutes from now → about 10 minutes
       before, a BRIEFING card or spoken brief. "Brief me on my next meeting" works any time.
+- [ ] After a meeting in your calendar with another person: "we agreed to X, I have to send them Y by
+      Friday" → one card; "confirm" → the to-do is there. "Undo" → gone. Without saying anything, Jarvis
+      asks once within 20 minutes of the end.
+- [ ] The brief before the next one of that meeting has a LAST TIME part with X, and Y marked still open.
+- [ ] "Take notes of this lecture" … "stop taking notes" … "put the action items on my list" → the card.
 
 ## 7o. Flashcards, habits and race plan (Mark LXXIII)
 
@@ -461,6 +466,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       lists papers with a reason for each, market moves, your data and your deadlines. Ask again: it's instant.
 - [ ] After the brief: "save the second one", "summarise it", "what's on my reading list?", then "I've read it, the data
       was thin". The paper leaves the list, and `Papers/Library/` has its PDF and one note with the summary and your words.
+- [ ] Save two or three well-known papers, then after a week look for "Citing papers you saved" in the brief, or ask "is anyone
+      citing my papers?". The first look at a paper only sets the starting point.
 - [ ] "Which papers have I read?", and after a restart "what did that paper on … find?" is answered from the notes.
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
 - [ ] "Price a one-year S&P put 5% out", "what are the Greeks?", "and the call?" Then with a real quote: "Apple at the

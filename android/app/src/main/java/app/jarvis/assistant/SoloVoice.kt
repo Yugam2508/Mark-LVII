@@ -129,7 +129,7 @@ object SoloVoice : LiveTalk.Events {
         val s: TurnTaking.Step; val hold: Boolean; val speaking: Boolean
         synchronized(turns) { s = turns.feed(frame, level, playing, LiveAudio.pending); hold = turns.hold; speaking = turns.speaking }
         LiveAudio.hold(hold)
-        val line = if (newVoice() && !bare && VoiceLock.mode(c) == VoiceLock.Mode.UNLOCK && VoiceLock.withholds(c)) lockedTalk(t) else t
+        val line = if (newVoice() && !bare && VoiceLock.withholds(c)) lockedTalk(t) else t
         if (!playing) voice.add(frame, level)
         s.send.forEach { line.audio(it) }
         if (s.end) line.audioEnd()

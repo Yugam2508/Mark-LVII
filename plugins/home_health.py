@@ -11,6 +11,7 @@ WHAT IT LOOKS AT
                     that haven't changed for days (a stuck thermometer reads the same number forever)
     The AC remote   the phone linked and its IR blaster present; codes saved for on and off; temperature
                     codes for comfort plans; the room thermometer for AC holds answering
+    The hub         on the hub PC: what core/hub_check.py finds (sleep, start-up, restart task, Tailscale, disk)
     The Echo        Voice Monkey set up, so "echo say …" steps can work
 
 Once a day (09:30 by default) it checks by itself and brings up only what is NEW since the last report,
@@ -162,6 +163,14 @@ def jarvis_checks() -> list[dict]:
             if room_temp() is None:
                 out.append({"key": "ac:sensor", "level": "warn", "what": "Room thermometer",
                             "problem": f"{ent} isn't giving a temperature, so AC holds can't work"})
+    except Exception:
+        pass
+    try:
+        from core import hub_check, hub_role
+        if hub_role.is_hub():
+            for what, fix in hub_check.problems():         # numbers left out: "17 minutes ago" is not news each time
+                out.append({"key": "hub:" + "".join(c for c in what if not c.isdigit())[:60], "level": "warn",
+                            "what": "The hub", "problem": f"{what}: {fix}"})
     except Exception:
         pass
     try:

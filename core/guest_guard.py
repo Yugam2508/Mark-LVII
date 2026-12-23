@@ -6,7 +6,7 @@ WHY
     friend on the sofa, the TV. JARVIS may answer them ("what's the capital of
     France", "set a timer") but must not read out Yugam's messages, email,
     calendar, money, notes, memories or contacts, and must not do outward
-    things in his name (send a message, place a call, buy something, unlock the
+    things in their name (send a message, place a call, buy something, unlock the
     door, delete files). core/speaker_id.py already says WHO is talking; this
     module turns that into a yes/no for each tool call.
 
@@ -28,6 +28,11 @@ ON A LOCKED PHONE
     a voice this PC is SURE is the owner's: here "unknown" is not enough. Timers, sound, lights, the AC
     and the torch stay open to anyone, the same line the phone draws (Locked.kt, LockRules).
 
+WHAT IS BLOCKED
+    Everything that is not listed in OPEN. It used to be the other way round, and dozens of
+    tools written later (the journal, file finder, home watch, sleep log) were open to guests
+    because nobody had added them here. PRIVATE and OUTWARD only choose the words of the refusal.
+
 SETTINGS  plugin_config "guest_guard" (follows the owner between devices)
     enabled      true/false (default true)
     block        extra tool names to treat as private
@@ -36,6 +41,7 @@ Standard library only; every failure path means "allow", never a dead tool.
 """
 from __future__ import annotations
 
+import array
 import re
 import threading
 import time
@@ -52,7 +58,14 @@ PRIVATE = frozenset({
     "practice_log", "lecture_notes", "reading_list", "screen_time", "clipboard",
     "window_reader", "screen_process", "phone_alerts", "proactive_alerts",
     "home_routines", "device_sync", "backup", "send_later", "reminder",
-    "personality", "study_timer",
+    "personality", "study_timer", "sitrep", "holo_display", "personal_knowledge", "meeting_brief",
+    "errands", "promises", "lent_owed", "renewals", "deadline_radar", "grade_tracker", "goals",
+    "habits", "sleep_log", "decision_journal", "lab_notebook", "comedy_notebook", "on_this_day",
+    "keep_in_touch", "last_done", "where_is", "shopping_list", "meal_planner", "watchlist",
+    "mission_control", "phone_files", "phone_vitals", "pc_notifications", "recent_files",
+    "file_finder", "window_search", "window_snip", "screen_helper", "display_control",
+    "usb_watch", "net_sentry", "privacy_check", "race_plan", "gear_wear", "writing_progress",
+    "citations", "paper_finder", "routines",
 })
 
 # Things that DO something in the owner's name or change the owner's setup.
@@ -65,7 +78,17 @@ OUTWARD = frozenset({
     "updater", "selection_edit", "dictation", "writer", "computer_settings",
     "windows_control", "desktop_control", "code_helper", "game_updater",
     "operations", "protocols", "modes", "stay_silent", "voice_setup",
-    "pc_admin", "dev_tools",
+    "pc_admin", "dev_tools", "home_watch", "background_tasks",
+})
+
+# What anybody in the room may use: general knowledge, sums, music and the picture on screen.
+# Nothing that shows the owner's things, spends money, or stays changed afterwards.
+OPEN = frozenset({
+    "about_jarvis", "web_search", "weather_report", "sky_tonight", "flight_finder",
+    "chem_calc", "circuit_calc", "physics_calc", "materials", "stats_planner", "quick_sim",
+    "music_quiz", "spotify_control", "youtube_video", "video_player", "media_sessions",
+    "app_audio", "monitor_control", "voice_control", "conversation", "close_camera",
+    "system_status", "net_watch", "open_app",
 })
 
 # A turn-level verdict from the pipeline engine, which judges whole turns and so
@@ -92,9 +115,11 @@ _HARMLESS_PHONE = frozenset({"flashlight", "timer", "alarm", "media", "volume", 
 
 def harmless_locked(name: str, args: Optional[dict]) -> bool:
     a = args or {}
-    action = str(a.get("action") or "")
+    action = str(a.get("action") or "").strip().lower()
     if name in _OPEN_LOCKED:
         return True
+    if name == "world_clock":
+        return action != "home"          # that one changes a setting
     if name == "computer_settings":
         return bool(_HARMLESS_SETTINGS.fullmatch(action))
     if name == "home_assistant":
@@ -105,20 +130,37 @@ def harmless_locked(name: str, args: Optional[dict]) -> bool:
 
 
 _typed_at = _spoken_at = _app_at = -1e9
+_voiced_s = 0.0        # sound from the phone since the last request that wasn't spoken
 _SPOKEN_S = 30.0       # a note the app adds to a spoken request doesn't make it the app's
+_VOICED_S = 0.3        # this much sound may be a request, before any words have come back
+_VOICED_LEVEL = 400    # 16-bit samples; a quiet room stays under it
 
 
 def note_input(kind: str) -> None:
-    """Where the latest request came from: "phone" (sound from it), "typed", or "app" (a reminder, a
-    briefing, a routine). Only what was said to the phone is held back by its lock."""
-    global _typed_at, _spoken_at, _app_at
+    """Where the latest request came from: "spoken", "typed", or "app" (a reminder, a briefing, a
+    routine). Only what was said to the phone is held back by its lock."""
+    global _typed_at, _spoken_at, _app_at, _voiced_s
     now = time.monotonic()
-    if kind == "phone":
+    if kind == "spoken":
         _spoken_at = now
-    elif kind == "typed":
+        return
+    _voiced_s = 0.0
+    if kind == "typed":
         _typed_at = now
     else:
         _app_at = now
+
+
+def note_phone_sound(pcm: bytes) -> None:
+    """16 kHz sound from the phone. A tool call can come before the words, so sound counts too."""
+    global _voiced_s
+    if max(_typed_at, _app_at) < _spoken_at:
+        return
+    a = array.array("h", pcm[:len(pcm) & ~1])
+    if a and sum(abs(x) for x in a[::8]) / len(a[::8]) > _VOICED_LEVEL:
+        _voiced_s += len(a) / 16000
+        if _voiced_s >= _VOICED_S:
+            note_input("spoken")
 
 
 def _said_to_phone() -> bool:
@@ -203,16 +245,14 @@ def guest_talking() -> bool:
 
 
 def category(name: str, cfg: Optional[dict] = None) -> Optional[str]:
-    """'private', 'outward' or None (fine for anyone) for a tool name."""
+    """'private', 'outward' or None (fine for anyone) for a tool name. Not listed: 'outward'."""
     cfg = cfg if cfg is not None else _cfg()
     name = str(name or "")
     if name in _names(cfg.get("allow")):
         return None
     if name in PRIVATE or name in _names(cfg.get("block")):
         return "private"
-    if name in OUTWARD:
-        return "outward"
-    return None
+    return None if name in OPEN else "outward"
 
 
 def owner_name() -> str:
@@ -226,7 +266,7 @@ def owner_name() -> str:
 def refusal(name: str, cat: str) -> str:
     who = owner_name()
     if cat == "outward":
-        return (f"BLOCKED: a guest is speaking, not {who}. That action needs {who} himself. "
+        return (f"BLOCKED: a guest is speaking, not {who}. That needs {who} in person. "
                 f"Tell them politely that it needs {who}, in one short sentence, and offer to help "
                 f"with something general instead.")
     return (f"BLOCKED: that's private to {who} and a guest is speaking. Do not read out or "

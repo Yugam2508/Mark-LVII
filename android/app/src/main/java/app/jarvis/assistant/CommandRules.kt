@@ -3,6 +3,7 @@ package app.jarvis.assistant
 import org.json.JSONObject
 import java.time.Duration
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.regex.Matcher
@@ -64,6 +65,9 @@ object CommandRules {
         if (!t.isAfter(now) && half.isEmpty() && h < 12 && t.plusHours(12).isAfter(now)) return t.plusHours(12)
         return if (t.isAfter(now)) t else t.plusDays(1)
     }
+
+    /** [clock] for [WorldTime]'s conversions. */
+    internal fun clockAt(text: String, now: LocalDateTime) = clock(text, now)
 
     private fun fmt(t: LocalDateTime, pattern: String) = t.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
     private fun time(t: LocalDateTime) = fmt(t, "h:mm") + if (t.hour < 12) " AM" else " PM"
@@ -199,11 +203,55 @@ object CommandRules {
         Rule("(?:open|launch) (?:up )?(?:the )?(?<app>[\\w .+&'-]{2,40}?)(?: app)?") { m, _ -> app(m)?.let { Quick("open_app", mapOf("app_name" to it), "Opening $it.") } },
     ) }
 
-    /** What the PC's rules make of this, or null: it is Gemini's. */
-    fun match(text: String, now: LocalDateTime = LocalDateTime.now()): Quick? {
+    // ── the time somewhere else (WorldTime; core/quick_commands.py _WORLD) ──
+
+    private const val PLACE = "(?<place>[\\w .'-]{2,40}?)"
+    private const val BARE = "(?!(?:in|to|at|here|my) )"
+    private const val WHEN = "(?<at>\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)|\\d{1,2}:\\d{2})"
+    private const val NOW = "(?: now| right now)?"
+    private const val ASK_TIME = "(?:what(?:'s| is) the time|what time is it|time)"
+    private val WORLD: List<Pair<String, Pattern>> by lazy { listOf(
+        "home" to "$ASK_TIME$NOW (?:at|back) home$NOW",
+        "in" to "$ASK_TIME$NOW in $PLACE$NOW",
+        "diff" to "(?:what(?:'s| is) )?(?:the )?time difference (?:with|to|from|between here and|between us and) $PLACE",
+        "diff" to "how (?:far|many hours) (?:ahead|behind) is $PLACE",
+        "there" to "(?:what(?:'s| is)|what time is|convert) $WHEN $BARE$PLACE time(?: (?:here|in my time|for me|my time|to my time|to local time|local time|to here))?",
+        "there" to "convert $WHEN(?: in)? $PLACE(?: time)? to (?:my time|my local time|local time|local|here)",
+        "here" to "(?:what(?:'s| is)|what time is|convert) $WHEN (?:here |my time |in my time )?(?:in|to) $PLACE(?: time)?",
+        "set" to "(?:my )?home (?:is|is in|city is|time zone is|timezone is) $PLACE",
+        "set" to "set (?:my )?home(?: city| time zone| timezone)? (?:to|as) $PLACE",
+        "now" to "$ASK_TIME$NOW",
+    ).map { (k, p) -> k to Pattern.compile(p, Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE or Pattern.UNICODE_CHARACTER_CLASS) } }
+
+    private fun world(t: String, now: LocalDateTime, here: ZoneId, home: WorldTime.Place?): Quick? {
+        for ((kind, rx) in WORLD) {
+            val m = rx.matcher(t); if (!m.matches()) continue
+            when (kind) {
+                "now" -> return if (home != null) Quick(say = WorldTime.nowWithHome(now, here, home)) else null
+                "home" -> return Quick(say = WorldTime.atHome(now, here, home))
+            }
+            val words = m.group("place")
+            val place = WorldTime.find(words) ?: continue
+            return when (kind) {
+                "set" -> Quick("world_clock", mapOf("action" to "home", "place" to words.trim()), "Home is ${place.name} now.")
+                "in" -> Quick(say = WorldTime.timeIn(place, now, here))
+                "diff" -> Quick(say = WorldTime.diffSentence(place, now, here))
+                "here" -> clock(m.group("at"), now)?.let { Quick(say = WorldTime.hereToThere(it, place, here)) }
+                else -> clock(m.group("at"), LocalDateTime.ofInstant(now.atZone(here).toInstant(), place.id))?.let { Quick(say = WorldTime.thereToHere(it, place, here)) }
+            }
+        }
+        return null
+    }
+
+    /**
+     * What the PC's rules make of this, or null: it is Gemini's. [here] is the phone's time zone and [home] the saved
+     * home; both only matter for questions about the time.
+     */
+    fun match(text: String, now: LocalDateTime = LocalDateTime.now(), here: ZoneId = ZoneId.systemDefault(), home: WorldTime.Place? = WorldTime.home): Quick? {
         val raw = text.trim().replace('’', '\'')
         if (raw.isEmpty() || raw.length > 200 || raw.startsWith("[")) return null
         val t = clean(raw)
+        world(t, now, here, home)?.let { return it }
         return RULES.firstNotNullOfOrNull { r -> r.rx.matcher(t).let { if (it.matches()) r.then(Found(it, r.names), now) else null } }
     }
 
@@ -247,11 +295,13 @@ object CommandRules {
         if (text.trim().startsWith("[") || PC.containsMatchIn(text)) return null
         val t = clean(text.replace('’', '\'')).lowercase()
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
+        Missed.rule(t, asWritten, WHO)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null
         return when (q.tool) {
             "", "physics_calc" -> Hit(say = q.say)
+            "world_clock" -> Hit("world_clock", args("action" to "home", "place" to q.args["place"]!!), q.say)
             "aircon" -> if (q.args["action"] != "send") null else Hit("remote", args("device" to "ac", "button" to (q.args["command"] ?: "temp_${q.args["temperature"]}")))
             "open_app" -> Hit("open_app", args("name" to q.args["app_name"]!!), q.say)
             "reminder" -> remind(q, now)

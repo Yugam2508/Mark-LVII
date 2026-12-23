@@ -20,7 +20,7 @@ object Solo {
     private val rules = Executors.newSingleThreadExecutor { Thread(it, "jarvis-rules").apply { isDaemon = true } }
     private val pool = Executors.newCachedThreadPool { Thread(it, "jarvis-task").apply { isDaemon = true } }
 
-    fun ready(c: Context): Boolean { app = c.applicationContext; return Prefs(c).hasKey }
+    fun ready(c: Context): Boolean { app = c.applicationContext; TravelNote.attach(c); return Prefs(c).hasKey }
 
     /** The phone answers by itself right now. */
     fun active(c: Context): Boolean = ready(c) && (Prefs(c).phoneOnly || !Hub.connected)

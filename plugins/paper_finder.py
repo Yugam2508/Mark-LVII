@@ -12,6 +12,7 @@ citations, map a field, and build a literature review matrix.
     "Save the second one"                             action=save id="second one"  (reading list, PDF, citation)
     "I've read it, the trick is the kernel"           action=done id=it note="the trick is the kernel"
     "Note on that paper: compare with ours"           action=note id=it note=...
+    "Is anyone citing my papers?"                     action=citing  (the brief says so by itself too)
     "Which papers have I read?"                       action=library status=read
     "Read number 2 properly"                          action=read id=2 (hands the PDF to lit_review)
     "Map the field of topological qubits"             action=map query=...  (papers per year, top authors, venues)
@@ -631,6 +632,30 @@ def do_done(p: dict, player) -> str:
     return _bg("finished paper", work)
 
 
+def do_citing(p: dict, player) -> str:
+    from plugins import _citing as ct
+    mine = ct.tracked()
+    if not mine:
+        return outcome.failed("new citations", "no papers have been saved or marked as read yet, so there is nothing to follow")
+
+    def work():
+        reached = ct.check(budget=40)
+        found = ct.recent(days=30)
+        waiting = sum(k not in store.load(ct.FILE, ct.EMPTY)["checked"] for k in mine)
+        facts = {"following": len(mine), "not_checked_yet": waiting or None,
+                 "unreachable": None if reached else "Semantic Scholar didn't answer; this is from earlier checks"}
+        if not found:
+            return outcome.done("new citations", found=0, **facts, note="nothing new in the last 30 days. For a paper just "
+                                "saved the count starts from now; chase with cited_by lists everything that cites it")
+        set_last([{**f["paper"], "why": ct.why(f)} for f in found], "new papers citing yours")
+        lines = [f"{i}. {f['paper']['title']}\n   {ct.why(f)}" for i, f in enumerate(found[:MAX_LAST], 1)]
+        _show(player, "CITING YOUR PAPERS", "\n\n".join(lines))
+        return outcome.done("new citations", found=len(found), **facts, shown_on_screen=True) + "\n" + \
+            outcome.untrusted("papers", "\n".join(lines[:4]))
+
+    return _bg("new citations", work)
+
+
 def do_note(p: dict, player) -> str:
     said = str(p.get("note") or "").strip()
     if not said:
@@ -938,7 +963,7 @@ PLUGIN = {
         "properties": {
             "action": {"type": "STRING",
                        "description": "search | summarize | save | done (the user has read it) | note | get | "
-                                      "free_pdf | chase | read (Jarvis reads the full text) | map | matrix | "
+                                      "free_pdf | chase | citing (new papers citing the saved ones) | read (Jarvis reads the full text) | map | matrix | "
                                       "library | search_log | setup"},
             "query": {"type": "STRING", "description": "search/map: topic or keywords"},
             "id": {"type": "STRING",
@@ -1015,6 +1040,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return do_save(p, player)
         if action == "done":
             return do_done(p, player)
+        if action == "citing":
+            return do_citing(p, player)
         if action == "note":
             return do_note(p, player)
         if action == "read":
