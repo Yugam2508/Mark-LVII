@@ -255,6 +255,11 @@ def test_this_pc_routines_stay_with_a_hub():
 
 
 def test_only_the_users_own_requests_count():
+    from unittest import mock
+    try:
+        import sounddevice  # noqa: F401
+    except Exception:                                    # no sound server (a CI runner)
+        sys.modules["sounddevice"] = mock.MagicMock(PortAudioError=type("PortAudioError", (Exception,), {}))
     import main
     from core import guest_guard
     j = main.JarvisLive.__new__(main.JarvisLive)
@@ -274,7 +279,6 @@ def test_only_the_users_own_requests_count():
         guest_guard.is_guest = real
 
     # Through the real tool path: once per request, and not for Jarvis's own.
-    from unittest import mock
     got = []
     j.ui, j._quick, j._keep_task = mock.MagicMock(), main.quick_commands.Ledger(), lambda t: t
     j._show_resting_state = lambda: None
