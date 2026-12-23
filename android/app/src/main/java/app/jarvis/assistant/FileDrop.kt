@@ -70,14 +70,15 @@ object FileDrop {
 
     private fun outbox(c: Context) = File(c.filesDir, "to_pc").apply { mkdirs() }
 
-    /** Copies into the outbox and sends as soon as the PC is there. Returns at once. */
-    fun send(context: Context, files: List<Opened>) {
+    /** Copies into the outbox and sends as soon as the PC is there. Returns at once. [pc]: the one that asked, when the
+     *  hub passed its question on; the hub gives it the files. */
+    fun send(context: Context, files: List<Opened>, pc: String = "") {
         val c = context.applicationContext
         files.forEach { f -> copier.execute {
             val part = File(outbox(c), "new-${System.nanoTime()}.part")
             try {
                 f.stream.use { from -> part.outputStream().use { to -> copy(from, to, MAX_BYTES) { outbox(c).usableSpace > KEEP_FREE } } }
-                if (!part.renameTo(File(outbox(c), FileNames.queued(System.currentTimeMillis(), f.name)))) throw IOException("the phone's storage refused it")
+                if (!part.renameTo(File(outbox(c), FileNames.queued(System.currentTimeMillis(), f.name, pc)))) throw IOException("the phone's storage refused it")
                 flush(c)
             } catch (e: Exception) {
                 part.delete()
@@ -114,15 +115,15 @@ object FileDrop {
     }
 
     private fun sendWaiting(c: Context) {
-        if (waiting(c).isEmpty() || !Hub.connected || !Prefs(c).hubTalks) return
+        if (waiting(c).isEmpty() || !Hub.connected || !Prefs(c).let { it.hubTalks || it.hubFiles }) return
         val token = token(c) ?: return
-        val sent = ArrayList<String>()
+        val sent = ArrayList<String>(); var held = false            // held: at the hub, until the PC is on
         for (f in waiting(c)) {
             val name = FileNames.shown(f.name)
             progress(c, name, waiting(c).size)
-            val code = upload(c, f, name, token)
+            val (code, passed) = upload(c, f, name, token)
             when {
-                code == 200 -> { f.delete(); sent += name; failedInRow = 0 }
+                code == 200 -> { f.delete(); sent += name; failedInRow = 0; held = held || passed == "waiting" }
                 code == 413 -> { f.delete(); note(c, f.name.hashCode(), "Couldn't send $name", "It is larger than the PC takes") }
                 else -> {
                     // It stays in the outbox. While the link looks alive, a few more tries; after that, the next link.
@@ -134,7 +135,7 @@ object FileDrop {
         val left = waiting(c).size
         when {
             sent.isNotEmpty() -> {
-                note(c, NOTE_OUT, "On your PC", FileNames.list(sent) + if (left > 0) " · $left still to go" else "")
+                note(c, NOTE_OUT, if (held) "At the hub, waiting for your PC" else "On your PC", FileNames.list(sent) + if (left > 0) " · $left still to go" else "")
                 Telemetry.note("FILES", "${sent.size} sent to PC")
             }
             left > 0 -> note(c, NOTE_OUT, "Waiting for your PC", "$left file${if (left == 1) "" else "s"} will go when the link is back")
@@ -142,12 +143,13 @@ object FileDrop {
         }
     }
 
-    private fun upload(c: Context, f: File, name: String, token: String): Int = try {
+    private fun upload(c: Context, f: File, name: String, token: String): Pair<Int, String> = try {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", name, f.asRequestBody("application/octet-stream".toMediaType())).build()
         http.newCall(Request.Builder().url("${Prefs(c).baseUrl}/api/upload").header("Authorization", "Bearer $token")
-            .header("X-File-Id", FileNames.id(f.name)).post(body).build()).execute().use { it.code }
-    } catch (e: IOException) { 0 }
+            .header("X-File-Id", FileNames.id(f.name)).post(body).build()).execute().use {
+            it.code to (try { JSONObject(it.body?.string().orEmpty()).optString("passed") } catch (e: org.json.JSONException) { "" }) }
+    } catch (e: IOException) { 0 to "" }
 
     private fun token(c: Context): String? {
         val got = CountDownLatch(1); var token: String? = null
@@ -160,7 +162,7 @@ object FileDrop {
 
     fun run(c: Context, action: String, a: JSONObject): PhoneActions.Result = when (action) {
         "receive_file" -> receive(c, a)
-        "photo_files" -> photos(c, a.optString("kind"), a.optInt("count", 1))
+        "photo_files" -> photos(c, a.optString("kind"), a.optInt("count", 1), a.optString("for"))
         else -> PhoneActions.Result(false, "Unknown")
     }
 
@@ -240,11 +242,11 @@ object FileDrop {
         .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
 
     /** The latest photos as they are (not scaled down), through the same outbox. */
-    fun photos(c: Context, kind: String, count: Int): PhoneActions.Result {
+    fun photos(c: Context, kind: String, count: Int, pc: String = ""): PhoneActions.Result {
         if (!PhoneVitals.photosAllowed(c)) return PhoneActions.Result(false, "Allow Photos for Jarvis on the phone first: app menu, PROTOCOLS, \"Photos\"")
         val files = open(c, PhoneVitals.latestUris(c, kind, count.coerceIn(1, 20)))
         if (files.isEmpty()) return PhoneActions.Result(false, "No photos like that on the phone")
-        send(c, files)
+        send(c, files, pc)
         return PhoneActions.Result(true, if (files.size == 1) "1 photo is on its way" else "${files.size} photos are on their way", JSONObject().put("count", files.size))
     }
 
@@ -284,8 +286,10 @@ object FileNames {
 
     private val count = java.util.concurrent.atomic.AtomicInteger()
 
-    /** In the outbox: when it was added, a number, then its own name. The part before the name is the upload's id. */
-    fun queued(at: Long, name: String) = "%013d-%04d-%04d~%s".format(java.util.Locale.ROOT, at, count.getAndIncrement() % 10000, kotlin.random.Random.nextInt(10000), safe(name))
+    /** In the outbox: when it was added, a number, "@" and the PC it is for if that is known, then its own name.
+     *  The part before the name is the upload's id. */
+    fun queued(at: Long, name: String, pc: String = "") = "%013d-%04d-%04d%s~%s".format(java.util.Locale.ROOT, at, count.getAndIncrement() % 10000,
+        kotlin.random.Random.nextInt(10000), if (Regex("[a-z0-9-]{1,40}").matches(pc)) "@$pc" else "", safe(name))
     fun id(queued: String) = queued.substringBefore('~')
     fun shown(queued: String) = queued.substringAfter('~')
 

@@ -27,12 +27,41 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 179                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 184                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXXIV", "date": "2026-12-24", "items": [
+        "Working through a problem now covers vectors and matrices: Jarvis checks cross products, matrix products, determinants, inverses, row operations and eigenvectors step by step, and names the entry and the slip",
+        "Vectors and matrices are drawn like in a textbook, with arrows, columns and brackets",
+        "With a proof, Jarvis says that he can only comment on it: he can show that a line is false, never that the proof is right",
+        "Fixed: in a system of equations, a right answer of 0 could be called wrong",
+    ]},
+    {"version": "CLXXXIII", "date": "2026-12-24", "items": [
+        "Ask \"tell me about Priya before I see her\": how you know each other, what you last talked about, what either of you promised or owes, her birthday and your gift ideas, in one answer",
+        "Jarvis keeps gift ideas for people, with or without a birthday, and won't suggest what you already gave",
+        "\"I called Aarav yesterday\", said in passing, counts for someone you wanted to stay in touch with",
+        "Promises, birthdays, gift ideas, loans and who to keep in touch with move from readable OneDrive files into the encrypted memory once your sync has a passphrase. \"Forget everything about ...\" now covers them and your meeting notes too",
+    ]},
+    {"version": "CLXXXII", "date": "2026-12-24", "items": [
+        "While your phone is linked to the hub (the desktop or a Raspberry Pi), your other PCs can use it too: read its messages, call and text with it, see its photos, and send files both ways. Calls and texts still ask first, on the PC you're at.",
+        "With a Raspberry Pi as the hub, what you share from the phone goes to the PC you're using, or waits up to a week until one is on.",
+    ]},
+    {"version": "CLXXXI", "date": "2026-12-24", "items": [
+        "A trigger on your phone (\"when I leave work, text Mum\") no longer pushes away a question your PC is asking you, and your spoken yes never counts for the trigger's question: that one waits its turn and needs a press",
+        "A trigger waits until Jarvis has finished answering you, and what it does no longer counts as one of your own habits",
+        "Pressing yes on the phone counts only for the message you were shown, also when two have the same title",
+    ]},
+    {"version": "CLXXX", "date": "2026-12-24", "items": [
+        "**On the move.** Say \"driving mode\", \"I'm going for a run\" or \"on the move\" and the phone goes hands-free: messages from people are read out over quieter music, answers get shorter, and four very large buttons fill the screen.",
+        "\"What did they say?\" repeats the last message, \"reply that I'm on my way\" answers it after your yes, and \"when should I leave?\" works out the trip to your next event. It also tells you ten minutes before you have to go.",
+        "It offers itself with one quiet notification when headphones or your car connect away from Wi-Fi. You can choose \"always\" or \"not with this\" for each one. It ends when they disconnect, or after four hours.",
+        "It keeps quiet during calls, while you or Jarvis are talking, and in Do Not Disturb. Without headphones it only says who wrote, not what.",
+        "Your voice stops a read-out at once when you wear headphones. It goes on reading with the phone locked in your pocket. Starting it, hearing a message again and replying by voice follow your setting for a locked phone, so choose \"My voice\" in PROTOCOLS to do all of it hands-free.",
+        "**Quick notes on the phone.** \"Take a note: …\" keeps your exact words, and they reach the notes on your PC by themselves.",
+    ]},
     {"version": "CLXXIX", "date": "2026-12-24", "items": [
         "\"Clear my afternoon\" and \"I'm on a call, give me some minutes\" work right away, also with the small offline model. Clearing still shows you what would move and asks first",
     ]},

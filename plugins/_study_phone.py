@@ -90,7 +90,7 @@ def _write(rows: list[dict]) -> None:
 def carry(section: Section, about: str, file: str) -> str:
     """'sent' or 'waiting'. Raises ValueError with the reason when it can't go. about, file: how to find it again."""
     bundle(section)                            # too long, or empty: say so now, not when the phone is back
-    if phone_files.linked():
+    if phone_files._here():                    # not through the hub: the text goes straight to the phone or not at all
         if not _can():
             raise ValueError("the Jarvis app on the phone is too old for this; let it update first")
         try:

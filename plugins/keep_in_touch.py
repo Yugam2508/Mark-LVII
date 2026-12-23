@@ -19,8 +19,11 @@ come first. Notes from each catch-up are kept with a date, so before you next
 message them Jarvis can remind you what they were up to ("ask how the band
 audition went").
 
-Kept in "JARVIS Life/Keep In Touch.json" beside the life profile, so both PCs
-see it. The morning briefing suggests at most one person a day, and not on
+"I met Wei, he's moving to Berlin" is kept as well when Wei isn't on the list,
+without a rhythm. "I called Aarav" said in passing counts by itself (memory/people.py).
+
+Kept in Jarvis's memory, which travels encrypted between your devices; without a
+sync passphrase in "JARVIS Life/Keep In Touch.json". The morning briefing suggests at most one person a day, and not on
 days it already did so for them this week. Messaging them is left to the
 existing whatsapp_message / send_later tools.
 """
@@ -62,6 +65,8 @@ def parse_every(text) -> int | None:
 
 
 def _every_text(days: int) -> str:
+    if not days:
+        return "no rhythm"
     for n, word in ((365, "year"), (30, "month"), (7, "week")):
         if days % n == 0:
             k = days // n
@@ -96,6 +101,8 @@ def days_since(p: dict, today: dt.date | None = None) -> int | None:
 def overdue_ratio(p: dict, today: dt.date | None = None) -> float:
     """How far past their rhythm: 1.0 = exactly due. Never-contacted counts as due now."""
     today = today or _today()
+    if p.get("every") == 0:                        # only notes, never "you should call"
+        return 0.0
     if p.get("snooze_until") and dt.date.fromisoformat(p["snooze_until"]) > today:
         return 0.0
     ds = days_since(p, today)
@@ -125,15 +132,6 @@ def _last_text(p: dict, today: dt.date | None = None) -> str:
     return f"talked {ds // 30} months ago"
 
 
-def _about(name: str, p: dict) -> str:
-    lines = [f"{name} · {_every_text(p.get('every', DEFAULT_EVERY))} · {_last_text(p)}"]
-    if p.get("about"):
-        lines.append(f"About: {p['about']}")
-    for n in p.get("notes", [])[-5:][::-1]:
-        lines.append(f"  {n['date']}: {n['text']}")
-    return "\n".join(lines)
-
-
 def briefing_lines(today: dt.date | None = None) -> list[str]:
     """One suggestion a day: the most overdue person not already suggested in the last 6 days."""
     today = today or _today()
@@ -150,6 +148,10 @@ def briefing_lines(today: dt.date | None = None) -> list[str]:
                 hint = ""
                 if p.get("notes"):
                     hint = f" Last time: {p['notes'][-1]['text']}."
+                from plugins import promises
+                owed = promises.to(name)
+                if owed:
+                    hint += f" You promised them: {owed[0]}."
                 return [f"Catch up with {name} ({_last_text(p, today)}).{hint}"]
     except Exception:
         return []
@@ -161,8 +163,8 @@ PLUGIN = {
     "description": (
         "Keep-in-touch list (personal CRM). Use when the user wants to stay in touch with someone regularly "
         "('keep in touch with Aarav every two weeks'), says they talked to, called, met or messaged someone on "
-        "the list (log it with notes on what's new with them), asks who they should catch up with or are losing "
-        "touch with, asks what they know about a person or when they last talked, or wants to snooze or remove "
+        "the list or somebody else in their life (log it with notes on what's new with them), asks who they should catch up with or are losing "
+        "touch with, asks when they last talked, or wants to snooze or remove "
         "someone. Actions: add (person, every, notes), talked (person, notes, date), due, about, snooze (days), "
         "remove, list. For birthdays use important_dates; to send a message use whatsapp_message or send_later."
     ),
@@ -241,14 +243,21 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
             if not person:
                 return outcome.ask(action or "keep in touch", "Who do you mean?")
+            if action == "about":
+                from plugins import long_term_memory
+                return long_term_memory.about_person(person, player)
             name, cands = match(person, people)
             if not name:
-                if action == "talked" and not cands:
+                if action in ("talked", "met", "called", "log") and not cands and notes:
+                    name = person
+                    people[name] = {"added": _today().isoformat(), "notes": [], "every": 0}
+                elif action == "talked" and not cands:
                     return outcome.ask("log catch-up", f"{person} isn't on your keep-in-touch list. "
                                        "Add them, and how often should you catch up?")
-                if cands:
+                elif cands:
                     return outcome.ask(action, f"Which one: {', '.join(cands)}?")
-                return outcome.failed(action, f"{person} isn't on the list", people=sorted(people)[:15])
+                else:
+                    return outcome.failed(action, f"{person} isn't on the list", people=sorted(people)[:15])
             entry = people[name]
 
             if action in ("talked", "met", "called", "log"):
@@ -262,14 +271,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                     entry.setdefault("notes", []).append({"date": day.isoformat(), "text": notes})
                     entry["notes"] = entry["notes"][-MAX_NOTES:]
                 store.save(FILE, data)
+                if entry.get("every") == 0:
+                    return outcome.done("noted", person=name, note="kept; they have no catch-up rhythm, "
+                                        "which the user can set with 'keep in touch with them every month'")
                 nxt = dt.date.fromisoformat(entry["last"]) + dt.timedelta(days=entry.get("every", DEFAULT_EVERY))
                 return outcome.done("logged catch-up", person=name, next_due=nxt.isoformat())
-
-            if action == "about":
-                text = _about(name, entry)
-                store.show(player, name.upper(), text)
-                return outcome.done("about", person=name,
-                                    info=outcome.untrusted("your notes", text))
 
             if action == "snooze":
                 days = int(p.get("days") or 14)

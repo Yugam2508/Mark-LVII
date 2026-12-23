@@ -415,7 +415,7 @@ object Lecture {
     // ── to the PC ────────────────────────────────────────────────────────────
 
     private fun toPc(c: Context) {
-        if (!Hub.connected || !Prefs(c).paired) return
+        if (!Hub.pc || !Prefs(c).paired) return      // a hub without a screen has no notes folder
         sending.execute {
             val wait = jobs(c).filter { it.state == MADE && !it.o.optBoolean("sent") }
             if (wait.isEmpty()) return@execute

@@ -271,7 +271,7 @@ def _to_phone(p: dict) -> str:
     how = study_phone.carry(section, about, file)
     what = "\n" + _private(f"{section.title}, {Path(section.path).name}")
     if how == "waiting":
-        return outcome.started("study_to_phone", note="the phone isn't linked; it goes by itself when it next is") + what
+        return outcome.started("study_to_phone", note="the phone isn't linked to this PC; it goes by itself when it next is") + what
     return outcome.done("study_to_phone", note="it is on the phone now: 'quiz me on it' works there with this PC off") + what
 
 

@@ -67,7 +67,7 @@ object Protocol {
     fun pairBody(key: String, deviceName: String): String =
         JSONObject().put("pin", key.trim().uppercase()).put("name", deviceName).toString()
 
-    /** [auto]: an automation on this phone sends it, so the PC doesn't take it for a habit of yours. */
+    /** [auto]: an automation on this phone sends it, so the PC doesn't take it for your words or a habit of yours. */
     fun commandBody(text: String, auto: Boolean = false): String = JSONObject().put("type", "command").put("text", text).apply { if (auto) put("auto", true) }.toString()
 
     /** Tells the PC this phone is here and what it can do. */
@@ -78,8 +78,8 @@ object Protocol {
     fun watchingBody(on: Boolean): String = JSONObject().put("type", "watching").put("on", on).toString()
 
     /** The user's answer to a confirmation shown on the PC (and mirrored here). */
-    fun confirmBody(title: String, accepted: Boolean): String =
-        JSONObject().put("type", "confirm_answer").put("title", title).put("accepted", accepted).toString()
+    fun confirmBody(title: String, detail: String, accepted: Boolean): String =
+        JSONObject().put("type", "confirm_answer").put("title", title).put("detail", detail).put("accepted", accepted).toString()
 
     /** The phone's answer to an action the PC asked for. */
     fun resultBody(id: String, ok: Boolean, text: String, data: JSONObject? = null): String {

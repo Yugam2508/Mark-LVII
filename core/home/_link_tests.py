@@ -123,7 +123,8 @@ class _Dash:
     """The part of the dashboard the tools use, with a pretend phone that writes down what it is asked."""
 
     def __init__(self, log: Path, phone: bool):
-        self.log, self._phones = log, {1: {"name": "OnePlus"}} if phone else {}
+        self.log, self._phones = log, {1: {"name": "OnePlus", "abilities": ["ir_info", "ir_send", "ringer", "text", "take_over"]}} \
+            if phone else {}
 
     def phone_info(self):
         return next(iter(self._phones.values()), None)
@@ -296,10 +297,10 @@ def laptop_main(port: int) -> None:
     except link.Unavailable:
         check("other tools are refused", True)
     try:
-        link.ask("phone", action="text", args={"message": "hi"}, wait=5)
-        check("messages are refused", False)
+        link.ask("phone", action="take_over", args={}, wait=5)
+        check("moving a conversation is refused", False)
     except link.Unavailable:
-        check("messages are refused", True)
+        check("moving a conversation is refused", True)
     n = len(sent())
     url = f"http://127.0.0.1:{port}"
     body = link.seal("ask", {"op": "tool", "tool": "ir_remote", "args": {"action": "press", "device": "tv", "button": "power"},

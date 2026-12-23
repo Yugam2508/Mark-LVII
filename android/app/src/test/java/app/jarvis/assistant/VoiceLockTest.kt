@@ -25,6 +25,9 @@ class VoiceLockTest {
         assertTrue(LockRules.harmlessTool("world_clock", JSONObject().put("action", "time").put("place", "Tokyo")))
         assertFalse("changes a setting", LockRules.harmlessTool("world_clock", JSONObject().put("action", "home").put("place", "Tokyo")))
         assertFalse(LockRules.harmlessTool("something_new", none))
+        fun go(a: String) = LockRules.harmlessTool("on_the_move", JSONObject().put("action", a))
+        assertTrue(go("stop")); listOf("start", "read", "leave", "status").forEach { assertFalse(it, go(it)) }
+        assertTrue(LockRules.harmlessTool("note", JSONObject().put("action", "add"))); assertFalse(LockRules.harmlessTool("note", JSONObject().put("action", "read")))
     }
 
     /** The numbers are from kaldi-native-fbank, which made the model's training features. */

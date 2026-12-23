@@ -76,7 +76,7 @@ import time
 from pathlib import Path
 
 from core import outcome, vault
-from memory import config_manager, facts, memory_manager
+from memory import config_manager, facts, memory_manager, people
 from memory.config_manager import BASE_DIR, CONFIG_DIR, get_plugin_setting
 
 NAMESPACE = "device_sync"
@@ -267,7 +267,12 @@ def merge(base: dict, ours: dict, theirs: dict) -> tuple[dict, int, int]:
     # its history, and a fact deleted there isn't revived by having been said again here.
     for k in set(b) | (set(o) & set(t)):
         bv, ov, tv = b.get(k), o.get(k), t.get(k)
-        if k[0] not in facts.CATEGORIES or ov == tv or ov == bv or tv == bv:
+        if k[0] not in (*facts.CATEGORIES, people.CATEGORY) or ov == tv or ov == bv or tv == bv:
+            continue
+        if k[0] == people.CATEGORY:                # taken out on one side: gone, whatever the other did
+            flat.pop(k, None)
+            if ov is not None and tv is not None:
+                flat[k] = people.merge_entries(bv, ov, tv)
             continue
         if ov is None or tv is None:
             if facts.value_of(ov or tv) == facts.value_of(bv):
@@ -739,6 +744,9 @@ def _merge_round(folder: Path, repo, mended: list[str]) -> tuple[int, int, str]:
         ours_mem = memory_manager.load_memory()
     except OSError as e:
         raise RuntimeError(f"{e}; trying again in a minute.")
+    if not seal:                                   # who is who in the user's life never leaves in readable form
+        ours_mem.pop(people.CATEGORY, None)
+        base = {**base, "memory": {k: v for k, v in base["memory"].items() if k != people.CATEGORY}} if base.get("memory") else base
     ours_cfg = config_manager.load_api_keys()
     if not ours_cfg and config_manager.CONFIG_FILE.exists():
         raise RuntimeError("This computer's settings can't be read right now; trying again in a minute.")
@@ -832,9 +840,10 @@ def _merge_round(folder: Path, repo, mended: list[str]) -> tuple[int, int, str]:
     # (each under its own lock: a fact saved between our read and our write must survive)
     with memory_manager._rmw_lock:
         now_mem = memory_manager.load_memory()
+        stays = {} if seal else {k: now_mem.pop(k) for k in [people.CATEGORY] if k in now_mem}
         final_mem = mem if now_mem == ours_mem else merge(ours_mem, now_mem, mem)[0]
         if final_mem != now_mem:
-            memory_manager.save_memory(copy.deepcopy(final_mem))
+            memory_manager.save_memory(copy.deepcopy({**final_mem, **stays}))
         memory_manager.recovery_done()
     with config_manager._lock:
         now_set, now_sec = _classify_for(config_manager._read_for_write(), seal)
