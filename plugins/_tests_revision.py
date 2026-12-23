@@ -98,7 +98,8 @@ def event(i, a, b, title="Lecture"):
 
 
 def yes():
-    return confirm._pending.run()
+    card, confirm._pending = confirm._pending, None
+    return card.run()
 
 
 def fresh():

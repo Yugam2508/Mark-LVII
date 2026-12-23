@@ -196,7 +196,8 @@ def test_plan():
     check("one card first", "[CONFIRMATION_PENDING]" in r and "Lenses" in r and "Diffraction" in r, r)
     check("the other book isn't in it", "Cells" not in r)
     check("nothing booked before the yes", len(google.store) == 1 and rv.current() is None)
-    confirm._pending.run()
+    card, confirm._pending = confirm._pending, None
+    card.run()
     mine = [e for e in google.store.values() if e["summary"].startswith("Revise")]
     check("booked after it", len(mine) >= 4, len(mine))
     check("weak topics come twice", any(s["kind"] == "again" for s in rv.current()["sessions"]))
