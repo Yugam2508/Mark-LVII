@@ -12,6 +12,7 @@
   On a PC that already has JARVIS it updates the code and the packages, however old they are,
   and syncs. An install made without .venv keeps the Python it has. Settings, keys and memory
   are files git does not track, so they stay. Code you changed yourself is set aside, not lost.
+  If the new version can't be installed or doesn't start, the old one is put back as it was.
 
   From a downloaded copy it takes options:
       powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Dir D:\Jarvis
@@ -130,6 +131,44 @@ function Find-Tailscale {
     return [bool]($env:ProgramFiles -and (Test-Path "$env:ProgramFiles\Tailscale\tailscale.exe"))
 }
 
+# What an update has done so far, so that Undo-Update can take it back.
+$undo = @{ Head = $null; Branch = $null; Stashed = $false; Aside = $null; Python = $null; State = $false }
+
+function Undo-Update {
+    if (-not $undo.Head) { return }
+    $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    try {
+        Say "Putting the version from before back"
+        $new = Quiet "git" @("-C", $Dir, "rev-parse", "HEAD")
+        if ($undo.Branch -eq $Branch) { git -C $Dir reset --quiet --keep $undo.Head | Out-Host }
+        elseif ($undo.Branch) { git -C $Dir checkout --quiet $undo.Branch | Out-Host }
+        else { git -C $Dir checkout --quiet --detach $undo.Head | Out-Host }
+        if ((Quiet "git" @("-C", $Dir, "rev-parse", "HEAD")) -ne $undo.Head) {
+            Note "That did not work (see git's message above). The version from before is commit $($undo.Head)."
+            return
+        }
+        if ($undo.Aside -and (Test-Path $undo.Aside)) {
+            Get-ChildItem $undo.Aside -Recurse -File -Force | ForEach-Object {
+                $to = Join-Path $Dir $_.FullName.Substring($undo.Aside.Length + 1)
+                New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+                Move-Item -LiteralPath $_.FullName -Destination $to -Force
+            }
+            Remove-Item $undo.Aside -Recurse -Force
+        }
+        if ($undo.Stashed) {
+            git -C $Dir stash pop --quiet | Out-Host
+            if ($LASTEXITCODE -ne 0) { Note "Your own changes are still kept: git -C `"$Dir`" stash pop" }
+        }
+        if ($undo.Python -and $new -ne $undo.Head -and
+            @(git -C $Dir diff --name-only $undo.Head $new -- requirements.txt).Count) {
+            Note "Putting its packages back too (a minute or two)"
+            & $undo.Python -m pip install --quiet --disable-pip-version-check -r (Join-Path $Dir "requirements.txt") | Out-Host
+        }
+        if ($undo.State) { Remove-Item (Join-Path $Dir "config/update_state.json") -Force -ErrorAction SilentlyContinue }
+        Note "JARVIS is back on Mark number $(Get-Mark), as it was before."
+    } finally { $ErrorActionPreference = $old }
+}
+
 # == 1. What is here, and the questions =======================================
 $update = Test-Path (Join-Path $Dir ".git")
 if (-not $update -and (Test-Path $Dir) -and @(Get-ChildItem $Dir -Force).Count) {
@@ -175,6 +214,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     }
 }
 $before = $null
+try {
 if ($update) {
     $origin = Quiet "git" @("-C", $Dir, "remote", "get-url", "origin")
     $same = { param($u) ("$u" -replace '\.git/?$', '' -replace '/+$', '').ToLower() }
@@ -185,6 +225,17 @@ if ($update) {
     if ($LASTEXITCODE -ne 0) { Fail "Could not reach GitHub. Check the internet connection and run this again." }
     $before = Quiet "git" @("-C", $Dir, "rev-parse", "HEAD")
     $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    $undo.Branch = Quiet "git" @("-C", $Dir, "branch", "--show-current")
+    $undo.Head = $before
+
+    # A spare copy of settings and memory, in config\ where git never looks. The newest one is enough.
+    if ($before -ne (Quiet "git" @("-C", $Dir, "rev-parse", "origin/$Branch"))) {
+        $spare = Join-Path $Dir "config/before-update"
+        New-Item -ItemType Directory -Force $spare | Out-Null
+        foreach ($f in @("config/*.json", "memory/*.json")) {
+            Copy-Item (Join-Path $Dir $f) $spare -Force -ErrorAction SilentlyContinue
+        }
+    }
 
     # Changes to Jarvis's own code files. Settings, keys and memory are not among them.
     $changed = @(git -C $Dir status --porcelain --untracked-files=no)
@@ -196,9 +247,22 @@ if ($update) {
         }
         git -C $Dir -c user.name=Jarvis -c user.email=jarvis@localhost stash push --quiet -m "before the update of $stamp" | Out-Host
         if ($LASTEXITCODE -ne 0) { Fail "Could not set the changes aside (see git's message above)." }
+        $undo.Stashed = $true
         Note "Kept. To see them again: git -C `"$Dir`" stash show -p"
     }
-    if ((Quiet "git" @("-C", $Dir, "branch", "--show-current")) -ne $Branch) {
+    # Files of yours that the new version brings a file of its own for. Git would refuse to update
+    # over them, or silently replace the ones it was told to ignore.
+    $aside = Join-Path $Dir "config/set-aside-$stamp"
+    foreach ($f in @(git -C $Dir -c core.quotepath=off diff --name-only --no-renames --diff-filter=A HEAD "origin/$Branch")) {
+        $from = Join-Path $Dir $f
+        if (-not (Test-Path -LiteralPath $from -PathType Leaf)) { continue }
+        $to = Join-Path $aside $f
+        New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+        $undo.Aside = (Get-Item $aside).FullName
+        Move-Item -LiteralPath $from -Destination $to
+        Note "The new version has its own $f. Yours is kept in $aside"
+    }
+    if ($undo.Branch -ne $Branch) {
         git -C $Dir checkout --quiet $Branch | Out-Host
         if ($LASTEXITCODE -ne 0) { Fail "Could not switch the Jarvis folder to $Branch (see git's message above)." }
     }
@@ -241,6 +305,7 @@ if (-not $python) {
     if ($LASTEXITCODE -ne 0) { Fail "Could not create the Python environment in $Dir\.venv." }
     $python = Join-Path $Dir ".venv\Scripts\python.exe"
 }
+$undo.Python = $python
 Say "Installing packages with $python (a few minutes the first time)"
 Push-Location $Dir
 try {
@@ -249,9 +314,16 @@ try {
         # The same safety net as an update from inside Jarvis: if the new version won't start,
         # the old one is put back.
         & $python -c "import sys; from core import update_guard; update_guard.begin(sys.argv[1])" $before | Out-Host
+        $undo.State = $true
     }
     & $python setup.py | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "The packages are not all installed; the reason is just above." }
+    if ($undo.State) {
+        Say "Trying the new version"
+        & $python -m core.start_check | Out-Host
+        if ($LASTEXITCODE -ne 0) { Fail "The new version doesn't start on this PC; the reason is just above. Please report it." }
+    }
+    $undo.Head = $null          # it works: from here on nothing takes the update back
 
     # == 4. Shortcut ==========================================================
     $pythonw = Join-Path (Split-Path $python) "pythonw.exe"
@@ -284,6 +356,10 @@ try {
     }
 } finally {
     Pop-Location
+}
+} catch {
+    Undo-Update
+    throw
 }
 if ($Hub) {
     powershell -NoProfile -ExecutionPolicy Bypass -File "$Dir\hub-setup.ps1"
