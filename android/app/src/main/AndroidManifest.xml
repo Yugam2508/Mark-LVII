@@ -214,6 +214,19 @@
             android:launchMode="singleTask"
             android:theme="@style/Theme.Jarvis" />
 
+        <!-- On the move: a clock, where to be next, and very large buttons -->
+        <activity
+            android:name=".GoActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|fontScale|density|uiMode"
+            android:label="On the move"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Jarvis" />
+        <receiver
+            android:name=".GoReceiver"
+            android:exported="false" />
+
         <!-- What Jarvis remembers: search it, correct it, forget it -->
         <activity
             android:name=".MemoryPage"

@@ -156,6 +156,29 @@ def _shopping(m, now):
         Quick("shopping_list", {"action": "add", "items": items}, f"Added {items}.")
 
 
+_CLEAR_DAY = (r"(?:(?:i'?m|i am) (?:sick|ill|not feeling well|unwell)(?: today)?,? (?:so )?(?:please )?)?"
+              r"clear (?:my|the) (?P<part>morning|afternoon|evening|day)(?: (?P<day>today|tomorrow))?")
+_ON_A_CALL = (r"(?:i'?m|i am) (?P<why>on a call|on the phone|in a meeting)(?: now| right now)?"
+              rf"(?:[,.]? (?:so )?(?:please )?give me (?:some|a few|{ob._N}) (?:minutes?|mins?))?")
+
+
+def _clear_day(m, now):
+    args = {"action": "change", "range": (m["day"] or "today").lower()}
+    args.update({"morning": {"until_time": "12:00"}, "afternoon": {"from_time": "12:00"},
+                 "evening": {"from_time": "18:00"}}.get(m["part"].lower(), {}))
+    return Quick("calendar_control", args)
+
+
+def _on_a_call(m, now):
+    args = {"action": "pause", "reason": m["why"].lower()}
+    if m["n"]:
+        n = ob.number(m["n"])
+        if not n or not 1 <= n <= 480:
+            return None
+        args["minutes"] = int(n)
+    return Quick("conversation", args, "I'll be quiet.")
+
+
 def _answer(fn: Callable) -> Callable:
     """A sentence, or a sum the calculator tool answers."""
     def go(m, now):
@@ -215,6 +238,9 @@ _RULES: list[tuple[str, Callable]] = [
     # the whole request is goodnight: the user's own routine, whatever is in it (core/closing.py). Not by
     # the voice rule: it may lock or switch off the PC, and the room may hear "goodnight" meant for someone else.
     (GOODNIGHT, lambda m, now: Quick("home_routines", {"action": "run", "name": "goodnight"})),
+    # Two that the small offline model gets wrong. The calendar shows what it would move and asks first.
+    (_CLEAR_DAY, _clear_day),
+    (_ON_A_CALL, _on_a_call),
     # Jarvis itself
     (r"(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)",
      lambda m, now: Quick("self_check", {"action": "start"}, "Checking myself. You'll hear a short sound.")),

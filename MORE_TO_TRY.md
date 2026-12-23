@@ -102,8 +102,15 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Leaving work with the phone in a pocket: how many minutes later does the reminder come, with and without Wi-Fi at work?
 - [ ] Two texts in one request ("text Asha and Ben that I'm late"), answered from the lock screen: the second question comes up after the first.
 - [ ] A time or place trigger that sends a text, going off while Jarvis is asking you something: yours is asked first, and a "yes" never sends the trigger's.
+- [ ] The same with your PC linked, sitting at the PC: the trigger's question comes up after yours and only a press answers it.
 - [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
       `memory/places.json` is empty on both PCs after a sync.
+- [ ] On the move, with headphones and the PC off: "I'm going for a walk" opens four big buttons. A WhatsApp message is read out over
+      quieter music, "what did they say?" repeats it, "reply that I'm on my way" asks and sends after a yes, "take a note: …" keeps it.
+      On the loudspeaker only the sender's name is said. During a phone or WhatsApp call it stays quiet until the call ends.
+      An event with an address in the next four hours: "when should I leave?", and it speaks up ten minutes before. Taking the
+      headphones out ends it after a minute.
+- [ ] Off Wi-Fi, connect headphones or the car: one quiet offer, no sound. "Always with …" starts it by itself next time.
 - [ ] A goodnight routine three minutes ahead, every PC off and the phone locked: it runs on the phone at that minute.
 - [ ] Start the PC afterwards: its history shows the routine, and nothing runs a second time.
 - [ ] The same with the PC on: the phone does nothing.
@@ -189,6 +196,9 @@ Tried on a Linux test machine and with emulated ARM only. HUB.md has the one lin
 - [ ] Pull the Pi's plug and put it back. The home page is there within about two minutes with nobody touching it, and shows the right time.
 - [ ] The same with the router unplugged for five minutes: a routine doesn't run at a wrong time.
 - [ ] After a week: the home page has no note about too little power, and the card or SSD has space left.
+- [ ] With the phone linked to the hub, say "read my texts" on the laptop, then "text <name> that I'm testing": it asks on the laptop, and one text goes out.
+- [ ] Say "send this file to my phone" on the laptop, and "send me my last photo". Both arrive; the photo comes to the laptop.
+- [ ] Share a web page from the phone to Jarvis with every PC off. It opens on the PC you turn on first (Raspberry Pi as the hub).
 - [ ] Say "this PC is my hub" on the desktop: everything is back there, and the phone follows.
 
 ## The MEMORY panel
@@ -212,6 +222,18 @@ Tried on a Linux test machine and with emulated ARM only. HUB.md has the one lin
   Bring Jarvis over. On the phone: PROTOCOLS > Phone brain. Do this before scrub-history, so nothing left on the branch opens with the old one.
 - [ ] `python jarvis_sync.py scrub-history` prints two files it kept and checked before it asks, and a request for GitHub Support at the end.
   `python jarvis_sync.py open-backup <history file> <new folder>` opens the old history.
+
+## The people in your life
+
+Checked with made-up people only. Never with your own lists, a real Gemini key or OneDrive.
+
+- [ ] After the update, with the sync passphrase set: "what did I promise people?" and "whose birthday is next?" still know everything, and the files
+  Promises, Important Dates, Keep In Touch and Lent and Owed are gone from `JARVIS Life` in OneDrive (they are in the encrypted memory now).
+- [ ] "Tell me about <someone> before I see them": how you know them, what was last talked about, what is open between you. Is it short enough to listen to?
+- [ ] "Priya wants a film camera, remember that for a present", then "gift ideas for Priya". "I gave Priya the camera": it isn't suggested again.
+- [ ] "Keep in touch with <a friend> every two weeks". Later say in passing "I called <them> yesterday"; after that conversation, "when did I last talk to <them>?"
+- [ ] "Forget everything about <a made-up person>" lists promises, dates and meeting notes too, and after your yes nothing about them comes back.
+- [ ] Ask about someone on a locked phone: only "Unlock your phone first."
 
 ## World clock and home time while travelling
 

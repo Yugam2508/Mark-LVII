@@ -379,11 +379,18 @@ def _names_for(people: list[dict]) -> list[str]:
 
 
 def _people_facts(people: list[dict]) -> list[str]:
-    """Lines from important_dates and the life profile that mention these people."""
+    """What is open between you, birthdays, and what the life profile says about these people."""
     names = _names_for(people)
     if not names:
         return []
     out: list[str] = []
+    try:
+        from memory import people as known
+        for p in people[:3]:
+            if p.get("name"):
+                out += known.in_brief(p["name"])
+    except Exception as e:
+        print(f"[meeting_brief] people skipped: {e}")
     try:
         from plugins import _life_store as store
         from plugins import important_dates as idates
@@ -407,11 +414,11 @@ def _people_facts(people: list[dict]) -> list[str]:
                                  if re.search(rf"\b{re.escape(n)}\b", ln, re.I)), "")
                     out.append(f"{area}: {line[:160]}" if line else lp.summary(area)[:180])
                     break
-            if len(out) >= 6:
+            if len(out) >= 8:
                 break
     except Exception as e:
         print(f"[meeting_brief] life_profile skipped: {e}")
-    return out[:6]
+    return out[:8]
 
 
 SOURCES = (("emails", _recent_email), ("notes", None), ("people", _people_facts))
