@@ -135,8 +135,12 @@ What to know:
   or screen, other actions wait too until you speak or type again.
 - **Your day** (Mark CVII): "what's on tomorrow?", "put lunch with Sam on Friday at 1", "will it rain?", "show me my day". The calendar is
   the one already on the phone (allow *Calendar* in PROTOCOLS); the weather is from Open-Meteo, for a position rounded to about a kilometre.
-- **Reminders** for any date, once or repeating, or "when I get home" once you have said "remember this place as home" there. They are
-  notifications (allow *Notifications*). Reminders set on the PC show here too.
+- **Reminders** for any date, once or repeating. They are notifications (allow *Notifications*). Reminders set on the PC show here too.
+- **Reminders at a place**: "remind me to buy milk when I leave work", "when I get home, tell me to call Mum", "every time I leave
+  the house…", or just "when I leave" for where you are now. Say "this is home" or "this is work" once when you are there; a reminder
+  asked for earlier waits for that. The first one asks for the location, *all the time*. Android's own geofencing does the watching,
+  so it costs little battery, and it can be a few minutes late. Places stay on this phone: not in Jarvis's memory, on the PC or in
+  the sync. The rules are in `Places.kt`.
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.

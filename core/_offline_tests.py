@@ -31,6 +31,10 @@ def commands() -> None:
     cs = "computer_settings"
     wanted = {
         "Hey Jarvis, set the volume to 30%.": (cs, {"action": "volume_set", "value": "30"}),
+        "what do my notes say about the lock-in amplifier?": (
+            "knowledge_base", {"action": "ask", "question": "the lock-in amplifier"}),
+        "what does my lease say about pets": ("knowledge_base", {"action": "ask", "question": "pets", "file": "lease"}),
+        "search my documents for the warranty": ("knowledge_base", {"action": "ask", "question": "the warranty"}),
         "volume max": (cs, {"action": "volume_set", "value": "100"}),
         "turn the volume up": (cs, {"action": "volume_up", "value": "10"}),
         "turn down the brightness by twenty": (cs, {"action": "brightness_down", "value": "20"}),

@@ -52,6 +52,13 @@ PLUGIN_SETTINGS = {
 }
 
 
+def _finder_missing() -> bool:
+    """Ollama is running and has no model that searches files and memories by meaning, nor has Python."""
+    from core import local_setup
+    return (find_spec("fastembed") is None and local_setup.running()
+            and not any("embed" in str(m.get("name")) for m in local_setup.installed_models()))
+
+
 def missing(plan) -> list[str]:
     """What would make an outage less limiting, as things the user can do."""
     out = []
@@ -61,6 +68,8 @@ def missing(plan) -> list[str]:
         out.append(f"to hold a real conversation offline: say 'get ready to work offline' to install {best.model} "
                    f"({best.download_gb:g} GB; it {best.why})" if best else
                    "a real conversation offline needs more memory than this PC has, so basic commands only")
+    if _finder_missing():
+        out.append("to find things in your files by meaning, not only by word: say 'get ready to work offline'")
     if plan.stt is None:
         out.append("to be heard offline: "
                    + ("say 'get ready to work offline' to download speech recognition"
@@ -116,7 +125,7 @@ def _get_whisper() -> tuple[bool, str]:
         return False, f"the speech recognition download failed: {str(e)[:150]}"
 
 
-def _work(player, whisper: bool, model: bool) -> None:
+def _work(player, whisper: bool, model: bool, finder: bool = False) -> None:
     """The downloads, one after the other, then one message about how it went."""
     from core import addons
     results = []
@@ -124,7 +133,7 @@ def _work(player, whisper: bool, model: bool) -> None:
         if whisper:
             _show(player, "OFFLINE", "Downloading speech recognition, about 500 MB")
             results.append(_get_whisper())
-        if model:
+        if model or finder:
             from core import local_setup
             last = [0.0, ""]
 
@@ -133,7 +142,12 @@ def _work(player, whisper: bool, model: bool) -> None:
                 if step != last[1] or time.monotonic() - last[0] > 5:      # a card, not a flicker
                     last[:] = [time.monotonic(), step]
                     _show(player, "LOCAL MODEL", text)
-            results.append(local_setup.set_up(progress))
+            if model:
+                results.append(local_setup.set_up(progress))
+            if local_setup.running():
+                problem = local_setup.get_embedder(progress)
+                results.append((not problem, f"the search model did not download: {problem}" if problem else
+                                "your files and memories can be searched by meaning, also offline"))
     except Exception as e:
         results.append((False, f"getting ready stopped: {str(e)[:150]}"))
     finally:
@@ -144,9 +158,9 @@ def _work(player, whisper: bool, model: bool) -> None:
                   kind="info" if all(ok for ok, _t in results) else "warning", asked=True)
 
 
-def _begin(player, whisper: bool, model: bool) -> None:
+def _begin(player, whisper: bool, model: bool, finder: bool = False) -> None:
     _busy.set()
-    threading.Thread(target=_work, args=(player, whisper, model), daemon=True, name="offline-prepare").start()
+    threading.Thread(target=_work, args=(player, whisper, model, finder), daemon=True, name="offline-prepare").start()
 
 
 def _prepare(player) -> str:
@@ -157,17 +171,20 @@ def _prepare(player) -> str:
     can_hear = find_spec("faster_whisper") is not None
     whisper = plan.stt is None and can_hear
     best = None if plan.has_model else local_setup.choose(local_setup.hardware())
-    if not whisper and best is None:
+    finder = _finder_missing()
+    if not whisper and best is None and not finder:
         return outcome.done("offline_prepare", thinking=plan.llm_label, hearing=plan.stt_label or "typing only",
                             note="nothing left to download", missing=" | ".join(missing(plan)) or "nothing")
     if offline.is_down():
         return outcome.failed("offline_prepare", "there is no internet to download it with")
     if best is None:
-        _begin(player, whisper, False)
-        return outcome.started("offline_prepare", downloading=f"Whisper {WHISPER_MODEL}, about 500 MB")
+        _begin(player, whisper, False, finder)
+        return outcome.started("offline_prepare", downloading=" and ".join(
+            ([f"Whisper {WHISPER_MODEL}, about 500 MB"] if whisper else [])
+            + ([f"the model that searches files by meaning, {local_setup.EMBEDDER_GB:g} GB"] if finder else [])))
     # Several GB and a new program: the person says yes on the screen, not the model.
     parts = ([] if local_setup.ollama_path() or local_setup.running() else ["the Ollama app (about 1 GB)"]) \
-        + [f"{best.model}, {best.download_gb:g} GB"] + (["speech recognition, 0.5 GB"] if whisper else [])
+        + [f"{best.model}, {best.download_gb:g} GB", f"a small one to search files, {local_setup.EMBEDDER_GB:g} GB"] + (["speech recognition, 0.5 GB"] if whisper else [])
 
     def go() -> str:
         if _busy.is_set():

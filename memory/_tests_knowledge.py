@@ -207,6 +207,7 @@ def test_plugin_actions():
 
 
 def test_knowledge_base_hybrid_search():
+    from memory import documents
     from plugins import knowledge_base as kb
     folder = TMP / "kb"
     folder.mkdir(exist_ok=True)
@@ -214,7 +215,7 @@ def test_knowledge_base_hybrid_search():
                                        "Kinetic energy is one half m v squared.", encoding="utf-8")
     (folder / "cooking.md").write_text("Pasta needs salted boiling water for ten minutes.", encoding="utf-8")
     kb._folder = lambda: folder
-    kb.INDEX_FILE = TMP / "kb_index.json"
+    documents.DB_FILE = TMP / "documents.db"
     kb.build_index()
     hits = kb.search("momentum conserved collisions")
     assert hits and hits[0][1] == "physics.md"

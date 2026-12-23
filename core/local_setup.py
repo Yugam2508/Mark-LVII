@@ -64,6 +64,7 @@ _ON_GPU = (
 _ON_CPU = (
     (7.5, "qwen3.5:2b", 2.7, 8192),
 )
+EMBEDDER_GB = 0.34       # memory/semantic.OLLAMA_MODEL
 
 
 # ── what this PC has ──────────────────────────────────────────────────────────
@@ -343,6 +344,18 @@ def try_out(llm) -> tuple[bool, float]:
         return False, took
     name, args, problem = repair(calls[0].name, calls[0].args, {d["name"]: d for d in _TRIAL_TOOLS})
     return (name == "set_volume" and args.get("percent") == 30 and not problem), took
+
+
+def get_embedder(progress: Callable[[str], None] = lambda _t: None) -> str:
+    """The small model that finds files and memories by meaning (memory/semantic.py). '' when it is there."""
+    from memory import semantic
+    if any("embeddinggemma" in str(m.get("name")) for m in installed_models()):
+        return ""
+    progress(f"Downloading the search model, {EMBEDDER_GB:g} GB")
+    problem = pull(semantic.OLLAMA_MODEL, lambda p: progress(f"Downloading the search model, {EMBEDDER_GB:g} GB: {p}%"))
+    if not problem:
+        semantic.retry()
+    return problem
 
 
 def set_up(progress: Callable[[str], None] = lambda _t: None) -> tuple[bool, str]:
