@@ -14,6 +14,8 @@ the room — is a way to reach it. Not an operating system per device.
 | Local-model engine | `providers/` already speaks OpenAI-style servers (Ollama, LM Studio) |
 | `core/cloud.py` | a *Linux server* body (systemd install, Telegram, jobs). **Not** connected to this fork's desktop app and not Windows-ready: a starting point, not a hub |
 
+Since then the PC became a hub (Mark XCI) and the hub runs on a Raspberry Pi too: see below.
+
 So today there are several Jarvises that share notes. The hub makes them one.
 
 ## Decisions (made)
@@ -61,6 +63,48 @@ The laptop says so when the hub hasn't answered for a quarter of an hour. Hubs s
 
 Settings that stay on each PC: hub mode, its name, remote-command permissions, the default mode, audio devices
 (`PER_MACHINE` in `plugins/device_sync.py`). Everything else follows you.
+
+## The Raspberry Pi as the hub
+One line on the Pi, as your normal user (Raspberry Pi OS Lite, 64-bit, Debian 12 or newer; any small Debian or Ubuntu
+computer works the same):
+
+```
+curl -fsSL https://raw.githubusercontent.com/Yugam2508/Mark-LVII/main/hub-setup.sh | bash
+```
+
+It asks for a GitHub sign-in (a code you type in any browser), your sync passphrase, whether to install Tailscale and
+whether to take the home over. After that nothing on it needs a screen, a keyboard or a sign-in. `--undo` takes it off.
+
+**What it does there:** the home page, routines (timed, by presence, by name), AC plans and timers, remotes, Home
+Assistant, reminders set on your PCs (passed on to the phone), device sync, and looking after itself.
+
+**What it doesn't do** (the home page says so too): talk, touch a PC, read email or calendars, watch prices. Your PCs
+and the phone keep doing those. A timed routine leaves out steps such as "lock the PC". The AC still goes out through
+the phone. While the phone is linked to the Pi, a PC can't read its messages, call with it or swap files with it.
+The phone answers by itself then, so it needs its Gemini key (PROTOCOLS, Phone brain).
+
+**Moving the home.** On the Pi: `.venv/bin/python -m core.box take-over`. To move it back, say "this PC is my hub" on
+the PC. The old hub stops first, packs its routines, timers, plans, reminders and linked phones, and only then answers
+(`core/home/move.py`). If the answer gets lost, ask again: it gives the same parcel. Linked phones hear the new address
+and follow without pairing. If the old hub is off, `take-over --anyway` starts without it; when it comes back it sees
+that another computer was made the hub after it, stops, and hands over what it still had. For the few minutes until that
+news has come through device sync, a routine timed just then could run its PC steps on both.
+
+| Part | Where |
+|---|---|
+| The program | `core/box.py`: `run`, `join`, `take-over`, `pair`, `check`, `status` |
+| Its packages | `requirements-hub.txt` (no Qt, no audio, no Windows) |
+| Starts at boot, restarts when it stops or hangs for 3 minutes | systemd service `jarvis-hub` |
+| Updates | at 04:00 by itself; if the new version doesn't load, it goes back to the old one (`box.auto_update`) |
+| The clock | a Pi has no clock battery, so after a power cut nothing timed starts until the internet has set it (3 minutes at most) |
+| What's missing | `core/hub_check.py`: start at boot, clock, power supply, disk, Tailscale, GitHub |
+
+The GitHub sign-in on the Pi can write to your repositories. To take that away: github.com, Settings, Applications,
+GitHub CLI, Revoke. Without it the Pi still reads what your PCs sync, but they don't hear about changes made on it.
+
+**Tried here:** the installer and service on Ubuntu 24.04 with systemd (kill, freeze, power cut, broken update), the program
+and the move on ARM through emulation (Debian, Python 3.13) and on Python 3.11. **Only a real Pi can show** the list in
+MORE_TO_TRY.md, "The hub on a Raspberry Pi".
 
 ## The architecture
 ```

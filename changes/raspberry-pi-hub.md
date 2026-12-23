@@ -1,0 +1,4 @@
+- The hub can run on a Raspberry Pi without a screen: home page, routines, AC plans, presence, reminders and sync. One line installs it, it starts at boot, restarts itself and updates itself at night
+- The home moves from one hub to another in one step ("this PC is my hub", or `take-over` on the Pi). The old hub stops first, so nothing runs twice, and linked phones follow without pairing again
+- The home page says plainly what a hub without a screen can't do. While the phone is linked to one, the phone answers by itself
+- Reminders set on any of your PCs also reach the phone through the hub, so they ring when that PC is off
