@@ -461,7 +461,9 @@ def main() -> None:
 
     import psutil                                # how busy the test machine is isn't part of the day
     psutil.cpu_percent = lambda interval=None, percpu=False: [5.0] * (psutil.cpu_count() or 1) if percpu else 5.0
-    from core import gitsync, hub_role, offline
+    from core import attention, gitsync, hub_role, offline, presence
+    # Whether somebody uses the test machine isn't either: nobody knows, as on Linux.
+    presence.idle_seconds, attention._idle = (lambda: 0.0), (lambda: 1e9)
     offline._behind_proxy = lambda: False       # world.py names a dead one, for what goes past Net
     git = gitsync._run
 
