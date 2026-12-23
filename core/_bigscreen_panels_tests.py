@@ -324,7 +324,7 @@ def test_plain_text():
                            ("music", {"title": markup})):
             said.clear()
             B._render(B._fit(B._build(kind, B._clean(kind, data), 1, 900), 900, 900), 1)
-            check(f"markup is shown as typed in {kind}", markup in said, said)
+            check(f"markup is shown as typed in {kind}", markup in " ".join(said), said)      # a wide font wraps it
     finally:
         B._Pen.line = real
     check("one line, no control or reordering characters", B._text("a\nb\x00\u202ec\u2028d") == "a b c d", repr(B._text("a\nb\x00\u202ec\u2028d")))

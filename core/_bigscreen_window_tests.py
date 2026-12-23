@@ -142,6 +142,19 @@ def test_talk_brings_a_panel():
 
 def test_words():
     b = _screen()
+    real, still = time.monotonic, time.monotonic()
+    time.monotonic = lambda: still          # Windows' clock can stand still between two of these
+    try:
+        _say_words(b)
+    finally:
+        time.monotonic = real
+    f = bs.px_font(29)
+    lines = b._tail("one two three " * 40 + "x" * 900 + " end", f, 400, 2)
+    assert len(lines) == 2 and lines[-1].endswith("end")
+    assert all(bs.QFontMetricsF(f).horizontalAdvance(x) <= 400 for x in lines)
+
+
+def _say_words(b):
     b.heard("you", "how hot")
     b.heard("you", "is it?")
     b.heard("ai", "It is 25")
@@ -149,10 +162,6 @@ def test_words():
     assert b._said == {"you": "how hot is it?", "ai": "It is 25 degrees."}, b._said
     b.heard("you", "thanks")
     assert b._said == {"you": "thanks", "ai": ""}, b._said      # a new question clears the last answer
-    f = bs.px_font(29)
-    lines = b._tail("one two three " * 40 + "x" * 900 + " end", f, 400, 2)
-    assert len(lines) == 2 and lines[-1].endswith("end")
-    assert all(bs.QFontMetricsF(f).horizontalAdvance(x) <= 400 for x in lines)
 
 
 def test_every_size_paints():

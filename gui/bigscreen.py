@@ -134,6 +134,7 @@ class BigScreen(QWidget):
         self._alert = ""
         self._said = {"you": "", "ai": ""}
         self._said_at = {"you": -1e9, "ai": -1e9}
+        self._spoke = ""                 # who spoke last; Windows' clock is too coarse to tell by the times
         self._sound_at = -1e9
         self._active_at = self._opened_at = self._last = self._core_at = time.monotonic()
         self._wanted_at = self._slow_at = -1e9
@@ -213,11 +214,10 @@ class BigScreen(QWidget):
         text = " ".join(str(text).split())
         if not text:
             return
-        other = "ai" if who == "you" else "you"
-        if who == "you" and self._said_at["ai"] > self._said_at["you"]:
+        if who == "you" and self._spoke == "ai":
             self._said["ai"], self._said["you"] = "", ""       # a new question clears the last answer
-        fresh = now - self._said_at[who] < 3.0 and self._said_at[other] <= self._said_at[who] or \
-            (who == "ai" and now - self._said_at["ai"] < 3.0)
+        fresh = now - self._said_at[who] < 3.0
+        self._spoke = who
         self._said[who] = ((self._said[who] + " " + text) if fresh and self._said[who] else text)[-400:]
         self._said_at[who] = now
         if who == "you":
