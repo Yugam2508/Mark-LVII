@@ -138,6 +138,7 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
 - New papers citing saved ones: tested with made-up answers. Semantic Scholar could not be reached from here, so its date filter and how often it refuses callers without a key are not known first-hand.
 - Option prices and Greeks agree with published textbook values, and live spot, rate and dividend inputs were fetched. They were never compared with a broker's own quotes, and Gemini filling in the option's details from speech was not tried. There is no free source of option quotes, so an implied volatility needs the option's price from you.
+- Backtests were checked against a separate day-by-day calculation and on made-up prices with a known answer, and run on live Yahoo and FRED history. Gemini filling in the rule from speech was not tried.
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
 

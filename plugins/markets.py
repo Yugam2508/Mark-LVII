@@ -8,6 +8,9 @@ plugins/markets.py — prices, volatility and alerts, for someone who thinks abo
     "Spot 21, strike 20, 3 months, trades at 1.88: what's the implied vol?"
                                                    action=option kind=call spot=21 strike=20 expiry="3 months" price=1.88
     "What are the Greeks?" / "and the put?"        action=option (kind=put): the last option, with what's new
+    "How would buying the S&P when the VIX is above 30 have done?"
+                                                   action=backtest symbol="S&P 500" signal=vix above=30
+    "What about above 40?"                         action=backtest above=40: the last test, with what's new
     "Anything unusual in markets?"                  action=regime
     "When's the next CPI?" / "what did the Fed do?"  action=calendar symbol=cpi
     "Chart gold over the last year"                action=chart symbol=gold range=1y
@@ -31,6 +34,10 @@ VOLATILITY
 OPTIONS
     _options.py has the mathematics and its assumptions. No free service gives option quotes, so an implied
     volatility needs the option's price from the user. Every input that was assumed is listed in the answer.
+
+BACKTESTS
+    _backtest.py says how one simple rule would have done against just holding, after costs, and how often luck does as
+    well. It acts a day after the signal, and says so when there are too few cases to mean anything.
 
 UNUSUAL
     A move is judged against the asset's own habits: today's return divided by the standard deviation of
@@ -572,24 +579,33 @@ def briefing_lines(today: dt.date | None = None) -> list[str]:
 PLUGIN = {
     "name": "markets",
     "description": (
-        "Market prices, volatility and the VIX, option pricing (implied vol, Greeks), charts, price alerts. Stocks, "
+        "Market prices, volatility and the VIX, option pricing (implied vol, Greeks), backtests of a rule, charts, price alerts. Stocks, "
         "indices, rates, currencies, commodities, crypto. For 'how are the markets', 'is vol cheap?', 'tell me if the VIX goes above 25'; also a "
         "market watchlist shown in the morning briefing. regime = what is unusual, VIX term structure, yield curve, credit. calendar = dates and results of Fed decisions, US inflation (CPI, PPI, PCE), jobs and GDP; symbol = which one. option = "
         "price a call or put, its Greeks, or the implied volatility when the option's price is given; never compute these "
         "yourself. Pass only what the user said, leave the rest out: it is filled in and the assumptions are listed. 'What "
-        "are the Greeks?' or 'and the put?' needs only what is new. Use this instead of a web search for prices. Prices can be 15 "
+        "are the Greeks?' or 'and the put?' needs only what is new. backtest = how a rule would have done: 'how would buying "
+        "the S&P when the VIX is above 30 have done?' is symbol, signal, above; 'and above 40?' needs only what is new. Use this instead of a web search for prices. Prices can be 15 "
         "minutes late. Never give buy or sell advice. For the price of a product in a shop use agent_watch."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["overview", "quote", "vol", "option", "regime", "calendar", "chart", "alert", "alerts",
+            "action": {"type": "STRING", "enum": ["overview", "quote", "vol", "option", "backtest", "regime", "calendar", "chart", "alert", "alerts",
                                                   "remove_alert", "watch", "unwatch"]},
             "symbol": {"type": "STRING", "description": "Name or ticker: 'S&P 500', 'Nvidia', 'D05.SI', 'dollar to sing "
                                                         "dollar', 'gold'. Several for quote: separated by ;"},
-            "above": {"type": "NUMBER", "description": "alert: at or above this price"},
-            "below": {"type": "NUMBER", "description": "alert: at or below this price"},
-            "move": {"type": "NUMBER", "description": "alert: a daily move of this many percent, either way"},
+            "above": {"type": "NUMBER", "description": "alert: at or above this price. backtest: buy while the signal is above this"},
+            "below": {"type": "NUMBER", "description": "alert: at or below this price. backtest: buy while the signal is below this"},
+            "move": {"type": "NUMBER", "description": "alert: a daily move of this many percent, either way. "
+                                                      "backtest: buy after a one-day move of this many percent, negative for a fall"},
+            "signal": {"type": "STRING", "description": "backtest: what the rule watches, if not the thing bought, e.g. 'VIX'"},
+            "average": {"type": "INTEGER", "description": "backtest: buy while above the average of this many days, e.g. 200; "
+                                                          "negative for below it"},
+            "hold": {"type": "INTEGER", "description": "backtest: trading days to keep it after each signal (21 a month, 252 a "
+                                                       "year), only if the user said"},
+            "cost": {"type": "NUMBER", "description": "backtest: percent paid per trade, only if the user said"},
+            "since": {"type": "INTEGER", "description": "backtest: first year, only if the user said"},
             "kind": {"type": "STRING", "enum": ["call", "put"], "description": "option"},
             "spot": {"type": "NUMBER", "description": "option: price of the underlying, only if the user gave it"},
             "strike": {"type": "NUMBER", "description": "option: strike price"},
@@ -606,7 +622,7 @@ PLUGIN = {
         "required": ["action"],
     },
     "tier": "extra",
-    "brief": "Market prices, volatility, option pricing, charts and price alerts.",
+    "brief": "Market prices, volatility, option pricing, backtests, charts and price alerts.",
 }
 
 
@@ -650,6 +666,26 @@ def _option(p, player) -> str:
     store.show(player, "OPTION", "\n".join(lines))
     return outcome.done("markets_option", **facts, note="say the number they asked for, then in one sentence the assumptions "
                         "that matter most, above all where the volatility came from. For study: no view on whether to trade it") \
+        + "\n" + outcome.untrusted("market", "\n".join(lines))
+
+
+def _backtest(p, player) -> str:
+    from plugins import _backtest as bt
+    try:
+        lines, curve = bt.answer(p)
+    except bt.BadRule as e:
+        return outcome.ask("markets_backtest", str(e)) if "?" in str(e) else outcome.failed("markets_backtest", str(e))
+    try:
+        path = str(bt.chart(curve, REPORTS))
+        if player is not None:
+            player.show_image(path, f"Backtest · {curve['name']}")
+    except Exception as e:                           # the numbers matter more than the picture
+        print(f"[markets] backtest chart: {e}")
+        path = None
+    store.show(player, "BACKTEST", "\n".join(lines))
+    return outcome.done("markets_backtest", file=path, note="say the verdict first, then growth and worst fall against just "
+                        "holding, in three sentences at most, and that it acts a day late and includes costs. Never leave out that "
+                        "there are too few cases or no evidence. For study: no view on whether to trade it") \
         + "\n" + outcome.untrusted("market", "\n".join(lines))
 
 
@@ -747,6 +783,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 + "\n" + outcome.untrusted("market", "\n".join(lines))
         if action == "option":
             return _option(p, player)
+        if action == "backtest":
+            return _backtest(p, player)
         if action == "regime":
             s = survey(timeout=12)
             lines = [unusual_line(z, d) for z, d in s["unusual"]] + [r["text"] for r in s["regime"]]
