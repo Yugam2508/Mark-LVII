@@ -1,4 +1,0 @@
-- "Interpret between me and her in Mandarin": Jarvis says everything in the other language, out loud and on screen, both ways, until you say "stop". It works on the PC, and in the phone app without the PC
-- While interpreting, what the other person says can only be translated. That conversation has no tools, no memory and nothing about you, and nothing said in it is kept
-- On the phone, an Interpret button and a screen in two halves, so the person opposite can read their side
-- The phone gets its microphone back after a call when it is working without the PC
