@@ -63,6 +63,11 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         update.addView(updateLine, lp(6))
         update.addView(updateBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, 10) })
         col.addView(update, lp(10))
+        val check = HudPanel(activity)
+        check.addView(Hud.label(activity, "Self-check"))
+        check.addView(Hud.text(activity, "Tries what works on this phone, asks you a few short questions, and gives you a list.", 13f, Hud.SOFT), lp(6))
+        check.addView(HudButton(activity, "Check yourself", filled = true).apply { setOnClickListener { SelfCheck.open(activity) } }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, 10) })
+        col.addView(check, lp(10))
 
         // forgetting the PC is press-and-hold, on hazard stripes
         val sever = Hazard(activity)
@@ -76,7 +81,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         })
         col.addView(sever, lp(14))
         refresh()
-        listOf(brain, clearances, voice, home, display, automation, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
+        listOf(brain, clearances, voice, home, display, automation, update, check, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
         booted = true
     }
 

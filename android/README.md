@@ -217,6 +217,14 @@ Follows the phone's own accessibility settings, with nothing to switch on in the
 New rows: use `hrow()`, which folds by itself. New drawn views: set a `contentDescription`, or `Access.mute()` if it only
 decorates, and advance their clock with `drift(dt)`.
 
+## Check yourself
+
+PROTOCOLS, **Check yourself** (or say "check yourself" when the phone is on its own). It tries the link, the Gemini key,
+the memory copy, microphone and speaker (a beep it listens for), permissions, calendar, contacts, widgets, the infrared
+sender and updates, then asks a few questions only you can answer. Nothing is sent to the AC without a yes. *Copy the
+report* gives a text without names, keys or addresses. "Check yourself" on the PC includes the phone's list
+(`SelfCheck.kt`, `SelfCheckActivity.kt`, `core/check_yourself.py`).
+
 ## What it does *not* do yet (so you aren't surprised)
 - Built-in codes for specific AC brands (for now you paste your AC's codes once: plugins/aircon.py), and controlling other apps beyond the above.
 - Without a Gemini key on the phone, the PC has to be on and running Jarvis (hub mode keeps it that way).
