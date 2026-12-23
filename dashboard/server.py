@@ -811,6 +811,10 @@ class _Throttle:
             self._fails.pop(who, None)
 
 
+class Automatic(str):
+    """A command a trigger on the phone sent by itself: nobody typed or said it just now."""
+
+
 class DashboardServer:
 
     def __init__(self):
@@ -1766,8 +1770,9 @@ class DashboardServer:
                             try:
                                 from core import confirm as _confirm
                                 # Answer only the confirmation the phone was shown, if it's still the one waiting.
-                                if _confirm.pending_title() and _confirm.pending_title() == str(data.get("title") or ""):
-                                    await asyncio.to_thread(_confirm.resolve, bool(data.get("accepted")))
+                                detail = data.get("detail")
+                                await asyncio.to_thread(_confirm.answer_shown, str(data.get("title") or ""),
+                                                        None if detail is None else str(detail), bool(data.get("accepted")))
                             except Exception as e:
                                 print(f"[Dashboard] confirm from phone: {e}")
                     elif data.get("type") in ("share", "phone_event"):
@@ -1800,7 +1805,7 @@ class DashboardServer:
                         enc = data.get("enc", "")
                         t   = self._decrypt(tok, enc) if enc else (data.get("text") or "").strip()
                         if t:
-                            await self._command_queue.put(t)
+                            await self._command_queue.put(Automatic(t) if data.get("by") == "trigger" else t)
                             if self._wake_callback:
                                 self._wake_callback()
             except WebSocketDisconnect:

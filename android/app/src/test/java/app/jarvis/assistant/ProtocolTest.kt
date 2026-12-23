@@ -60,6 +60,8 @@ class ProtocolTest {
         // org.json doesn't promise key order, so compare what the bodies say, not how they're spelled
         assertJson("""{"pin":"ABCD1234","name":"OnePlus 13"}""", Protocol.pairBody(" abcd1234", "OnePlus 13"))
         assertJson("""{"type":"command","text":"what's \"up\""}""", Protocol.commandBody("what's \"up\""))
+        assertJson("""{"type":"command","text":"text Mum","by":"trigger"}""", Protocol.commandBody("text Mum", trigger = true))
+        assertJson("""{"type":"confirm_answer","title":"Send a message","detail":"To Asha","accepted":true}""", Protocol.confirmBody("Send a message", "To Asha", true))
     }
 
     @Test fun phoneActionsFromThePc() {

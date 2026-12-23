@@ -880,6 +880,7 @@ class JarvisLive:
         self._sys_monitor      = SystemMonitor()  # persistent cooldown state
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
+        self._trigger_turn = asyncio.Lock()
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
         self._context_waiting: list[str] = []      # see note_context()
         # The live interpreter (core/interpreting.py) has a session of its own.
@@ -1750,7 +1751,7 @@ class JarvisLive:
         except Exception:
             return False
 
-    async def _run_quick(self, q: quick_commands.Quick) -> tuple[str | None, str]:
+    async def _run_quick(self, q: quick_commands.Quick, auto: bool = False) -> tuple[str | None, str]:
         """Run a rule's tool. (the sentence for the user, the raw result); no sentence
         means it did not work and the request belongs to the model."""
         if not q.tool:
@@ -1764,8 +1765,11 @@ class JarvisLive:
         if self._find_declaration(q.tool) is None:
             return None, ""
         t0 = time.monotonic()
-        job = asyncio.get_running_loop().run_in_executor(
-            None, self._run_tool_for_plugin, q.tool, dict(q.args))
+
+        def run():
+            with confirm_gate.asked_by(auto):
+                return self._run_tool_for_plugin(q.tool, dict(q.args))
+        job = asyncio.get_running_loop().run_in_executor(None, run)
         done, _ = await asyncio.wait({job}, timeout=QUICK_LIMIT)
         if not done:
             # Still running, so nobody else may start it again. Say how it ended if it failed.
@@ -1776,13 +1780,14 @@ class JarvisLive:
             return "On it.", outcome.started(q.tool)
         result = job.result()
         print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
-        self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
+        if not auto:
+            self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
         return quick_commands.answer(q, result), str(result)
 
-    async def _answer_text(self, text: str) -> None:
+    async def _answer_text(self, text: str, auto: bool = False) -> None:
         """A typed or phone request: by rule when it is a clear, common command
-        (core/quick_commands.py), by the model otherwise."""
-        if interpreting.active():
+        (core/quick_commands.py), by the model otherwise. `auto`: a trigger on the phone sent it."""
+        if interpreting.active() and not auto:
             if interpreting.ends(text):
                 self._interp_asked = True
                 interpreting.stop()
@@ -1791,16 +1796,31 @@ class JarvisLive:
                 self._interp_typed = text
                 await self._interp_send(turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
             return
-        self._session_log.append(f"User: {text}")
+        self._session_log.append(f"{'Phone trigger' if auto else 'User'}: {text}")
         try:
             q = quick_commands.match(text) if quick_commands.allowed() else None
             if q is not None:
-                said, _result = await self._run_quick(q)
+                said, _result = await self._run_quick(q, auto)
                 if said is not None:
-                    await self._note_quick(text, said)
+                    await self._note_quick(text, said, auto)
                     return
         except Exception as e:
             print(f"[Quick] {type(e).__name__}: {e}")
+        if auto:
+            async with self._trigger_turn:            # one at a time: the next one waits for this one's answer to begin
+                if await self._between_turns():
+                    await self._send_words(text, True)
+                    for _ in range(40):
+                        if self._turn_open or self._tools_running:
+                            break
+                        await asyncio.sleep(0.1)
+                else:
+                    self.ui.write_log(f"SYS: Not done, the conversation left no room for it — phone trigger: {text}")
+            return
+        await self._send_words(text)
+
+    async def _send_words(self, text: str, auto: bool = False) -> None:
+        """A request no rule covers, to the model."""
         session = self.session
         if session is None:
             note = ("Not connected right now, so I can only do simple commands "
@@ -1810,10 +1830,29 @@ class JarvisLive:
                 self._keep_task_of(self._dashboard.broadcast({
                     "type": "log", "speaker": "jarvis", "text": note, "ts": datetime.now().isoformat()}))
             return
-        self._note_user(text)
+        if auto:
+            injection_guard.automatic()
+            if self._offline_plan is not None:
+                from core import offline_brain
+                offline_brain.note_user(text)       # the user wrote it, when they made the trigger
+        else:
+            self._note_user(text)
         await session.send_client_content(
             turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
-        self._app_turn_at = 0.0
+        if not auto:
+            self._app_turn_at = 0.0
+
+    async def _between_turns(self, longest: float = 600.0) -> bool:
+        """Wait until the user's own request is finished: a trigger's words in the middle of it would cut the
+        answer off, and Jarvis's next step would count as the trigger's. False when that takes too long."""
+        end = time.monotonic() + longest
+        while self.session is not None and (
+                interpreting.active() or self._interp or self._turn_open or self._tools_running or self._is_speaking
+                or self._user_talking() or time.monotonic() - self._last_user_speech < 3.0):
+            if time.monotonic() > end:
+                return False
+            await asyncio.sleep(0.2)
+        return True
 
     # ── the live interpreter (core/interpreting.py) ──────────────────────────
     # Its session has no tools and knows nothing about the user, so what the other person
@@ -1955,7 +1994,7 @@ class JarvisLive:
             out.clear()
             self._interp_over = ""
 
-    async def _note_quick(self, text: str, said: str) -> None:
+    async def _note_quick(self, text: str, said: str, auto: bool = False) -> None:
         """What a rule did, everywhere a normal answer would show up: the log, the phone, the
         conversation record, and the model, so "undo that" and "a bit lower" still make sense."""
         self.ui.write_log(f"{self._asst_name}: {said}")
@@ -1974,7 +2013,7 @@ class JarvisLive:
             try:
                 await self.session.send_client_content(
                     turns={"role": "user", "parts": [{"text":
-                        f"[ALREADY DONE - no reply needed] The user typed: {text}\nYou answered: {said}"}]},
+                        f"[ALREADY DONE - no reply needed] {'A trigger on the phone sent' if auto else 'The user typed'}: {text}\nYou answered: {said}"}]},
                     turn_complete=False)
             except Exception as e:
                 print(f"[Quick] note not sent: {e}")
@@ -4614,6 +4653,7 @@ class JarvisLive:
     # ── dashboard command relay ─────────────────────────────────────────────
 
     async def _process_dashboard_commands(self) -> None:
+        from dashboard.server import Automatic
         while True:
             try:
                 text = await asyncio.wait_for(
@@ -4633,16 +4673,18 @@ class JarvisLive:
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
-                    self._last_user_speech = time.monotonic()
-                    self.ui.write_log(f"[Web]: {text}")
+                    auto = isinstance(text, Automatic)
+                    if not auto:
+                        self._last_user_speech = time.monotonic()
+                    self.ui.write_log(f"[{'Phone trigger' if auto else 'Web'}]: {text}")
                     try:
                         from core import transcript as _tr
                         if not interpreting.active():
-                            _tr.append("You (typed)", text)
+                            _tr.append("Phone trigger" if auto else "You (typed)", text)
                     except Exception:
                         pass
                     # Beside this loop: a slow tool must not hold up the next command.
-                    self._keep_task(asyncio.create_task(self._answer_text(text)))
+                    self._keep_task(asyncio.create_task(self._answer_text(text, auto)))
                 else:
                     print(f"[Dashboard] Dropped command (no session): {text}")
             except asyncio.TimeoutError:

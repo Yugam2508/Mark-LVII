@@ -96,6 +96,7 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Leaving work with the phone in a pocket: how many minutes later does the reminder come, with and without Wi-Fi at work?
 - [ ] Two texts in one request ("text Asha and Ben that I'm late"), answered from the lock screen: the second question comes up after the first.
 - [ ] A time or place trigger that sends a text, going off while Jarvis is asking you something: yours is asked first, and a "yes" never sends the trigger's.
+- [ ] The same with your PC linked, sitting at the PC: the trigger's question comes up after yours and only a press answers it.
 - [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
       `memory/places.json` is empty on both PCs after a sync.
 - [ ] A goodnight routine three minutes ahead, every PC off and the phone locked: it runs on the phone at that minute.

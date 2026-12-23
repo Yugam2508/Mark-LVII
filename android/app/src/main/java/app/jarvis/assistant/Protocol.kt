@@ -67,7 +67,9 @@ object Protocol {
     fun pairBody(key: String, deviceName: String): String =
         JSONObject().put("pin", key.trim().uppercase()).put("name", deviceName).toString()
 
-    fun commandBody(text: String): String = JSONObject().put("type", "command").put("text", text).toString()
+    /** [trigger]: it went off by itself, so the PC doesn't take it for your words (core/confirm.py). */
+    fun commandBody(text: String, trigger: Boolean = false): String =
+        JSONObject().put("type", "command").put("text", text).apply { if (trigger) put("by", "trigger") }.toString()
 
     /** Tells the PC this phone is here and what it can do. */
     fun helloBody(name: String, abilities: List<String>): String =
@@ -77,8 +79,8 @@ object Protocol {
     fun watchingBody(on: Boolean): String = JSONObject().put("type", "watching").put("on", on).toString()
 
     /** The user's answer to a confirmation shown on the PC (and mirrored here). */
-    fun confirmBody(title: String, accepted: Boolean): String =
-        JSONObject().put("type", "confirm_answer").put("title", title).put("accepted", accepted).toString()
+    fun confirmBody(title: String, detail: String, accepted: Boolean): String =
+        JSONObject().put("type", "confirm_answer").put("title", title).put("detail", detail).put("accepted", accepted).toString()
 
     /** The phone's answer to an action the PC asked for. */
     fun resultBody(id: String, ok: Boolean, text: String, data: JSONObject? = null): String {
