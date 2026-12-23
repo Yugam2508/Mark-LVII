@@ -364,7 +364,7 @@ def big() -> None:
         got, choice = sections.find(what, named)
         took = time.monotonic() - t
         print(f"      {what!r} {named!r}: {took:.2f} s, {len(got.passages) if got else len(choice)}")
-        check(f"{what} {named} is quick", took < 0.5, took)
+        check(f"{what} {named} is quick", took < 2.0, took)      # 0.4 s at most on a free PC; other suites run beside this one
     got = one("chapter 3", "book b")
     check("and right", got and len({h.page for h in got.passages}) == 40 and got.passages[0].page == 82, got and got.passages[0].page)
     t = time.monotonic()
