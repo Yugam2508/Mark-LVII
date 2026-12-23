@@ -83,6 +83,9 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
       work" there, and it comes within a few minutes of leaving, with the screen off. "When I get home, tell me to call Mum" said at
       home stays quiet until the next time you come home. Battery after a day with two of them set.
 - [ ] The same said to the PC with the phone linked: it lands on the phone once, and Jarvis says so. With the phone off, it says it isn't set.
+- [ ] Leaving work with the phone in a pocket: how many minutes later does the reminder come, with and without Wi-Fi at work?
+- [ ] Two texts in one request ("text Asha and Ben that I'm late"), answered from the lock screen: the second question comes up after the first.
+- [ ] A time or place trigger that sends a text, going off while Jarvis is asking you something: yours is asked first, and a "yes" never sends the trigger's.
 - [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
       `memory/places.json` is empty on both PCs after a sync.
 - [ ] A goodnight routine three minutes ahead, every PC off and the phone locked: it runs on the phone at that minute.
