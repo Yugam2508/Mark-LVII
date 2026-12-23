@@ -1384,6 +1384,10 @@ class JarvisLive:
         while True:
             session = self.session
             if session is not None:
+                if self._interp:                # kept for after it, by the session's own send
+                    await session.send_client_content(
+                        turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+                    return True
                 if not user and not self.can_phrase():
                     return bool(plain) and self.say_plain(plain)
                 turn = {"text": text, "plain": plain, "user": user, "tries": 1,
