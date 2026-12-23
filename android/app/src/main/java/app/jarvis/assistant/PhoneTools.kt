@@ -82,6 +82,7 @@ object PhoneTools {
         Tool("lock", "Lock the phone.", listOf()),
         Tool("check_yourself", "Open the self-check: it tries what works on this phone and shows the list. For 'check yourself' or 'is everything working'.", listOf()),
         Tool("remember", "Save a lasting fact about the user or something they ask you to remember. It reaches the PC's memory too.", listOf(s("category", "Where it belongs", true, *MemoryBook.CATEGORIES.toTypedArray()), s("key", "A short name, e.g. sister_name"), s("value", "The fact, in one sentence"))),
+        Tool("learn_word", "Keep how a name or word is said, and what it was misheard as, for this phone and the PC. For \"it's pronounced...\" and \"no, I said...\".", listOf(s("word", "The name or word, spelled correctly"), s("sounds_like", "Respelled for an English reader, e.g. shiv-awn", false), s("heard_as", "What it was wrongly taken for", false))),
         Tool("recall", "Look in memory for something the user told you.", listOf(s("query", "What to look for; empty for the latest", false))),
         Tool("forget", "Delete something from memory when the user asks.", listOf(s("what", "What to forget"))),
         Tool("show_memory", "Open the page on the phone where the user can look through what you remember, and correct or forget it.", listOf(s("search", "Only about this, e.g. a name", false))),
@@ -141,6 +142,7 @@ object PhoneTools {
             "remotes" -> Prefs(c).irCodes.let { ir -> done(if (ir.length() == 0) "None saved yet" else ir.keys().asSequence().joinToString("; ") { d -> "$d: " + ir.getJSONObject(d).keys().asSequence().joinToString(", ") }) }
             "save_remote" -> saveRemote(c, a)
             "remember" -> done("Saved as " + PhoneMemory.remember(c, a.optString("category"), a.optString("key"), a.optString("value").ifBlank { return failed("Nothing to save") }).replace('_', ' '))
+            "learn_word" -> Names.learn(c, a.optString("word"), a.optString("sounds_like"), a.optString("heard_as"))?.let { done("Learnt: " + Names.write(it)) } ?: failed("Which name or word?")
             "recall" -> PhoneMemory.use(c) { it.recall(a.optString("query")) }.let { l -> done(if (l.isEmpty()) "Nothing in memory about that" else l.joinToString("\n") { "${it.key.replace('_', ' ')}: ${it.value} (${it.updated})" }) }
             "show_memory" -> of(PhoneActions.showMemory(c, a.optString("search")))
             "forget" -> PhoneMemory.forget(c, a.optString("what")).let { l -> if (l.isEmpty()) failed("Nothing in memory matches that") else done("Forgot: " + l.joinToString(", ")) }

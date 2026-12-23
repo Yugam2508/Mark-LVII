@@ -58,6 +58,8 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
+- [ ] Say a name Jarvis gets wrong, then "it's pronounced ..." on the phone alone. He says it right at once; a few minutes after
+      the PC is linked he says it right there too. Then ask to message that person: the name is understood.
 - [ ] Locked phone, by voice: "Hey Jarvis, set a timer for five minutes" works; "what's on my calendar?" gets "Unlock your phone
       first", and is answered after the unlock. Try it with the PC linked and without.
 - [ ] PROTOCOLS → Personal requests by voice while locked → My voice: read the three sentences, lock the phone, ask for your

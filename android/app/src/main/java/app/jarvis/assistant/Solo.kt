@@ -168,7 +168,7 @@ object Solo {
         companion object {
             /** Tools that bring in text somebody else wrote. */
             val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "now_playing", "calendar", "my_day", "look_at_photo", "pc_conversation")
-            val ACTS = setOf("open_url", "trigger_add", "trigger_remove", "calendar_add", "reminder_remove", "leave_for_pc", "remember", "forget", "save_remote", "dismiss_notification", "dnd", "ringer", "home_routine")
+            val ACTS = setOf("open_url", "trigger_add", "trigger_remove", "calendar_add", "reminder_remove", "leave_for_pc", "remember", "learn_word", "forget", "save_remote", "dismiss_notification", "dnd", "ringer", "home_routine")
             val HANDS = setOf("tap", "type_text")
         }
     }
@@ -181,7 +181,7 @@ object Solo {
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
         if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
-        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() }, if (spoken) recent() else "", spoken)
+        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() + "\n" + Names.block(Names.of(it)) }, if (spoken) recent() else "", spoken)
     }
 
     private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +
@@ -189,7 +189,7 @@ object Solo {
 
     /** What a talk that began on a locked phone may know once it is unlocked. */
     fun unlockedNote(c: Context, again: Boolean): String = "[SYSTEM] The phone is unlocked now: it is the user, and the [LOCKED PHONE] rule no longer holds.\n" +
-        PhoneMemory.use(c) { it.forPrompt() } + (if (again) "\nDo now what they asked for just before the unlock." else "\nSay nothing about this.")
+        PhoneMemory.use(c) { it.forPrompt() + "\n" + Names.block(Names.of(it)) } + (if (again) "\nDo now what they asked for just before the unlock." else "\nSay nothing about this.")
 
     /** The last lines, for a new voice session that starts in the middle of a conversation. */
     private fun recent(): String {

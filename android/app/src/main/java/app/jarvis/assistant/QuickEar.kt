@@ -39,7 +39,7 @@ class QuickEar private constructor(private val c: Context, private val partial: 
             val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
             recognizer = r
             r.setRecognitionListener(this)
-            r.startListening(Intent(intent).putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, read)
+            r.startListening(Intent(intent).putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(Names.vocabulary(c))).putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, read)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000))

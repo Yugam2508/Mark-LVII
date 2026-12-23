@@ -449,6 +449,7 @@ def test_a_locked_phone_gets_a_talk_that_knows_nothing():
     assert [h for _, h in opened] == [None, None, "MINE"], opened
     assert len(mine.audio) == 1 and [a[0] for a in bare.audio] == [2, 3, 4], "nothing lost, nothing overheard"
     assert "ASHA" in prompts[0] and "ASHA" not in prompts[1] and "4417" not in prompts[1]
+    assert "[NAMES AND WORDS]" in prompts[0] and "[NAMES AND WORDS]" not in prompts[1]
     assert "[LOCKED PHONE]" in prompts[1] and "[LOCKED PHONE]" not in prompts[2] and "ASHA" in prompts[2]
     assert "unlocked" in text_of(back) and not bare.sent
     assert j._session_log[-1] == "Guest: what is on my calendar"

@@ -19,7 +19,8 @@ object Announcer {
     val talking: Boolean get() = System.currentTimeMillis() < until
 
     @Synchronized fun say(c: Context, text: String) {
-        next = text
+        next = Names.spoken(text, Names.taught(c))
+        woman = Prefs(c).voice in WOMEN
         if (ready) { speak(); return }
         if (tts == null) tts = TextToSpeech(c.applicationContext) { status -> started(status == TextToSpeech.SUCCESS) }
     }
@@ -36,9 +37,29 @@ object Announcer {
         speak()
     }
 
+    private var woman = false
+    private val WOMEN = setOf("Kore", "Aoede", "Leda", "Zephyr")
+    private val BRITISH = mapOf(false to listOf("rjs", "gbb", "gbd"), true to listOf("gbc", "gba", "gbg"))
+    private val AMERICAN = mapOf(false to listOf("iom", "iol", "tpd"), true to listOf("sfg", "iob", "iog", "tpc", "tpf"))
+
+    /**
+     * Of the installed [voices] (Google's names, such as en-gb-x-rjs-local), the one nearest to Jarvis's own: British,
+     * and a [woman] or a man like the voice he has with Gemini. The PC's backup voices go by the same rule
+     * (providers/voice_match.py). Null leaves the phone's own choice.
+     */
+    fun nearest(voices: Collection<String>, woman: Boolean): String? =
+        (BRITISH.getValue(woman).map { "en-gb-x-$it-local" } + AMERICAN.getValue(woman).map { "en-us-x-$it-local" })
+            .firstNotNullOfOrNull { want -> voices.firstOrNull { it.equals(want, true) } }
+
+    private fun likeJarvis() = try {
+        val there = tts?.voices.orEmpty().filter { !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+        nearest(there.map { it.name }, woman)?.let { n -> tts?.voice = there.first { it.name == n } }
+    } catch (e: Exception) { }                                          // some engines have no list
+
     private fun speak() {
         val t = next ?: return
         next = null
+        likeJarvis()
         until = System.currentTimeMillis() + 2000 + t.length * 90L           // in case the end is never reported
         tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
     }

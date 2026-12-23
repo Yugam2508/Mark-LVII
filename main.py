@@ -115,7 +115,7 @@ from memory.memory_manager import (
 from core import hub_care as _hub_care, offline_brain, outcome
 from core import interpreting
 from core import quick_commands
-from core import names as _names
+from core import names as taught_names
 from core import room_recorder
 from core import toolset
 from core import voicectl as _vc
@@ -2639,7 +2639,7 @@ class JarvisLive:
             f"Your name is {self._asst_name}. "
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n\n"
-            f"{_manners_block}{_names.prompt_block()}\n"
+            f"{_manners_block}" + ("" if self._bare else taught_names.prompt_block() + "\n")
         )
 
         # Everything the model is told about *itself* is derived here, not
@@ -2751,8 +2751,8 @@ class JarvisLive:
         cfg = dict(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
-            input_audio_transcription=({"custom_vocabulary": _names.vocabulary()}
-                                       if _gemini.live_takes(LIVE_MODEL, "custom_vocabulary") else {}),
+            input_audio_transcription=({"custom_vocabulary": taught_names.vocabulary()}
+                                       if not self._bare and _gemini.live_takes(LIVE_MODEL, "custom_vocabulary") else {}),
             system_instruction="\n".join(parts),
             # strip_meta drops this project's own `tier` / `brief` keys, which
             # exist for the local-engine tool budget and are not part of the
@@ -3705,7 +3705,7 @@ class JarvisLive:
                                     self.ui.stop_camera_stream()
                                 continue
 
-                            full_in = _names.fix(" ".join(in_buf).strip())
+                            full_in = taught_names.fix(" ".join(in_buf).strip())
                             self._room_talk("")
                             if full_in:
                                 try:

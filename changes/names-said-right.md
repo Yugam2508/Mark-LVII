@@ -1,0 +1,3 @@
+- Say "it's pronounced shiv-awn" or "no, I said Siobhan" once: Jarvis then says and recognises that name, place or word properly on every PC and the phone, with his own voice and the backup voices
+- The backup voices sound alike on every device: British, and a man or a woman like the voice you chose
+- Fixed: numbers and symbols in many English sentences were read out raw by the backup voices
