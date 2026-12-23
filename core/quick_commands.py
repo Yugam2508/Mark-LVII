@@ -57,7 +57,7 @@ _OTHER_DAY = re.compile(r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorr
                         r"\d{1,2}(?:st|nd|rd|th))\b", re.I)
 _NOT_AN_APP = re.compile(r"\b(?:and|then|to|from|in|on|with|for|of|that|this|it|my|your|a|an|new|last|latest|"
                          r"file|files|folder|document|pdf|tab|tabs|page|window|door|gate|blinds?|curtains?|garage|"
-                         r"windows|everything|all|app|apps|link|image|photo|picture|report|email|emails)\b", re.I)
+                         r"windows|everything|all|app|apps|screen|display|monitor|link|image|photo|picture|report|email|emails)\b", re.I)
 
 
 def _reminder(rule: Callable) -> Callable:
