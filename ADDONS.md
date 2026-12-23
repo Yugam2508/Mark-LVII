@@ -1186,6 +1186,20 @@ first one that fails (the usual one: Windows treating Tailscale as a "Public" ne
 Files: `gui/bigscreen.py` (window), `gui/bigscreen_core.py`, `gui/bigscreen_panels.py`, `core/bigscreen.py` (which panel and
 its data; it only reads), `plugins/holo_display.py` (the voice tool). The browser page `/holo` is still there for tablets and the TV.
 
+**Presenting.** "Brief me on the big screen" puts the day up as a few full-size scenes and Jarvis talks through them; each comes
+up as he gets to it. "Present the research brief", "the situation" and "Operation Kestrel" (a mission) work the same way.
+"Show me the way to the airport", "page 4 of the paper", "that chart", "my photo of the harbour" puts one picture up full size,
+and a chart a tool draws while the big screen is open goes up by itself. At any moment: "stop", "go on", "next", "go back",
+"tell me more about that", "take that down"; or the arrow keys and Esc.
+
+- What is up follows his voice: his words are held back until they are heard, and a scene changes when he says something that
+  belongs only to the next one. After an interruption it stays where it was (`core/bigscreen_present.py`).
+- Private things stay off the wall unless you ask for them there: who wrote, subjects, message text, amounts of money, health.
+  You get "3 important unread". While he reads a message out, the words at the bottom are hidden.
+- Scenes come from `core/bigscreen_show.py`, pictures from `core/bigscreen_pictures.py` (maps: OpenStreetMap, routes: OSRM, public
+  photos: Wikipedia; your own photos are searched first and nothing with "my" goes to the web), drawing is `gui/bigscreen_stage.py`.
+- A new kind of scene needs a maker in `bigscreen_show.py` and a layout in `bigscreen_stage.py`.
+
 ## Credits and licence
 
 Mark LVII is by FatihMakes, licensed CC BY-NC 4.0 (personal, non-commercial use). These

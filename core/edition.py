@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 183                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 184                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXXIV", "date": "2026-12-24", "items": [
+        "Working through a problem now covers vectors and matrices: Jarvis checks cross products, matrix products, determinants, inverses, row operations and eigenvectors step by step, and names the entry and the slip",
+        "Vectors and matrices are drawn like in a textbook, with arrows, columns and brackets",
+        "With a proof, Jarvis says that he can only comment on it: he can show that a line is false, never that the proof is right",
+        "Fixed: in a system of equations, a right answer of 0 could be called wrong",
+    ]},
     {"version": "CLXXXIII", "date": "2026-12-24", "items": [
         "Ask \"tell me about Priya before I see her\": how you know each other, what you last talked about, what either of you promised or owes, her birthday and your gift ideas, in one answer",
         "Jarvis keeps gift ideas for people, with or without a birthday, and won't suggest what you already gave",

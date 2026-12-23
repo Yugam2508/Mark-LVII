@@ -1,4 +1,0 @@
-- Working through a problem now covers vectors and matrices: Jarvis checks cross products, matrix products, determinants, inverses, row operations and eigenvectors step by step, and names the entry and the slip
-- Vectors and matrices are drawn like in a textbook, with arrows, columns and brackets
-- With a proof, Jarvis says that he can only comment on it: he can show that a line is false, never that the proof is right
-- Fixed: in a system of equations, a right answer of 0 could be called wrong
