@@ -206,6 +206,14 @@
             android:theme="@style/Theme.Jarvis.Ask"
             android:windowSoftInputMode="stateVisible|adjustResize" />
 
+        <!-- "Check yourself": what works on this phone (SelfCheck.kt) -->
+        <activity
+            android:name=".SelfCheckActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Jarvis" />
+
         <!-- What Jarvis remembers: search it, correct it, forget it -->
         <activity
             android:name=".MemoryPage"
