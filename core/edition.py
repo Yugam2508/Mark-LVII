@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 163                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 164                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXIV", "date": "2026-12-23", "items": [
+        "\"Take notes of this lecture\" (or meeting) now records on your PC and turns the sound into text there, so the room is no longer sent to Google. A red RECORDING bar with a STOP button stays on top of everything meanwhile",
+        "The notes have a summary, key points, formulas, to-dos and things to look up. The to-dos come up as one card, and nothing is added before your yes",
+        "Each lecture gets its own file with a link to the class in your calendar and every word that was said. Ask \"what did the lecturer say about entropy?\" later",
+        "The sound is deleted once the notes are made, unless you keep it, and is never synced or backed up. If Jarvis is closed half-way, the notes are made the next time it runs",
+    ]},
     {"version": "CLXIII", "date": "2026-12-23", "items": [
         "\"Goodnight\" that ends by switching this PC off is no longer reported as missed the next morning, and a timed routine can't run a second time when Jarvis restarts right after it.",
         "A subscription you cancelled is no longer offered for tracking when your inbox has a lot of payment emails.",

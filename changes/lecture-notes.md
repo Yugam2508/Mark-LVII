@@ -1,4 +1,0 @@
-- "Take notes of this lecture" (or meeting) now records on your PC and turns the sound into text there, so the room is no longer sent to Google. A red RECORDING bar with a STOP button stays on top of everything meanwhile
-- The notes have a summary, key points, formulas, to-dos and things to look up. The to-dos come up as one card, and nothing is added before your yes
-- Each lecture gets its own file with a link to the class in your calendar and every word that was said. Ask "what did the lecturer say about entropy?" later
-- The sound is deleted once the notes are made, unless you keep it, and is never synced or backed up. If Jarvis is closed half-way, the notes are made the next time it runs
