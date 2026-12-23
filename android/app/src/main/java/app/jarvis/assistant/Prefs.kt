@@ -84,10 +84,15 @@ class Prefs(context: Context) {
         get() = (sp.getString("widgetKeys", "") ?: "").split(',').filter { it.isNotEmpty() }
         set(v) = sp.edit().putString("widgetKeys", v.joinToString(",")).apply()
 
-    /** On the lock screen: hide what Jarvis said, and ask for an unlock before its buttons do anything. */
+    /** On a locked phone only harmless things work without an unlock ([Locked]), and replies follow Android's own setting for sensitive notifications. */
     var privateLock: Boolean
-        get() = sp.getBoolean("privateLock", false)
+        get() = sp.getBoolean("privateLock", true)
         set(v) = sp.edit().putBoolean("privateLock", v).apply()
+
+    /** The battery's full charge in microampere hours, as [PowerLog] learnt it; 0 when unknown. */
+    var fullCharge: Long
+        get() = sp.getLong("fullCharge", 0L)
+        set(v) = sp.edit().putLong("fullCharge", v).apply()
 
     /** How large the app's small text is drawn: 0 as designed first, 1 standard, 2 large. */
     var textSize: Int
@@ -158,4 +163,18 @@ class Prefs(context: Context) {
     fun forgetDevice() = sp.edit().remove("device").apply()
 
     fun forget() = sp.edit().remove("base").remove("device").apply()
+
+    /** The home time zone ("Asia/Singapore") and how to say it, for the time at home while travelling (TravelNote). */
+    var homeZone: String
+        get() = sp.getString("homeZone", "") ?: ""
+        set(v) = sp.edit().putString("homeZone", v).apply()
+
+    var homeName: String
+        get() = sp.getString("homeName", "") ?: ""
+        set(v) = sp.edit().putString("homeName", v).apply()
+
+    /** The time zone the last travel note was about ("" when the phone is on home time). */
+    var travelZone: String
+        get() = sp.getString("travelZone", "") ?: ""
+        set(v) = sp.edit().putString("travelZone", v).apply()
 }

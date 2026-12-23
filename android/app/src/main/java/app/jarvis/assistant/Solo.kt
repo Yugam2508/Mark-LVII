@@ -20,10 +20,16 @@ object Solo {
     private val rules = Executors.newSingleThreadExecutor { Thread(it, "jarvis-rules").apply { isDaemon = true } }
     private val pool = Executors.newCachedThreadPool { Thread(it, "jarvis-task").apply { isDaemon = true } }
 
-    fun ready(c: Context): Boolean { app = c.applicationContext; return Prefs(c).hasKey }
+    fun ready(c: Context): Boolean { app = c.applicationContext; TravelNote.attach(c); return Prefs(c).hasKey }
 
     /** The phone answers by itself right now. */
     fun active(c: Context): Boolean = ready(c) && (Prefs(c).phoneOnly || !Hub.connected)
+
+    /** Some network with internet is up. Says nothing about Gemini itself being reachable. */
+    fun online(c: Context): Boolean = try {
+        val cm = c.getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    } catch (e: Exception) { true }
 
     fun background(work: () -> Unit) = pool.execute { try { work() } catch (e: Exception) { } }
 
@@ -80,7 +86,10 @@ object Solo {
         val hit = CommandRules.onPhone(text) ?: return false
         if (hit.tool.isEmpty()) { said("jarvis", hit.say); return true }
         val r = PhoneTools.run(c, hit.tool, hit.args)
-        if (r.optString("status") == "failed") return false
+        if (r.optString("status") == "failed") {
+            if (online(c)) return false
+            said("jarvis", r.optString("text")); return true            // nobody else to ask: say why
+        }
         if (r.optString("status") == "done") said("jarvis", hit.say.ifEmpty { r.optString("text") })
         return true
     }
@@ -88,12 +97,20 @@ object Solo {
     // ── confirmations ────────────────────────────────────────────────────────
 
     val guard = Guard()
+    private val clock by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     fun ask(title: String, detail: String, run: () -> PhoneActions.Result) {
-        approvals.ask(title, detail, run)
+        val p = approvals.ask(title, detail, run)
         val card = Protocol.Event.Card(title, detail, "confirm")
         ConfirmNote.update(app, card)
         Hub.publish(card)
+        // Take the question away when it lapses: a button that no longer does anything looks like one that worked.
+        clock.postDelayed({
+            if (approvals.expire(p)) {
+                Protocol.Event.Card(title, "", "confirm_done").let { ConfirmNote.update(app, it); Hub.publish(it) }
+                said("jarvis", "I had no answer, so I didn't do this: $title.")
+            }
+        }, Approvals.TIMEOUT_MS + 200)
     }
 
     /** The press-and-hold ring or the notification. False when [title] isn't one of the phone's own questions. */

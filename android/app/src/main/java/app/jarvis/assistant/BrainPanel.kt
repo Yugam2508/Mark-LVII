@@ -16,7 +16,7 @@ class BrainPanel(context: Context, private val onReady: () -> Unit) : HudPanel(c
     private val secrets = SecretStore(context)
     private val head = Hud.label(context, "", Hud.GREEN, 8f)
     private val line = Hud.text(context, "", 13f, Hud.SOFT)
-    private val said = Hud.label(context, "", Hud.AMBER, 8.5f).apply { setLineSpacing(0f, 1.4f) }
+    private val said = Hud.label(context, "", Hud.AMBER, 8.5f).apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE; setLineSpacing(0f, 1.4f) }
     private val hidden = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
     private val key = HudField(context, "Gemini API key").apply { inputType = hidden; importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO; isSaveEnabled = false }
     private val pass = HudField(context, "Or: your PC's sync passphrase").apply { inputType = hidden; importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO; isSaveEnabled = false }

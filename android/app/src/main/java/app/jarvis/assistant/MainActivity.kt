@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Hud.load(this)
+        TravelNote.attach(this)
         window.statusBarColor = Hud.BG
         window.navigationBarColor = Hud.BG
         // Everything Jarvis may be asked to do on this phone, asked for once up front.

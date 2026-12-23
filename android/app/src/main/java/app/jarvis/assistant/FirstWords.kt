@@ -16,6 +16,9 @@ class FirstWords {
     private var frames = 0
     private var spokenFrames = 0
     private var overFrames = -1                                          // since the sentence ended
+    /** Frames since the voice stopped. */
+    var quiet = 0
+        private set
 
     /** Set while a rule is carrying the sentence out: nothing more is decided, only kept in case it fails. */
     @Volatile var claimed = false
@@ -26,6 +29,7 @@ class FirstWords {
         if (frames <= CHIME) return Next.WAIT                            // the wake chime is not a word
         val was = gate.open
         gate.feed(frame, level)
+        if (gate.voice) quiet = 0 else quiet++
         if (overFrames >= 0) {
             overFrames++
             return if (gate.open || overFrames > VERDICT) Next.GEMINI else Next.WAIT

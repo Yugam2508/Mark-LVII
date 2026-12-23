@@ -55,10 +55,19 @@ object Hud {
     fun load(c: Context) { size = Prefs(c).textSize }
 
     /** The size a caption of [s] is really drawn at: the design's smallest ones are hard to read on a phone. */
-    fun small(s: Float): Float = when (size) { 0 -> s; 1 -> maxOf(s * 1.15f, 10.5f); else -> maxOf(s * 1.35f, 12.5f) }
+    fun small(s: Float): Float = when (size) { 0 -> s; 1 -> maxOf(s * 1.15f, 11f); else -> maxOf(s * 1.35f, 12.5f) }
 
     /** Bigger letters need less air between them to keep their place. */
     fun track(v: Float): Float = when (size) { 0 -> v; 1 -> v * 0.4f; else -> v * 0.2f }
+
+    /** The size, in pixels, of a caption drawn on a canvas: it follows the system's text size as far as [room] allows. */
+    fun drawn(c: Context, s: Float, text: String = "", room: Float = 0f, p: Paint? = null): Float {
+        val want = dp(c, small(s)) * Access.scale(c).coerceIn(1f, 1.6f)
+        if (p == null || room <= 0f || text.isEmpty()) return want
+        p.textSize = want
+        val w = p.measureText(text)
+        return if (w > room) want * room / w else want
+    }
 
     fun dp(c: Context, v: Float) = v * c.resources.displayMetrics.density
     fun dpi(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
@@ -86,6 +95,7 @@ object Hud {
     fun heading(c: Context, text: String = "") = TextView(c).apply {
         this.text = text; typeface = if (size == 0) thin else light; textSize = 15f; letterSpacing = if (size == 0) 0.42f else 0.3f; setTextColor(ICE)
         setShadowLayer(dp(c, 8f), 0f, 0f, alpha(CYAN, 0.6f)); includeFontPadding = false
+        isAccessibilityHeading = true
     }
 
     private const val GLYPHS = "▮▯01#%ABCDEF<>/=+"
@@ -94,6 +104,7 @@ object Hud {
     fun decode(tv: TextView, text: CharSequence, durationMs: Long = 0L, then: (() -> Unit)? = null) {
         (tv.getTag(R_TAG) as? ValueAnimator)?.cancel()
         val s = text.toString()
+        if (Access.still || Access.reader(tv.context)) { tv.text = text; then?.invoke(); return }
         val ms = if (durationMs > 0) durationMs else (220L + s.length * 14L).coerceAtMost(1600L)
         val anim = ValueAnimator.ofFloat(0f, 1f).setDuration(ms)
         anim.addUpdateListener {
@@ -113,6 +124,7 @@ object Hud {
 
     /** Slide-and-fade a view in, [order] steps after the screen opens: the "boot" of each panel. */
     fun bootIn(v: View, order: Int, dy: Float = 0f, dx: Float = 0f) {
+        if (Access.still) return
         v.alpha = 0f; v.translationY = dy; v.translationX = dx
         v.animate().alpha(1f).translationY(0f).translationX(0f).setStartDelay(90L + order * 110L).setDuration(420)
             .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
@@ -147,6 +159,13 @@ open class HudPanel(context: Context, accent: Int = Hud.CYAN) : LinearLayout(con
         setPadding(p, Hud.dpi(context, 11), p, Hud.dpi(context, 11))
     }
 
+    /** The caption at the top of a panel is its heading, so a screen reader can jump from panel to panel. */
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        if (childCount != 1) return
+        ((child as? HudRow)?.getChildAt(0) ?: child).let { if (it is TextView && it !is HudButton) it.isAccessibilityHeading = true }
+    }
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         val s = Hud.dp(context, 1f)
@@ -174,9 +193,8 @@ open class HudPanel(context: Context, accent: Int = Hud.CYAN) : LinearLayout(con
     }
 }
 
-/** A row helper: children side by side, vertically centred. */
-fun hrow(context: Context, vararg views: View) = LinearLayout(context).apply {
-    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+/** A row helper: children side by side, vertically centred, folding when large text needs more room. */
+fun hrow(context: Context, vararg views: View) = HudRow(context).apply {
     views.forEach { addView(it) }
 }
 
@@ -196,7 +214,7 @@ class HudButton(context: Context, label: String, private val accent: Int = Hud.C
         val pad = Hud.dpi(context, 14)
         setPadding(pad, Hud.dpi(context, 12), pad, Hud.dpi(context, 12))
         isClickable = true; isFocusable = true
-        minimumHeight = Hud.dpi(context, 44)                  // big enough for a thumb
+        minimumHeight = Hud.dpi(context, 48); minimumWidth = Hud.dpi(context, 48)          // big enough for a thumb
     }
 
     // Wherever a button asks for small text or wide tracking, the reader's text size decides.
@@ -217,6 +235,7 @@ class HudButton(context: Context, label: String, private val accent: Int = Hud.C
     }
 
     override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
+    override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
 }
 
 /** A text field in a chamfered glass frame. */
@@ -231,6 +250,7 @@ class HudField(context: Context, hint: String) : EditText(context) {
         val pad = Hud.dpi(context, 14)
         setPadding(pad, Hud.dpi(context, 13), pad, Hud.dpi(context, 13))
         inputType = InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_ACTION_DONE
+        minimumHeight = Hud.dpi(context, 48)
     }
 
     override fun onDraw(c: Canvas) {
@@ -241,6 +261,16 @@ class HudField(context: Context, hint: String) : EditText(context) {
         p.style = Paint.Style.STROKE; p.strokeWidth = s; p.color = Hud.alpha(Hud.CYAN, if (isFocused) 0.75f else 0.25f)
         c.drawPath(path, p)
         super.onDraw(c)
+    }
+
+    /** A hint is one line and can't fold: when it is too long for the field it gets smaller instead of losing its end. */
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); if (w != ow) post { fitHint() } }
+    private fun fitHint() {
+        val said = hint?.toString() ?: return
+        val room = width - paddingLeft - paddingRight
+        val need = paint.measureText(said)
+        hint = if (room <= 0 || need <= room) said else android.text.SpannableString(said).apply {
+            setSpan(android.text.style.RelativeSizeSpan((room / need * 0.98f).coerceAtLeast(0.5f)), 0, length, 0) }
     }
 }
 
@@ -279,7 +309,8 @@ class HoldButton(context: Context, private val accent: Int = Hud.AMBER, private 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (done) return true
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { run(1f, ((1f - progress) * holdMs).toLong()); performHaptic(); return true }
+            MotionEvent.ACTION_DOWN -> { run(1f, ((1f - progress) * holdMs).toLong()); performHaptic()
+                parent?.requestDisallowInterceptTouchEvent(true); return true }   // a small slip must not scroll the page instead
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { if (!done) run(0f, (progress * 300).toLong()); if (e.actionMasked == MotionEvent.ACTION_UP) performClick(); return true }
         }
         return true
@@ -313,7 +344,8 @@ class HoldButton(context: Context, private val accent: Int = Hud.AMBER, private 
         c.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 360f * progress, false, p)
         p.color = col; p.strokeWidth = Hud.dp(context, 3f)
         c.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 360f * progress, false, p)
-        spin += 0.02f
+        val still = Access.still
+        if (!still) spin += 0.02f
         p.style = Paint.Style.FILL; p.color = Hud.alpha(accent, 0.45f)
         val s = Hud.dp(context, 1f)
         for (i in 0 until 24) {
@@ -322,7 +354,7 @@ class HoldButton(context: Context, private val accent: Int = Hud.AMBER, private 
         }
         p.color = col
         c.drawCircle(cx, cy, r * 0.25f + (if (progress in 0.01f..0.99f) r * 0.06f * sin(spin * 20) else 0f), p)
-        if (isAttachedToWindow) postInvalidateOnAnimation()
+        if (isAttachedToWindow && !still) postInvalidateOnAnimation()
     }
 }
 
@@ -336,7 +368,7 @@ class HudToggle(context: Context, on: Boolean, private val onChange: (Boolean) -
     init {
         isClickable = true
         setOnClickListener { this.on = !this.on; performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); onChange(this.on) }
-        minimumWidth = Hud.dpi(context, 52); minimumHeight = Hud.dpi(context, 28)
+        minimumWidth = Hud.dpi(context, 52); minimumHeight = Hud.dpi(context, 48)
     }
 
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
@@ -352,12 +384,14 @@ class HudToggle(context: Context, on: Boolean, private val onChange: (Boolean) -
         for (j in 0 until 5) {
             val x = x0 + j * (bw + gap)
             path.reset(); path.moveTo(x + skew, y0); path.lineTo(x + bw + skew, y0); path.lineTo(x + bw, y0 + h); path.lineTo(x, y0 + h); path.close()
+            p.style = Paint.Style.FILL
             p.color = if (on) Hud.alpha(Hud.CYAN, 0.35f + j * 0.15f) else Hud.alpha(Hud.CYAN, 0.1f)
             c.drawPath(path, p)
+            if (!on) { p.style = Paint.Style.STROKE; p.strokeWidth = Hud.dp(context, 1f); p.color = Hud.alpha(Hud.FAINT, 0.9f); c.drawPath(path, p) }   // off is hollow, not hidden
         }
     }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(resolveSize(Hud.dpi(context, 52), w), resolveSize(Hud.dpi(context, 28), h))
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(resolveSize(Hud.dpi(context, 52), w), resolveSize(Hud.dpi(context, 48), h))
 }
 
 /** Little helpers shared by the drawing views. */

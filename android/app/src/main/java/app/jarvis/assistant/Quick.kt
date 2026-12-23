@@ -26,6 +26,8 @@ object Quick {
     const val EXTRA_LABEL = "label"
     const val EXTRA_FROM = "from"
     const val KEY_ASK = "ask"
+    const val EXTRA_UNLOCKS = "unlocks"
+    const val EXTRA_WATCH = "watch"
 
     /** Runs [action]; returns a short line saying what happened (for a toast or a tile's subtitle). */
     fun run(context: Context, action: String, label: String = ""): String {
@@ -83,10 +85,13 @@ object Quick {
         return if (on) "Desk mic on · PC speakers answer" else "Desk mic off · phone answers"
     }
 
-    /** A broadcast that runs [action]; [code] keeps PendingIntents for different buttons apart. */
-    fun pending(c: Context, code: Int, action: String, label: String = ""): PendingIntent =
+    /**
+     * A broadcast that runs [action]; [code] keeps PendingIntents for different buttons apart. [unlocks]: the button is
+     * a notification's and [locked], so Android has already asked for the unlock when this arrives.
+     */
+    fun pending(c: Context, code: Int, action: String, label: String = "", unlocks: Boolean = false): PendingIntent =
         PendingIntent.getBroadcast(c, 4000 + code, Intent(c, QuickReceiver::class.java).setAction(ACTION_RUN)
-            .putExtra(EXTRA_CMD, action).putExtra(EXTRA_LABEL, label),
+            .putExtra(EXTRA_CMD, action).putExtra(EXTRA_LABEL, label).putExtra(EXTRA_UNLOCKS, unlocks && android.os.Build.VERSION.SDK_INT >= 31),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     /** Opens the app on CORE with the microphone on (the same as long-pressing power). */
@@ -96,18 +101,19 @@ object Quick {
 
     /**
      * "Ask Jarvis": type (or, on a smartwatch, dictate) a command right in the notification. [from] says which
-     * notification asked, so that one can be updated to stop its spinner.
+     * notification asked, so that one can be updated to stop its spinner. On a locked phone only harmless commands run
+     * from it; the copy for a smartwatch ([watch]) takes everything, because a watch on your wrist has its own lock.
      */
-    fun askAction(c: Context, from: String): Notification.Action {
+    fun askAction(c: Context, from: String, watch: Boolean = false): Notification.Action {
         val input = RemoteInput.Builder(KEY_ASK).setLabel("Ask Jarvis…").build()
-        val pi = PendingIntent.getBroadcast(c, if (from == "link") 4901 else 4902,
-            Intent(c, QuickReceiver::class.java).setAction(ACTION_ASK).putExtra(EXTRA_FROM, from),
+        val pi = PendingIntent.getBroadcast(c, if (watch) 4903 else if (from == "link") 4901 else 4902,
+            Intent(c, QuickReceiver::class.java).setAction(ACTION_ASK).putExtra(EXTRA_FROM, from).putExtra(EXTRA_WATCH, watch),
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)     // RemoteInput fills it in
-        return Notification.Action.Builder(null, "Ask", pi).addRemoteInput(input).setAllowGeneratedReplies(true).locked(c).build()
+        return Notification.Action.Builder(null, "Ask", pi).addRemoteInput(input).setAllowGeneratedReplies(true).build()
     }
 }
 
-/** With "Private lock screen" on, this button works only once the phone is unlocked (Android 12 and later). */
+/** With "Ask for an unlock" on, this button works only once the phone is unlocked (Android 12 and later). */
 fun Notification.Action.Builder.locked(c: Context): Notification.Action.Builder {
     if (android.os.Build.VERSION.SDK_INT >= 31 && Prefs(c).privateLock) setAuthenticationRequired(true)
     return this
@@ -118,18 +124,26 @@ class QuickReceiver : BroadcastReceiver() {
         when (intent.action) {
             Quick.ACTION_RUN -> {
                 val action = intent.getStringExtra(Quick.EXTRA_CMD) ?: return
+                if (!intent.getBooleanExtra(Quick.EXTRA_UNLOCKS, false) && Locked.blocks(context, action)) {
+                    Toast.makeText(context, "Unlock your phone first", Toast.LENGTH_SHORT).show(); return
+                }
                 val said = Quick.run(context, action, intent.getStringExtra(Quick.EXTRA_LABEL).orEmpty())
                 Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
             }
             Quick.ACTION_ASK -> {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Quick.KEY_ASK)?.toString()?.trim().orEmpty()
                 val from = intent.getStringExtra(Quick.EXTRA_FROM).orEmpty()
-                if (text.isNotEmpty()) {
+                val command = Triggers.parseAction(text)
+                val blocked = text.isNotEmpty() && !intent.getBooleanExtra(Quick.EXTRA_WATCH, false) && Locked.blocks(context, command)
+                if (text.isNotEmpty() && !blocked) {
                     if (!Solo.active(context)) Hub.history.addLast(Protocol.Event.Said("user", text)); while (Hub.history.size > 60) Hub.history.removeFirst()
-                    Quick.run(context, Triggers.parseAction(text), "ask")
+                    Quick.run(context, command, "ask")
                 }
                 // the notification must be posted again, or its reply box keeps spinning
-                if (from == "reply") ReplyNote.show(context, if (text.isEmpty()) "…" else "You: $text", "Sent · waiting for Jarvis", alert = false)
+                if (blocked) {
+                    Toast.makeText(context, "Unlock your phone first", Toast.LENGTH_SHORT).show()
+                    if (from == "reply") ReplyNote.show(context, "Unlock the phone, then ask again.", "Locked", alert = false) else LinkService.refresh(context, force = true)
+                } else if (from == "reply") ReplyNote.show(context, if (text.isEmpty()) "…" else "You: $text", "Sent · waiting for Jarvis", alert = false)
                 else LinkService.refresh(context, force = true, heard = text)
             }
         }
@@ -176,6 +190,7 @@ object ReplyNote {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .addAction(Quick.askAction(c, "reply"))
             .addAction(Notification.Action.Builder(null, "Talk", Quick.talk(c, 11)).build())
+            .extend(Notification.WearableExtender().addAction(Quick.askAction(c, "reply", watch = true)))
             .build()
         main.post { try { nm.notify(ID, n) } catch (e: SecurityException) { } }
     }
@@ -210,7 +225,7 @@ object DigestNote {
             .setStyle(style)
             .setAutoCancel(true)
             .setContentIntent(Quick.talk(c, 12))
-            .addAction(Notification.Action.Builder(null, "Brief me", Quick.pending(c, 60, brief, "brief me")).build())
+            .addAction(Notification.Action.Builder(null, "Brief me", Quick.pending(c, 60, brief, "brief me", unlocks = true)).locked(c).build())
             .addAction(Notification.Action.Builder(null, "Clear", clear).build())
             .build()
         try { nm.notify(ID, n) } catch (e: SecurityException) { }

@@ -559,7 +559,7 @@ def _carries_recording(contents) -> bool:
     return False
 
 
-async def _live_turn(parts: list, system: str, key: str, timeout_s: float) -> str:
+async def _live_turn(parts: list, system: str, key: str, timeout_s: float, model: str = "") -> str:
     from google import genai
     from google.genai import types as gtypes
 
@@ -578,7 +578,7 @@ async def _live_turn(parts: list, system: str, key: str, timeout_s: float) -> st
         "system_instruction": _ONE_SHOT_SYSTEM + (f"\n\n{system}" if system else ""),
     }
 
-    cm = cl.aio.live.connect(model=_live_model(),
+    cm = cl.aio.live.connect(model=model or _live_model(),
                              config=gtypes.LiveConnectConfig(**kwargs))
     session = await asyncio.wait_for(cm.__aenter__(), 30)
     try:
@@ -608,7 +608,7 @@ async def _live_turn(parts: list, system: str, key: str, timeout_s: float) -> st
             pass
 
 
-def _live_call(contents, config, timeout_ms: int, key: str):
+def _live_call(contents, config, timeout_ms: int, key: str, model: str = ""):
     """One throwaway Live session, run on its own loop in its own thread.
 
     A dedicated thread rather than asyncio.run() on the caller's: these are
@@ -639,7 +639,7 @@ def _live_call(contents, config, timeout_ms: int, key: str):
     def runner():
         try:
             box["text"] = asyncio.run(
-                _live_turn(parts, str(system), key, max(10.0, timeout_ms / 1000.0)))
+                _live_turn(parts, str(system), key, max(10.0, timeout_ms / 1000.0), model))
         except BaseException as e:                     # noqa: BLE001
             box["error"] = e
 
@@ -785,6 +785,77 @@ def _is_network_error(e: BaseException) -> bool:
                                   "cannot connect", "connection attempts failed"))
 
 
+def live_answers() -> bool:
+    """Whether the first-choice voice model takes this key again. One tiny throwaway session,
+    because out of quota shows only when it is used."""
+    model = LIVE_MODELS[0]
+    try:
+        reply = _live_call("Reply with the word ok.", None, DEFAULT_TIMEOUT_MS, api_key(), model=model)
+    except Exception as e:
+        print(f"[Gemini] {model} is still not answering: {str(e)[:120]}")
+        return False
+    if reply is None:
+        return False
+    with _cool_lock:
+        _cooldown.pop(model, None)
+        _gone.discard(model)
+    return True
+
+
+_STANDIN_S = 90.0               # it may have to be loaded first, and writes slower than a data centre
+_STANDIN_SHORT_S = 25.0         # for a caller that asked for 15 s or less: somebody is waiting, and it has
+_STANDIN_SHORT_REST_S = 120.0   # its own answer without a model. One that proved too slow is left alone a while,
+_standin_slow_until = 0.0       # so a list of ten papers doesn't wait ten times.
+
+
+def _standin_wait(timeout_ms: int) -> float:
+    """Seconds a local model gets; 0 = don't ask it."""
+    if timeout_ms < 5000:       # a yes/no in the middle of a turn: useless when late
+        return 0.0
+    if timeout_ms <= 15_000:
+        return 0.0 if time.monotonic() < _standin_slow_until else _STANDIN_SHORT_S
+    return max(_STANDIN_S, timeout_ms / 1000.0)
+
+
+def _standin(contents, config, timeout_ms: int):
+    """A model on this PC, when nothing hosted answered. None when there is none, or when
+    the request is longer than it can read: half a document summarised as if it were all of
+    it is worse than no summary."""
+    global _standin_slow_until
+    wait = _standin_wait(timeout_ms)
+    if not wait or _carries_recording(contents):
+        return None
+    t0 = time.monotonic()
+    try:
+        from core import offline
+        if not offline.enabled():
+            return None
+        llm, label = offline.local_llm(start=_offline())
+        if llm is None:
+            return None
+        messages, temperature = _to_openai_messages(contents, config)
+        size = pictures = 0
+        for m in messages:
+            for part in m["content"] if isinstance(m["content"], list) else [{"text": m["content"]}]:
+                size += len(str(part.get("text") or ""))
+                pictures += part.get("type") == "image_url"
+        if pictures and not llm.caps.get("vision"):
+            return None
+        if size > ((llm.caps.get("context") or 4096) - 1000) * 3:
+            print(f"[Gemini] {label} cannot read {size:,} characters at once")
+            return None
+        t0 = time.monotonic()
+        answer, _calls = llm.complete(messages, timeout=wait, temperature=temperature)
+        if (answer or "").strip():
+            print(f"[Gemini] answered by {label}")
+            return _Reply(answer)
+    except Exception as e:
+        print(f"[Gemini] no local answer: {type(e).__name__}: {str(e)[:120]}")
+        if wait == _STANDIN_SHORT_S and time.monotonic() - t0 >= wait * 0.9:
+            _standin_slow_until = time.monotonic() + _STANDIN_SHORT_REST_S
+    return None
+
+
 def _is_local_rung(model: str) -> bool:
     if not model.startswith(PROVIDER_PREFIX):
         return False
@@ -840,7 +911,7 @@ def call(contents, tier: str = FAST, config=None,
         # situation somebody configuring another provider is trying to leave.
         if not rungs:
             print("[Gemini] no Gemini API key is configured")
-            return None
+            return _standin(contents, config, timeout_ms) if tier != SEARCH else None
         ladder = rungs
 
     # A recording can only be read by the REST models. Dropping the two rungs
@@ -860,8 +931,7 @@ def call(contents, tier: str = FAST, config=None,
     if _offline():
         ladder = tuple(m for m in ladder if _is_local_rung(m))
         if not ladder:
-            print("[Gemini] offline — no local model for this")
-            return None
+            return _standin(contents, config, timeout_ms) if tier != SEARCH else None
 
     cl = None
     tried = usable_rungs(ladder)
@@ -905,7 +975,7 @@ def call(contents, tier: str = FAST, config=None,
                 print(f"[Gemini] {model}: {type(e).__name__}: {msg[:140]}")
                 if _is_network_error(e):
                     network_gone = _offline(probe=True)
-    return None
+    return _standin(contents, config, timeout_ms) if tier != SEARCH else None
 
 
 def text(contents, tier: str = FAST, config=None,

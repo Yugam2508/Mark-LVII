@@ -101,6 +101,19 @@ class SoloTest {
         assertEquals(true, Approvals.verdict("yes, send it to her"))
     }
 
+    @Test fun aQuestionLapsesOnceAndOnlyIfNobodyAnswered() {
+        var now = 0L
+        val a = Approvals { now }
+        val first = a.ask("Call Sam", "") { PhoneActions.Result(true, "") }
+        assertFalse(a.expire(first))                                   // still time
+        val second = a.ask("Text Sam", "") { PhoneActions.Result(true, "") }
+        now = Approvals.TIMEOUT_MS + 1
+        assertFalse(a.expire(first)); assertNull(a.waiting())
+        assertTrue(a.expire(second)); assertFalse(a.expire(second))
+        val third = a.ask("Call Asha", "") { PhoneActions.Result(true, "") }; a.take("Call Asha")
+        now *= 3; assertFalse(a.expire(third))
+    }
+
     @Test fun memoryKeepsWhatThePcHasNotHeard() {
         val m = MemoryBook()
         m.replace(JSONObject("""{"identity":{"name":{"value":"Sam"}},"notes":{"bin_day":{"value":"Bins go out on Tuesday","updated":"2026-01-01"}},"episodes":{"x":{"value":"hidden"}}}"""))

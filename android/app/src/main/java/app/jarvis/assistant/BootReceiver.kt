@@ -15,6 +15,7 @@ class BootReceiver : BroadcastReceiver() {
         val clock = intent.action in setOf("android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)
         if (!started && !clock) return
+        try { if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) TravelNote.onZoneChanged(context) else TravelNote.attach(context) } catch (e: Exception) { }
         try { TriggerEngine.armAll(context) } catch (e: Exception) { }
         try { Reminders.armAll(context) } catch (e: Exception) { }
         if (!started) return

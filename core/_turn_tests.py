@@ -10,16 +10,23 @@ recogniser and the voice print are stand-ins. No network, key, microphone or scr
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 import threading
 import time
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
 
 from core import _session_tests as st
-from core import addressee, manners, voice_rules
+from core import addressee, manners, stop_words, voice_rules
 from providers import stt_turn
+from core import voicectl
+
+# These tests compare the exact audio Jarvis plays. Quiet hours (23:00 to 07:00 by the machine's clock) lower his
+# volume, which made the suite fail whenever CI ran at night. The clock must not matter here.
+mock.patch.object(voicectl, "quiet_active", lambda *a, **k: False).start()
 
 main, msg, content = st.main, st.msg, st.content
 MODEL_A, MODEL_B = st.MODEL_A, st.MODEL_B
@@ -36,6 +43,19 @@ def test_waits_follow_the_words():
         assert n(t) >= stt_turn.NUMBER_MS, t
     for t in ("Open Spotify.", "Turn that off.", "What's that for?", "Turn it on.", "Yes", "No."):
         assert n(t) == stt_turn.QUICK_MS, t
+
+
+def test_the_phone_app_agrees():
+    """core/turn_cases.json is also read by the phone's TurnTakingTest."""
+    c = json.loads((Path(__file__).with_name("turn_cases.json")).read_text(encoding="utf-8"))
+    for key, ms in (("quick", stt_turn.QUICK_MS), ("normal", stt_turn.NORMAL_MS),
+                    ("number", stt_turn.NUMBER_MS), ("hold", stt_turn.HOLD_MS)):
+        for t in c[key]:
+            assert stt_turn.silence_needed(t) == ms, t
+    for t in c["stop"]:
+        assert stop_words.is_stop_phrase(t), t
+    for t in c["not_stop"]:
+        assert not stop_words.is_stop_phrase(t), t
 
 
 class Vad:

@@ -3,7 +3,7 @@ plugins/phone_vitals.py — the phone's day and health, asked from the PC.
 
     "How long was I on my phone today?" / "How long on Instagram?"   screen_time (+ app)
     "How many steps have I done today?"                               steps
-    "How's my phone's battery health?" / "Is my phone's storage full?" phone_health
+    "How's my phone's battery health?" / "Is my phone's storage full?" / "How much battery do you use on my phone?" phone_health
     "What were my last photos?" / "my last screenshots"               photos (+ kind)
     "Send me the last photo I took" / "the second-last screenshot"    get_photo (+ index, kind)
     "Tell me when the phone is charged to 80%"                         charge_alert (+ level; 0 = off)
@@ -27,7 +27,8 @@ PLUGIN = {
     "description": (
         "The user's Android phone's day and health: screen time today by app and how often it was unlocked "
         "(screen_time; app = one app, e.g. 'Instagram'), steps walked today (steps), battery health, "
-        "temperature, charge cycles, free storage and RAM (phone_health), list the latest photos or "
+        "temperature, charge cycles, free storage and RAM, and how much battery the phone uses with the screen off, "
+        "with and without Jarvis listening (phone_health), list the latest photos or "
         "screenshots on the phone (photos; kind = camera / screenshots), bring one to the PC and open it "
         "(get_photo; index 1 = newest), and tell the user when the phone has charged to a level "
         "(charge_alert + level, 0 cancels). For battery % alone use phone_control status."

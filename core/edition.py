@@ -27,12 +27,71 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 123                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 134                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXXIV", "date": "2026-12-23", "items": [
+        "Ask \"what time is it in London?\", \"what's 3pm here in New York?\", \"convert 9am IST to my time\" or \"how far ahead is Tokyo?\". It's answered at once, on the PC and on the phone, even with no internet",
+        "Say \"my home is Singapore\" once. While you're travelling, \"what time is it?\" gives the time where you are and at home, and \"what time is it at home?\" works too",
+        "When the phone moves to another time zone, one quiet note shows the time there and at home, and another when you're back on home time. The phone takes the time zone it's on when this version first runs as home until you say otherwise",
+        "\"When it's 1am in Singapore, what time is it in Ahmedabad?\" and other conversions between two places, with a date, go to a new world clock that knows about summer time",
+    ]},
+    {"version": "CXXXIII", "date": "2026-12-23", "items": [
+        "When Jarvis tells you about a new email while you're looking at a list, \"archive the second one\" still means the list you're looking at",
+        "\"Archive it\" straight after an email alert archives that one email",
+        "Nothing in an email or web page can switch off the home watch, your voice print, the network or USB watch, or roll Jarvis back, without your yes",
+        "Someone else speaking to Jarvis (once your voice print is set up) can only use general things: questions, weather, sums and music. Newer abilities such as the file finder, sleep log and home watch had been left open to them",
+        "Notes about your life say so when they came from something Jarvis read and not from you",
+    ]},
+    {"version": "CXXXII", "date": "2026-12-23", "items": [
+        "The brief before a meeting or class says what was agreed last time and which of your to-dos from it are still open; classes now find their emails by course code",
+        "Tell Jarvis what came out of a meeting, or say \"put the action items on my list\" after he took notes: your to-dos, what others owe you and the next date come up on one card and are added after one yes",
+        "When a meeting with other people ends he asks once, at a quiet moment, whether anything came out of it. Off switch: PLUGIN SETTINGS, MEETING BRIEFS",
+    ]},
+    {"version": "CXXXI", "date": "2026-12-23", "items": [
+        "On the phone without internet, spoken commands run at once, and Jarvis says why when one fails",
+        "When Gemini goes away in the middle of something, the phone says what was already done, so you don't ask for it twice",
+        "A waiting message or call nobody answers within 90 seconds is taken off the phone's screen, and Jarvis says it wasn't done",
+        "When Gemini refuses the phone's key and your PC has a newer one in the encrypted sync, the phone fetches it",
+    ]},
+    {"version": "CXXX", "date": "2026-12-23", "items": [
+        "Ask \"price a one-year S&P put 5% out\", \"what's the implied vol of this option?\" or \"what are the Greeks?\". Jarvis lists every input it used and where it came from; \"and the call?\" keeps the rest",
+        "\"How does realised volatility compare with the VIX?\" now also says what the VIX promised against what then happened over the past year",
+    ]},
+    {"version": "CXXIX", "date": "2026-12-23", "items": [
+        "\"Sort out this email\" also reads what is attached: a ticket becomes a calendar event in your own time zone with its booking reference, and an unpaid bill a to-do with the amount and due date. PDFs, Word files, scans and photos work; as before, nothing is added until you say yes, and Jarvis never pays anything",
+        "\"Summarise that email\" covers its attached files",
+        "\"Time to leave\" allows two hours at the airport before a flight",
+    ]},
+    {"version": "CXXVIII", "date": "2026-12-23", "items": [
+        "The phone on its own now takes turns like the PC: a finished sentence is passed on about 0.7 s after you stop (it was 1.4 s), and \"open Spotify and...\" gets 2.4 s",
+        "Speak over Jarvis on the phone and he falls silent at once. A cough lets him go on from the same place, and a plain \"stop\" or \"wait\" gets no \"okay\" back",
+        "On the phone a reply that is ready while you are still talking waits for you",
+    ]},
+    {"version": "CXXVII", "date": "2026-12-23", "items": [
+        "A locked phone asks for an unlock before Jarvis does anything personal from its buttons, tiles, widget or Ask box. Timers, music, sound, torch, lights and the AC still work at once. Loosen it under PROTOCOLS, \"Ask for an unlock\"",
+        "\"How much battery do you use on my phone?\": Jarvis measures how fast it drops with the screen off, with and without him listening",
+    ]},
+    {"version": "CXXVI", "date": "2026-12-23", "items": [
+        "The phone app stays readable at the phone's largest text size: rows fold instead of cutting words, and the main screen scrolls when it has to",
+        "With a screen reader on, every button and switch in the phone app says what it is, and a waiting confirmation is read out at once",
+        "With animations removed in the phone's accessibility settings, nothing in the app turns or drifts",
+        "Buttons and switches in the phone app are easier to hit with a thumb, and a switch that is off is easier to see",
+    ]},
+    {"version": "CXXV", "date": "2026-12-23", "items": [
+        "After the research brief, a paper search or your reading list: \"save the second one\", \"summarise it\", \"I've read it\". Every paper tool now means the same paper",
+        "Summaries are kept as a note beside the PDF, with a place for your own remarks (\"note on that paper: ...\"), and later questions about your papers use them",
+        "Papers you've saved or read no longer come back in the brief, and \"which papers have I read?\" has an answer",
+    ]},
+    {"version": "CXXIV", "date": "2026-12-23", "items": [
+        "\"Get ready to work offline\" now does everything after one yes: installs Ollama, picks the AI model that suits this PC, downloads it and tries it out",
+        "When the Gemini voice runs out of quota Jarvis carries on with a backup, Google's text models or the one on this PC, and goes back to its usual voice by itself at a pause",
+        "A model on this PC can now use every ability: the right ones are picked from your words, and slightly wrong calls are put right",
+        "Local models answer sooner: short instructions of their own, no silent thinking, and less to read on a PC without a graphics card",
+    ]},
     {"version": "CXXIII", "date": "2026-12-23", "items": [
         "Updates reach you sooner: changes made at the same time no longer wait for each other over the Mark number, and their checks run faster",
         "When the phone sends the AC two commands in quick succession, the hub hears them in the right order, so it no longer thinks the AC is off when it is on",
