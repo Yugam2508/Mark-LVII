@@ -159,6 +159,9 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
 - [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
 - [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.
+- [ ] In the phone app, PROTOCOLS > Phone brain > WHAT JARVIS REMEMBERS, with the PC off: correct one fact and forget another. Both say they wait for your PC.
+  Start the PC: a minute later its MEMORY panel shows the same, and the phone's note is gone.
+- [ ] Ask Jarvis on the phone "show me what you remember about <name>": the page opens with that search.
 
 ## World clock and home time while travelling
 

@@ -4,12 +4,14 @@ core/phone_brain.py — what this PC and a phone that can answer by itself tell 
 The phone app talks to Gemini on its own while no PC is reachable (android/, Solo.kt). Each time its link
 comes up, and whenever it learns something while linked, it sends:
 
-    {"type": "phone_memory", "changes": [{"id", "op": "set"|"del", "cat", "key", "value", "updated", "at"}], "last": id,
+    {"type": "phone_memory", "changes": [{"id", "op": "set"|"del"|"del_was", "cat", "key", "value", "updated", "at", "old", "lines"}], "last": id,
      "turns": [{"who": "user"|"jarvis", "text", "ago": seconds since it was said, optional}]}
 
 and exchange() answers with this PC's memory now ("memory"), how far it has heard the phone ("ack", "turns"),
 the voice in use, and the IR remote codes, so the phone knows the same things and can run the same remotes.
 A change carries the time it was made, so one from days ago doesn't undo what this PC heard since (memory/facts.py).
+"old" is a value the user threw out on the phone's memory page: with "set" the one that was wrong, with "del" the
+one that was there, with "del_was" one from the history. "lines" also takes the conversation lines about it.
 API keys are never part of the answer. A change may arrive twice (the answer was lost); applying it again
 changes nothing.
 
@@ -29,7 +31,7 @@ import hashlib
 import json
 import time
 
-from memory import memory_manager as mm
+from memory import browse, memory_manager as mm
 
 SHARED = ("core_self", "core_user", "identity", "preferences", "projects", "relationships", "wishes", "notes")
 MAX_CHANGES = 500
@@ -50,13 +52,7 @@ def _apply(changes) -> int:
         cat, key = str(c.get("cat") or ""), str(c.get("key") or "")[:80].strip()
         if cat not in SHARED or not key:
             continue
-        if c.get("op") == "del":
-            mm.forget(key, cat, _at(c))
-            done += 1
-        elif str(c.get("value") or "").strip():
-            mm.update_memory({cat: {key: {"value": str(c["value"]), "source": "phone",
-                                          "updated": c.get("updated"), "at": c.get("at")}}})
-            done += 1
+        done += browse.from_phone({**c, "cat": cat, "key": key}, _at(c))
     return done
 
 
