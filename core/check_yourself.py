@@ -565,7 +565,7 @@ class Session:
                 self._settle(Result(q.name, BROKEN, f"the test sound failed ({type(e).__name__})", str(e)[:200]))
                 return self.ask()
         self._prepared = q.key
-        self.asked_at = time.monotonic()
+        self.asked_at = time.perf_counter()
         return q.text.format(ac=str(self.ctx.get("ac") or "").replace("_", " "))
 
     def insert(self, key: str) -> None:

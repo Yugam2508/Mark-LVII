@@ -24,7 +24,7 @@ from core.home import link, service, store
 EVERY_S = 300.0
 YES_WITHIN_S = 120.0
 HOME_TOOLS = ("aircon", "home_assistant", "phone_control")
-_offer: dict = {}            # {"id", "at" (monotonic)}: what a bare "yes" is about
+_offer: dict = {}            # {"id", "at" (perf_counter)}: what a bare "yes" is about
 
 PLUGIN = {
     "name": "noticed_patterns",
@@ -124,7 +124,7 @@ def offer_one() -> str:
 
     def was_told():
         P.told(g)
-        _offer.update(id=g.id, at=time.monotonic())
+        _offer.update(id=g.id, at=time.perf_counter())
     return addons.notify(
         "Something I noticed", text,
         "[NOTICED] The user keeps asking for the same thing at the same time. In one or two short sentences, in their "
@@ -213,7 +213,7 @@ def _accept(p: dict, player) -> str:
             _show(player, "ROUTINE SAVED", _plan(steps, at, days, name, g.routine).replace("If you say yes, ", "", 1))
         return out
     # The yes has to be theirs: words from the user since the offer, or a press on the banner.
-    since = max(float(_offer.get("at") or 0) if g.id == _offer.get("id") else 0.0, time.monotonic() - YES_WITHIN_S)
+    since = max(float(_offer.get("at") or 0) if g.id == _offer.get("id") else 0.0, time.perf_counter() - YES_WITHIN_S)
     if injection_guard.words_since(since):
         return go()
     return confirm.request(f"noticed:{g.id}", "Do this for you by itself?", _plan(steps, at, days, name, g.routine), go)
