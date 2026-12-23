@@ -135,7 +135,8 @@ object Solo {
         // Take the question away when it lapses: a button that no longer does anything looks like one that worked.
         clock.postDelayed({
             if (approvals.expire(p)) {
-                Protocol.Event.Card(title, "", "confirm_done", own = true).let { ConfirmNote.update(app, it); Hub.publish(it) }
+                // Unless a newer question took the screen in the last moment.
+                if (approvals.waiting() == null) Protocol.Event.Card(title, "", "confirm_done", own = true).let { ConfirmNote.update(app, it); Hub.publish(it) }
                 said("jarvis", "I had no answer, so I didn't do this: ${(listOf(p) + approvals.dropRest()).joinToString("; ") { it.title }}.")
                 approvals.following()?.let { show(it) }
             }
@@ -149,9 +150,9 @@ object Solo {
         return true
     }
 
-    /** Your own words, typed or as heard: do they answer the question that is waiting? */
-    fun answerByWords(words: String, then: (String) -> Unit = {}): Boolean {
-        val now = approvals.byWords() ?: return false
+    /** Your own words, typed or as heard: do they answer the question that is waiting? [to]: the one they were said to, if that is known. */
+    fun answerByWords(words: String, to: Approvals.Pending? = null, then: (String) -> Unit = {}): Boolean {
+        val now = approvals.byWords()?.takeIf { to == null || it === to } ?: return false
         val yes = Approvals.verdict(words) ?: return false
         if (!yes && CommandRules.onPhone(words)?.tool?.isNotEmpty() == true) return false      // "turn on do not disturb" is no "don't"
         if (yes && approvals.unread(now)) return true
@@ -168,6 +169,8 @@ object Solo {
         after?.let { show(it) }
         pool.execute {
             val r = if (yes) try { p.run() } catch (e: Exception) { PhoneActions.Result(false, "It failed: ${e.message}") } else null
+            // Anyone may say no to a locked phone, but isn't told what it was about, nor what comes next.
+            if (r == null && SoloVoice.inTheDark && SoloVoice.tell("[SYSTEM] The user cancelled what was waiting. Say so in a few words.")) return@execute
             val line = when { r == null -> "Cancelled: ${p.title}"; r.ok -> r.text; else -> "${p.title} didn't work. ${r.text}" }
             // In a conversation Jarvis says it; otherwise it is written.
             if (!SoloVoice.tell("[SYSTEM] The user ${if (yes) "confirmed" else "cancelled"} “${p.title}”. Result: $line. Tell them in a few words." + (after?.let { if (it.auto) " A trigger's question is on screen now, for them to press: ${it.title}." else " Then ask about the next one, which is on screen now: ${it.title}." } ?: ""))) { said("jarvis", line); then(line) }
@@ -198,12 +201,21 @@ object Solo {
 
     // ── the instructions ─────────────────────────────────────────────────────
 
-    fun instructions(c: Context, spoken: Boolean): String {
+    /** [locked]: on a locked phone nothing personal goes in, because whoever is speaking could ask for it. */
+    fun instructions(c: Context, spoken: Boolean, locked: Boolean = false): String {
         val name = PhoneMemory.userName(c)
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
+        if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
         return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() }, if (spoken) recent() else "", spoken)
     }
+
+    private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +
+        "torch and AC are fine. For anything about the user or in their name call the tool anyway: the app decides. When it says the phone is locked, say only \"${VoiceLock.SAY}\"\n"
+
+    /** What a talk that began on a locked phone may know once it is unlocked. */
+    fun unlockedNote(c: Context, again: Boolean): String = "[SYSTEM] The phone is unlocked now: it is the user, and the [LOCKED PHONE] rule no longer holds.\n" +
+        PhoneMemory.use(c) { it.forPrompt() } + (if (again) "\nDo now what they asked for just before the unlock." else "\nSay nothing about this.")
 
     /** The last lines, for a new voice session that starts in the middle of a conversation. */
     private fun recent(): String {

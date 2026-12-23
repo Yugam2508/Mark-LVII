@@ -175,6 +175,15 @@ PROTOCOLS to show GRANTED.
   first. Loosen it with PROTOCOLS → *Display & lock screen* → *Ask for an unlock*. Whether replies can be read on the lock
   screen follows Android's own setting for sensitive notifications. A paired watch and your voice ("Hey Jarvis") are not
   held back. The rules are in `Locked.kt`.
+- **"Hey Jarvis" on a locked phone** follows the same line: anyone may set a timer or ask a general question; the rest needs
+  the unlock, after which Jarvis does what was asked. A talk that begins on a locked phone is given no memory and no
+  earlier conversation. PROTOCOLS → *Personal requests by voice while locked* can loosen it to **My voice** or **Anyone**.
+  My voice compares two or three seconds of speech with a profile made from three sentences. In a test with 66 recorded people about 1 in
+  1000 others passed and the owner was turned away 1 time in 5 to 1 in 10, so it is a convenience and not a lock: a recording
+  or a copy of your voice passes. The profile (512 numbers, encrypted) never leaves the phone, and the 28 MB model is
+  fetched when you first teach it. Linked to a PC, the phone tells it that it is locked and the PC refuses (`core/guest_guard.py`);
+  there "My voice" uses the PC's own voice profile, and what the PC's running conversation already knows is only held back
+  by its instructions. `VoiceLock.kt`, `VoicePrint.kt`.
 - **Text size**: Compact, Standard or Large, in the same panel.
 - **Battery**: animations stop when the screen is off or the app is hidden, the PC sends its status only to a phone somebody
   is looking at, a missing PC is looked for less often (and at once when the screen or the network comes back), and the wake

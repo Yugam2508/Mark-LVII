@@ -44,6 +44,11 @@ object SoloVoice : LiveTalk.Events {
     @Volatile private var noReply = false        // only "stop" was said: that needs no answer
     private var unsaid = false                   // ...and one came
     private var turnAt = 0L
+    private val voice = Utterance()              // this turn's voice, to tell whose it is
+    private var voiceTurn = 0
+    private val lead = ArrayDeque<ByteArray>()   // the last second before the wake phrase was recognised: the phrase itself
+    @Volatile private var bare = false           // this talk began on a locked phone and was told nothing personal
+    private var handleBare = false
     private val heard = StringBuilder(); private val spoke = StringBuilder()
     private var heardAt = 0L
     private val cancelled = HashSet<String>()
@@ -108,11 +113,12 @@ object SoloVoice : LiveTalk.Events {
                 val w = wake ?: return                            // no phrase to listen for: tap the core to talk
                 // The listener runs only while there is something to hear; it gets the sound from just before too.
                 val sound = room.feed(frame, level)
+                lead.addLast(frame); while (lead.size > 30) lead.removeFirst()
                 val hit = try { synchronized(w) { on && sound.any { f -> w.feed(f) }.also { if (it) w.reset() } } } catch (e: Exception) { false }
-                if (hit) wake()
+                if (hit) { voice.clear(); lead.forEach { voice.add(it, Protocol.rms(it)) }; lead.clear(); wake(said = true) }
             } else {
                 val s = synchronized(turns) { turns.feed(frame, level, playing = false) }
-                if (turns.open) { start(); s.send.forEach { talk?.audio(it) } }
+                if (turns.open) { start(); s.send.forEach { talk?.audio(it) }; newVoice(); s.send.forEach { voice.add(it, Protocol.rms(it)) } }
             }
             return
         }
@@ -124,11 +130,40 @@ object SoloVoice : LiveTalk.Events {
         val s: TurnTaking.Step; val hold: Boolean; val speaking: Boolean
         synchronized(turns) { s = turns.feed(frame, level, playing, LiveAudio.pending); hold = turns.hold; speaking = turns.speaking }
         LiveAudio.hold(hold)
-        s.send.forEach { t.audio(it) }
-        if (s.end) t.audioEnd()
+        val line = if (newVoice() && !bare && VoiceLock.withholds(c)) lockedTalk(t) else t
+        if (!playing) voice.add(frame, level)
+        s.send.forEach { line.audio(it) }
+        if (s.end) line.audioEnd()
         // A long sentence is not silence, even if its words only come at the end. A television is not a long sentence.
         if (!speaking) turnAt = now else if (now - turnAt < LONGEST_SENTENCE_MS) activeAt = now
         expire()
+    }
+
+    /** True when a new turn has begun: whoever speaks now is judged by this turn alone. */
+    private fun newVoice(): Boolean {
+        val n = synchronized(turns) { turns.turn }
+        if (n == voiceTurn) return false
+        voiceTurn = n; voice.clear()
+        return true
+    }
+
+    /** The phone locked itself during a talk that knows personal things: go on in a new one that doesn't. */
+    @Synchronized private fun lockedTalk(old: LiveTalk): LiveTalk {
+        if (talk !== old) return talk ?: old
+        talk = null; old.close(); LiveAudio.hush()
+        start()
+        return talk ?: old
+    }
+
+    /** A talk on a locked phone that was told nothing personal, and mustn't be. */
+    val inTheDark: Boolean get() = bare && talk != null
+
+    /** The phone was unlocked: a talk that was kept in the dark may now know, and do what it had to refuse. */
+    fun unlocked() {
+        val c = ctx ?: return
+        if (!bare || talk == null || VoiceLock.withholds(c)) return
+        bare = false
+        tell(Solo.unlockedNote(c, again = VoiceLock.wasRefused()))
     }
 
     /** The microphone is muted: what was being said is over, and Jarvis needn't wait for it. */
@@ -159,6 +194,7 @@ object SoloVoice : LiveTalk.Events {
 
     private fun hold(f: FirstWords, frame: ByteArray, level: Float) {
         val next = synchronized(f) { f.feed(frame, level) }
+        voice.add(frame, level)
         ear?.hear(frame)
         when (next) {
             FirstWords.Next.SENTENCE_OVER -> { activeAt = System.currentTimeMillis(); ear?.end() }
@@ -176,7 +212,7 @@ object SoloVoice : LiveTalk.Events {
             rest = synchronized(f) { f.take() }
             val t = talk
             rest.forEach { t?.audio(it) }                               // before a new frame can overtake them
-            synchronized(turns) { turns.carryOn(words, f.quiet) }
+            synchronized(turns) { turns.carryOn(words, f.quiet); voiceTurn = turns.turn }      // the same turn
             activeAt = System.currentTimeMillis()
             first = null
         }
@@ -187,23 +223,30 @@ object SoloVoice : LiveTalk.Events {
         if (first !== f) return
         // Without Gemini every rule is worth having: its answer is then read out in the phone's own voice.
         val alone = pendingTrouble != null
-        if (alone && text != null && Solo.approvals.byWords() != null && Approvals.verdict(text) != null) {
+        val asked = Solo.approvals.byWords()
+        if (alone && text != null && asked != null && Approvals.verdict(text) != null) {
             Solo.said("user", text.replaceFirstChar { it.uppercase() })
-            sleep()
-            Solo.answerByWords(text) { if (on && !LiveAudio.muted) Announcer.say(c, it) }
+            synchronized(this) { if (first !== f) return; f.claimed = true; tools++ }
+            Solo.background {
+                val may = try { Approvals.verdict(text) != true || VoiceLock.mayConfirm(c, voice) } finally { synchronized(this) { tools-- } }
+                sleep()
+                if (may) Solo.answerByWords(text, asked) { if (on && !LiveAudio.muted) Announcer.say(c, it) }
+                else { Solo.said("jarvis", VoiceLock.SAY); if (on && !LiveAudio.muted) Announcer.say(c, VoiceLock.SAY) }
+            }
             return
         }
         val hit = text?.let { if (alone) CommandRules.onPhone(it) else FirstWords.command(it) } ?: return release(f, text.orEmpty())
         // Claimed: neither the time limit nor new words may send it to Gemini as well.
         synchronized(this) { if (first !== f) return; f.claimed = true; tools++ }
         Solo.background {
-            val r = try { if (hit.tool.isEmpty()) JSONObject().put("status", "done") else PhoneTools.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
+            val r = try { if (hit.tool.isEmpty()) JSONObject().put("status", "done") else VoiceLock.refuse(c, hit.tool, hit.args, voice) ?: PhoneTools.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
             if (r.optString("status") == "failed" && !alone) { f.claimed = false; release(f, text); return@background }     // Gemini may know another way
             Solo.said("user", CommandRules.clean(text).replaceFirstChar { it.uppercase() })
             when (r.optString("status")) {
                 "done" -> { val line = hit.say.ifEmpty { r.optString("text") }; Solo.said("jarvis", line)
                     if (alone && hit.tool !in FirstWords.SILENT && on && !LiveAudio.muted) Announcer.say(c, line) else LiveAudio.doneCue() }
                 "failed" -> { Solo.said("jarvis", r.optString("text")); if (on && !LiveAudio.muted) Announcer.say(c, r.optString("text")) }
+                "locked" -> { Solo.said("jarvis", VoiceLock.SAY); if (on && !LiveAudio.muted) Announcer.say(c, VoiceLock.SAY) }
                 "waiting" -> if (on && !LiveAudio.muted) Announcer.say(c, if (Prefs(c).wakeWord) "Say Hey Jarvis, yes. Or confirm it on the screen." else "Say yes, or confirm it on the screen.")
             }
             sleep()
@@ -225,22 +268,25 @@ object SoloVoice : LiveTalk.Events {
         // Without a network there is nothing to try: waiting for it to fail would only cost ten seconds.
         if (!Solo.online(c)) { if (!held) ended(Gemini.Trouble.OFFLINE); return }
         if (restingFor != key) { synchronized(resting) { resting.clear() }; restingFor = key }
-        val h = handle?.takeIf { now - handleAt < KEEP_CONVERSATION_MS }
+        bare = VoiceLock.withholds(c)
+        VoiceLock.prepare(c)
+        val h = handle?.takeIf { now - handleAt < KEEP_CONVERSATION_MS && (!bare || handleBare) }
         synchronized(this) { heard.clear(); spoke.clear(); cancelled.clear() }
         Solo.guard.userSpoke()
         PhoneMemory.refreshIfStale(c)
-        talk = LiveTalk(Hub.client, key, Prefs(c).voice, PhoneTools.declarations, { Solo.instructions(c, spoken = true) }, h, this, liveUrl,
+        talk = LiveTalk(Hub.client, key, Prefs(c).voice, PhoneTools.declarations, { Solo.instructions(c, spoken = true, locked = bare) }, h, this, liveUrl,
             wait = { ms, go -> main.postDelayed({ Solo.background(go) }, ms) }, resting = resting).also { it.open() }
         if (Prefs(c).wakeWord) LiveAudio.onWake(nowAwake = true, available = LiveAudio.wakeAvailable)
     }
 
-    /** "Hey Jarvis", or a tap on the core. */
-    fun wake() {
+    /** "Hey Jarvis" ([said]), or a tap on the core. */
+    fun wake(said: Boolean = false) {
         val c = ctx ?: return
+        if (!said) voice.clear()
         Announcer.stop()
         val fresh = talk == null && first == null
         start(held = fresh)
-        synchronized(turns) { turns.listen() }
+        synchronized(turns) { turns.listen(); voiceTurn = turns.turn }          // the wake phrase counts as part of it
         LiveAudio.hold(false)
         if (!fresh) return
         if (talk != null) { listenFirst(c); return }
@@ -260,6 +306,7 @@ object SoloVoice : LiveTalk.Events {
         flushWords()
         synchronized(turns) { turns.mute() }
         LiveAudio.hold(false)
+        VoiceLock.rest()
         LiveAudio.onWake(nowAwake = false, available = LiveAudio.wakeAvailable)
         LiveAudio.routeCheck()                                     // the PC may have come back meanwhile
     }
@@ -281,7 +328,7 @@ object SoloVoice : LiveTalk.Events {
 
     // ── what comes back ──────────────────────────────────────────────────────
 
-    override fun onHandle(handle: String?) { this.handle = handle; handleAt = System.currentTimeMillis() }
+    override fun onHandle(handle: String?) { this.handle = handle; handleBare = bare; handleAt = System.currentTimeMillis() }
 
     override fun onLive(e: Gemini.Live) {
         val now = System.currentTimeMillis()
@@ -301,7 +348,7 @@ object SoloVoice : LiveTalk.Events {
                 val p = Solo.approvals.byWords()
                 if (p != null && heardAt > p.at && !LiveAudio.playing) {
                     main.removeCallbacksAndMessages(JUDGE)
-                    main.postAtTime({ if (Solo.approvals.byWords() === p) Solo.answerByWords(all) }, JUDGE, android.os.SystemClock.uptimeMillis() + 900)
+                    main.postAtTime({ if (Solo.approvals.byWords() === p) confirm(ctx, all, p) }, JUDGE, android.os.SystemClock.uptimeMillis() + 900)
                 }
             }
             is Gemini.Live.Spoke -> { showHeard(); synchronized(this) { spoke.append(e.text) } }
@@ -316,6 +363,12 @@ object SoloVoice : LiveTalk.Events {
             is Gemini.Live.Cancelled -> synchronized(cancelled) { cancelled += e.ids }
             else -> Unit
         }
+    }
+
+    /** Anyone may say no. On a locked phone a yes needs the unlock, or the owner's voice. */
+    private fun confirm(c: Context?, words: String, p: Approvals.Pending) = Solo.background {
+        if (c == null || Approvals.verdict(words) != true || VoiceLock.mayConfirm(c, voice)) Solo.answerByWords(words, p)       // telling whose voice it is takes a moment
+        else tell("[SYSTEM] Not confirmed: the phone is locked. Say only \"${VoiceLock.SAY}\"")
     }
 
     private fun showHeard() {
@@ -336,7 +389,7 @@ object SoloVoice : LiveTalk.Events {
         synchronized(this) { tools++ }
         Solo.background {
             val r = try {
-                if (synchronized(cancelled) { call.id in cancelled }) null else PhoneTools.run(c, call.name, call.args)
+                if (synchronized(cancelled) { call.id in cancelled }) null else VoiceLock.refuse(c, call.name, call.args, voice) ?: PhoneTools.run(c, call.name, call.args)
             } finally {
                 synchronized(this) { tools-- }
                 activeAt = System.currentTimeMillis(); answeredAt = activeAt

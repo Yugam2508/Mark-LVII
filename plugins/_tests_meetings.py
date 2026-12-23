@@ -103,19 +103,18 @@ def test_the_next_brief_says_what_was_agreed_and_what_is_open():
 
 def test_notes_jarvis_took():
     fresh(ANSWER, event(title="EE3331C Lecture", people=(), location="LT7"))
-    keep = (lecture_notes.dictation.status, lecture_notes.dictation.read, lecture_notes._write_notes, mb.held)
+    import tempfile
+    from pathlib import Path
     from plugins import notes
-    keep_notes, notes.run = notes.run, lambda p, **k: "status=done"
-    lecture_notes.dictation.status = lambda: {"title": "", "path": "x.txt", "on": False, "words": 99}
-    lecture_notes.dictation.read = lambda: "word " * 40
+    keep, keep_notes, notes.run = lecture_notes._write_notes, notes.run, lambda p, **k: "status=done"
     lecture_notes._write_notes = lambda *a: "SUMMARY\nLasers.\nACTION ITEMS & DEADLINES\n- Hand in problem set 3 by Friday\nTO LOOK UP\n- gain"
-    lecture_notes._session.update(kind="lecture", title="EE3331C Lecture")
-    mb.held = lambda which, now, days=2: None
+    path = Path(tempfile.mkdtemp()) / "x.md"
+    path.write_text(lecture_notes.WORDS + "\n\n" + "word " * 40, encoding="utf-8")
     try:
-        assert "meeting_brief" in lecture_notes.finish()
+        assert "meeting_brief" in lecture_notes._finish({"kind": "lecture", "title": "EE3331C Lecture", "named": True,
+                                                         "started": dt.datetime.now().timestamp() - 60, "path": str(path)}, asked_now=False)
     finally:
-        (lecture_notes.dictation.status, lecture_notes.dictation.read, lecture_notes._write_notes, mb.held) = keep
-        notes.run = keep_notes
+        lecture_notes._write_notes, notes.run = keep, keep_notes
     rec, = mt._items()
     assert rec["title"] == "EE3331C Lecture" and not rec["sorted"]
     assert mt._actions_part(rec["text"]) == ["Hand in problem set 3 by Friday"]

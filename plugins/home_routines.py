@@ -63,7 +63,7 @@ def _show(player, title: str, r: dict) -> None:
         pass
 
 
-def _listing(routines: dict) -> str:
+def _listing(routines: dict, starters: bool = True) -> str:
     rows = []
     for k, r in routines.items():
         bits = [f"{len(r.get('steps') or [])} steps"]
@@ -74,9 +74,9 @@ def _listing(routines: dict) -> str:
         if not r.get("enabled", True):
             bits.append("off")
         rows.append(f"{k}: " + ", ".join(bits))
-    starters = [k for k in store.TEMPLATES if k not in routines]
-    if starters:
-        rows.append("ready to use (not customised yet): " + ", ".join(starters))
+    unused = [k for k in store.TEMPLATES if k not in routines] if starters else []
+    if unused:
+        rows.append("ready to use (not customised yet): " + ", ".join(unused))
     return "\n".join(rows)
 
 
@@ -155,7 +155,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         # Running one stays here (service.run_routine asks the hub for its steps).
         if action not in ("run", "echo"):
             stopped = service.cancel(name) if action == "cancel" else []
-            r = link.forward("home_routines", p, player)
+            r = None if store.stays_here(name) else link.forward("home_routines", p, player)
+            if r is not None and action == "list":
+                own = {k: x for k, x in store.load().items() if x.get("this_pc")}
+                if own:
+                    r += "\nonly on this computer:\n" + outcome.untrusted("home routines", _listing(own, starters=False))
             if r is not None:
                 return outcome.done("home_cancel", stopped=", ".join(stopped)) if stopped else r
             if action == "cancel":

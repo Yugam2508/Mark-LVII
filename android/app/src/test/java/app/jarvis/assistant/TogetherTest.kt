@@ -123,7 +123,7 @@ class TogetherTest {
         gemini(text("98765432", "I'm leaving now")); gemini(words("Waiting for your OK."))
         goesOff("Text 98765432 I'm leaving now"); heard("Waiting for your OK."); idle(60_000)
         ask("91234567", "see you at eight")
-        assertEquals("Text 91234567", question()); idle(40_000)                 // longer than the trigger's own time was
+        assertEquals("${nm.allNotifications.map { it.extras }} ${Solo.approvals.waiting()?.title} ${said()}", "Text 91234567", question()); idle(40_000)                 // longer than the trigger's own time was
         assertEquals("Text 91234567", Solo.approvals.waiting()?.title); assertFalse(said().any { "no answer" in it })
         Solo.send(c, "cancel"); heard("Cancelled: Text 91234567")
         assertEquals("Text 98765432", question()); idle(91_000); heard("I had no answer, so I didn't do this: Text 98765432"); assertEquals(null, question())
@@ -164,6 +164,13 @@ class TogetherTest {
         val old = shadowOf(nm.allNotifications.first { it.extras.getCharSequence("android.text").toString() == "Text 91234567" }.actions[1].actionIntent).savedIntent.let { android.content.Intent(it) }
         ask("91234567", "eight"); ConfirmReceiver().onReceive(c, old)
         assertTrue(Solo.approvals.waiting()!!.detail.contains("eight"))
+    }
+
+    @Test fun aYesThatTookAMomentToCheckIsForTheQuestionItWasSaidTo() {
+        ask("91234567", "seven"); val first = Solo.approvals.waiting()!!
+        ask("91234567", "eight")
+        assertFalse(Solo.answerByWords("yes", first)); assertTrue(Solo.approvals.waiting()!!.detail.contains("eight"))
+        assertTrue(Solo.answerByWords("cancel", Solo.approvals.waiting())); heard("Cancelled: Text 91234567")
     }
 
     @Test fun aCommandWhileAQuestionWaitsIsDoneAndNotTakenForANo() {

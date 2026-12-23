@@ -9,6 +9,8 @@ A routine:
       "on": "" | "arrive" | "leave"        # run when the phone gets home / leaves home
       "at": "" | "23:30",  "days": [1..7]  # run at a time (1 = Monday)
       "enabled": true,
+      "this_pc": true                      # only when it's about this computer (apps, its screen): stays here
+                                           # with another computer as the hub
       "runs": 0, "last_run": 0.0, "last_source": "", "last_results": [...]
     }
 
@@ -122,3 +124,12 @@ def find(name: str, routines: dict) -> str | None:
 
 def by_presence(event: str, routines: dict) -> list[str]:
     return [k for k, r in routines.items() if r.get("enabled", True) and r.get("on") == event]
+
+
+def stays_here(name: str) -> bool:
+    """A routine about this computer only, which the hub doesn't know."""
+    routines = load()
+    k = key(name)
+    if k not in routines:
+        k = next((rk for rk, r in routines.items() if k and k in (r.get("phrases") or [])), "")
+    return bool(k and routines[k].get("this_pc"))

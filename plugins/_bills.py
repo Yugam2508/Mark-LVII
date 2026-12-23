@@ -146,8 +146,8 @@ def _rhythm(dates: list[dt.date]) -> str:
     return next((k for k, lo, hi in (("monthly", 26, 35), ("quarterly", 85, 97), ("yearly", 350, 380)) if lo <= gap <= hi), "")
 
 
-def believe(data, mails: list[dict], today: dt.date) -> tuple[list[dict], list[str]]:
-    """(what was found, names that were cancelled) from the model's answer, each checked against its email."""
+def believe(data, mails: list[dict], today: dt.date) -> tuple[list[dict], dict[str, dt.date]]:
+    """(what was found, {name: day it was cancelled}) from the model's answer, each checked against its email."""
     from plugins import renewals
     rows = data.get("items") if isinstance(data, dict) else None
     found: dict[str, dict] = {}
@@ -202,15 +202,14 @@ def believe(data, mails: list[dict], today: dt.date) -> tuple[list[dict], list[s
         old = found.get(key)
         if old is None or it["at"] > old["at"]:
             found[key] = it
-    return ([f for k, f in found.items() if f["type"] == "bill" or gone.get(k, dt.date.min) < f["at"]],
-            [k for k in gone if k not in found or gone[k] >= found[k]["at"]])
+    return list(found.values()), gone
 
 
 def read(mails: list[dict], now: dt.datetime) -> tuple[list[dict], list[str], bool]:
     """(found, cancelled names, did a model answer)."""
     from core import gemini
     from plugins import _writing
-    found, gone, ok = [], [], False
+    found, gone, ok = [], {}, False
     for i in range(0, len(mails), BATCH):
         part = mails[i:i + BATCH]
         text = "\n\n".join(f'<email n="{n}">\nFrom: {m["from"]}\nDate: {m["date"]}\nSubject: {m["subject"]}\n\n'
@@ -225,13 +224,16 @@ def read(mails: list[dict], now: dt.datetime) -> tuple[list[dict], list[str], bo
             ok = True
             f, g = believe(data, part, now.date())
             found += f
-            gone += g
+            for name, day in g.items():
+                gone[name] = max(day, gone.get(name, day))
     best: dict[str, dict] = {}                          # the same service in two batches is one
     for f in found:
         key = f["name"].lower() + (f" {f['date']}" if f["type"] == "bill" else "")
         if key not in best or f["at"] > best[key]["at"]:
             best[key] = f
-    return list(best.values()), gone, ok
+    # The receipt and the cancellation can be in different batches too: the later of the two counts.
+    ended = [k for k, day in gone.items() if k not in best or day >= best[k]["at"]]
+    return [f for k, f in best.items() if k not in ended], ended, ok
 
 
 # ── beside what is tracked, and the card ──────────────────────────────────────

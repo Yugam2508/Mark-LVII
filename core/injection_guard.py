@@ -54,7 +54,7 @@ OWN = frozenset({
     "scheduled", "screentime", "self-check", "spotify", "startupapps", "study", "system", "task",
     "todo", "topresourceusersoffer", "trips", "goals", "user", "wallpaper", "watch", "watchlist",
     "contacts", "phone", "wifi", "wifinetworks", "wifipassword", "windows", "windowtitle", "winget", "yournotes",
-    "plan", "review", "patterns", "dayslogged",
+    "plan", "review", "patterns", "noticed", "dayslogged",
 })
 # Looking at the screen comes before most clicks, so by itself it does not question the mouse.
 SCREEN = frozenset({"screen", "windowtext", "window_text", "phonescreen"})
@@ -307,10 +307,12 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "routines": _in("add", "update"),
     "protocols": _in("create", "add_step", "start_when"),
     "home_routines": _in("create", "add_step", "set_time", "set_trigger"),
+    "noticed_patterns": _in("accept"),
     "device_link": _in("send"),
     "personality": _in("adjust"),
     "long_term_memory": _in("forget", "review_answer"),
     "knowledge_base": _in("add_folder"),
+    "lecture_notes": _in("start"),          # nothing Jarvis reads may switch on a recording
     "mission_control": _in("launch", "add_objective"),
     # An email must not switch off what guards the user, the home or this PC.
     "proactive_alerts": _in("mute", "turn_off"),
