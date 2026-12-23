@@ -110,7 +110,7 @@ def _name(path: str) -> str:
 
 
 def _source(hit: documents.Hit) -> str:
-    return _name(hit.path) + (f", {hit.where}" if hit.where else "")
+    return _name(hit.path) + (f", {hit.where}" if hit.where else "") + (" (recognised text)" if hit.recognised else "")
 
 
 def search(question: str, k: int = 5) -> list[tuple[float, str, str]]:
@@ -193,6 +193,15 @@ def _remove_folder(said: str) -> str:
     return outcome.done("knowledge_remove_folder", folder=str(hit[0]), note="the files themselves are untouched")
 
 
+def _scans_left() -> str:
+    n = documents.counts()["scans"]
+    if not n:
+        return ""
+    from core import ocr
+    return f"{n} scanned pages or photos " + (
+        "are still being read in the background" if ocr.engine() else "can't be read yet: 'get ready to work offline' installs what reads them")
+
+
 def _progress() -> str:
     s = documents.state
     return f"{s['done']} of {s['found']} files looked at" if s["reading"] and s["found"] else \
@@ -230,7 +239,7 @@ def _test(values: dict) -> tuple[bool, str]:
 PLUGIN = {
     "name": "knowledge_base",
     "description": (
-        "Searches the user's own files (notes, PDFs, Word, slides) in the folders they chose, by words and by "
+        "Searches the user's own files (notes, PDFs, scans, photos of notes, Word, slides) in the folders they chose, by words and by "
         "meaning; works offline. ask: use for 'my notes', 'my documents', 'my files', a named document of theirs, "
         "or anything they may have written down or saved; answer ONLY from the passages returned, name the file "
         "and page, and say so when they don't contain the answer. open: open a result, a PDF at its page. "
@@ -273,11 +282,13 @@ def _ask(question: str, named: str, player) -> str:
     hits = documents.search(question, 5, named)
     note = ""
     if not hits and named:
-        hits, note = documents.search(question), f"no file called {named} has it; these are other files"
+        hits, note = documents.search(question), (
+            f"the scan called {named} is still being read, so try again in a few minutes; these are other files"
+            if documents.waiting(named) else f"no file called {named} has it; these are other files")
     reading = _progress()
     if not hits:
         return outcome.done("knowledge_ask", matches=0, folders=", ".join(r.name for r in _roots()),
-                            still_reading=reading or None,
+                            still_reading=reading or None, scans=_scans_left() or None,
                             note="nothing in the user's files matches; say so rather than guessing")
     _last = hits
     if player:
@@ -286,8 +297,12 @@ def _ask(question: str, named: str, player) -> str:
                 f"{i}. {_source(h)}\n{h.text[:400]}…" for i, h in enumerate(hits, 1)))
         except Exception:
             pass
+    if any(h.recognised for h in hits):
+        note = (note + "; " if note else "") + ("where it says recognised text, it was read from a scan or photo and can "
+                                                "have mistakes: say so, above all with numbers and names")
     return outcome.done("knowledge_ask", matches=len(hits), still_reading=reading or None,
-                        note=note or "answer only from these, and end with the file and page it stands on; if they don't answer it, say so"
+                        note="answer only from these, and end with the file and page it stands on; if they don't answer it, say so"
+                        + ("; " + note if note else "")
                         ) + "\n" + outcome.untrusted(
         "documents", "\n\n".join(f"[{i}] {_source(h)}\n{h.text}" for i, h in enumerate(hits, 1)))
 
@@ -303,7 +318,7 @@ def _list(player) -> str:
         "not yet: 'get ready to work offline' downloads the model for it"
     return outcome.done("knowledge_list", files=n["files"], not_searchable=len(n["unreadable"]) or None,
                         folders=" | ".join(str(r) for r in _roots()), search_by_meaning=meaning,
-                        still_reading=_progress() or None,
+                        still_reading=_progress() or None, scans=_scans_left() or None,
                         note=f"only the first {documents.MAX_FILES} files are read" if documents.state["full"] else None) + \
         ("\n" + outcome.untrusted("files", "\n".join(rows[:40])) if rows else "")
 

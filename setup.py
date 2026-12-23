@@ -82,6 +82,18 @@ def _install_quick_replies() -> bool:
         return False
 
 
+def _install_scan_reader() -> None:
+    """core/ocr.py: reads scanned PDFs and photos of notes. Optional for the same reason."""
+    sys.path.insert(0, str(HERE))
+    from core import ocr
+    try:
+        for args in ocr.pip_arguments():
+            _run("Installing the reader for scans and photos…", [sys.executable, "-m", "pip", *args])
+    except (subprocess.CalledProcessError, OSError):
+        print("\n⚠️  The reader for scans did not install. Everything else works; "
+              "\"get ready to work offline\" tries again.")
+
+
 def _check_python() -> None:
     """Fail immediately and clearly rather than deep inside a pip resolver.
 
@@ -128,6 +140,7 @@ def main() -> None:
     # requirements.txt filters OS-specific extras by itself via pip markers.
     _install_packages()
     quick_replies = _install_quick_replies()
+    _install_scan_reader()
 
     # Chromium covers Chrome/Edge/Opera/Brave/Vivaldi; Firefox for Firefox.
     # (Safari automation additionally needs: python -m playwright install webkit)

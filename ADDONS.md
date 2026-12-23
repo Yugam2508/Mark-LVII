@@ -186,7 +186,15 @@ model (0.34 GB) for Ollama. Then it all works without internet, with a local mod
 A big folder is read in the background the first time; you can ask while it does.
 
 Because it's in OneDrive, both PCs see the same files, and you can drop a file in from the
-OneDrive app on your phone. Scanned PDFs without real text can't be read; INDEX NOW lists them.
+OneDrive app on your phone.
+
+**Scanned PDFs and photos of notes** are read too, on your PC, for free and without internet: photograph
+a page, put the picture in the folder, and ask about it. A page takes a few seconds. Jarvis does them one
+at a time in the background, not on battery, and starts with the document you just asked about. Recognised
+text can have mistakes, so Jarvis says when an answer comes from it. Check numbers against the page ("open
+that"). `setup.py` or "get ready to work offline" installs the reader (60 MB). Without it Windows' own is
+used, which reads print but hardly any handwriting. Messy handwriting may not work with either.
+
 Files that look like keys or passwords are never read, and outside the knowledge folder files that
 OneDrive keeps only in the cloud are left there.
 
