@@ -352,6 +352,8 @@ def test_an_automation_of_the_phone_is_not_a_habit():
     j._wake_enabled, j._awake, j._session_log, j._tasks = False, True, [], set()
     j._note_user = lambda t: None
     j._keep_task = j._tasks.add
+    j._trigger_turn, j._turn_open, j._offline_plan = asyncio.Lock(), True, None
+    j._between_turns = mock.AsyncMock(return_value=True)      # the user's turn is over (core/_phone_trigger_tests.py)
     mine = []
 
     async def go():

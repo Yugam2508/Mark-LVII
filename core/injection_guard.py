@@ -135,6 +135,14 @@ def user_typed(text: str) -> None:
     confirm.user_spoke(new=True)
 
 
+def automatic() -> None:
+    """A trigger on the phone went off: not the user's words, so what was read before still counts,
+    and what it asks for is not asked by them (core/confirm.py)."""
+    with _lock:
+        _s.words_done = True
+    confirm.automatic()
+
+
 def words_since(moment: float) -> str:
     """What the user themselves last said or typed, if that was after `moment` (time.perf_counter():
     Windows moves time.monotonic() in steps of 16 ms, so before and after could look the same)."""
