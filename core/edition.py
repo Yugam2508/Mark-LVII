@@ -27,12 +27,35 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 148                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 151                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLI", "date": "2026-12-23", "items": [
+        "\"Put my memory back to how it was on Monday\": Jarvis shows what would come back, change or go, and waits for your yes. \"Bring back what I lost\" keeps everything newer. Either can be undone",
+        "Daily backups are encrypted with your sync passphrase and opened again to prove they work. Old ones thin out: two weeks of all, then weekly, then monthly for about half a year. \"Do my backups work?\" checks them",
+        "Fixed: the readable backups in OneDrive held your sync passphrase and phone topics. The older ones are encrypted by themselves after this update",
+        "Fixed: a restored backup was undone by the next sync",
+        "When another device drops or replaces many facts at once, a backup is made first and a card tells you. No backup, no change",
+        "A damaged file in the synced copy is mended from your computers instead of stopping sync for good",
+        "scrub-history first keeps the old history and Jarvis as he is now on your PC, encrypted and checked, and stops if that fails. Afterwards it says what GitHub still keeps, and gives you the text to ask GitHub to clear it",
+        "New PC without a sync copy: python jarvis_sync.py restore --everything",
+        "New: python jarvis_sync.py change-passphrase gives every device a new sync passphrase safely. The other PCs keep everything and ask for the new one. Worth doing once: OneDrive's recycle bin can keep the old readable backups for about 30 days",
+    ]},
+    {"version": "CL", "date": "2026-12-23", "items": [
+        "When Google signs you out, blocks something or can't be reached, Jarvis says so in one sentence instead of going quiet or finding \"no email\", and offers to sign in again",
+        "\"Sign in to Google again\" opens the browser. \"Sign in to Google for Drive\" adds a permission",
+        "Google is asked only for what you switched on. Drive, Docs and Sheets start switched off",
+        "A box left unticked while signing in no longer makes the whole sign-in fail, and an API that is switched off in Google Cloud is named right away",
+        "The setup guide covers Google's new Personal type, which avoids being signed out every 7 days",
+    ]},
+    {"version": "CXLIX", "date": "2026-12-23", "items": [
+        "**Two messages from one request.** Ask the phone to text Asha and Ben and it now asks about each in turn. Before, the second question pushed the first away, so only the last one could be sent.",
+        "A second \"yes\" in the same breath only counts for the question you had seen, not for the next one.",
+        "Typed questions on the phone are still answered after its clock has been moved back.",
+    ]},
     {"version": "CXLVIII", "date": "2026-12-23", "items": [
         "\"Look for subscriptions in my email\": Jarvis lists subscriptions, free trials and unpaid bills from your receipts on one card, and keeps them only after your yes. He never pays or cancels anything",
         "\"What am I subscribed to and what does it cost?\" gives the total a month and a year",

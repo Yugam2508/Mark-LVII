@@ -265,7 +265,7 @@ def find(days: int, only_new: bool = False) -> tuple[list[dict], list[str], list
     from plugins import _bills, _google_auth as gauth
     svc = gauth.service("gmail", "v1")
     if svc is None:
-        raise RuntimeError(gauth.SETUP_STEPS)
+        raise RuntimeError(gauth.why("gmail"))
     mine = _bills.local()
     mails = _bills.collect(svc, days, set(mine["seen"]) if only_new else frozenset())
     found, gone, ok = _bills.read(mails, dt.datetime.now().astimezone()) if mails else ([], [], True)
@@ -315,8 +315,9 @@ def _scan_now(days: int, player) -> str:
 
 def _scan(p: dict, player) -> str:
     from plugins import _google_auth as gauth
-    if not gauth.libraries_installed() or gauth.load_credentials() is None:
-        return outcome.failed("renewals_scan", gauth.SETUP_STEPS)
+    problem = gauth.problem("gmail")
+    if problem:
+        return outcome.failed("renewals_scan", problem)
     days = max(1, min(800, int(p.get("days") or 400)))
 
     def work():
@@ -325,7 +326,7 @@ def _scan(p: dict, player) -> str:
             say = _scan_now(days, player)
         except Exception as e:
             say = "Tell the user in one short sentence that looking through the email did not work, and why: " \
-                  + outcome.untrusted("email", str(e)[:200])
+                  + outcome.untrusted("email", str(gauth.explain(e, "gmail")))
         addons.say("[SYSTEM] " + say)
 
     threading.Thread(target=work, daemon=True, name="renewals_scan").start()

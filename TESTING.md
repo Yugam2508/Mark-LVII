@@ -194,7 +194,7 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
 - [ ] "Are there app updates?" → a list. "Update all my apps" → confirm → when it finishes Jarvis says how it went.
 - [ ] "How full is the Recycle Bin?" → "empty it" → confirm. "Run a speed test" → it answers ~15 s later.
 - [ ] "How's my battery health?" (laptop) → percent, health and cycles. "What's my IP?" → local, Tailscale, public.
-- [ ] "Back up Jarvis" → a zip in OneDrive\JARVIS Backups. Open it: memory and conversations inside, keys blanked.
+- [ ] "Back up Jarvis" → a file in OneDrive\JARVIS Backups: encrypted (`.enc`) when a sync passphrase is set, otherwise a readable zip with keys blanked.
 - [ ] Phone: tap ⋮ (top right) → Permissions & setup. Fix every ✗ you want; the battery line matters on OnePlus.
 - [ ] Phone: in Chrome, Share → "Jarvis (to my PC)" → the page opens on the PC and the link is on the clipboard.
 - [ ] "What did <someone> text me?" → reads the texts from them.
@@ -272,7 +272,12 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
 
 ## 7m. Email and calendar assistant
 
-Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
+Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE; ADDONS.md section 2).
+
+- [ ] First sign-in on each PC: the panel says "Connected as … ✓". Note whether Google offered **Personal** at Audience.
+- [ ] Remove Jarvis at <https://myaccount.google.com/connections>, wait an hour, ask "any new email?" → one sentence that Google
+      signed him out and an offer to sign in, never "no new email". Say yes → the browser opens → email works again.
+- [ ] Wi-Fi off, "any new email?" → he can't reach Google. He doesn't say you're signed out.
 
 - [ ] "Sort my inbox" / "what needs a reply?" → an INBOX panel grouped Needs your reply /
       Important / FYI / Newsletters, and a one-sentence summary of who is waiting on you.

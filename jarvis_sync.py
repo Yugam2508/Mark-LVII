@@ -12,10 +12,22 @@ already set up. After that Jarvis keeps both in step by itself every minute whil
     python jarvis_sync.py now       sync once, now
     python jarvis_sync.py status    show how this computer is set up
     python jarvis_sync.py off       stop syncing on this computer (nothing is deleted)
+    python jarvis_sync.py backup    make an encrypted backup now and check that it opens
+    python jarvis_sync.py backups   list the backups and open every one of them to check
+    python jarvis_sync.py restore --day 2026-12-21
+                                    put the memory back to how it was that day (it shows what would
+                                    change and asks first); --everything also brings back settings,
+                                    lists and the conversation log, for a new PC
+    python jarvis_sync.py open-backup FILE FOLDER
+                                    unpack one backup into readable files
+    python jarvis_sync.py change-passphrase
+                                    a new sync passphrase: run it on one computer, then again on
+                                    each of the others, and type the same new one
     python jarvis_sync.py scrub-history
                                     after memory is encrypted, replace the data branch's
                                     history with one commit, so older plain-text copies of
-                                    your memory stop being served by GitHub
+                                    your memory stop being served by GitHub. The old history is
+                                    kept on this computer first, encrypted and checked
 
 The repository must be PRIVATE (connect checks with GitHub and refuses a public one). It can
 be a repository of its own, or the code repository itself once that is private, in which case
@@ -27,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import os
 import sys
 from pathlib import Path
@@ -39,6 +52,7 @@ if __name__ == "__main__":
     private_env.hop(__file__)
 
 from core import gitsync  # noqa: E402
+from memory import backups  # noqa: E402
 from memory.config_manager import get_plugin_config, save_plugin_config  # noqa: E402
 from plugins import device_sync  # noqa: E402
 
@@ -124,6 +138,28 @@ def status() -> int:
     return 0
 
 
+def _still_on_github(first: str, last: str) -> str:
+    """What GitHub's own page on removing sensitive data says is left, and what helps."""
+    repo = device_sync._remote().rstrip("/").removesuffix(".git")
+    if "github.com" not in repo:
+        return "The server may keep the old commits for a while for whoever knows their address."
+    return f"""
+NOT GONE YET: GitHub keeps the old commits, and anyone who has a commit's address can still open it.
+The addresses are listed on {repo}/activity
+Your Mark-LVII is also a fork, so the project it was forked from may show them too.
+Only GitHub can clear them. Open a ticket at https://support.github.com/request and paste:
+
+  Please remove cached views of, and garbage-collect, commits that are no longer on any branch of
+  {repo}
+  They hold personal data about me (private notes, not a password I could change). I have already
+  rewritten the branch {device_sync._branch()}. The old commits run from {first}
+  to {last}. Affected pull requests: 0.
+  The repository is a fork, so please check the whole fork network.
+
+Don't put any of the personal data itself in the ticket. GitHub decides whether it helps. What was
+readable there may have been seen; the new passphrase protects everything saved from now on."""
+
+
 def scrub_history(yes: bool = False) -> int:
     cfg = get_plugin_config(device_sync.NAMESPACE)
     if not cfg.get("enabled") or device_sync._method() != "git":
@@ -146,15 +182,29 @@ def scrub_history(yes: bool = False) -> int:
         if device_sync._read_json(folder / name) is not None:
             print(f"{name} in the data folder is still readable; not scrubbing.")
             return 1
+    # The old commits may hold something that exists nowhere else, and GitHub's copy is about to go.
+    repo = gitsync.DataRepo(folder, device_sync._remote(), device_sync._branch())
+    try:
+        with device_sync._lock:
+            now = backups.make("before scrub-history", before=True)
+            history, commits = backups.keep_history(repo)
+            kept, first = repo.tip(), repo.first()
+    except Exception as e:
+        print(f"Not scrubbed: no backup could be made and checked first ({e}). Nothing changed.")
+        return 1
+    print(f"Kept here first, encrypted with your sync passphrase and opened again to check:\n"
+          f"  {now}   (Jarvis as he is now)\n  {history}   (the old history, {commits} commits)")
     print(f"This replaces ALL history of branch {device_sync._branch()} on\n"
           f"{device_sync._remote()} with one commit of the current, encrypted files.\n"
           "Close Jarvis on your other computers first. It cannot be undone.")
     if not yes and input("Type yes to go ahead: ").strip().lower() != "yes":
         print("Nothing changed.")
         return 1
-    repo = gitsync.DataRepo(folder, device_sync._remote(), device_sync._branch())
     try:
         with device_sync._lock:
+            if repo.tip() != kept:
+                print("Another computer has just saved something. Close Jarvis there too, then run this again.")
+                return 1
             repo.squash_history("Jarvis data (history scrubbed; memory encrypted)", interactive=True)
     except gitsync.GitError as e:
         print(f"Not scrubbed: {e}")
@@ -164,8 +214,90 @@ def scrub_history(yes: bool = False) -> int:
         print(f"Not finished: GitHub now has {left if left else 'an unknown number of'} commits on that branch "
               "instead of 1.\nClose Jarvis on every computer, check the connection, and run this again.")
         return 1
-    print("Done. GitHub may still serve old commits to someone who already has their exact\n"
-          "address for a while; anything that was in them should be treated as seen.")
+    print("Done: the branch holds one commit, and nobody who downloads it gets the old ones.\n" + _still_on_github(first, kept))
+    return 0
+
+
+def _running() -> bool:
+    from core import single
+    if single.running():                  # it keeps writing its own memory
+        print("Jarvis is running on this computer. Close it (tray icon, Quit), or just ask Jarvis to do this.")
+        return True
+    return False
+
+
+def _phrases(path=None) -> list[str]:
+    """The passphrases this computer knows; asks for one when they don't open `path` (a new PC)."""
+    known = backups._passphrases()
+    if path is None or path.suffix != ".enc":
+        return known
+    try:
+        backups.read(path, known)
+        return known
+    except backups.CannotOpen:
+        typed = getpass.getpass("Sync passphrase of the computer that made the backup: ")
+        return [typed, *known] if typed else known
+
+
+def change_passphrase() -> int:
+    if _running():
+        return 1
+    print("Type the NEW sync passphrase: at least 12 characters, a few random words works well.\n"
+          "If you already changed it on another computer, type that same one.")
+    new = getpass.getpass("New sync passphrase: ")
+    if new != getpass.getpass("Again: "):
+        print("The two did not match; nothing changed.")
+        return 1
+    ok, result = device_sync.change_passphrase(new)
+    print(result)
+    if ok:
+        print("\nWrite it down somewhere safe: without it, a dead computer's backups can't be opened.\n"
+              "Next:\n"
+              "  1. On each other computer: Ctrl+K, Bring Jarvis over, and type the new one.\n"
+              "  2. On the phone: PROTOCOLS, Phone brain, type it where it says sync passphrase, and save.\n"
+              "  3. Here: python jarvis_sync.py scrub-history. Older commits on GitHub still open with the old one.")
+    return 0 if ok else 1
+
+
+def list_backups() -> int:
+    found = backups.backups()
+    print(f"{len(found)} backup(s) in {backups.folder()}")
+    if not found:
+        return 1
+    bad = backups.check()["bad"]
+    for p in found:
+        print(f"  {backups.made(p):%a %d %b %Y %H:%M}  {'DOES NOT OPEN: ' + bad[p.name] if p.name in bad else 'opens'}  {p.name}")
+    return 1 if bad else 0
+
+
+def restore(day: str, only_missing: bool, everything: bool, yes: bool) -> int:
+    if _running():
+        return 1
+    try:
+        found = backups.backups()
+        path, data = backups.pick(day, _phrases(found[-1] if found else None))
+    except LookupError as e:
+        print(f"Nothing restored: {e}")
+        return 1
+    plan = backups.plan(json.loads(data[backups.MEMORY_ARC]), only_missing)
+    print(f"Backup of {backups.made(path):%A %d %B %Y, %H:%M}")
+    print(backups.describe(plan, most=40) or "The memory already matches it.")
+    if everything:
+        print("Settings, lists and the conversation log are put back too.")
+    elif not backups.size(plan):
+        return 0
+    if not yes and input("Type yes to go ahead: ").strip().lower() != "yes":
+        print("Nothing changed.")
+        return 1
+    try:
+        print(f"How it is now is kept in {backups.make('before going back', before=True)}")
+    except Exception as e:
+        print(f"Nothing restored: how it is now could not be backed up first ({e}).")
+        return 1
+    n = backups.apply(plan)
+    if everything:
+        backups.restore_files(data, backups.mine([path]) == [path])
+    print(f"Done: {n} facts." + (" Start Jarvis to use it." if everything else ""))
     return 0
 
 
@@ -183,6 +315,17 @@ def main(argv=None) -> int:
     sub.add_parser("now", help="sync once, now")
     sub.add_parser("status", help="show the setup on this computer")
     sub.add_parser("off", help="stop syncing on this computer")
+    sub.add_parser("backup", help="make a backup now and check that it opens")
+    sub.add_parser("backups", help="list the backups and check that each one opens")
+    r = sub.add_parser("restore", help="put the memory back to how it was on a day")
+    r.add_argument("--day", default="", help="2026-12-21, '2026-12-21 09:00', monday, yesterday, before (default: the newest)")
+    r.add_argument("--only-missing", action="store_true", help="only bring back what is gone")
+    r.add_argument("--everything", action="store_true", help="settings, lists and the conversation log too")
+    r.add_argument("--yes", action="store_true", help="don't ask")
+    o = sub.add_parser("open-backup", help="unpack one backup into readable files")
+    o.add_argument("file")
+    o.add_argument("folder")
+    sub.add_parser("change-passphrase", help="use a new sync passphrase (run it on each computer)")
     sc = sub.add_parser("scrub-history", help="squash the data branch to one encrypted commit")
     sc.add_argument("--yes", action="store_true", help="don't ask")
     a = ap.parse_args(argv)
@@ -195,6 +338,28 @@ def main(argv=None) -> int:
     if a.cmd == "off":
         save_plugin_config(device_sync.NAMESPACE, {"enabled": False})
         print("Device sync is off on this computer. Your data repository is untouched.")
+        return 0
+    if a.cmd == "backup":
+        try:
+            print(f"Saved and checked: {backups.make('asked for')}")
+            return 0
+        except Exception as e:
+            print(f"No backup was made: {e}")
+            return 1
+    if a.cmd == "change-passphrase":
+        return change_passphrase()
+    if a.cmd == "backups":
+        return list_backups()
+    if a.cmd == "restore":
+        return restore(a.day, a.only_missing, a.everything, a.yes)
+    if a.cmd == "open-backup":
+        try:
+            n = backups.unpack(Path(a.file), Path(a.folder), _phrases(Path(a.file)))
+        except Exception as e:
+            print(f"Not opened: {e}")
+            return 1
+        print(f"Opened into {a.folder} ({n} {'commits' if 'history' in Path(a.file).name else 'files'}). They are readable by anyone "
+              "who uses this computer: delete the folder when you're done.")
         return 0
     if a.cmd == "scrub-history":
         return scrub_history(a.yes)

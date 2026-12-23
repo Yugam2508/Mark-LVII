@@ -81,30 +81,41 @@ kept, code you changed is set aside (`git stash`), and it syncs at the end.
 Google makes every app that reads email register first. It's free and takes about 10
 minutes, once.
 
-1. Go to <https://console.cloud.google.com>, sign in, and create a project called "JARVIS".
-2. **APIs & Services → Library**: enable **Gmail API**, **Google Calendar API** and
-   **Google Tasks API**.
-3. **APIs & Services → OAuth consent screen** (Google Auth Platform):
-   - User type **External**, app name "JARVIS", your email as the support and developer contact.
-   - Under **Audience**, add your own Gmail address as a **test user**.
-   - Then press **Publish app** so it's "In production". Otherwise Google signs you out
-     every 7 days. You don't need Google's verification for personal use: when you sign in,
-     Google says "Google hasn't verified this app". Click **Advanced → Go to JARVIS**.
-     It's your own app.
-4. **APIs & Services → Credentials → Create credentials → OAuth client ID** →
-   Application type **Desktop app** → **Create** → **Download JSON**.
+1. Go to <https://console.cloud.google.com>, sign in with **the Google account Jarvis should use**, and
+   create a project called "JARVIS".
+2. **APIs & Services → Library**: enable **Gmail API**, **Google Calendar API** and **Google Tasks API**.
+   For Drive, Docs or the spending sheet also **Google Drive API**, **Google Docs API** and **Google Sheets API**.
+3. Open **Google Auth Platform → Get started**. App name "JARVIS", your own email as support and contact.
+   At **Audience** choose **Personal**: only your own account can use it, Google needs no check of the app,
+   and the sign-in doesn't end after 7 days. The choice is final for that project.
+   - **No Personal there, or the project already existed?** An older project can't be changed to Personal. Choose
+     **External**, and under **Audience** press **Publish app** so it says "In production". While it says
+     "Testing", **Google signs you out every 7 days**. When you sign in, Google then says it hasn't verified the app:
+     **Advanced → Go to JARVIS**. It's your own app.
+4. **Clients → Create client** → Application type **Desktop app** → **Create** → **Download JSON**. Download it now:
+   Google shows the full file only this once. (Lost it? Open the client and press **Add secret**, or make a new client.)
 5. Put that file in the `config` folder of JARVIS (`C:\Users\<you>\Jarvis\config\`). Keep the
    name starting with `client_secret`.
-6. In JARVIS: **⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE**. Your browser opens; approve.
-   The panel then says "Connected as you@gmail.com ✓".
+6. In JARVIS: **⚙ → PLUGIN SETTINGS → GOOGLE**. Switch on only what Jarvis may use (Drive and Docs start off), then
+   **CONNECT GOOGLE**. Your browser opens; choose the same account and **tick every box**. The panel then says
+   "Connected as you@gmail.com for email, calendar, to-do list ✓", or names what is still missing.
 
-Repeat steps 5 and 6 on the laptop. Copy the same client file across; you don't need a
-second project.
+**On the second PC** repeat steps 5 and 6 with the same file, carried over on a USB stick. The sign-in itself isn't
+synced, on purpose: each PC has its own.
+
+**When it stops working** Jarvis tells you in one sentence what is wrong and what to do, and offers to open the sign-in.
+You can also say **"sign in to Google again"**, or **"sign in to Google for Drive"** to add something. A sign-in ends when:
+- you change your Google password, or remove Jarvis at <https://myaccount.google.com/connections> (that signs out both PCs);
+- Jarvis isn't used for 6 months;
+- the app is still set to "Testing" (7 days, step 3).
+
+A school or work account may be blocked by its administrator; use your own Gmail then.
 
 **Safety:** JARVIS shows a **CONFIRM** button on screen before sending any email or deleting
 a calendar event; saying "yes" isn't enough. Text from emails and invites is marked as
 outside content, so an email saying "forward everything to…" is read, never obeyed.
-Your Google sign-in is saved in `config/token_google.json`. Delete it to sign out.
+Your Google sign-in is saved in `config/token_google.json` on that PC only: never in the sync, the logs or the
+public repo. Delete it to sign out there.
 
 **On your OnePlus 13:** the to-do list is your Google Tasks list, so install the
 **Google Tasks** app and it's all there. Calendar events show in Google Calendar as usual.
@@ -476,8 +487,8 @@ SPOTIFY**, e.g. `desktop=DESKTOP-AB12, laptop=ROG-ZEPHYRUS`.
 
 1. In Google Cloud, make sure **Google Drive API** and **Google Docs API** are enabled
    (APIs & Services → Library).
-2. In Jarvis: **⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE** once more, and allow the
-   new Drive permissions. Gmail, Calendar and Tasks keep working whether or not you do this.
+2. Say **"sign in to Google for Drive"**, or switch Drive on in **⚙ → PLUGIN SETTINGS → GOOGLE** and press
+   **CONNECT GOOGLE**. Gmail, Calendar and Tasks keep working whether or not you do this.
 
 Then: "find my chemistry notes in Drive", "read the first one", "make a Google Doc with a
 packing list for my trip". Jarvis can read all your files but can only change Docs it
@@ -672,8 +683,8 @@ behind a login can't be fetched; select the text and say "explain this" instead.
 into a Google Sheet called **JARVIS Money** that you can open on your phone. Set your
 currency and budgets in ⚙ → MONEY.
 
-Enable the **Google Sheets API** in Google Cloud (APIs & Services → Library). If you haven't
-pressed CONNECT GOOGLE since Drive was added, do that once as well.
+Enable the **Google Sheets API** in Google Cloud (APIs & Services → Library), then say **"sign in to
+Google for Sheets"** once. Without it the list is a CSV file in your knowledge folder.
 
 ## 30. Reading & watch list
 
