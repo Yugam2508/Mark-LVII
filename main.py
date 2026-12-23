@@ -133,7 +133,7 @@ from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
-from core                      import injection_guard
+from core                      import injection_guard, private_talk
 from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
@@ -1579,7 +1579,7 @@ class JarvisLive:
         """Leave the last turns in the shared folder for another device (core/handoff.py)."""
         try:
             from core import handoff
-            turns = list(self._session_log[-handoff.KEEP_TURNS:])
+            turns = private_talk.shareable(self._session_log[-handoff.KEEP_TURNS:])
             threading.Thread(target=handoff.publish, args=(turns,), daemon=True).start()
         except Exception:
             pass
@@ -2853,6 +2853,7 @@ class JarvisLive:
         self._show_resting_state()
         result = injection_guard.mark_result(name, args, result)
         injection_guard.note(result)
+        private_talk.note(result)
 
         # How long the tool itself took. A long silence after a tool call is
         # either this number or the model's own time before and after it — and
@@ -3472,6 +3473,7 @@ class JarvisLive:
                                 self._last_out_logged = full_out
                                 self.ui.write_log(f"{self._asst_name}: {full_out}")
                                 self._session_log.append(f"{self._asst_name}: {full_out}")
+                                private_talk.answered(self._session_log[-1])
                                 try:
                                     from core import transcript as _tr
                                     _tr.append(self._asst_name, full_out)
@@ -3935,6 +3937,7 @@ class JarvisLive:
         if len(log) < 3:          # need at least one exchange to be worth saving
             return
         self._session_log = []    # reset immediately so the next session starts clean
+        log = private_talk.shareable(log)       # what follows ends up in memory, which is synced
         # Both run together: on exit _wrap_up allows 12 seconds for the pair.
         await asyncio.gather(self._summarise_session(log), self._learn_from_session(log),
                              self._remember_episode(log), return_exceptions=True)

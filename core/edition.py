@@ -27,12 +27,35 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 143                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 148                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXLVIII", "date": "2026-12-23", "items": [
+        "\"Look for subscriptions in my email\": Jarvis lists subscriptions, free trials and unpaid bills from your receipts on one card, and keeps them only after your yes. He never pays or cancels anything",
+        "\"What am I subscribed to and what does it cost?\" gives the total a month and a year",
+        "A warning before a free trial ends or a subscription renews. One look a day for new ones is off until you switch it on in PLUGIN SETTINGS",
+    ]},
+    {"version": "CXLVII", "date": "2026-12-23", "items": [
+        "Ask about your own notes, PDFs, Word files and slides, and Jarvis names the file and the page, slide or heading it found the answer in. \"Open that\" shows the PDF at that page",
+        "\"Search my Uni folder too\" adds a folder, \"stop searching it\" takes it out. Folders with thousands of files are fine",
+        "\"Get ready to work offline\" now also downloads a small model that finds things by meaning, so \"can I keep a cat?\" finds \"animals are not permitted\", also without internet",
+        "What Jarvis reads out of your files stays on that PC: it is left out of the sync, the backup, and what it remembers about a conversation",
+    ]},
+    {"version": "CXLVI", "date": "2026-12-23", "items": [
+        "On the phone without the PC: \"remind me to buy milk when I leave work\" and \"when I get home, tell me to call Mum\"",
+        "Say \"this is home\" or \"this is work\" once when you're there; places are saved on the phone only, and Location is asked for when you first need it",
+        "A reminder for getting home no longer goes off at once when you're already home, and \"my reminders\" lists the ones tied to a place",
+    ]},
+    {"version": "CXLV", "date": "2026-12-23", "items": [
+        "\"How did my week go?\" has a Research part: papers read and what you said about them, lab runs, words written, and new papers citing yours. The month and year have it too",
+        "Deadlines within two weeks are listed under next week",
+    ]},
+    {"version": "CXLIV", "date": "2026-12-23", "items": [
+        "On the phone without internet, you can now say \"Hey Jarvis, yes\" to a waiting call. Before, only the button worked",
+    ]},
     {"version": "CXLIII", "date": "2026-12-23", "items": [
         "Once a week, at a quiet moment, Jarvis offers to go through the few facts that contradict each other, look out of date or are saved twice. Nothing changes without your answer",
         "Say \"let's go through my memory\" at any time, or answer them under WORTH A LOOK at the top of the MEMORY panel",

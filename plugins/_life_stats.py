@@ -8,6 +8,7 @@ Everything comes from what other plugins already keep; nothing new to fill in:
     mood, wins                night_review       habits                    habits
     focus, distractions       focus_guard        study                     study_timer
     screen time               core/screen_time   spending                  money_tracker
+    research                  _research_week
 
 daily() turns them into one value per day. A day without a mood or a night's sleep is MISSING; a
 day without practice, once you have started logging it, is a real zero. Mixing the two up would
@@ -31,7 +32,7 @@ import math
 
 import numpy as np
 
-from plugins import _life_store as store
+from plugins import _life_store as store, _research_week
 
 MIN_DAYS = 14
 FDR = 0.10
@@ -421,6 +422,7 @@ def review(name: str, today: dt.date | None = None) -> dict:
     year = name in ("year", "last_year")
     add("TRAINING & PRACTICE", _activities, a, b, p0, p1)
     add("FOCUS", work)
+    add("RESEARCH", _research_week.lines, a, b, (p0, p1), 8 if year else 5)
     add("HABITS", habits)
     add("SLEEP & MOOD", body)
     if year:
