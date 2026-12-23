@@ -59,8 +59,27 @@ def test_run():
     check("snapshot shape", set(snap) == {"time", "condition", "items"})
 
 
+def test_real_leave_and_deadlines():
+    import datetime as dt
+    from unittest import mock
+
+    from plugins import deadline_radar, travel_advisor
+    trip = {"title": "Lab meeting", "mode": "transit", "rain": "",
+            "leave_at": dt.datetime.now().astimezone() + dt.timedelta(minutes=10, seconds=30)}
+    with mock.patch.object(travel_advisor, "next_leave", lambda **kw: trip):
+        out = sr.src_leave()
+    check("says when to leave", out[0][0] == 3 and "Leave in 10 min for Lab meeting" in out[0][2], str(out))
+    now = deadline_radar._now()
+    rows = [{"title": t, "due": now + dt.timedelta(hours=h)} for t, h in (("Past", -5.5), ("Soon", 5.5))]
+    with mock.patch.object(deadline_radar, "upcoming", lambda **kw: rows), \
+            mock.patch.object(deadline_radar, "_due", lambda r: r["due"]):
+        past, soon = sr.src_deadlines()
+    check("a passed deadline is no alarm", past == (2, "DEADLINE", "Past — was due 5 h ago"), str(past))
+    check("one today is", soon[0] == 3 and soon[2].endswith(" left"), str(soon))
+
+
 if __name__ == "__main__":
-    for t in (test_gather, test_run):
+    for t in (test_gather, test_run, test_real_leave_and_deadlines):
         try:
             t()
         except Exception as e:
