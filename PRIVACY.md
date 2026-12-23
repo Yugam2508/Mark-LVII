@@ -31,6 +31,10 @@ email or deleting an event always needs a confirmation the owner presses on scre
   an email it is suggesting a reply to) is sent to the AI model the owner has
   chosen — Google Gemini by default, or Anthropic's Claude (through the owner's own
   Claude account or API key) if configured — under that provider's own terms.
+- When the owner asks for notes of a lecture or meeting, the sound is recorded to a file on that computer only and turned
+  into text there, with a red bar on screen the whole time. The file is never synced or backed up, and is deleted once
+  the notes are made unless the owner keeps it. The text is sent to the AI model above to write the notes, and stays in
+  the owner's knowledge folder. On a computer without a speech model of its own, the live voice hears the room instead.
 - If the owner sets up phone alerts, short notifications (for example "Email from
   Sarah: Project meeting?") and the replies to phone commands pass through the ntfy
   server the owner chose (ntfy.sh by default, or their own), on private topics.
