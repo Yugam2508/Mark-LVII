@@ -531,7 +531,7 @@ TOOL_DECLARATIONS = [
             "Shuts down the assistant completely. "
             "Call this when the user expresses intent to end the conversation, "
             "close the assistant, say goodbye, or stop Jarvis. "
-            "The user can say this in ANY language."
+            "The user can say this in ANY language. 'Goodnight' alone is home_routines, not this."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -541,15 +541,12 @@ TOOL_DECLARATIONS = [
     {
         "name": "save_memory",
         "description": (
-            "Save an important personal fact about the user to long-term memory. "
-            "Call this silently whenever the user reveals something worth remembering: "
-            "name, age, city, job, preferences, hobbies, relationships, projects, or future plans. "
-            "Do NOT call for: weather, reminders, searches, or one-time commands. "
-            "Do NOT announce that you are saving — just call it silently. "
-            "Values must be in English regardless of the conversation language. "
-            "When a fact changes, save it under the SAME key as the old one; the old value is kept as history. "
-            "Write dates in full (2026-03-14, not 'next Friday')."
-        ),
+            "Save an important personal fact about the user to long-term memory. Call it silently, without "
+            "announcing it, whenever they reveal something worth remembering: name, age, city, job, "
+            "preferences, hobbies, relationships, projects, future plans. NOT for weather, reminders, "
+            "searches or one-time commands. Values in English whatever the conversation language. When a fact "
+            "changes, save it under the SAME key; the old value is kept as history. Write dates in full "
+            "(2026-03-14, not 'next Friday')."),
         "parameters": {
             "type": "OBJECT",
             "properties": {
@@ -1735,6 +1732,8 @@ class JarvisLive:
         """These words are the user's, not something the app injected: a new request
         (core/injection_guard.py), and what the offline command matcher answers."""
         injection_guard.user_typed(text)
+        from core import guest_guard
+        guest_guard.note_input("typed")
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)
@@ -3570,6 +3569,8 @@ class JarvisLive:
                                 # A spoken "confirm" / "cancel" answers an on-screen
                                 # confirmation. From the microphone transcript only.
                                 try:
+                                    from core import guest_guard
+                                    guest_guard.note_input("spoken")
                                     if confirm_gate.hear(txt) is not None:
                                         injection_guard.answered()
                                 except Exception:
@@ -4558,6 +4559,8 @@ class JarvisLive:
             await asyncio.sleep(watchdog.BEAT_SECONDS)
 
     def _forward_phone_audio(self, data: bytes) -> None:
+        from core import guest_guard
+        guest_guard.note_phone_sound(data)
         self._queue_mic({"data": data, "mime_type": "audio/pcm"})
 
     def _get_phone_wake(self):
@@ -4953,6 +4956,8 @@ class JarvisLive:
         try:
             from dashboard.server import DashboardServer
             self._dashboard = DashboardServer()
+            from core import guest_guard
+            guest_guard.phone_lock = self._dashboard.phone_lock
             self._dashboard.set_connect_callback(self._on_phone_connected)
             try:
                 from core import rain_alert as _ra
@@ -5071,6 +5076,8 @@ class JarvisLive:
                     # the session it belongs to.
                     _orig_send = session.send_client_content
 
+                    from core import guest_guard
+
                     async def _send_and_arm(*a, **kw):
                         if self._interp:
                             # The app's own words would be read out to the other person.
@@ -5082,6 +5089,7 @@ class JarvisLive:
                         if kw.get("turn_complete", True):
                             self._app_turn_at = time.monotonic()    # _answer_text takes it back for typed words
                             self._not_mine_until = 0.0      # what comes next answers this
+                            guest_guard.note_input("app")
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
                             self._arm_stall()

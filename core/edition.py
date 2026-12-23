@@ -27,12 +27,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 165                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 167                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXVII", "date": "2026-12-23", "items": [
+        "Jarvis takes about a third less memory when it starts, because a screen-control library now loads only when something needs it",
+        "What is read before every answer is a little shorter, and a check now stops it growing without anyone noticing",
+    ]},
+    {"version": "CLXVI", "date": "2026-12-23", "items": [
+        "On a locked phone \"Hey Jarvis\" still sets timers, plays music and answers general questions for anyone, but messages, calendar, calls, sending and the PC now wait for an unlock. Unlock, and Jarvis carries on with what you asked",
+        "PROTOCOLS > Display & lock screen > \"Personal requests by voice while locked\": choose \"Unlock first\" (the start), \"My voice\" (Jarvis learns yours; the profile stays on the phone) or \"Anyone\". Your voice keeps out people nearby, not a recording of you",
+    ]},
     {"version": "CLXV", "date": "2026-12-23", "items": [
         "Jarvis notices what you ask for regularly, like the same apps every weekday morning or the AC every night, and offers once to do it for you. It shows exactly what it would do, and after a yes it makes an ordinary routine; \"yes, but at half past ten\" and \"yes, without Slack\" work too",
         "\"What have you noticed about me?\" lists the patterns with the reason for each. \"Forget the one about the AC\", \"forget all of that\" and \"stop noticing\" do what they say",

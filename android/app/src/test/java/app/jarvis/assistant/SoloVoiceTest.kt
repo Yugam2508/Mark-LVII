@@ -1,5 +1,6 @@
 package app.jarvis.assistant
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -322,6 +323,62 @@ class SoloVoiceTest {
         Solo.ask("Call Mum", "") { ran++; PhoneActions.Result(true, "Calling Mum") }; idle(100)
         SoloVoice.wake(); speak(); quiet(); recognised("no, call Dad instead"); until("cancelled") { over() && "jarvis: Cancelled: Call Mum" in said() }
         assertEquals(0, ran)
+    }
+
+    // ── a locked phone ───────────────────────────────────────────────────────
+
+    private fun locked(yes: Boolean) = shadowOf(c.getSystemService(KeyguardManager::class.java)).setIsDeviceLocked(yes)
+    private fun setups() = got.filter { "\"setup\"" in it }
+    private fun lockedTalk() { locked(true); gemini(); recogniser(false); SoloVoice.wake(); until("setup") { sent("setup") } }
+    private fun tool(id: String, name: String, args: String = "{}") = says("""{"toolCall":{"functionCalls":[{"id":"$id","name":"$name","args":$args}]}}""")
+
+    @Test fun aLockedPhoneTellsGeminiNothingPersonalAndRefusesIt() {
+        Solo.said("user", "my locker code is 4417")
+        lockedTalk()
+        assertTrue("[LOCKED PHONE]" in setups().last()); assertFalse("4417" in setups().last())
+        tool("p1", "recall", """{"query":"locker"}"""); until("refused") { got.any { "p1" in it && "NOT done: the phone is locked" in it } }
+        tool("h1", "volume", """{"level":40}"""); until("harmless") { got.any { "h1" in it && "functionResponses" in it } }
+        assertFalse(got.any { "h1" in it && "phone is locked" in it })
+    }
+
+    @Test fun theUnlockLetsItDoWhatItRefused() {
+        lockedTalk(); tool("p1", "recall", """{"query":"locker"}"""); until("refused") { got.any { "p1" in it } }
+        SoloVoice.unlocked(); idle(100); assertFalse("still locked", sent("Do now what they asked"))
+        locked(false); SoloVoice.unlocked(); until("told") { sent("Do now what they asked") }
+        tool("p2", "recall", """{"query":"locker"}"""); until("answered") { got.any { "p2" in it } }
+        assertFalse(got.any { "p2" in it && "phone is locked" in it })
+    }
+
+    @Test fun aPhoneThatLocksDuringATalkGoesOnInOneThatKnowsNothing() {
+        repeat(2) { gemini { ws, m -> if (m.has("setup")) ws.send(handleSent.encodeUtf8()) } }; recogniser(false)
+        SoloVoice.wake(); until("handle") { read<String?>(SoloVoice, "handle") == "H7" }; assertFalse("[LOCKED PHONE]" in setups().last())
+        speak(); quiet(75); locked(true)                                // longer than a pause inside a sentence
+        speak(); quiet(); until("a new talk") { setups().size == 2 }
+        assertTrue("[LOCKED PHONE]" in setups().last()); assertFalse("H7" in setups().last())
+    }
+
+    @Test fun aYesToALockedPhoneDoesNothingAndANoCancels() {
+        locked(true); asking()
+        hears("yes, send it"); until("told") { idle(100); sent("Not confirmed: the phone is locked") }; assertEquals(0, ran)
+        idle(5000); hears("no, cancel that"); until("cancelled") { idle(100); sent("cancelled") }; assertEquals(0, ran)
+    }
+
+    @Test fun aYesToALockedPhoneWithoutANetworkDoesNothing() {
+        locked(true); network(false)
+        Solo.ask("Call Mum", "") { ran++; PhoneActions.Result(true, "Calling Mum") }; idle(100)
+        SoloVoice.wake(); speak(); quiet(); recognised("yes"); until("refused") { over() && said().last() == "jarvis: " + VoiceLock.SAY }
+        assertEquals(0, ran); assertTrue(Solo.approvals.waiting() != null)
+    }
+
+    @Test fun aPersonalRuleWaitsForTheUnlockAndAHarmlessOneRuns() {
+        gemini(); gemini(); locked(true)
+        SoloVoice.wake(); speak(); quiet(); recognised("open spotify"); until("refused") { over() && said().last() == "jarvis: " + VoiceLock.SAY }
+        SoloVoice.wake(); speak(); quiet(); recognised("set the volume to 40 percent"); until("done") { over() && said().last() != "jarvis: " + VoiceLock.SAY }
+    }
+
+    @Test fun anyoneMayAskWhenTheOwnerSaysSo() {
+        Prefs(c).lockedVoice = "anyone"; lockedTalk()
+        assertFalse("[LOCKED PHONE]" in setups().last())
     }
 
     @Test fun thePcComingBackWaitsForTheTalkToEnd() {

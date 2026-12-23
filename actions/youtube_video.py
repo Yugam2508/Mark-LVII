@@ -11,12 +11,6 @@ from datetime import datetime
 from urllib.parse import quote_plus
 
 try:
-    import pyautogui
-    _PYAUTOGUI = True
-except Exception:          # ImportError, or KeyError 'DISPLAY' on a headless Linux/Pi
-    _PYAUTOGUI = False
-
-try:
     import numpy as np
     _NUMPY = True
 except ImportError:
