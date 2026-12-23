@@ -27,12 +27,19 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 137                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 138                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXXVIII", "date": "2026-12-23", "items": [
+        "After a power cut, restart or crash the hub says once how long it was off and why, and the home page lists what needs a look, with a button for each",
+        "Routines and AC timers that fell due while Jarvis was off are no longer silently lost: up to 15 minutes late they run, later they are skipped and offered. The AC is never switched on late, but a missed \"AC off\" is still sent",
+        "AC timers and plans keep trying when the phone isn't linked yet, instead of giving up after one attempt",
+        "The phone gets an alert when the hub restarted and nobody has signed in to Windows (run hub-setup.ps1 once more), or when Jarvis keeps stopping. The laptop says when the hub has gone quiet",
+        "No opening briefing to an empty room when the hub starts by itself",
+    ]},
     {"version": "CXXXVII", "date": "2026-12-23", "items": [
         "A morning briefing, a meeting brief, missed alerts, recorded notes and a mission's findings can quote other people. After one of these, Jarvis asks before it sends, deletes or runs anything you didn't ask for",
     ]},
