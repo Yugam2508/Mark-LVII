@@ -22,6 +22,11 @@ import numpy as np
 from core import _session_tests as st
 from core import addressee, manners, stop_words, voice_rules
 from providers import stt_turn
+from core import voicectl
+
+# These tests compare the exact audio Jarvis plays. Quiet hours (23:00 to 07:00 by the machine's clock) lower his
+# volume, which made the suite fail whenever CI ran at night. The clock must not matter here.
+mock.patch.object(voicectl, "quiet_active", lambda *a, **k: False).start()
 
 main, msg, content = st.main, st.msg, st.content
 MODEL_A, MODEL_B = st.MODEL_A, st.MODEL_B
