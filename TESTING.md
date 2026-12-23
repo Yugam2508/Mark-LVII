@@ -300,6 +300,10 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
       the first" → the draft is addressed to them, not to you.
 - [ ] "Tell me if <name> hasn't replied by today" (before 17:00) → at 17:00 Jarvis says so, or says
       nothing if they answered.
+- [ ] Make three test events this afternoon, one with a second address of yours as a guest. "Push everything
+      after 3 by an hour" → one card; nothing has moved yet. "Confirm" → your two moved, the one with a guest
+      stayed, and a note to them is on screen, not sent. "Undo" → the two are back.
+- [ ] "I'm sick today" → your own events get times on the next days; the note doesn't mention being ill.
 - [ ] Two reminders for the same minute → both arrive. "Undo" right after setting one → it doesn't.
 - [ ] Morning briefing → mentions who needs a reply; then "draft a reply to the first one".
 

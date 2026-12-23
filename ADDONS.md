@@ -383,6 +383,19 @@ notes of this lecture"), say **"put the action items on my list"**.
 When a meeting with other people ends, Jarvis asks once whether anything came out of it, only at a
 quiet moment. Turn that off in **⚙ → PLUGIN SETTINGS → MEETING BRIEFS**.
 
+## 12d. When the day changes
+
+**"I'm sick today"**, **"clear my afternoon"**, **"push everything after 3 by an hour"** or **"move today's
+things to Thursday"**. Jarvis shows one card before anything happens:
+- **your own events** with their new times (a cleared day's go to the next free stretch, near the same
+  time of day), and one-off reminders when you push or move;
+- **meetings with other people** stay where they are, and each gets a **draft** asking for the new time or
+  another one. The drafts open together, don't say why, and go out only when you press **SEND**;
+- **what stays**: flights, exams, classes, appointments and anything somebody else set.
+
+Say **"confirm"**, or press **EDIT** to change a time (empty = stays). **"Undo"** puts the moves back.
+Reminders sent to Telegram by the cloud helper keep their old time there.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:
