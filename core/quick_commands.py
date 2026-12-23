@@ -210,6 +210,9 @@ _RULES: list[tuple[str, Callable]] = [
      _reminder(ob._at_reminder)),
     # lists
     (r"(?:add|put) (?P<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?", _shopping),
+    # Jarvis itself
+    (r"(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)",
+     lambda m, now: Quick("self_check", {"action": "start"}, "Checking myself. You'll hear a short sound.")),
     # sums, then apps last
     (r"convert (?P<a>.+?) (?:to|into|in) (?P<b>.+)", _answer(ob._convert)),
     (r"(?:what(?:'s| is)|calculate|how much is) (?P<e>.+)", _answer(ob._sum)),

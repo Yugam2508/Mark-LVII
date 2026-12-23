@@ -80,6 +80,7 @@ object PhoneTools {
         Tool("nav", "A system button.", listOf(s("where", "Which", true, "back", "home", "recents", "notifications", "quick settings"))),
         Tool("screenshot", "Take a screenshot into the gallery.", listOf()),
         Tool("lock", "Lock the phone.", listOf()),
+        Tool("check_yourself", "Open the self-check: it tries what works on this phone and shows the list. For 'check yourself' or 'is everything working'.", listOf()),
         Tool("remember", "Save a lasting fact about the user or something they ask you to remember. It reaches the PC's memory too.", listOf(s("category", "Where it belongs", true, *MemoryBook.CATEGORIES.toTypedArray()), s("key", "A short name, e.g. sister_name"), s("value", "The fact, in one sentence"))),
         Tool("recall", "Look in memory for something the user told you.", listOf(s("query", "What to look for; empty for the latest", false))),
         Tool("forget", "Delete something from memory when the user asks.", listOf(s("what", "What to forget"))),
@@ -146,6 +147,7 @@ object PhoneTools {
             "remember_place" -> place(c, a.optString("name"))
             "find_place" -> offering(c, PlaceStore.find(c, a.optString("name"), a.optBoolean("directions")))
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
+            "check_yourself" -> of(SelfCheck.open(c))
             "carry_on_at_pc" -> if (Hub.connected) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
             "reminders" -> { val now = LocalDateTime.now()

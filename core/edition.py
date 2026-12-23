@@ -27,12 +27,24 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 157                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 160                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLX", "date": "2026-12-23", "items": [
+        "UNTESTED.md is now eight steps, about fifteen minutes in all, with the most important first",
+        "\"Check yourself\" on the phone also looks at what Jarvis remembers there, whether notifications really arrive, and \"Hey Jarvis\" on a locked phone",
+    ]},
+    {"version": "CLIX", "date": "2026-12-23", "items": [
+        "Say \"check yourself\" on the PC, or press Check yourself in the phone app's PROTOCOLS: Jarvis tries his microphone, speakers, key, sync, phone link, permissions, accounts and AC remote by himself, on the PC and the linked phone",
+        "Where he needs you he asks one short question at a time, with buttons or by voice. Nothing goes to the AC without your yes",
+        "At the end you get a plain list of what works and what doesn't, and a report without names, keys or addresses to copy",
+    ]},
+    {"version": "CLVIII", "date": "2026-12-23", "items": [
+        "Backups no longer copy this PC's Google sign-in, or the prices and parcels Jarvis read from your email, to OneDrive",
+    ]},
     {"version": "CLVII", "date": "2026-12-23", "items": [
         "The one-line update tries the new version before it finishes. If the packages can't be installed or it doesn't start, your old version comes back by itself, with your own changes where they were",
         "A file of yours with the same name as a new Jarvis file no longer stops the update. Yours is kept in config/set-aside",

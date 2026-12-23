@@ -174,8 +174,9 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
 
 ## 7f. Notes, dictation and self-check
 
-- [ ] Say "run a self-check" → a card lists Screenshot / Notes folder / Dictation / Notion / Phone link / API keys
-      with OK or FAIL and the reason. Send me any FAIL lines.
+- [ ] Say "check yourself" → it plays a short sound, and within a minute asks its first question (YES / NO / SKIP on
+  screen, or just say it). At the end: a list, and a report with COPY that has no names, keys or addresses. Say no to
+  the AC question and nothing is sent. "Give me the report" shows it again; "stop the check" ends the questions.
 - [ ] "Take dictation, it's my feature list" → Jarvis says nothing more. Talk for a minute or two. A new file
       appears in the knowledge folder under Dictations, growing as you speak.
 - [ ] "End dictation" → Jarvis says how many words were kept and whether they reached your notes. The notes
@@ -243,7 +244,7 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
 - [ ] Play a lecture video: "take notes of this lecture, thermodynamics week 6" → Jarvis goes quiet. After a few
       minutes, "stop taking notes" → notes with summary, key points and action items appear and are in your notes.
 - [ ] "Interpret between me and her in Mandarin" → he introduces himself in both languages, then says everything in the
-      other one. "Stop" → normal again, and "what were we talking about before?" still works. More in UNTESTED.md.
+      other one. "Stop" → normal again, and "what were we talking about before?" still works. More in MORE_TO_TRY.md.
 - [ ] "Be careful, ask me before you do anything" → "open Spotify" → it asks first. "You can just do things again" → back to normal.
 - [ ] "Remember where I parked" (phone with location on) → saved. Later "where did I park?" → a map link arrives on
       the phone. "Record my screen" → Windows starts recording (say it again to stop).
