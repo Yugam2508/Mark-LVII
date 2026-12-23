@@ -40,6 +40,11 @@ object PhoneTools {
         Tool("calendar", "What is in the user's calendar.", listOf(s("date", "First day: yyyy-MM-dd, today, tomorrow or a weekday", false), i("days", "How many days, 1-31", false))),
         Tool("calendar_add", "Put an event in the user's calendar. Tell them if it clashes with something.", listOf(s("title", "What it is"), s("date", "yyyy-MM-dd"), s("start", "HH:mm, 24-hour; leave out for all day", false), i("minutes", "Length, 60 if not said", false), s("place", "Where", false))),
         Tool("weather", "The weather and rain for one of the next seven days, here or in a city.", listOf(s("date", "yyyy-MM-dd, today, tomorrow or a weekday", false), s("city", "Leave out for where the user is", false))),
+        Tool("world_clock", "The time in another city or country, the time difference, converting a clock time between places (a flight's departure and landing), and the user's home time zone, used while they travel. Use it instead of working out time zones yourself.",
+            listOf(s("action", "time: the time now in a place; difference: hours ahead or behind; convert: a clock time from one place to another; home: set (with place) or tell the home time zone", true, "time", "difference", "convert", "home"),
+                s("place", "City, country or zone, e.g. 'London', 'India', 'PST'; 'home' for the home time zone", false), s("time", "For convert: '15:00' or '3pm'", false),
+                s("date", "For convert: yyyy-MM-dd, if not the next time that clock time comes round", false), s("from", "For convert: where that time is; 'here' if not said", false),
+                s("to", "For convert: where to convert it to; 'here' if not said", false))),
         Tool("my_day", "Everything about one day at once: calendar, weather, reminders and shopping. Pick out what matters when you answer.", listOf(s("date", "yyyy-MM-dd, today or tomorrow", false))),
         Tool("shopping", "The user's shopping lists, shared with the PC.", listOf(s("action", "'off' when something was bought or isn't needed", true, "add", "off", "show"), s("items", "The items with amounts, separated by commas; 'all' with off empties the list", false), s("list", "Which list; groceries if not said", false))),
         Tool("look_at_photo", "Look at a photo or screenshot on this phone and answer a question about it: read text, say what it shows, translate a sign.", listOf(s("question", "What to find out from it"), s("kind", "Which pictures", false, "camera", "screenshots", "any"), i("index", "1 for the newest, 2 for the one before", false))),
@@ -150,6 +155,8 @@ object PhoneTools {
             "calendar_add" -> calendarAdd(c, a)
             "weather" -> weather(c, a.optString("date"), a.optString("city"))
             "my_day" -> myDay(c, a.optString("date"))
+            "world_clock" -> WorldTime.tool(a, LocalDateTime.now(), java.time.ZoneId.systemDefault(), TravelNote.home(c)).let { (text, save) ->
+                if (save != null && !TravelNote.setHome(c, save)) failed("I couldn't save your home time zone") else done(text) }
             "shopping" -> shopping(c, a)
             "look_at_photo" -> look(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
