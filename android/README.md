@@ -204,6 +204,10 @@ PROTOCOLS to show GRANTED.
   some. It goes by wording, so a message that merely looks like one may be left out too. The rules are in `Missed.kt`.
 - **Notification digest**: SYSTEMS → *Signal intercepts*, a notification with *Brief me* / *Clear*, and the PC can
   ask for it ("what's on my phone?"). Needs Notification access.
+- **Noticing what you ask for regularly** (`Noticed.kt`, `NoticedBook.kt`): what you ask the phone itself for at the same time again and
+  again. It offers once, in a silent notification, to do it by itself; a yes makes an automation. The notes stay in the app's storage.
+  Only a hash and a time of day saying "offered" or "turned down" reach your PC and, encrypted, the sync, so no device offers it twice.
+  "What have you noticed about me?", "forget the one about…", "stop noticing"; the switch is in PROTOCOLS → *Voice protocols*.
 - **Automation triggers**: PROTOCOLS → *Automation triggers*. At a time ("weekdays 07:30" → "Show me my day") or on
   arriving at / leaving a place ("arrive home" → "Turn the AC on"; the place is where the phone is when you arm it).
   Or tell Jarvis on the PC: "when I get home, turn on the AC". Place triggers want *Location all the time*; exact

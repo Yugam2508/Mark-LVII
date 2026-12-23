@@ -49,7 +49,7 @@ object PhoneMemory {
         val fresh = Solo.unsentTurns()
         val now = System.currentTimeMillis()
         fresh.forEach { turns.put(JSONObject().put("who", it.who).put("text", it.text.take(500)).put("ago", (now - it.at).coerceAtLeast(0) / 1000)) }
-        JSONObject().put("type", "phone_memory").put("changes", b.outbox).put("last", b.nextId - 1).put("turns", turns).put("ran", Routines.report(c)).put("notes", PhoneNotes.forPc(c))
+        JSONObject().put("type", "phone_memory").put("changes", b.outbox).put("last", b.nextId - 1).put("turns", turns).put("ran", Routines.report(c)).put("noticed", Noticed.settled(c)).put("notes", PhoneNotes.forPc(c))
             .also { o -> PhoneLists.use(c) { l -> o.put("list_changes", l.outbox).put("list_last", l.nextId - 1) } }.toString()
     }
 
@@ -65,6 +65,7 @@ object PhoneMemory {
         o.optJSONObject("lists")?.let { l -> PhoneLists.use(c, change = true) { it.acknowledged(o.optInt("list_ack", 0)); it.replace(l) } }
         Routines.onPc(c, o.optJSONObject("timed"))
         PhoneNotes.onPc(c, o)
+        Noticed.share(c, o.optJSONObject("noticed"))
         o.optJSONArray("reminders")?.let { Reminders.fromPc(c, it, o.optString("pc")) }
         o.optString("city").takeIf { it.isNotBlank() }?.let { p.homeCity = it }
         p.memorySyncedAt = System.currentTimeMillis()
@@ -131,6 +132,7 @@ object PhoneMemory {
             if (f.name.isNotBlank() && p.userName.isBlank()) p.userName = f.name.trim()
             if (f.ir.length() > 0) { mergeIr(p, f.ir); got += "IR codes" }
             if (f.city.isNotBlank()) p.homeCity = f.city.trim()
+            Noticed.share(c, f.noticed)
             // A copy from before the last talk with the PC has nothing the phone doesn't know already.
             val old = p.pcHeardAt > 0 && (changedAt("long_term.enc") ?: Long.MAX_VALUE) < p.pcHeardAt
             if (old) p.memorySyncedAt = System.currentTimeMillis()

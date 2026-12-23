@@ -101,6 +101,12 @@ def main() -> int:
             until(lambda: not pb._saving)
             from plugins import notes
             check("it is saved when it comes again, as a note the PC can read", len(notes._entries(notes._local_text())) == 1 and "\nkeep me" in notes._local_text())
+        box = {}
+        with mock.patch("memory.config_manager.get_plugin_config", lambda ns: dict(box.get(ns, {}))), \
+                mock.patch("memory.config_manager.save_plugin_config", lambda ns, v: box.setdefault(ns, {}).update(v)):
+            told = {"0123456789ab@1140": "offered"}
+            r4 = pb.exchange({"noticed": {**told, "AC on at 23:00": "offered"}})
+            check("what the phone offered isn't offered here", r4["noticed"] == told and pb.exchange({"noticed": 5})["noticed"] == told)
         check("no key in the answer", "gemini_api_key" not in json.dumps(r))
     return 1 if _failed else 0
 

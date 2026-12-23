@@ -435,7 +435,7 @@ object Hub {
         ReplyNote.expect()
         if (appContext == null) appContext = context.applicationContext
         if (send(text, pcOnly = false, by = by)) return true          // not for the interpreter to read out
-        sendRaw(Protocol.commandBody(text), queue = true)
+        sendRaw(Protocol.commandBody(text, auto = by == By.TRIGGER), queue = true)
         try { LinkService.start(context) } catch (e: Exception) { }   // Android may refuse from the background
         connect(context)
         return false
@@ -458,7 +458,7 @@ object Hub {
         // The PC came back while this phone's own question was waiting: that is the one you see, and answer.
         if (!pcOnly && by == By.WORDS && Solo.answerByWords(text)) return true
         val s = socket ?: return false
-        if (!connected || !s.send(Protocol.commandBody(text))) return false
+        if (!connected || !s.send(Protocol.commandBody(text, auto = by == By.TRIGGER))) return false
         if (!pcOnly && c != null && Solo.ready(c)) watch(c, s, text, by)
         return true
     }

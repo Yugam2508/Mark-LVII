@@ -25,6 +25,9 @@ Notes said on the phone come as "notes" ([{"id", "at": ms, "text"}]) and are sav
 because Notion or Google Docs can take a while. "notes_saved" names the ones that are written down ("id-at"), in this
 answer or in the next news(); the phone keeps sending a note until it is named.
 
+"noticed" goes both ways: which regular requests were already offered or turned down as a routine, as hashes
+(core/patterns.py). What was asked and when stays on the device where it was asked.
+
 "reminders" are the coming one-off reminders of this PC ("pc"): the phone shows them too, in case you are out or the PC is off.
 While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
 is up to date when this PC is switched off.
@@ -232,6 +235,15 @@ def _ran(runs) -> None:
         print(f"[Phone] what the phone ran is not recorded: {type(e).__name__}: {e}")
 
 
+def _noticed() -> dict:
+    try:
+        from core import patterns
+        return patterns.shared()
+    except Exception as e:
+        print(f"[Phone] what was offered is not shared: {type(e).__name__}: {e}")
+        return {}
+
+
 def _pc() -> str:
     from core import handoff
     return handoff.device_name()
@@ -249,6 +261,11 @@ def exchange(data: dict) -> dict:
     """Take in what the phone learned and answer with what this PC knows."""
     _apply(data.get("changes"))
     _ran(data.get("ran"))
+    try:
+        from core import patterns
+        patterns.share(data.get("noticed"))
+    except Exception as e:
+        print(f"[Phone] what the phone offered is not kept: {type(e).__name__}: {e}")
     turns = _turns(data.get("turns"))
     try:
         ack = int(data.get("last") or 0)
@@ -264,7 +281,7 @@ def _known() -> dict:
     except Exception:
         voice = ""
     memory = mm.load_memory()
-    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), **_timed(), **_hub(),
+    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), "noticed": _noticed(), **_timed(), **_hub(),
             "memory": {c: memory.get(c) or {} for c in SHARED}}
 
 
