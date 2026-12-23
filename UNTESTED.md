@@ -39,13 +39,7 @@ didn't and it goes into the next Mark.
 - [ ] Battery alerts on the laptop at 20% and 10%.
 - [ ] PC care: wifi, updates, recycle bin, speed test, startup apps, battery, IP, power plan, eject.
 - [ ] Protocols, "what's running?" and "stop everything", display control (brightness, night light, screens).
-- [ ] Backups: "back up Jarvis", then check `OneDrive\JARVIS Backups` for a new `.enc` file. "Do my backups work?" says how many open.
-  Two minutes after the update the older `.zip` ones have become `.enc` too.
-- [ ] Tell him a made-up fact, back up, change it, then "put my memory back to how it was today". The card lists what would change; press yes.
-  With sync on, the other PC follows. "Put it back to before that" undoes it.
-- [ ] `python jarvis_sync.py change-passphrase` on the laptop (Jarvis closed on every PC). Then on the other PC a card asks for the new one: Ctrl+K,
-  Bring Jarvis over. On the phone: PROTOCOLS > Phone brain. Do this before scrub-history, so nothing on GitHub opens with the old one.
-- [ ] `python jarvis_sync.py scrub-history` first prints two files it kept and checked. `python jarvis_sync.py open-backup <history file> <new folder>` opens it.
+- [ ] Backups: "back up Jarvis", then check `OneDrive\JARVIS Backups`. Restore asks first. Check it sits well beside device sync.
 - [ ] Tray: the Quick menu, the Ctrl+Alt+S and Ctrl+Alt+M summon keys, the wake word toggle.
 - [ ] Interface: boot sequence, globe, readouts (CPU / MEM / NET / GPU / PHN), beams to cards, tilt with the mouse.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
