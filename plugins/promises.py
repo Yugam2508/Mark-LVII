@@ -14,7 +14,8 @@ promises due today or overdue, and things you're waiting on that are 2+ days
 late (a good moment for a polite nudge — the assistant can draft one with
 the messaging tools, never sending it on its own).
 
-Kept in "JARVIS Life/Promises.json" beside the life profile.
+Kept in Jarvis's memory (memory/people.py), or without a sync passphrase in
+"JARVIS Life/Promises.json".
 """
 from __future__ import annotations
 
@@ -72,6 +73,12 @@ def _fmt(i: dict, today: dt.date | None = None) -> str:
         when = "today" if n == 0 else "tomorrow" if n == 1 else f"in {n} days" if n > 1 else f"{-n} days late"
         head += f" ({when})"
     return head
+
+
+def to(person: str) -> list[str]:
+    """What the user promised this person and hasn't done."""
+    from memory import people
+    return [i["what"] for i in _open(store.load(FILE, EMPTY)["items"]) if i["dir"] == "mine" and people.same(i["who"], person)]
 
 
 def briefing_lines(today: dt.date | None = None) -> list[str]:

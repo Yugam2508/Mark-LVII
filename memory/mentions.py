@@ -142,7 +142,11 @@ def learn_from_lines(lines: list[str], said: dt.date | None = None) -> list[str]
                 user.append(m.group(1))
         if not user:
             return []
-        from memory import recall
+        from memory import people, recall
+        try:
+            people.heard(lines, said)              # "I called Aarav": a catch-up
+        except Exception as e:
+            print(f"[People] {e}")
         saved = []
         with mm._rmw_lock:
             memory = mm.load_memory()
