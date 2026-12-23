@@ -146,7 +146,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("STUDY", [
         ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),
-        ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"),
+        ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"), ("read my notes from Tuesday's lecture", "lecture_notes"),
         ("what grade do I need on the final?", "grade_tracker"), ("mock interview", "mock_interview"),
     ]),
     ("HABITS & TRAINING", [

@@ -185,7 +185,7 @@ def test_the_sound_stays_out_of_git_the_backup_and_the_sync():
     mark = folder / "_test_only.wav"
     mark.write_bytes(b"RIFF")
     try:
-        backup = importlib.import_module("plugins.backup")
+        backup = importlib.import_module("memory.backups")
         names = [str(p) for p, _arc in backup._files()]
         assert not any("recordings" in n for n in names), names
     finally:

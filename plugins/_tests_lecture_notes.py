@@ -225,6 +225,41 @@ def test_the_words_can_be_found():
     assert any("Formulas" in p for p in places) and any("Everything that was said" in p for p in places), places
 
 
+def test_the_app_sends_the_room_to_the_file_and_not_to_the_voice_model():
+    import threading
+    from types import SimpleNamespace
+    import main
+    fresh(says=[])
+    j = main.JarvisLive.__new__(main.JarvisLive)
+    j._speaking_lock, j._is_speaking, j._ptt_enabled, j._ptt_held = threading.Lock(), False, False, False
+    j.ui, sent = SimpleNamespace(muted=False, write_log=lambda x: None), []
+    j._forward_phone_audio, j._desk_mic = sent.append, lambda: None
+    j._dashboard = SimpleNamespace(phone_wake_wanted=lambda: False, phone_duplex=lambda: False)
+    j._loop = object()
+    chunk = {"data": b"\1\0" * 1600}
+    j._relay_chunk(chunk)
+    assert len(sent) == 1, "nothing is recorded: as always"
+    ln.run({"action": "start"})
+    rec = rr.current()
+    try:
+        j._relay_chunk(chunk)                               # the phone is the microphone
+        j.ui.muted = True
+        j._relay_chunk(chunk)                               # muted: not recorded and not sent
+        j.ui.muted = False
+        wait(lambda: rec.samples == 1600, "the sound")
+        assert len(sent) == 1
+        j._is_speaking = True
+        assert not j._record_room(b"") and not j._room_talk("x"), "Jarvis's own voice is not the lecture"
+        j._ptt_enabled = j._ptt_held = True
+        j._is_speaking = False
+        assert not j._record_room(b""), "the talk key is held: this is for Jarvis"
+        assert j._last_user_speech, "it doesn't fall asleep"
+    finally:
+        j._on_text_command("stop taking notes")
+    wait(lambda: TOLD, "the message")
+    assert not rr.active()
+
+
 def test_outside_text_cannot_start_a_recording():
     from core import injection_guard as ig
     assert ig.RISKY["lecture_notes"]({}, "start") and not ig.RISKY["lecture_notes"]({}, "stop")

@@ -403,8 +403,20 @@ or name.
 
 Afterwards, say what came out of it: **"we agreed to ship in May, and I have to send Riya the draft
 by Friday"**. Jarvis shows one card with your to-dos, what others owe you and the next date. Say
-**"confirm"** or fix a line with **EDIT**; **"undo"** takes it all back. If Jarvis took notes ("take
-notes of this lecture"), say **"put the action items on my list"**.
+**"confirm"** or fix a line with **EDIT**; **"undo"** takes it all back.
+
+**"Take notes of this lecture"** (or meeting, class, call) records it on this PC. Ask the others first
+if they are fine with it. A red bar stays on top of every window while it records, and Jarvis is silent.
+Say **"stop taking notes"** or press **STOP**: he writes a summary, the key points, formulas, to-dos and
+what to look up, tells you the gist and puts the to-dos up as one card.
+- **Where:** one file per lecture in *Lectures and meetings* in your knowledge folder, with a link to the
+  calendar event and every word that was said. "What did the lecturer say about entropy?" finds it.
+- **The sound** is turned into text by this PC's own speech model and is not sent anywhere. It is deleted
+  once the notes are made, unless you press **SOUND** on the bar or say "take notes and keep the recording".
+  It is never synced or backed up. The text goes to Gemini for the notes, or to your local model when offline.
+- **If something goes wrong** (Jarvis closed, no internet) the recording waits, and the notes are made the
+  next time Jarvis runs or when you say **"try the notes again"**.
+- Without `faster-whisper` the live voice listens instead, as before, and Jarvis says so.
 
 When a meeting with other people ends, Jarvis asks once whether anything came out of it, only at a
 quiet moment. Turn that off in **⚙ → PLUGIN SETTINGS → MEETING BRIEFS**.
