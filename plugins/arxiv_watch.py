@@ -425,7 +425,7 @@ def set_shown(papers: list[dict], title: str, current: dict | None = None) -> No
     """The list the user is looking at, so "summarise the second one" means its second in every paper tool.
     `current` is the paper "it" means, when one was singled out."""
     from plugins import _scholar, paper_finder
-    keep = [{**(_scholar.from_arxiv(p) or {}), "why": p.get("why", "")} for p in papers]
+    keep = [{**(p.get("record") or _scholar.from_arxiv(p) or {}), "why": p.get("why", "")} for p in papers]
     paper_finder.set_last(keep, title, next((k for k, p in zip(keep, papers) if p is current), None))
 
 
