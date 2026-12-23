@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 145                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 146                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXLVI", "date": "2026-12-23", "items": [
+        "On the phone without the PC: \"remind me to buy milk when I leave work\" and \"when I get home, tell me to call Mum\"",
+        "Say \"this is home\" or \"this is work\" once when you're there; places are saved on the phone only, and Location is asked for when you first need it",
+        "A reminder for getting home no longer goes off at once when you're already home, and \"my reminders\" lists the ones tied to a place",
+    ]},
     {"version": "CXLV", "date": "2026-12-23", "items": [
         "\"How did my week go?\" has a Research part: papers read and what you said about them, lab runs, words written, and new papers citing yours. The month and year have it too",
         "Deadlines within two weeks are listed under next week",
