@@ -297,6 +297,7 @@ object CommandRules {
     fun onPhone(text: String, now: LocalDateTime = LocalDateTime.now()): Hit? {
         if (text.trim().startsWith("[") || PC.containsMatchIn(text)) return null
         val t = clean(text.replace('’', '\'')).lowercase()
+        InterpreterRules.asks(t)?.let { (a, b) -> return Hit("interpreter", args("action" to "start", "language_a" to a, "language_b" to b), "Interpreting between $a and $b.") }
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
         Missed.rule(t, asWritten, WHO)?.let { return it }
         Places.rule(asWritten)?.let { return it }

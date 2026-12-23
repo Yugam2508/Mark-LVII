@@ -1,7 +1,7 @@
 """
 plugins/_paper_notes.py: what is kept about a paper once the user does something with it.
 
-Not a tool. paper_finder, arxiv_watch, reading_list and lit_review share it, so "save the second one",
+Not a tool. paper_finder, arxiv_watch, reading_list, read_paper and lit_review share it, so "save the second one",
 "summarise it" and "I've read it" mean the same paper and end up in the same place whichever tool answers:
 
   * the paper's record in "JARVIS Life/Paper Finder.json", with status "to read" or "read";
@@ -164,6 +164,18 @@ def add_own(p: dict, words: str) -> Path:
     rec, path = _write(rec, body, own, "· full text" in head)
     _to_memory(rec, words)
     return path
+
+
+def add_point(p: dict, point: str, where: str, theirs: bool) -> Path:
+    """A point kept while reading together, with its page. Only the user's own wording is also a fact about them."""
+    if theirs:
+        return add_own(p, f"{point} ({where})")
+    rec = remember(p)
+    head, body, own = _split(_read(_path(rec)))
+    own = (own + "\n" if own else "") + f"- {dt.date.today().isoformat()}: {' '.join(point.split())[:2000]} ({where}; Jarvis's wording)"
+    if not body and rec.get("abstract"):
+        body = "### Abstract\n" + rec["abstract"]
+    return _write(rec, body, own, "· full text" in head)[1]
 
 
 def rekey(rec: dict) -> None:

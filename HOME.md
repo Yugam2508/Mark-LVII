@@ -62,7 +62,7 @@ no location permission.
   bathroom doesn't lock your PC.
 * **Arriving** runs only after you've been away at least 15 minutes.
 * The first report after a restart only sets the state; nothing runs.
-* This needs a computer that is on: today the PC in hub mode (HUB.md), later the Raspberry Pi.
+* This needs a computer that is on: the PC in hub mode, or a Raspberry Pi (HUB.md).
 
 It is **off until you tick** the first box in HOME ROUTINES. The phone app also has its own place
 triggers (Protocols → automation: "arrive home → …", from the phone's location). Use one or the other
@@ -266,10 +266,8 @@ lock), shows what is left for the PC, and tells the PC afterwards, which puts it
 
 ## Moving to the Raspberry Pi
 
-`core/home` is standard library (plus `requests` and `cryptography` for the Echo), with no Qt and no
-voice session. On the Pi, `service.py`'s `DesktopHost` is the only piece that changes: its `call_tool`
-asks the PC or the phone over the network instead of importing plugins. Presence, schedules, the Alexa
-skill and the webhook stay as they are, and run 24/7 instead of only while the PC is on.
+The same code runs there without a window (`core/box.py`), and the home moves over in one step, phones included. Steps,
+and what stays with the PCs: HUB.md, "The Raspberry Pi as the hub".
 
 ## Testing
 
@@ -277,6 +275,8 @@ skill and the webhook stay as they are, and run 24/7 instead of only while the P
 python -m core.home._tests
 python -m core.home._phone_clock_tests   # timed routines on the phone
 python -m core.home._link_tests
+python -m core.home._move_tests          # the home moving to another hub and back
+python -m core._box_tests                # the hub without a screen
 python -m plugins._tests_smart_home
 ```
 

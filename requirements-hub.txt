@@ -1,0 +1,12 @@
+# What a hub without a screen needs (core/box.py): the home page, routines, phone link, reminders and sync.
+# Every line has a ready-made build for the Raspberry Pi's 64-bit system. No Qt, no sound, no camera, no browser.
+# The desktop app uses requirements.txt.
+fastapi>=0.110,<1
+uvicorn[standard]>=0.27,<1
+python-multipart>=0.0.9,<1
+cryptography>=42,<50
+httpx>=0.27,<1
+requests>=2.31,<3
+certifi>=2024.2.2
+psutil>=5.9,<8
+qrcode[pil]>=7,<9

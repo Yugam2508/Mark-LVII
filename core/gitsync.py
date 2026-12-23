@@ -201,8 +201,9 @@ class DataRepo:
         low = (p.stderr or "").lower()
         if p.returncode != 0 and any(w in low for w in (
                 "authentication", "could not read username", "error: 403", "permission to", "permission denied")):
-            raise GitError("GitHub needs you to sign in on this computer before it can save anything. In "
-                           "PowerShell, in the Jarvis folder, run: python jarvis_sync.py now")
+            raise GitError("GitHub needs you to sign in on this computer before it can save anything. " + (
+                "In PowerShell, in the Jarvis folder, run: python jarvis_sync.py now" if sys.platform == "win32" else
+                "Run: gh auth login, then: gh auth setup-git"))
         return p.returncode == 0
 
 
