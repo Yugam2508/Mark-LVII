@@ -770,6 +770,12 @@ Google for Sheets"** once. Without it the list is a CSV file in your knowledge f
 "pick something for tonight", "I've watched Dune". It's a list called **Reading &
 Watching** in Google Tasks, so it's on your phone too.
 
+**Reading a paper together.** "Let's read the second one on my reading list", or drop a PDF in and say "read this with me".
+Jarvis explains one section at a time. Say "next", "go back", "skip to the results", ask anything about it (the answer
+comes with its page), "explain equation 3" (shown as printed, then term by term), "keep that point" (saved with its page
+in the paper's note), "show me the page", and "let's carry on with the paper" another day. A paper you haven't downloaded
+yet is fetched when there is a free PDF. Scans can't be read this way.
+
 ---
 
 ## 31. Life profile: Jarvis remembers your life

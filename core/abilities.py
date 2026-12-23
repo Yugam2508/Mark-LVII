@@ -133,7 +133,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ("RESEARCH & PAPERS", [
         ("do a literature review on…", "lit_review"), ("find papers on…", "paper_finder"), ("what's my research brief?", "arxiv_watch"),
         ("when's the next CPI?", "markets"), ("remind me before the next jobs report", "deadline_radar"),
-        ("who cites number 2?", "paper_finder"), ("save the second one", "paper_finder"),
+        ("who cites number 2?", "paper_finder"), ("save the second one", "paper_finder"), ("let's read the second one", "read_paper"),
+        ("explain equation 3", "read_paper"),
         ("which papers have I read?", "reading_list"), ("watch arXiv for…", "arxiv_watch"),
         ("check the references in my draft", "reference_check"), ("cite it in APA", "citations"),
         ("log a run: …", "lab_notebook"), ("check my LaTeX paper", "latex_doctor"),
