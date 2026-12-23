@@ -193,7 +193,7 @@ object Solo {
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
         if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
-        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() } + Noticed.forPrompt(), if (spoken) recent() else "", spoken)
+        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() } + Noticed.forPrompt(c), if (spoken) recent() else "", spoken)
     }
 
     private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +

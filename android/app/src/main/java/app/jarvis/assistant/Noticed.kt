@@ -37,8 +37,6 @@ object Noticed {
     /** The user's last turn when an offer or the list was put in front of them: a yes has to come after it. */
     @Volatile private var shown = 0
     private val soon = Any()
-    @Volatile private var offered: Pair<String, Long>? = null          // id, when
-
     private fun file(c: Context) = File(c.filesDir, "noticed.json")
 
     private fun <T> use(c: Context, change: Boolean = false, body: (NoticedBook) -> T): T = synchronized(lock) {
@@ -111,8 +109,7 @@ object Noticed {
         val done = already(c)
         val g = use(c) { it.next(Days.now(), now, done) } ?: return
         if (!show(c, g)) return                                  // nobody could see it: not offered
-        use(c, change = true) { it.settle(g, forget = false); it.lastOffer = now }
-        offered = g.id to now
+        use(c, change = true) { it.settle(g, forget = false); it.lastOffer = now; it.offer = g.offer() }
         shown = Solo.guard.turn
         Hub.shareMemory()
     }
@@ -126,7 +123,7 @@ object Noticed {
         val n = base("Shall I do this for you?", "${g.what}, ${NoticedBook.daysText(g.days)} at ${g.at}").setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true).setContentIntent(Quick.talk(c, 13))
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(base("Jarvis", "I noticed something I could do for you").build())
-            .addAction(Notification.Action.Builder(null, "Yes, do it", Quick.pending(c, 73, YES + g.id, "yes", unlocks = true)).locked(c).build())
+            .addAction(Notification.Action.Builder(null, "Yes, do it", Quick.pending(c, 73, YES + g.offer().id, "yes", unlocks = true)).locked(c).build())
             .addAction(Notification.Action.Builder(null, "No thanks", Quick.pending(c, 74, NO, "no", unlocks = true)).locked(c).build())
             .build()
         return try { nm.notify(NOTE_ID, n); true } catch (e: SecurityException) { false }
@@ -134,27 +131,30 @@ object Noticed {
 
     private fun unshow(c: Context) = c.getSystemService(NotificationManager::class.java)?.cancel(NOTE_ID)
 
+    /** The offer a bare "yes" would be about. */
+    private fun fresh(c: Context): NoticedBook.Offer? = use(c) { b -> b.offer.takeIf { System.currentTimeMillis() - b.lastOffer in 0 until OFFER_COUNTS_MS } }
+
+    /** Answered, or withdrawn. */
+    private fun close(c: Context) { unshow(c); use(c, change = true) { it.offer = null } }
+
     /** For the instructions: what a "yes" would be about. */
-    fun forPrompt(): String = offered?.takeIf { System.currentTimeMillis() - it.second in 0 until OFFER_COUNTS_MS }
-        ?.let { "\n[NOTICED] A notification from you just offered to do something the user asks for regularly by itself. Don't bring it up. If they say yes to it, call noticed with action accept, which ${it.first}, and at, days or skip if they change something.\n" }.orEmpty()
+    fun forPrompt(c: Context): String = fresh(c)?.let { "\n[NOTICED] A notification from you just offered to do something the user asks for regularly by itself. Don't bring it up. If they say yes to it, call noticed with action accept, which ${it.id}, and at, days or skip if they change something.\n" }.orEmpty()
 
     /** The notification's buttons. */
     fun button(c: Context, action: String): String {
-        unshow(c); offered = null
+        val o = use(c) { it.offer }?.takeIf { it.id == action.removePrefix(YES) }
+        close(c)
         if (action == NO) return "All right, I won't ask again"
-        val g = groups(c).firstOrNull { it.id == action.removePrefix(YES) } ?: return "That one is gone. Ask me “what have you noticed about me?”"
-        return make(c, g, g.steps, g.at, g.days).text
+        return if (o == null) "That one is gone. Ask me “what have you noticed about me?”" else make(c, o.steps, o.at, o.days).text
     }
 
     // ── answers ──────────────────────────────────────────────────────────────
 
-    private fun make(c: Context, g: NoticedBook.Group, steps: List<NoticedBook.Step>, at: String, days: Set<Int>): PhoneActions.Result {
+    private fun make(c: Context, steps: List<NoticedBook.Step>, at: String, days: Set<Int>): PhoneActions.Result {
         val time = Days.time(at) ?: return PhoneActions.Result(false, "What time? Give it as HH:mm")
         val rule = Triggers.Rule("t" + System.currentTimeMillis().toString(36), Triggers.TIME, NoticedBook.action(steps), time.hour, time.minute, days.sumOf { 1 shl (it - 1) })
         TriggerEngine.save(c, TriggerEngine.all(c) + rule)
-        use(c, change = true) { it.settle(g, forget = false) }
-        offered = null; unshow(c)
-        Hub.shareMemory()
+        close(c)
         val open = if (steps.any { it.tool == "open_app" } && !Settings.canDrawOverlays(c)) " Opening apps by itself needs “Open apps and sites” in PROTOCOLS." else ""
         val late = if (TriggerEngine.exactAlarms(c)) "" else " It can be a few minutes late until you allow “Alarms on the minute” in PROTOCOLS."
         return PhoneActions.Result(true, "Done. ${plan(steps, at, days)}\nIt is with your automations in PROTOCOLS, where you can switch it off or delete it.$open$late", JSONObject().put("id", rule.id))
@@ -162,8 +162,7 @@ object Noticed {
 
     private fun pick(which: String, have: List<NoticedBook.Group>): List<NoticedBook.Group> {
         val w = which.trim().lowercase()
-        if (w.isEmpty()) return have.filter { it.id == offered?.first }.ifEmpty { if (have.size == 1) have else emptyList() }
-        have.firstOrNull { it.id == w }?.let { return listOf(it) }
+        if (w.isEmpty()) return if (have.size == 1) have else emptyList()
         w.toIntOrNull()?.let { n -> return listOfNotNull(have.getOrNull(n - 1)) }
         fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
         val want = words(w) - setOf("the", "one", "about", "a", "my", "pattern", "open", "on", "off")
@@ -172,7 +171,7 @@ object Noticed {
 
     private fun failed(text: String) = JSONObject().put("status", "failed").put("text", text)
     private fun done(text: String) = JSONObject().put("status", "done").put("text", text)
-    private fun which(have: List<NoticedBook.Group>) = failed(if (have.isEmpty()) "There is nothing like that" else "Ask which one: " + have.joinToString("; ") { "${it.id}: ${it.what}" })
+    private fun which(have: List<NoticedBook.Group>) = failed(if (have.isEmpty()) "There is nothing like that" else "Ask which one: " + have.withIndex().joinToString("; ") { (n, g) -> "${n + 1}. ${g.what}" })
 
     /** The tool "noticed". */
     fun tool(c: Context, a: JSONObject): JSONObject {
@@ -188,15 +187,15 @@ object Noticed {
                 Prefs(c).noticing = action == "on"
                 if (action == "on") return done("I notice what you ask me for on this phone again. The notes stay here")
                 use(c, change = true) { it.clear() }
-                offered = null; unshow(c)
+                unshow(c)
                 return done("I've stopped noticing on this phone and deleted my notes. Automations you have stay, and your PC has its own switch for this")
             }
-            "forget_all" -> { val n = use(c, change = true) { it.clear() }; offered = null; unshow(c)
+            "forget_all" -> { val n = use(c, change = true) { it.clear() }; unshow(c)
                 return done("Forgotten: $n noted ${if (n == 1) "request" else "requests"}." + if (Prefs(c).noticing) " I still notice new ones; say “stop noticing” to end that" else "") }
             "forget" -> {
                 val have = groups(c); val g = pick(a.optString("which"), have).singleOrNull() ?: return which(have)
                 use(c, change = true) { it.settle(g, forget = true) }
-                if (g.id == offered?.first) { offered = null; unshow(c) }
+                if (use(c) { it.offer }?.id?.substringBefore('@') == g.offer().id.substringBefore('@')) close(c)
                 Hub.shareMemory()
                 return done("Forgotten: ${g.what}. I won't notice it again")
             }
@@ -214,7 +213,11 @@ object Noticed {
     }
 
     private fun accept(c: Context, a: JSONObject): JSONObject {
-        val have = groups(c); val g = pick(a.optString("which"), have).singleOrNull() ?: return which(have)
+        val which = a.optString("which").trim()
+        val just = if (which.isEmpty()) fresh(c) else use(c) { it.offer }?.takeIf { it.id == which }
+        val have = if (just == null) groups(c) else emptyList()
+        val group = if (just == null) pick(which, have).singleOrNull() ?: return which(have) else null
+        val g = just ?: group!!.offer()
         val at = a.optString("at").trim().let { w -> if (w.isEmpty()) g.at else Days.time(w)?.toString() ?: (Triggers.parseWhen(w) as? Triggers.When.Time)?.let { "%02d:%02d".format(it.hour, it.minute) } ?: return failed("Give the time as HH:mm") }
         val days = a.optString("days").trim().lowercase().let { w -> if (w.isEmpty()) g.days else Triggers.parseDays(w.replace(',', ' ')).let { mask ->
             if (mask == Triggers.EVERY_DAY && !Regex("daily|every|all|mon.*sun").containsMatchIn(w)) return failed("Which days? Say daily, weekdays, weekends or their names")
@@ -223,8 +226,9 @@ object Noticed {
         val steps = g.steps.filter { s -> skip.none { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(s.text.lowercase()) } }
         if (steps.isEmpty()) return failed("That leaves nothing to do")
         // The yes has to be yours: something you said after seeing it, and nothing a web page or a message put in.
-        if (Solo.guard.spokenSince(shown)) return make(c, g, steps, at, days).let { if (it.ok) done(it.text) else failed(it.text) }
-        return PhoneTools.ask("Do this for you by itself?", plan(steps, at, days)) { make(c, g, steps, at, days) }
+        fun go(): PhoneActions.Result { group?.let { x -> use(c, change = true) { it.settle(x, forget = false) }; Hub.shareMemory() }; return make(c, steps, at, days) }
+        if (Solo.guard.spokenSince(shown)) return go().let { if (it.ok) done(it.text) else failed(it.text) }
+        return PhoneTools.ask("Do this for you by itself?", plan(steps, at, days)) { go() }
     }
 
     // ── an automation made this way goes off ─────────────────────────────────

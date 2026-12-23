@@ -34,9 +34,12 @@ class NoticedBook(text: String? = null) {
         val days: Set<Int> get() = if (clock < DAY_STARTS) parts[0].days.map { it % 7 + 1 }.toSet() else parts[0].days
         val steps: List<Step> get() = parts.map { it.step }
         val what: String get() = steps.joinToString(", ") { it.text }
-        val id: String get() = hash(parts.map { it.step.key }.sorted().joinToString("|") + "|" + at).take(6)
+        fun offer() = Offer(mark(parts[0].step.key) + "@" + parts[0].minute, steps, at, days)
         fun why(): String = parts[0].let { "${it.hits.size} of the last ${it.of} ${daysNoun(it.days)}, between ${time(it.first)} and ${time(it.last)}" }
     }
+
+    /** What a yes does: exactly this, however the pattern moves on after it was shown. */
+    class Offer(val id: String, val steps: List<Step>, val at: String, val days: Set<Int>)
 
     private val o: JSONObject = try { JSONObject(text ?: "{}") } catch (e: Exception) { JSONObject() }
 
@@ -49,6 +52,11 @@ class NoticedBook(text: String? = null) {
     var lastOffer: Long
         get() = o.optLong("last_offer")
         set(v) { o.put("last_offer", v) }
+
+    /** The one that was put in front of you last. Gone when you have answered it. */
+    var offer: Offer?
+        get() = o.optJSONObject("offer")?.let { j -> Offer(j.optString("id"), steps(j.optString("steps")), j.optString("at"), j.optJSONArray("days").let { d -> (0 until (d?.length() ?: 0)).map { d!!.getInt(it) }.toSet() }) }
+        set(v) { o.put("offer", v?.let { JSONObject().put("id", it.id).put("steps", action(it.steps)).put("at", it.at).put("days", JSONArray(it.days.toList())) }) }
 
     val size: Int get() = asks.size
 
@@ -63,7 +71,7 @@ class NoticedBook(text: String? = null) {
         return true
     }
 
-    fun clear(): Int = asks.size.also { asks = emptyList() }
+    fun clear(): Int = asks.size.also { asks = emptyList(); offer = null }
 
     /** Takes in what another device settled. True when something was new. */
     fun share(other: JSONObject): Boolean {

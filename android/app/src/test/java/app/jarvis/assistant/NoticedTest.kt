@@ -45,7 +45,7 @@ class NoticedTest {
     private fun set(o: Any, name: String, v: Any?) = o.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(o, v)
 
     @Before fun phone() {
-        set(Noticed, "book", null); set(Noticed, "offered", null); set(Routines, "book", null); set(PhoneMemory, "book", null); set(Solo, "log", null)
+        set(Noticed, "book", null); set(Routines, "book", null); set(PhoneMemory, "book", null); set(Solo, "log", null)
         Solo.guard.userSpoke()
         @Suppress("UNCHECKED_CAST") (Hub.javaClass.getDeclaredField("recentLines").apply { isAccessible = true }.get(Hub) as ArrayDeque<Any>).clear()
         server.dispatcher = object : Dispatcher() {
@@ -94,8 +94,11 @@ class NoticedTest {
         assertEquals("I noticed something I could do for you", o.publicVersion.extras.getString("android.text"))        // on a locked screen
         assertTrue(TriggerEngine.all(c).isEmpty())                                                                     // nothing before the yes
         assertFalse(said().any { "Shall I" in it || "regularly" in it })
+        // The habit moves on before the button is pressed: a yes is still to what was shown.
+        idle(3_600_000); repeat(2) { say("volume to 30%"); idle(24 * 3_600_000L); Thread.sleep(30) }
         val id = shadowOf(o.actions[0].actionIntent).savedIntent.getStringExtra(Quick.EXTRA_CMD)!!
-        Quick.run(c, id).let { assertTrue(it, it.startsWith("Done. At 23:0")) }; assertEquals(null, offer())
+        Quick.run(c, id).let { assertTrue(it, it.startsWith("Done. At 23:00")) }; assertEquals(null, offer())
+        assertTrue(Quick.run(c, id).startsWith("That one is gone"))                                                     // pressed twice, made once
         val r = TriggerEngine.all(c).single()
         assertEquals("phone volume 30", Triggers.describeAction(r.action)); assertEquals(Triggers.EVERY_DAY, r.days); assertEquals(23, r.hour)
         // It goes off by itself, and that isn't a request of yours.
