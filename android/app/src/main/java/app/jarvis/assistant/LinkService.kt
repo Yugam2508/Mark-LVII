@@ -45,7 +45,7 @@ class LinkService : Service() {
                 Intent.ACTION_SCREEN_OFF -> { showMusic(false); PowerLog.displayOff(c) }
                 Intent.ACTION_POWER_CONNECTED -> PowerLog.ended(c)
                 Intent.ACTION_SCREEN_ON -> { PowerLog.ended(c); showMusic(true); HudWidget.refresh(c); refresh(c); Hub.nudge(c) }
-                Intent.ACTION_USER_PRESENT -> Hub.nudge(c)
+                Intent.ACTION_USER_PRESENT -> { Hub.nudge(c); SoloVoice.unlocked() }
             }
         }
     }

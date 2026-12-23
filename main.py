@@ -1715,6 +1715,8 @@ class JarvisLive:
         """These words are the user's, not something the app injected: a new request
         (core/injection_guard.py), and what the offline command matcher answers."""
         injection_guard.user_typed(text)
+        from core import guest_guard
+        guest_guard.note_input("typed")
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)
@@ -4319,6 +4321,8 @@ class JarvisLive:
             await asyncio.sleep(watchdog.BEAT_SECONDS)
 
     def _forward_phone_audio(self, data: bytes) -> None:
+        from core import guest_guard
+        guest_guard.note_input("phone")
         self._queue_mic({"data": data, "mime_type": "audio/pcm"})
 
     def _get_phone_wake(self):
@@ -4713,6 +4717,8 @@ class JarvisLive:
         try:
             from dashboard.server import DashboardServer
             self._dashboard = DashboardServer()
+            from core import guest_guard
+            guest_guard.phone_lock = self._dashboard.phone_lock
             self._dashboard.set_connect_callback(self._on_phone_connected)
             try:
                 from core import rain_alert as _ra
@@ -4827,10 +4833,13 @@ class JarvisLive:
                     # the session it belongs to.
                     _orig_send = session.send_client_content
 
+                    from core import guest_guard
+
                     async def _send_and_arm(*a, **kw):
                         injection_guard.note(str(kw.get("turns") or ""))
                         if kw.get("turn_complete", True):
                             self._not_mine_until = 0.0      # what comes next answers this
+                            guest_guard.note_input("app")
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
                             self._arm_stall()

@@ -235,10 +235,52 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         })
         toggle("Ask for an unlock", if (prefs.privateLock) "Locked: only timers, sound, torch, lights and AC work" else "Locked: anyone holding the phone can use Jarvis", prefs.privateLock, display) {
             prefs.privateLock = it; LinkService.refresh(activity, force = true); refresh() }
+        if (prefs.privateLock) lockedVoice()
         refreshRules()
 
         onUpdate(Updater.state)
         shell?.setSubtitle("System integrity ${granted * 100 / rows.size}% · ${rows.size - granted} clearance${if (rows.size - granted == 1) "" else "s"} pending")
+    }
+
+    /** Who may ask for personal things aloud while the phone is locked ([VoiceLock]), and the owner's voice for it. */
+    private fun lockedVoice() {
+        val prefs = Prefs(activity); val now = VoiceLock.mode(activity); val known = VoiceLock.known(activity)
+        display.addView(Hud.text(activity, "Personal requests by voice while locked", 14f, Hud.TEXT).apply { setPadding(0, Hud.dpi(activity, 10), 0, Hud.dpi(activity, 6)) })
+        display.addView(hrow(activity).apply {
+            listOf("Unlock first" to VoiceLock.Mode.UNLOCK, "My voice" to VoiceLock.Mode.VOICE, "Anyone" to VoiceLock.Mode.ANYONE).forEachIndexed { i, (name, mode) ->
+                addView(HudButton(activity, name, filled = now == mode).apply {
+                    textSize = 9f; isSelected = now == mode
+                    setPadding(Hud.dpi(activity, 4), Hud.dpi(activity, 8), Hud.dpi(activity, 4), Hud.dpi(activity, 8))
+                    setOnClickListener { if (mode == VoiceLock.Mode.VOICE && !known) teach() else { prefs.lockedVoice = mode.name.lowercase(); refresh() } }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = Hud.dpi(activity, 6) })
+            }
+        })
+        display.addView(Hud.label(activity, when (now) {
+            VoiceLock.Mode.UNLOCK -> "Messages, calendar, calls and the PC wait for an unlock"
+            VoiceLock.Mode.VOICE -> "Keeps out people nearby, not a recording of you. When unsure, Jarvis asks for an unlock"
+            VoiceLock.Mode.ANYONE -> "Anyone near the phone can ask for your messages and calendar"
+        }, Hud.FAINT, 7f).apply { setPadding(0, Hud.dpi(activity, 6), 0, 0) })
+        if (known) display.addView(hrow(activity).apply {
+            addView(HudButton(activity, "Learn my voice again").apply { textSize = 8.5f; setOnClickListener { teach() } })
+            addView(HudButton(activity, "Forget my voice").apply { textSize = 8.5f; setOnClickListener { VoiceLock.forget(activity); refresh() } },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = Hud.dpi(activity, 6) })
+            setPadding(0, Hud.dpi(activity, 8), 0, 0)
+        })
+    }
+
+    private fun teach() {
+        val c = activity.applicationContext
+        val box = android.app.AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Learn my voice").setMessage("One moment…").setCancelable(false).create()
+        box.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        box.show()
+        fun show(t: String) = activity.runOnUiThread { if (box.isShowing) box.setMessage(t + "\n\n" + VoiceLock.PHRASES.joinToString("\n\n")) }
+        VoiceLock.learn(c, ::show) { trouble ->
+            if (trouble == null) Prefs(c).lockedVoice = "voice"
+            activity.runOnUiThread {
+                if (box.isShowing) try { box.dismiss() } catch (e: Exception) { }
+                if (!activity.isDestroyed) { android.widget.Toast.makeText(activity, trouble ?: "Learnt. The profile stays on this phone.", android.widget.Toast.LENGTH_LONG).show(); refresh() }
+            }
+        }
     }
 
     /** The automation panel: armed triggers, presets, and a When / Do form. Built once; [refreshRules] redraws the list. */
