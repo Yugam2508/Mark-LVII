@@ -1181,6 +1181,25 @@ first one that fails (the usual one: Windows treating Tailscale as a "Public" ne
 Files: `gui/bigscreen.py` (window), `gui/bigscreen_core.py`, `gui/bigscreen_panels.py`, `core/bigscreen.py` (which panel and
 its data; it only reads), `plugins/holo_display.py` (the voice tool). The browser page `/holo` is still there for tablets and the TV.
 
+## 48. Writing an essay or paper together
+
+"Let's write my essay on optical trapping" opens a draft and an outline. Then talk it through, one section at a time:
+
+- **"In the introduction, say that…"** puts it in as you said it, minus the "um"s. For a long stretch say "take dictation", talk,
+  "end dictation", then "put what I dictated in the results": that goes in word for word.
+- **"Read that paragraph back"**, **"make it shorter"**, **"change *big* to *substantial*"**, **"undo that"**.
+- **"Which of my papers backs that up?"** looks through the papers you saved and reads you the passage with its page. It goes in only
+  when you pick one. If none fits, the sentence gets a `[source?]`. Jarvis never cites a paper from memory.
+- **"Give me a Word version"** makes a .docx with the references in APA or IEEE.
+
+**What isn't yours is marked.** Every sentence is compared with what you really said; the rest stands between `{++` and `++}` in the
+draft, and is yellow in the Word copy, as is every missing source. "That's fine, keep it" takes the marks off.
+
+The draft is a plain text file in `Writing/` in your knowledge folder. Edit it anywhere; Jarvis reads it again before each change, and
+undo leaves it alone if you have typed in it since. Page numbers are the PDF's own, so check them against a journal's printed pages.
+
+Files: `plugins/co_writer.py`, `plugins/_draft.py`.
+
 ## Credits and licence
 
 Mark LVII is by FatihMakes, licensed CC BY-NC 4.0 (personal, non-commercial use). These
