@@ -259,18 +259,6 @@ def test_the_tool():
     assert "no window" in hd.run({"action": "present"}, player=NS())
 
 
-def test_speech_ahead():
-    import asyncio
-    import main
-    j = main.JarvisLive.__new__(main.JarvisLive)
-    j.audio_in_queue = None
-    assert j.speech_ahead() == 0.0
-    j.audio_in_queue = asyncio.Queue()
-    for _ in range(20):
-        j.audio_in_queue.put_nowait(b"\0" * 2400)
-    assert abs(j.speech_ahead() - 1.0) < 1e-6
-
-
 def main_() -> int:
     good = bad = 0
     for name, fn in list(globals().items()):

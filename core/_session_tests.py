@@ -468,6 +468,17 @@ def test_plugins_load_once():
         sys.modules.pop("plugins.zz_once_test", None)
 
 
+def test_how_far_the_words_are_ahead_of_the_voice():
+    """The big screen holds its words and scenes back by this."""
+    j = main.JarvisLive.__new__(main.JarvisLive)
+    j.audio_in_queue = None
+    assert j.speech_ahead() == 0.0
+    j.audio_in_queue = asyncio.Queue()
+    for _ in range(20):
+        j.audio_in_queue.put_nowait(b"\0" * 2400)
+    assert abs(j.speech_ahead() - 1.0) < 1e-6
+
+
 def _main() -> int:
     failed = 0
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
