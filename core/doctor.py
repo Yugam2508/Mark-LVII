@@ -163,7 +163,7 @@ def data_sources() -> dict:
     zips = {}
     for f in folders:
         try:
-            for z in f.glob("jarvis-backup-*.zip"):
+            for z in [*f.glob("jarvis-backup-*.zip"), *f.glob("jarvis-backup-*.enc")]:
                 zips[str(z)] = z.stat().st_mtime
         except OSError:
             continue
@@ -195,7 +195,8 @@ def _sync():
             newest = src["backups"][0]
             return TODO, f"Jarvis doesn't know you yet, but {len(src['backups'])} backup(s) are here " \
                          f"(newest {newest.name})", \
-                'Say "restore Jarvis from the backup" (it asks first; keys and passwords are not in backups)'
+                'Say "restore Jarvis from the backup" (it asks first). An encrypted one needs your sync passphrase: ' \
+                'python jarvis_sync.py restore --everything'
         return TODO, "Jarvis doesn't know you yet and no copy from another PC is visible here", \
             "Ctrl+K → Bring Jarvis over, with the sync passphrase from your other PC. Never synced that one? " \
             "Run there first: python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git --allow-public"
@@ -217,7 +218,7 @@ def _old_copies():
     if not gitsync.DataRepo(folder, str(cfg["remote"]), str(cfg.get("branch") or "main")).readable_history():
         return OK, "nothing readable in the shared history", ""
     return TODO, "older versions of your memory are still readable in the data repository", \
-        "Close Jarvis on every PC, then run: python jarvis_sync.py scrub-history (it asks first, and can't be undone)"
+        "Close Jarvis on every PC, then run: python jarvis_sync.py scrub-history (it keeps an encrypted copy here, asks first, and can't be undone)"
 
 
 def _hub():

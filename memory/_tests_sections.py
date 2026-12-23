@@ -373,8 +373,34 @@ def big() -> None:
     check("a thick book's outline", len(out) == 25 and out[24].title == "Chapter 25: Topic25", len(out))
 
 
+def scans() -> None:
+    """Pages that are pictures are read later, one by one, while other files come in between."""
+    root = library("scans")
+    pages = [["Chapter 1: Rays", *fill("ray")], [""], ["Chapter 3: Waves", *fill("wave")], [""], ["Chapter 4: Heat", *fill("heat")]]
+    pdf(root / "Optics.pdf", pages)
+    docs.refresh([root])
+    with closing(docs._db()) as c:
+        fid = c.execute("SELECT id FROM files").fetchone()[0]
+        with c:
+            c.executemany("INSERT INTO scans VALUES(?,?)", ((fid, 2), (fid, 4)))
+        docs._keep_scan(c, fid, "Optics.pdf", 2, "Chapter 2: Lenses\n" + " ".join(fill("lens")))
+        md(root / "Other.md", "# Chapter 9: Cells\n" + " ".join(fill("cell")))
+        docs.refresh([root])
+        got, _ = sections.find("chapter 3", "optics")
+        check("a scan half read: the typed pages", got and "wave0" in text(got) and "lens" not in text(got) and "cell" not in text(got))
+        docs._keep_scan(c, fid, "Optics.pdf", 4, " ".join(fill("deep")))
+    got, _ = sections.find("chapter 3", "optics")
+    check("all read: a scanned page is in its chapter", got and "deep5" in text(got) and "heat" not in text(got)
+          and "cell" not in text(got) and "lens" not in text(got), got and text(got)[:200])
+    check("and is marked", got and {h.recognised for h in got.passages if "deep5" in h.text} == {True}
+          and not got.passages[0].recognised)
+    got, _ = sections.find("chapter 2", "optics")
+    check("a chapter that starts on a scan", got and got.title == "Chapter 2: Lenses" and "wave0" not in text(got), got and got.title)
+    check("the search still works", any("deep5" in h.text and h.page == 4 for h in docs.search("deep5")))
+
+
 def main() -> int:
-    for part in (books, other_layouts, notes, word, files_and_folders, big):
+    for part in (books, other_layouts, notes, word, files_and_folders, scans, big):
         part()
     print(f"\n{len(FAILS)} FAILED: {', '.join(FAILS)}" if FAILS else "\nALL PASSED")
     return 1 if FAILS else 0

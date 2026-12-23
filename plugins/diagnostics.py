@@ -116,11 +116,8 @@ def _phone():
 
 def _backup():
     from plugins import backup
-    bs = backup.backups()
-    if not bs:
-        return WATCH, "no backup yet (say 'back up Jarvis')"
-    hours = (time.time() - bs[-1].stat().st_mtime) / 3600
-    return (WATCH if hours > 48 else OK), f"last one {hours:.0f} h ago"
+    level, text = backup.store.health()
+    return {"ok": OK, "warn": WATCH, "bad": BAD}[level], text
 
 
 GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"

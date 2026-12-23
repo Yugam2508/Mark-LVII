@@ -74,7 +74,7 @@ class _File:
     id: int
     path: str
     lo: int                 # its passages are lo..hi: a file is written in one go
-    hi: int
+    hi: int                 # (the pages of a scan join them once the last one is read)
 
     @property
     def ext(self) -> str:
@@ -162,7 +162,7 @@ def _called(files: list[_File], terms: list[str]) -> list[_File]:
 
 def _files(c) -> list[_File]:
     rows = c.execute("SELECT f.id, f.path, MIN(p.id), MAX(p.id) FROM passages p JOIN files f ON f.id=p.file "
-                     "GROUP BY p.file").fetchall()
+                     "WHERE NOT (p.recognised AND p.file IN (SELECT file FROM scans)) GROUP BY p.file").fetchall()
     return sorted((_File(*r) for r in rows if OWN_FOLDER not in (x.lower() for x in re.split(r"[\\/]", r[1]))),
                   key=lambda f: _natural(f.path))
 
@@ -203,6 +203,7 @@ def _hits(c, f: _File, start: tuple[int, int, int], end: Optional[tuple[int, int
     first, skip, page_there = start
     last, stop, last_page = end or (f.hi, 0, 0)
     rows = _rows(c, first, last + 1 if last < f.hi else f.hi)
+    recognised = {r[0] for r in c.execute("SELECT id FROM passages WHERE recognised AND id BETWEEN ? AND ?", (first, last))}
     out = []
     for i, (pid, place, page, text) in enumerate(rows):
         if pid > last or (end and pid == last and not stop):
@@ -221,7 +222,7 @@ def _hits(c, f: _File, start: tuple[int, int, int], end: Optional[tuple[int, int
             continue
         if page:
             place = f"page {page}" if page_end <= page else f"pages {page}-{page_end}"
-        out.append(Hit(0.0, f.path, place, page, " ".join(words)))
+        out.append(Hit(0.0, f.path, place, page, " ".join(words), pid in recognised))
     return out
 
 
@@ -256,6 +257,8 @@ def _open(f: _File) -> Iterator[Lines]:
             finally:
                 text.close()
                 page.close()
+            if len(" ".join(found).split()) < docs.SCAN_WORDS:
+                return None                 # a picture: what was recognised on it is only in the index
             return [" ".join(line.split()) for line in found if line.strip()]
         yield lines
     finally:

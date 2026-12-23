@@ -61,7 +61,7 @@ object Quick {
                 HudWidget.refresh(c)
                 send(c, if (on) "Turn the AC on" else "Turn the AC off")
             }
-            else -> if (action.startsWith("local:")) "Unknown action" else send(c, action)
+            else -> if (action.startsWith(Routines.RUN)) Routines.fromButton(c, action.removePrefix(Routines.RUN)) else if (action.startsWith("local:")) "Unknown action" else send(c, action)
         }
     }
 

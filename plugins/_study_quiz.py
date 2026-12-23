@@ -176,7 +176,8 @@ def _checked(raw, passages) -> dict | None:
         return None
     hit = passages[i]
     name = Path(hit.path).name
-    return {"id": uuid.uuid4().hex[:6], **q, "where": f"{name}, {hit.where}" if hit.where else name,
+    where = (f"{name}, {hit.where}" if hit.where else name) + (" (recognised text)" if hit.recognised else "")
+    return {"id": uuid.uuid4().hex[:6], **q, "where": where,
             "path": hit.path, "page": hit.page, "passage": text}
 
 

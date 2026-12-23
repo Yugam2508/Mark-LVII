@@ -598,7 +598,7 @@ def _make_event(it: dict, about: str) -> tuple[str, list]:
     from plugins import _google_auth as gauth, calendar_control as cal
     svc = gauth.service("calendar", "v3")
     if svc is None:
-        raise RuntimeError("Google is not connected")
+        raise RuntimeError(gauth.why("calendar"))
     mv = it.get("move")
     if mv:
         def keys(t):
@@ -624,7 +624,7 @@ def _make_task(it: dict, about: str) -> tuple[str, list]:
     from plugins import _google_auth as gauth, todo_list
     svc = gauth.service("tasks", "v1")
     if svc is None:
-        raise RuntimeError("Google is not connected")
+        raise RuntimeError(gauth.why("tasks"))
     title = it["title"] + (f" (by {it['at'].strftime('%H:%M')})" if it.get("at") else "")
     body = {"title": title, "notes": about}
     if it["when"]:

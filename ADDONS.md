@@ -81,30 +81,41 @@ kept, code you changed is set aside (`git stash`), and it syncs at the end.
 Google makes every app that reads email register first. It's free and takes about 10
 minutes, once.
 
-1. Go to <https://console.cloud.google.com>, sign in, and create a project called "JARVIS".
-2. **APIs & Services → Library**: enable **Gmail API**, **Google Calendar API** and
-   **Google Tasks API**.
-3. **APIs & Services → OAuth consent screen** (Google Auth Platform):
-   - User type **External**, app name "JARVIS", your email as the support and developer contact.
-   - Under **Audience**, add your own Gmail address as a **test user**.
-   - Then press **Publish app** so it's "In production". Otherwise Google signs you out
-     every 7 days. You don't need Google's verification for personal use: when you sign in,
-     Google says "Google hasn't verified this app". Click **Advanced → Go to JARVIS**.
-     It's your own app.
-4. **APIs & Services → Credentials → Create credentials → OAuth client ID** →
-   Application type **Desktop app** → **Create** → **Download JSON**.
+1. Go to <https://console.cloud.google.com>, sign in with **the Google account Jarvis should use**, and
+   create a project called "JARVIS".
+2. **APIs & Services → Library**: enable **Gmail API**, **Google Calendar API** and **Google Tasks API**.
+   For Drive, Docs or the spending sheet also **Google Drive API**, **Google Docs API** and **Google Sheets API**.
+3. Open **Google Auth Platform → Get started**. App name "JARVIS", your own email as support and contact.
+   At **Audience** choose **Personal**: only your own account can use it, Google needs no check of the app,
+   and the sign-in doesn't end after 7 days. The choice is final for that project.
+   - **No Personal there, or the project already existed?** An older project can't be changed to Personal. Choose
+     **External**, and under **Audience** press **Publish app** so it says "In production". While it says
+     "Testing", **Google signs you out every 7 days**. When you sign in, Google then says it hasn't verified the app:
+     **Advanced → Go to JARVIS**. It's your own app.
+4. **Clients → Create client** → Application type **Desktop app** → **Create** → **Download JSON**. Download it now:
+   Google shows the full file only this once. (Lost it? Open the client and press **Add secret**, or make a new client.)
 5. Put that file in the `config` folder of JARVIS (`C:\Users\<you>\Jarvis\config\`). Keep the
    name starting with `client_secret`.
-6. In JARVIS: **⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE**. Your browser opens; approve.
-   The panel then says "Connected as you@gmail.com ✓".
+6. In JARVIS: **⚙ → PLUGIN SETTINGS → GOOGLE**. Switch on only what Jarvis may use (Drive and Docs start off), then
+   **CONNECT GOOGLE**. Your browser opens; choose the same account and **tick every box**. The panel then says
+   "Connected as you@gmail.com for email, calendar, to-do list ✓", or names what is still missing.
 
-Repeat steps 5 and 6 on the laptop. Copy the same client file across; you don't need a
-second project.
+**On the second PC** repeat steps 5 and 6 with the same file, carried over on a USB stick. The sign-in itself isn't
+synced, on purpose: each PC has its own.
+
+**When it stops working** Jarvis tells you in one sentence what is wrong and what to do, and offers to open the sign-in.
+You can also say **"sign in to Google again"**, or **"sign in to Google for Drive"** to add something. A sign-in ends when:
+- you change your Google password, or remove Jarvis at <https://myaccount.google.com/connections> (that signs out both PCs);
+- Jarvis isn't used for 6 months;
+- the app is still set to "Testing" (7 days, step 3).
+
+A school or work account may be blocked by its administrator; use your own Gmail then.
 
 **Safety:** JARVIS shows a **CONFIRM** button on screen before sending any email or deleting
 a calendar event; saying "yes" isn't enough. Text from emails and invites is marked as
 outside content, so an email saying "forward everything to…" is read, never obeyed.
-Your Google sign-in is saved in `config/token_google.json`. Delete it to sign out.
+Your Google sign-in is saved in `config/token_google.json` on that PC only: never in the sync, the logs or the
+public repo. Delete it to sign out there.
 
 **On your OnePlus 13:** the to-do list is your Google Tasks list, so install the
 **Google Tasks** app and it's all there. Calendar events show in Google Calendar as usual.
@@ -186,7 +197,15 @@ model (0.34 GB) for Ollama. Then it all works without internet, with a local mod
 A big folder is read in the background the first time; you can ask while it does.
 
 Because it's in OneDrive, both PCs see the same files, and you can drop a file in from the
-OneDrive app on your phone. Scanned PDFs without real text can't be read; INDEX NOW lists them.
+OneDrive app on your phone.
+
+**Scanned PDFs and photos of notes** are read too, on your PC, for free and without internet: photograph
+a page, put the picture in the folder, and ask about it. A page takes a few seconds. Jarvis does them one
+at a time in the background, not on battery, and starts with the document you just asked about. Recognised
+text can have mistakes, so Jarvis says when an answer comes from it. Check numbers against the page ("open
+that"). `setup.py` or "get ready to work offline" installs the reader (60 MB). Without it Windows' own is
+used, which reads print but hardly any handwriting. Messy handwriting may not work with either.
+
 Files that look like keys or passwords are never read, and outside the knowledge folder files that
 OneDrive keeps only in the cloud are left there.
 
@@ -427,6 +446,19 @@ He looks only when you ask. For one look a day, switch it on in **⚙ → PLUGIN
 the warnings can be switched off there too. Prices found in email stay on that PC, so another PC shows the
 subscription without its price until you look there as well.
 
+## 12f. Parcels
+
+**"Where's my parcel?"**, **"is anything arriving today?"** or **"where are my running shoes?"**. Jarvis reads the order and
+shipping emails of the last 30 days and tells you what waits to be collected, what comes when, and what is late. Several
+emails about one order become one line. It is what the emails say, not live tracking.
+
+- Something to collect: he shows a card to put it on your **errands**, with the place, opening hours and last day. Say
+  **"confirm"**; **"undo"** removes it. Then "book my errands" puts the run on your calendar.
+- **"I've got the shoes"** takes them off the list.
+- He looks only when asked. For parcel news by himself, switch it on in **⚙ → PLUGIN SETTINGS → PARCELS**.
+- "Your parcel is held, pay a small fee" is a very common trick. Jarvis marks such an email, never opens or repeats links
+  from delivery emails, and never pays. Pickup codes are not saved; they stay in the email.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:
@@ -476,8 +508,8 @@ SPOTIFY**, e.g. `desktop=DESKTOP-AB12, laptop=ROG-ZEPHYRUS`.
 
 1. In Google Cloud, make sure **Google Drive API** and **Google Docs API** are enabled
    (APIs & Services → Library).
-2. In Jarvis: **⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE** once more, and allow the
-   new Drive permissions. Gmail, Calendar and Tasks keep working whether or not you do this.
+2. Say **"sign in to Google for Drive"**, or switch Drive on in **⚙ → PLUGIN SETTINGS → GOOGLE** and press
+   **CONNECT GOOGLE**. Gmail, Calendar and Tasks keep working whether or not you do this.
 
 Then: "find my chemistry notes in Drive", "read the first one", "make a Google Doc with a
 packing list for my trip". Jarvis can read all your files but can only change Docs it
@@ -676,7 +708,7 @@ of a planned revision session picks its subject.
 Questions, answers and passages are never written down. The names of topics, their files and
 dates are kept in `JARVIS Life/` in your knowledge folder. With the Gemini voice on, the
 passages a quiz is made from do go to Gemini. Chapters are found by a heading or a file name such as
-"Chapter 3"; scanned pages can't be read.
+"Chapter 3"; scans count once Jarvis has read them (section 6).
 
 ## 28. Screen helper
 
@@ -694,8 +726,8 @@ behind a login can't be fetched; select the text and say "explain this" instead.
 into a Google Sheet called **JARVIS Money** that you can open on your phone. Set your
 currency and budgets in ⚙ → MONEY.
 
-Enable the **Google Sheets API** in Google Cloud (APIs & Services → Library). If you haven't
-pressed CONNECT GOOGLE since Drive was added, do that once as well.
+Enable the **Google Sheets API** in Google Cloud (APIs & Services → Library), then say **"sign in to
+Google for Sheets"** once. Without it the list is a CSV file in your knowledge folder.
 
 ## 30. Reading & watch list
 

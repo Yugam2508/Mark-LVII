@@ -249,6 +249,21 @@ around, it tells the PC afterwards.
 The two PCs find each other through device sync, which also carries their key (always encrypted). Each message is
 sealed with it, works once and expires after 5 minutes, and only these home tools can be asked for.
 
+## With no computer on, the phone does it (`core/home/phone_clock.py`)
+
+Each time the phone links, it gets the timed routines, AC plans and AC timers. At the time, it asks whether the
+computer that runs them is there. If not, it does its own steps (AC, remotes, do not disturb, ringer, alarm, volume,
+lock), shows what is left for the PC, and tells the PC afterwards, which puts it in the routine's history.
+
+- **Never twice.** Each timed run has a name both sides know. The phone answers "already done" for what it did, and
+  leaves alone what a PC has begun. A step that failed on the phone is still open to the PC.
+- **Never the AC on late.** Up to 15 minutes late is fine; after that the phone offers it ("Do it now"). Only a missed
+  "AC off" is still sent, up to 12 hours late, unless the AC was used since.
+- **Only at home.** AC and remote steps need the phone on the hub's Wi-Fi (or the networks set with `home_networks`).
+  In another time zone it runs nothing by itself.
+- **Not on the phone:** plans with "if it's above 30", holding a room temperature, lights and anything on the PC.
+- "Goodnight" said to the phone with no PC runs the same way. Switch and list: PROTOCOLS, *Home routines*.
+
 ## Moving to the Raspberry Pi
 
 `core/home` is standard library (plus `requests` and `cryptography` for the Echo), with no Qt and no
@@ -260,6 +275,7 @@ skill and the webhook stay as they are, and run 24/7 instead of only while the P
 
 ```
 python -m core.home._tests
+python -m core.home._phone_clock_tests   # timed routines on the phone
 python -m core.home._link_tests
 python -m plugins._tests_smart_home
 ```

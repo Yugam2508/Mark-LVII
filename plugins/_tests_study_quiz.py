@@ -11,7 +11,6 @@ import json
 import sys
 import tempfile
 import threading
-from collections import namedtuple
 from pathlib import Path
 
 from core import gemini
@@ -20,10 +19,9 @@ from plugins import _life_store as store
 _tmp = Path(tempfile.mkdtemp())
 store.folder = lambda: _tmp
 
+from memory.sections import Hit, Section                 # noqa: E402
 from plugins import _study_quiz as sq, flashcards        # noqa: E402
 
-Section = namedtuple("Section", "title path passages")       # the shapes of memory.sections and memory.documents
-Hit = namedtuple("Hit", "score path where page text")
 FAILS: list[str] = []
 DAY = dt.date(2026, 12, 23)
 PDF = "/notes/Optics.pdf"

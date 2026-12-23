@@ -188,6 +188,9 @@ def test_quick_replies() -> None:
     with mock.patch.object(setup.subprocess, "run", run), mock.patch.object(setup, "_wait_until_closed"), \
             mock.patch.object(setup, "_checklist"), contextlib.redirect_stdout(out):
         setup.main()
+    check("the reader for scans comes along, without a second OpenCV",
+          any("--no-deps" in a and a[-1].startswith("rapidocr") for a in asked)
+          and not any("headless" in x for a in asked for x in a))
     check("setup installs it", any("faster-whisper" in a for a in asked))
     check("a failed install doesn't stop the rest", any("playwright" in a for a in asked[-1:]) and "Setup complete" in out.getvalue())
     check("and is said at the end", "faster-whisper did not install" in out.getvalue().split("Setup complete")[1])
