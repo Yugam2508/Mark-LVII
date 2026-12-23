@@ -62,7 +62,8 @@ SECRET = re.compile(r"(token|secret|password|passwd|passphrase|api_?key|key$|_ke
 # And what stays on this PC: its Google sign-in (one click brings it back), and the prices and parcels
 # read from email (reading them again does).
 _NOT_KEPT = ("config/device_sync_base.json", "config/backup_state.json", "memory/file_index.db",
-             "config/token_google.json", "config/token_google.new.json", "memory/bills.json", "memory/deliveries.json")
+             "config/token_google.json", "config/token_google.new.json", "memory/bills.json", "memory/deliveries.json",
+             "memory/trip_mail.json")
 _NAME = re.compile(r"jarvis-backup-(\d{4}-\d\d-\d\d)-(\d{6})(?:-(\d{3}))?(?:~\d+)?(-before)?(?:-([a-z0-9_]+))?\.(zip|enc)$")
 _lock = threading.RLock()
 

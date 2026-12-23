@@ -197,6 +197,10 @@ object CommandRules {
         Rule("remind me (?:to|that|about) (?<msg>.+?)(?: (?<day>today|tomorrow))? at $AT", atReminder),
         Rule("(?:add|put) (?<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?") { m, _ ->
             m["i"]!!.trim().let { if (WEBSITES.containsMatchIn(it)) null else Quick("shopping_list", mapOf("action" to "add", "items" to it), "Added $it.") } },
+        Rule("(?:what|which) trips (?:are|do i have) (?:coming up|planned)|(?:show me |what are )?my trips") { _, _ -> Quick("trips", mapOf("action" to "list")) },
+        Rule("(?:when(?:'s| is)|what time is|what(?:'s| is)|show me) my (?:next )?(?:flight|train)(?: home)?") { _, _ -> Quick("trips", mapOf("action" to "plan", "ask" to "flight")) },
+        Rule("where (?:am i|are we) (?:staying|sleeping)(?: tonight)?|(?:what(?:'s| is)|where(?:'s| is)|show me) (?:my|the) hotel(?:'s)?(?: address)?") { _, _ -> Quick("trips", mapOf("action" to "plan", "ask" to "stay")) },
+        Rule("(?:show me |what(?:'s| is) )?(?:my|the) (?:trip|travel) plan|(?:show me )?my (?:trip|itinerary)") { _, _ -> Quick("trips", mapOf("action" to "plan")) },
         Rule("(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)") { _, _ -> Quick("self_check", mapOf("action" to "start"), "Checking myself. You'll hear a short sound.") },
         Rule("convert (?<a>.+?) (?:to|into|in) (?<b>.+)", convert),
         Rule("(?:what(?:'s| is)|calculate|how much is) (?<e>.+)", sum),
@@ -307,6 +311,7 @@ object CommandRules {
             "aircon" -> if (q.args["action"] != "send") null else Hit("remote", args("device" to "ac", "button" to (q.args["command"] ?: "temp_${q.args["temperature"]}")))
             "open_app" -> Hit("open_app", args("name" to q.args["app_name"]!!), q.say)
             "reminder" -> remind(q, now)
+            "trips" -> Hit("trip", args("ask" to if (q.args["action"] == "list") "list" else q.args["ask"] ?: "plan"))
             "self_check" -> Hit("check_yourself", say = q.say)
             "shopping_list" -> Hit("shopping", args("action" to "add", "items" to q.args["items"]!!), q.say)
             "computer_settings" -> when (q.args["action"]) {

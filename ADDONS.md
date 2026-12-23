@@ -471,6 +471,24 @@ emails about one order become one line. It is what the emails say, not live trac
 - "Your parcel is held, pay a small fee" is a very common trick. Jarvis marks such an email, never opens or repeats links
   from delivery emails, and never pays. Pickup codes are not saved; they stay in the email.
 
+## 12g. Trips put together from your email
+
+**"Put my trip together from my emails"**. Jarvis reads the booking emails of the last year and the tickets attached to them
+(PDF, Word, scans) and shows one card: flights, trains, hotels, rental cars, tickets, with booking references. Press CONFIRM (or
+EDIT first) and they are kept with the trip and put on your calendar. "Undo that" takes all of it away again.
+
+- **"Show me my trip plan"**, **"when's my flight?"**, **"where am I staying?"** work without internet, on the PC and in the phone
+  app, which keeps its own copy from the last time it was linked. Times are what the clock at each place shows, with the time at
+  home beside them. Say "my home is Singapore" once for that.
+- Ask again after an airline or hotel writes: a changed time or a cancellation is shown on the card before anything moves.
+- **"When do I leave for the airport?"** counts from your home address, or from your hotel while you are away, with two hours at
+  the airport. The "time to leave" alert does the same.
+- "Make me a packing list" uses the forecast once the trip is three days away or closer.
+- No Google? Tell him: "my flight is SQ638 on 3 March at 23:55 from Singapore to Tokyo".
+- He books, changes and cancels nothing, and never keeps prices, card or passport numbers. Anything the email doesn't clearly
+  say is left out or marked ⚠ on the card. The plan is kept in `JARVIS Life/Trips.json`, in your own OneDrive if that is
+  where your notes are.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:

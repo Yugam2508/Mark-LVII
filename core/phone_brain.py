@@ -22,6 +22,7 @@ plugins/shopping_list.py keeps them), and "city" tells the phone where the weath
 (core/home/phone_clock.py).
 
 "reminders" are the coming one-off reminders of this PC ("pc"): the phone shows them too, in case you are out or the PC is off.
+"trips" are the coming trips with their bookings, so the plan can be read on the phone without internet (Trips.kt).
 While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
 is up to date when this PC is switched off.
 
@@ -145,6 +146,17 @@ def _timed() -> dict:
         return {}
 
 
+def _trips() -> dict:
+    """{"trips": …}, or nothing when this PC has no trips file: the phone then keeps the copy it has."""
+    try:
+        from plugins import trips
+        t = trips.for_phone()
+        return {} if t is None else {"trips": t}
+    except Exception as e:
+        print(f"[Phone] trips not shared: {type(e).__name__}: {e}")
+        return {}
+
+
 def _ran(runs) -> None:
     try:
         from core.home import phone_clock
@@ -185,7 +197,7 @@ def _known() -> dict:
     except Exception:
         voice = ""
     memory = mm.load_memory()
-    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), **_timed(),
+    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), **_timed(), **_trips(),
             "memory": {c: memory.get(c) or {} for c in SHARED}}
 
 
