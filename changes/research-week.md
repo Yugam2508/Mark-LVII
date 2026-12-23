@@ -1,0 +1,2 @@
+- "How did my week go?" has a Research part: papers read and what you said about them, lab runs, words written, and new papers citing yours. The month and year have it too
+- Deadlines within two weeks are listed under next week
