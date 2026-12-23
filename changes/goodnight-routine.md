@@ -1,3 +1,0 @@
-- "Goodnight" always runs your goodnight routine, on the PC and on the phone, also when Jarvis answers with the small offline model. It used to be possible for Jarvis to take it as "close yourself"
-- Jarvis closes by itself only when you say so ("shut yourself down", "goodbye"). If it only thinks you are finished, it asks first
-- Switching a PC off after a game download, or your other PC from this one, also waits for your yes unless you asked for it yourself
