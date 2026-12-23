@@ -12,6 +12,7 @@ import datetime as dt
 import re
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -167,6 +168,9 @@ def _fake_reminder(p, undo_out=None, **k):
 
 def fresh(answer=None):
     global G
+    for t in threading.enumerate():             # a reply draft from the test before must not speak in this one
+        if t.name.startswith(("gmail_", "confirm-")):
+            t.join(10)
     G = Google()
     for x in (SAID, SHOWN, PROMPTS, REMINDERS, gm._last, gm._offered, gm._list_then, cal._last):
         x.clear()

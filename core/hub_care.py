@@ -92,7 +92,8 @@ def notes(now: float | None = None) -> list[dict]:
     return sorted(kept, key=lambda n: -n["at"])
 
 
-def note(key: str, text: str, button: dict | None = None, level: str = "warn", tell: bool = True) -> None:
+def note(key: str, text: str, button: dict | None = None, level: str = "warn", tell: bool = True,
+         due: str = "") -> None:
     """Put something on the home page; the same key replaces the older one. `button` is
     {"text": "Run it now", "do": {a request of core/home/board.py}}."""
     with _lock:
@@ -100,6 +101,8 @@ def note(key: str, text: str, button: dict | None = None, level: str = "warn", t
         new = {"id": key, "at": time.time(), "level": level, "text": text}
         if button:
             new["button"] = button
+        if due:
+            new["due"] = due
         d["notes"] = ([n for n in notes() if n["id"] != key] + [new])[-KEEP_NOTES:]
         d["notes"].sort(key=lambda n: n["at"])
         _save(d)
@@ -116,6 +119,15 @@ def done(key: str) -> bool:
             d["notes"] = left
             _save(d)
         return gone
+
+
+def handled(due: str) -> None:
+    """The phone turns out to have done this timed run by itself (core/home/phone_clock.py): nothing was missed."""
+    with _lock:
+        for n in [n for n in _load().get("notes") or [] if n.get("due") == due]:
+            done(n["id"])
+            if n["text"] in _told:
+                _told.remove(n["text"])
 
 
 def say(text: str) -> None:
@@ -150,8 +162,8 @@ def flush() -> None:
         print(f"[Hub] {e}: {lines}")
 
 
-def missed(key: str, text: str, button: dict | None = None) -> None:
-    note("missed:" + key, text, button)
+def missed(key: str, text: str, button: dict | None = None, due: str = "") -> None:
+    note("missed:" + key, text, button, due=due)
 
 
 # ── after a start ────────────────────────────────────────────────────────────

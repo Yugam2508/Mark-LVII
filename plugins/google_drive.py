@@ -233,14 +233,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if not gauth.libraries_installed():
         return outcome.failed("drive", "the Google libraries are not installed")
     try:
-        if gauth.load_credentials() is None:
-            return outcome.failed("drive", gauth.SETUP_STEPS)
-        if not gauth.has_access("drive"):
-            return outcome.failed("drive", gauth.RECONNECT)
+        problem = gauth.problem("files")
+        if problem:
+            return outcome.failed("drive", problem)
         return handler(gauth.service("drive", "v3"), parameters, player)
     except Exception as e:
-        msg = str(e)
-        if "has not been used" in msg or "is disabled" in msg:
-            return outcome.failed(f"drive_{action}", "the Drive or Docs API is not enabled in "
-                                  "your Google Cloud project (APIs & Services → Library)")
-        return outcome.failed(f"drive_{action}", f"Google Drive error: {msg[:180]}")
+        return outcome.failed(f"drive_{action}", str(gauth.explain(e, "files")))

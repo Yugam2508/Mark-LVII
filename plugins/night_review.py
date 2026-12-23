@@ -112,6 +112,8 @@ def _gather() -> dict[str, list[str]]:
     except Exception as e:
         print(f"[night_review] calendar: {e}")
     out["Due tomorrow"] = _todos_tomorrow()
+    from plugins import _google_auth as gauth
+    out["Google"] = gauth.trouble("calendar", "tasks")          # or an empty day would look like a free one
     return {k: v for k, v in out.items() if v}
 
 
