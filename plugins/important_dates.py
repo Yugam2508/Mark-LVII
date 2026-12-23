@@ -8,6 +8,9 @@ plugins/important_dates.py — birthdays, anniversaries and other yearly dates.
     "What's coming up?" / "birthdays this month"     action=upcoming (days=30 by default)
     "Change Riya's birthday to 3 May"                action=edit person=Riya date=05-03
     "Gift ideas for Aarav under 2000 rupees"         action=gifts person=Aarav budget="2000 rupees"
+    "Priya keeps looking at film cameras, remember that for a present"
+                                                     action=gift_idea person=Priya notes="film camera"
+    "I gave Priya the film camera"                   action=gave person=Priya notes="film camera"
     "Forget Aarav's birthday"                        action=remove person=Aarav
     "Show all the dates"                             action=list
 
@@ -15,8 +18,8 @@ The date is YYYY-MM-DD when the year is known (so Jarvis can say the age they
 turn, or which anniversary it is) and MM-DD when it isn't. Someone born on
 29 February is wished on 28 February in years that have no 29th.
 
-Kept in "JARVIS Life/Important Dates.json" beside the life profile, so both PCs
-see it. The morning briefing mentions a date on the day, the day before and a
+Kept in Jarvis's memory (memory/people.py), or without a sync passphrase in
+"JARVIS Life/Important Dates.json" and "Gift Ideas.json". The morning briefing mentions a date on the day, the day before and a
 week before.
 
 Sending the wish itself is not this plugin's job: the assistant can use the
@@ -35,6 +38,8 @@ from plugins import _life_store as store
 
 FILE = "Important Dates.json"
 EMPTY = {"dates": []}
+GIFTS = "Gift Ideas.json"
+NO_GIFTS = {"items": []}
 
 _MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
@@ -224,18 +229,54 @@ def upcoming(data: dict, days: int = 30, today: dt.date | None = None) -> list[t
 # ─────────────────────────────────────────────────────────────────────────────
 #  Gift ideas
 # ─────────────────────────────────────────────────────────────────────────────
+def gifts_for(person: str) -> tuple[list[str], list[str]]:
+    """(ideas the user had for them, what they were given already)."""
+    from memory import people
+    rows = [g for g in store.load(GIFTS, NO_GIFTS)["items"] if people.same(g.get("person"), person)]
+    return [g["idea"] for g in rows if not g.get("given")], [g["idea"] for g in rows if g.get("given")]
+
+
+def _note_gift(person: str, idea: str, given: bool) -> str:
+    from memory import people
+    with store.lock():
+        data = store.load(GIFTS, NO_GIFTS)
+        words = set(re.findall(r"\w{3,}", idea.lower()))
+        mine = [g for g in data["items"] if people.same(g.get("person"), person)]
+        rec = next((g for g in mine if g["idea"].lower() == idea.lower()), None) or next(
+            (g for g in mine if given and not g.get("given") and words & set(re.findall(r"\w{3,}", g["idea"].lower()))), None)
+        if rec is None:
+            rec = {"id": uuid.uuid4().hex[:8], "person": person, "idea": idea, "made": dt.date.today().isoformat()}
+            data["items"].append(rec)
+        if given:
+            rec["given"] = dt.date.today().isoformat()
+        store.save(GIFTS, data)
+    return outcome.done("noted gift", person=person, idea=rec["idea"], given=rec.get("given"))
+
+
+def _home() -> str:
+    try:
+        from memory import memory_manager as mm
+        return mm._entry_value((mm.load_memory().get("identity") or {}).get("city"))
+    except Exception:
+        return ""
+
+
 def _model_gifts(rec: dict, budget: str, today: dt.date | None = None) -> list[str] | None:
     try:
         from core import gemini
-        when = next_date(rec, today)
-        age = _years(rec, when)
+        when = next_date(rec, today) if rec.get("date") else None
+        age = _years(rec, when) if when else ""
+        ideas, given = gifts_for(rec["person"])
+        home = _home()
         prompt = (
-            f"Suggest 6 thoughtful gift ideas for {rec['person']}'s {rec.get('occasion', 'birthday')}"
+            f"Suggest 6 thoughtful gift ideas for {rec['person']}" + (f"'s {rec.get('occasion', 'birthday')}" if when else "")
             + (f" ({age})" if age else "")
-            + f" on {when.strftime('%d %B')}."
+            + (f" on {when.strftime('%d %B')}" if when else "") + "."
             + (f" What I know about them: {rec['notes']}." if rec.get("notes") else "")
+            + (f" Ideas I had myself, to build on: {'; '.join(ideas)}." if ideas else "")
+            + (f" Already given, so not again: {'; '.join(given)}." if given else "")
             + (f" Budget: {budget}." if budget else "")
-            + " The giver lives in India. Be specific (not just 'a book'), mix one experience with things, "
+            + (f" The giver lives in {home}." if home else "") + " Be specific (not just 'a book'), mix one experience with things, "
               "and keep each idea under 15 words. Reply as JSON: {\"ideas\": [short strings]}."
         )
         data = gemini.as_json(prompt, tier=gemini.FAST)
@@ -250,17 +291,23 @@ def _model_gifts(rec: dict, budget: str, today: dt.date | None = None) -> list[s
 def _gifts(rec: dict, budget: str, player) -> str:
     ideas = _model_gifts(rec, budget)
     notes = rec.get("notes", "")
-    text = _render(rec) + (f"\nBudget: {budget}" if budget else "")
+    mine, given = gifts_for(rec["person"])
+    text = (_render(rec) if rec.get("date") else rec["person"]) + (f"\nBudget: {budget}" if budget else "")
+    if mine:
+        text += "\n\nYour own ideas:\n" + "\n".join(f"• {i}" for i in mine)
+    if given:
+        text += "\n\nAlready given:\n" + "\n".join(f"• {i}" for i in given)
     if ideas:
         text += "\n\nIdeas:\n" + "\n".join(f"• {i}" for i in ideas)
     store.show(player, f"GIFT IDEAS · {rec['person'].upper()}", text)
     if not ideas:
         return outcome.done("gift ideas", person=rec["person"], occasion=rec.get("occasion"),
-                            saved_notes=notes or "none",
+                            saved_notes=notes or "none", your_ideas="; ".join(mine) or None, already_given="; ".join(given) or None,
                             suggestions="model unavailable — suggest ideas from the saved notes yourself"
                             if notes else "model unavailable and nothing saved about them — ask what they like")
     return outcome.done("gift ideas", person=rec["person"], occasion=rec.get("occasion"),
-                        saved_notes=notes or "none", budget=budget or None, shown_on_screen=True) + \
+                        saved_notes=notes or "none", your_ideas="; ".join(mine) or None,
+                        already_given="; ".join(given) or None, budget=budget or None, shown_on_screen=True) + \
         "\n" + outcome.untrusted("gift_model", "\n".join(f"- {i}" for i in ideas))
 
 
@@ -285,8 +332,9 @@ def briefing_lines(today: dt.date | None = None) -> list[str]:
         elif n == 1:
             out.append(f"{_label(r)} is tomorrow{tag}")
         else:
+            ideas = gifts_for(r["person"])[0]
             out.append(f"{_label(r)} is in a week, on {when.strftime('%a %d %b')}{tag}"
-                       + (" — time to sort a gift" if r.get("occasion") in ("birthday", "anniversary") else ""))
+                       + (f" — time to sort a gift{'; your idea was: ' + ideas[-1] if ideas else ''}" if r.get("occasion") in ("birthday", "anniversary") else ""))
     return out[:3]
 
 
@@ -299,7 +347,8 @@ PLUGIN = {
         "Birthdays, anniversaries and other yearly dates for people in the user's life: save one "
         "('Aarav's birthday is 14 March 2005'), 'when is X's birthday?', 'what's coming up?', change or "
         "forget a date, notes about the person (likes, relationship, gift ideas), and 'gift ideas for X' "
-        "with an optional budget. To actually send a wish use whatsapp_message or send_later. "
+        "with an optional budget; also an idea for a present the user mentions, with or without a date "
+        "(gift_idea, idea in notes), and what they gave someone (gave). To actually send a wish use whatsapp_message or send_later. "
         "Do NOT use for one-off calendar events or meetings (use calendar_control) or for life goals "
         "(use life_profile)."
     ),
@@ -307,7 +356,7 @@ PLUGIN = {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING",
-                       "description": "add | when | upcoming | list | edit | remove | gifts"},
+                       "description": "add | when | upcoming | list | edit | remove | gifts | gift_idea | gave"},
             "person": {"type": "STRING", "description": "Who the date belongs to: 'Aarav', 'Mum and Dad'"},
             "occasion": {"type": "STRING",
                          "description": "birthday (default) | anniversary | any other words, e.g. 'name day'"},
@@ -330,8 +379,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(p.get("action") or "upcoming").lower().strip()
     action = {"get": "when", "find": "when", "coming": "upcoming", "next": "upcoming", "delete": "remove",
               "forget": "remove", "update": "edit", "gift": "gifts", "gift_ideas": "gifts",
-              "save": "add", "all": "list"}.get(action, action)
+              "save": "add", "all": "list", "given": "gave"}.get(action, action)
     try:
+        if action in ("gift_idea", "gave"):
+            person, idea = _person(p.get("person")), str(p.get("notes") or "").strip()[:200]
+            if not person or not idea:
+                return outcome.ask("note a gift", "Who is it for, and what is it?")
+            return _note_gift(person, idea, action == "gave")
         gift_rec = None
         with store.lock():
             data = store.load(FILE, EMPTY)
@@ -432,10 +486,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                                     notes=rec.get("notes") or None)
 
             if action == "gifts":
-                rec, err = _pick(data, p, "gift ideas")
-                if err:
-                    return err
-                gift_rec = dict(rec)
+                person = _person(p.get("person"))
+                if person and not _matches(data, person):        # no date saved: the ideas still are
+                    gift_rec = {"person": person}
+                else:
+                    rec, err = _pick(data, p, "gift ideas")
+                    if err:
+                        return err
+                    gift_rec = dict(rec)
 
         if gift_rec is not None:
             # Outside the lock: the model can take seconds and nothing else should wait on it.

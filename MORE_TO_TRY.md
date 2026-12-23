@@ -221,6 +221,18 @@ Tried on a Linux test machine and with emulated ARM only. HUB.md has the one lin
 - [ ] `python jarvis_sync.py scrub-history` prints two files it kept and checked before it asks, and a request for GitHub Support at the end.
   `python jarvis_sync.py open-backup <history file> <new folder>` opens the old history.
 
+## The people in your life
+
+Checked with made-up people only. Never with your own lists, a real Gemini key or OneDrive.
+
+- [ ] After the update, with the sync passphrase set: "what did I promise people?" and "whose birthday is next?" still know everything, and the files
+  Promises, Important Dates, Keep In Touch and Lent and Owed are gone from `JARVIS Life` in OneDrive (they are in the encrypted memory now).
+- [ ] "Tell me about <someone> before I see them": how you know them, what was last talked about, what is open between you. Is it short enough to listen to?
+- [ ] "Priya wants a film camera, remember that for a present", then "gift ideas for Priya". "I gave Priya the camera": it isn't suggested again.
+- [ ] "Keep in touch with <a friend> every two weeks". Later say in passing "I called <them> yesterday"; after that conversation, "when did I last talk to <them>?"
+- [ ] "Forget everything about <a made-up person>" lists promises, dates and meeting notes too, and after your yes nothing about them comes back.
+- [ ] Ask about someone on a locked phone: only "Unlock your phone first."
+
 ## World clock and home time while travelling
 
 Checked with the shared rule cases, the phone's rules on a plain JVM and the PC's tests. Never on the real phone, and

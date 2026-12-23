@@ -42,6 +42,10 @@ email or deleting an event always needs a confirmation the owner presses on scre
   other server. A file waiting on the phone is kept in the app's private storage and deleted once the PC has it.
 - What the owner tells it about their life (the life profile) is kept in files in the
   owner's own OneDrive knowledge folder and in Jarvis's memory on their computers.
+- What it knows about other people (promises, birthdays, gift ideas, loans, who to keep in touch with) is in
+  Jarvis's memory once the sync has a passphrase, and travels only encrypted. Without one it is in files in that
+  OneDrive folder and in no sync.
+  Notes of meetings stay in the knowledge folder. "Forget everything about ..." covers all of these.
 - Jarvis's long-term memory (`memory/long_term.json`) and the word-for-word
   conversation log (`memory/conversations/`) stay on the owner's computers. Facts it
   learns from conversations by itself are marked as such and can be listed and
