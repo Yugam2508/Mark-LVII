@@ -810,7 +810,8 @@ class _Picture:
             return
         self.want = QSize(size)
         if self.thread is None or not self.thread.is_alive():
-            self.thread = threading.Thread(target=self._work, name="picture", daemon=True)
+            # Not a daemon: Python waits for it at the end, and Qt must not be taken down while it reads a picture.
+            self.thread = threading.Thread(target=self._work, name="picture")
             self.thread.start()
 
     def _work(self) -> None:
