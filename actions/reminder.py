@@ -389,6 +389,47 @@ def _unschedule(os_name: str, job_id: str, script_path: Path) -> None:
         plist.unlink(missing_ok=True)
 
 
+def coming(start, end) -> list[dict]:
+    """One-off reminders between two aware times: [{"id", "text", "at"}]."""
+    from core.routines import desktop
+    eng = desktop.engine()
+    out = []
+    for r in (eng.list() if eng else []):
+        if r.get("source") == "reminder" and r.get("enabled") and start.timestamp() <= r.get("next_ts", 0) < end.timestamp():
+            out.append({"id": r["id"], "text": r["text"], "at": datetime.fromtimestamp(r["next_ts"]).astimezone()})
+    return sorted(out, key=lambda r: r["at"])
+
+
+def _drop(rec: dict) -> None:
+    """Cancel a reminder from coming(): the spoken one and its system notification."""
+    from core.routines import desktop
+    desktop.engine().remove(rec["id"])
+    os_name, text = _get_os(), json.dumps(_sanitise(rec["text"]))
+    for script in _scripts_dir().glob(f"JARVISReminder_{rec['at'].strftime('%Y%m%d_%H%M%S')}_*.py"):
+        if text in script.read_text(encoding="utf-8", errors="replace"):
+            _unschedule(os_name, f"com.jarvis.reminder.{script.stem}" if os_name == "mac" else script.stem, script)
+
+
+def move(rec: dict, new_dt):
+    """Give a reminder from coming() a new time. Returns a function that puts it back."""
+    parts: list = []
+
+    def make(at, undo_out: list) -> None:
+        said = reminder({"date": at.strftime("%Y-%m-%d"), "time": at.strftime("%H:%M"), "message": rec["text"]},
+                        undo_out=undo_out)
+        if not undo_out:
+            raise RuntimeError(said)
+    make(new_dt, parts)                                 # first the new one, so it is never lost
+    _drop(rec)
+
+    def back() -> None:
+        make(rec["at"], again)
+        for part in parts:
+            part()
+    again: list = []
+    return back
+
+
 def _add_spoken_routine(message: str, target_dt: datetime, undo_out: list | None = None) -> str:
     try:
         from core.routines import desktop

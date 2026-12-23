@@ -1,0 +1,3 @@
+- "I'm sick today", "clear my afternoon" or "push everything after 3 by an hour": one card shows every change to your calendar before you say yes, and "undo" puts it all back
+- Meetings with other people stay, and Jarvis drafts a note asking them for another time. It doesn't say why, and goes out only when you press SEND
+- One-off reminders move along when you push or move part of a day
