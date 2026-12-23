@@ -1,0 +1,3 @@
+- "Where's my parcel?": Jarvis reads your shipping emails and says what waits to be collected, what comes when and what is late
+- A parcel to collect can go on your errands after one yes, with the place, opening hours and last day
+- Emails that ask money for a held parcel are marked as a likely trick. Jarvis never opens links from delivery emails and never pays
