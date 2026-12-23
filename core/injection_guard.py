@@ -305,6 +305,7 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "personality": _in("adjust"),
     "long_term_memory": _in("forget", "review_answer"),
     "knowledge_base": _in("add_folder"),
+    "lecture_notes": _in("start"),          # nothing Jarvis reads may switch on a recording
     "mission_control": _in("launch", "add_objective"),
     # An email must not switch off what guards the user, the home or this PC.
     "proactive_alerts": _in("mute", "turn_off"),
