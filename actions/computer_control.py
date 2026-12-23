@@ -676,12 +676,18 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct mouse and keyboard control: type, click, hotkeys, scroll, move the mouse, screenshots, find things on "
-        "screen, and CLOSE an application: close_app with 'app_name' whenever the user asks to close, quit or "
-        "exit a program ('close Spotify'). Always name it: nothing closes 'whatever is in front', because "
-        "that is usually the assistant. To OPEN one use open_app; for volume and brightness use computer_settings. Status: 'done' = confirmed; 'unverified' = "
-        "requested but NOT confirmed, so say that; 'ask' = nothing was done and the question goes to the user "
-        "first."),
+        "Direct computer control: type, click, hotkeys, scroll, move mouse, "
+        "screenshots, find elements on screen, and CLOSE an application. "
+        "Use action='close_app' with 'app_name' whenever the user asks to "
+        "close, quit or exit a program - 'close Spotify', 'quit Chrome'. "
+        "Always name the application in 'app_name'; there is no action that "
+        "closes 'whatever is in front', because that is usually the assistant. "
+        "To OPEN an application use the open_app tool instead. "
+        "Read the status the tool returns: 'done' means it was confirmed, "
+        "'unverified' means it was requested and could NOT be confirmed - say "
+        "so rather than claiming success - and 'ask' means nothing was done "
+        "and the question must go to the user first."
+    ),
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
@@ -697,14 +703,18 @@ TOOL = {
             "app_name": {
                 "type": "STRING",
                 "description": (
-                    "For close_app: the application, named as the user said it. Any running one works. Never "
-                    "leave this empty.")
+                    "For close_app: the application to close, named as the "
+                    "user said it. Any application running on the machine "
+                    "works - there is no fixed list. Never leave this empty."
+                )
             },
             "confirmed": {
                 "type": "BOOLEAN",
                 "description": (
-                    "For close_app: true only after the tool asked which application was meant AND the user "
-                    "answered; put their answer in 'app_name'.")
+                    "For close_app: set true only after the tool asked which "
+                    "application was meant AND the user answered. Pass their "
+                    "answer in 'app_name'."
+                )
             },
             "text": {
                 "type": "STRING",
