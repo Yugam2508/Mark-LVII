@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 148                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 149                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXLIX", "date": "2026-12-23", "items": [
+        "**Two messages from one request.** Ask the phone to text Asha and Ben and it now asks about each in turn. Before, the second question pushed the first away, so only the last one could be sent.",
+        "A second \"yes\" in the same breath only counts for the question you had seen, not for the next one.",
+        "Typed questions on the phone are still answered after its clock has been moved back.",
+    ]},
     {"version": "CXLVIII", "date": "2026-12-23", "items": [
         "\"Look for subscriptions in my email\": Jarvis lists subscriptions, free trials and unpaid bills from your receipts on one card, and keeps them only after your yes. He never pays or cancels anything",
         "\"What am I subscribed to and what does it cost?\" gives the total a month and a year",
