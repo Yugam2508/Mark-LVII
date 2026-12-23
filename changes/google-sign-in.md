@@ -1,5 +1,0 @@
-- When Google signs you out, blocks something or can't be reached, Jarvis says so in one sentence instead of going quiet or finding "no email", and offers to sign in again
-- "Sign in to Google again" opens the browser. "Sign in to Google for Drive" adds a permission
-- Google is asked only for what you switched on. Drive, Docs and Sheets start switched off
-- A box left unticked while signing in no longer makes the whole sign-in fail, and an API that is switched off in Google Cloud is named right away
-- The setup guide covers Google's new Personal type, which avoids being signed out every 7 days

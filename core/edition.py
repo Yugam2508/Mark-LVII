@@ -27,12 +27,19 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 149                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 150                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CL", "date": "2026-12-23", "items": [
+        "When Google signs you out, blocks something or can't be reached, Jarvis says so in one sentence instead of going quiet or finding \"no email\", and offers to sign in again",
+        "\"Sign in to Google again\" opens the browser. \"Sign in to Google for Drive\" adds a permission",
+        "Google is asked only for what you switched on. Drive, Docs and Sheets start switched off",
+        "A box left unticked while signing in no longer makes the whole sign-in fail, and an API that is switched off in Google Cloud is named right away",
+        "The setup guide covers Google's new Personal type, which avoids being signed out every 7 days",
+    ]},
     {"version": "CXLIX", "date": "2026-12-23", "items": [
         "**Two messages from one request.** Ask the phone to text Asha and Ben and it now asks about each in turn. Before, the second question pushed the first away, so only the last one could be sent.",
         "A second \"yes\" in the same breath only counts for the question you had seen, not for the next one.",
