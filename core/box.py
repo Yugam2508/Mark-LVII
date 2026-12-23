@@ -223,9 +223,14 @@ class Box:
         return self.exit_code
 
 
+_systemd = ""
+
+
 def notify(state: str) -> None:
     """sd_notify: one datagram to systemd. Nothing when it wasn't started by systemd."""
-    where = os.environ.get("NOTIFY_SOCKET")
+    global _systemd
+    # Taken out of the environment, so that no program started from here answers in its place.
+    where = _systemd = os.environ.pop("NOTIFY_SOCKET", "") or _systemd
     if not where:
         return
     try:
