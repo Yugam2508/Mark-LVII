@@ -1,2 +1,0 @@
-- On a locked phone "Hey Jarvis" still sets timers, plays music and answers general questions for anyone, but messages, calendar, calls, sending and the PC now wait for an unlock. Unlock, and Jarvis carries on with what you asked
-- PROTOCOLS > Display & lock screen > "Personal requests by voice while locked": choose "Unlock first" (the start), "My voice" (Jarvis learns yours; the profile stays on the phone) or "Anyone". Your voice keeps out people nearby, not a recording of you
