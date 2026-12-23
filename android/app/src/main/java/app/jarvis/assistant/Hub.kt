@@ -378,7 +378,7 @@ object Hub {
         }
         // It leaves the screen now; the PC may take a moment to say so.
         asked(card.copy(kind = "confirm_done"))
-        if (!sendRaw(Protocol.confirmBody(card.title, accepted))) Solo.said("jarvis", "I couldn't reach your PC, so it didn't hear your answer: ${card.title}.")
+        if (!sendRaw(Protocol.confirmBody(card.title, card.text, accepted))) Solo.said("jarvis", "I couldn't reach your PC, so it didn't hear your answer: ${card.title}.")
     }
 
     /** The PC's question on this phone, until it is answered. */
@@ -401,12 +401,13 @@ object Hub {
     }
 
     /** A request only the PC can carry out, kept on the phone (also over a restart) until the PC is back. */
-    fun leaveForPc(context: Context, command: String) {
+    fun leaveForPc(context: Context, command: String, by: By = By.WORDS) {
         val text = command.trim().ifEmpty { return }
-        if (send(text, pcOnly = true)) return
+        if (send(text, pcOnly = true, by = by)) return
         val p = Prefs(context)
         val at = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
-        synchronized(outbox) { p.pcQueue = p.pcQueue.put("$text (asked on the phone on $at, while this PC was away)") }
+        val whole = "$text (asked on the phone on $at, while this PC was away)"
+        synchronized(outbox) { p.pcQueue = p.pcQueue.put(if (by == By.TRIGGER) org.json.JSONObject(Protocol.commandBody(whole, auto = true)) else whole) }
     }
 
     private fun flushPcQueue(ws: WebSocket) {
@@ -415,7 +416,7 @@ object Hub {
         synchronized(outbox) {
             val q = p.pcQueue
             if (q.length() == 0) return
-            for (i in 0 until q.length()) if (!ws.send(Protocol.commandBody(q.optString(i)))) return
+            for (i in 0 until q.length()) if (!ws.send(q.optJSONObject(i)?.toString() ?: Protocol.commandBody(q.optString(i)))) return
             p.pcQueue = org.json.JSONArray()
         }
     }

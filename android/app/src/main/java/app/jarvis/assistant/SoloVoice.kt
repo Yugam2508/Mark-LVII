@@ -114,7 +114,7 @@ object SoloVoice : LiveTalk.Events {
         val c = ctx ?: return
         if (Interpreter.active) { InterpreterVoice.onFrame(frame, level, playing); return }
         val prefs = Prefs(c)
-        if (Announcer.talking) return
+        if (Announcer.talking) { Announcer.heard(level); return }
         first?.let { hold(it, frame, level); return }
         val t = talk
         if (t == null) {

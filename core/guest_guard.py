@@ -62,7 +62,7 @@ PRIVATE = frozenset({
     "errands", "promises", "lent_owed", "renewals", "deadline_radar", "grade_tracker", "goals",
     "habits", "sleep_log", "decision_journal", "lab_notebook", "comedy_notebook", "on_this_day",
     "keep_in_touch", "last_done", "where_is", "shopping_list", "meal_planner", "watchlist",
-    "mission_control", "phone_files", "phone_vitals", "pc_notifications", "recent_files",
+    "mission_control", "phone_files", "phone_vitals", "phone_on_the_move", "pc_notifications", "recent_files",
     "file_finder", "window_search", "window_snip", "screen_helper", "display_control",
     "usb_watch", "net_sentry", "privacy_check", "race_plan", "gear_wear", "writing_progress",
     "citations", "co_writer", "paper_finder", "read_paper", "routines", "noticed_patterns",

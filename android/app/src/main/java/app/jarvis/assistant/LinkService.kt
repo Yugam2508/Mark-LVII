@@ -56,7 +56,10 @@ class LinkService : Service() {
     }
     // Another network (home Wi-Fi, mobile data after a tunnel): the PC may be reachable from here.
     private val network = object : android.net.ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: android.net.Network) { Hub.nudge(this@LinkService); Lecture.goOn(this@LinkService) }
+        override fun onAvailable(network: android.net.Network) {
+            Hub.nudge(this@LinkService); Lecture.goOn(this@LinkService)
+            handler.postDelayed({ GoOffer.check(applicationContext) }, 5000)      // out of the door with headphones on
+        }
     }
 
     // Looks for a new build of the app while it isn't on the screen (the Updater decides if a check is due).
@@ -72,6 +75,7 @@ class LinkService : Service() {
         super.onCreate()
         instance = this
         try { TravelNote.attach(this) } catch (e: Exception) { }
+        try { GoOffer.attach(applicationContext); GoMode.restore(applicationContext) } catch (e: Exception) { }
         try {
             registerReceiver(batteryLow, android.content.IntentFilter(Intent.ACTION_BATTERY_LOW))
             watching = true
@@ -92,6 +96,7 @@ class LinkService : Service() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        try { GoOffer.detach(applicationContext) } catch (e: Exception) { }
         handler.removeCallbacks(updateTick)
         NowPlaying.listeners -= playing; showMusic(false)
         if (watching) {
