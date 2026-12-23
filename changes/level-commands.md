@@ -1,0 +1,1 @@
+- "Volume to 30" and "brightness to max" also work when a small local model puts the number in the wrong place or picks the neighbouring tool
