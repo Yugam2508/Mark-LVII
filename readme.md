@@ -943,6 +943,7 @@ Mark LVII/
 │   ├── memory_manager.py     # Load/save long_term.json — sessions, monitors, identity
 │   ├── browse.py             # The MEMORY panel: search, origin, correct or forget one fact
 │   ├── review.py             # The weekly tidy-up: contradictions, repeats, facts out of date
+│   ├── backups.py            # Dated encrypted backups that are checked, and going back to a day
 │   ├── facts.py              # Which facts are the same thing, what changed, which is newest
 │   ├── config_manager.py     # api_keys.json access — key, OS, name, voice, colour, toggles
 │   ├── long_term.json        # Persistent store — created on first run

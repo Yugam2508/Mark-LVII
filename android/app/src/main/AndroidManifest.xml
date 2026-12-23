@@ -275,6 +275,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".RoutineReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
 

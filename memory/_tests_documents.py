@@ -7,8 +7,10 @@ Jarvis read out of a file must not travel to another device, a backup or synced 
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
 import tempfile
+from unittest import mock
 import time
 from contextlib import closing
 from pathlib import Path
@@ -17,7 +19,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core import private_talk                                        # noqa: E402
+from core import ocr, private_talk                                    # noqa: E402
 from memory import documents as docs, semantic                       # noqa: E402
 from plugins import file_finder, knowledge_base as kb                # noqa: E402
 
@@ -213,6 +215,85 @@ def meaning() -> None:
     check("a number is never used for two passages", first > before)     # its vector could be the old one's
 
 
+class FakeReader:
+    """Stands for the process that reads pictures."""
+    read_ = []
+    said = {("Scan.pdf", 2): "The boiler was serviced on 14 March by Mr Lim", ("note.png", 0): "Umbrella code is blue heron"}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    close = __exit__
+
+    def works(self):
+        return True
+
+    def read(self, path, page=0):
+        name = Path(path).name
+        self.read_.append((name, page))
+        if name == "bad.png":
+            raise RuntimeError("cannot identify image file")
+        return ocr.Page(self.said.get((name, page), ""), 0.9)
+
+
+def scans() -> None:
+    from PIL import Image
+    semantic.engine = lambda: semantic._BUILTIN
+    blank = Image.effect_noise((400, 500), 60).convert("RGB")
+    blank.save(KB / "Scan.pdf", save_all=True, append_images=[blank])
+    for n in ("note.png", "bad.png", "holiday.png"):
+        blank.save(KB / n)
+    Image.new("RGB", (16, 16)).save(KB / "icon.png")
+    real = ocr.engine, ocr.Reader, docs._on_battery
+    ocr.engine = lambda: ""
+    read_now()
+    check("without a reader scans wait", docs.counts()["scans"] == 5, docs.counts())
+    out = kb.run({"action": "ask", "question": "boiler", "file": "scan"})
+    check("and it says what is missing", "get ready to work offline" in out, out)
+    ocr.engine, ocr.Reader = lambda: "rapidocr", FakeReader
+    docs._on_battery = lambda: False
+    out = kb.run({"action": "ask", "question": "boiler", "file": "scan"})
+    check("a scan still to be read is said to be one", "still being read" in out, out)
+    read_now()
+    docs._scan_worker.join(20)
+    check("documents are read before photos, the one asked about first",
+          FakeReader.read_[:2] == [("Scan.pdf", 1), ("Scan.pdf", 2)] and len(FakeReader.read_) == 5, FakeReader.read_)
+    out = kb.run({"action": "ask", "question": "when was the boiler serviced"})
+    check("an answer from a scan has its page and says it was recognised",
+          "Scan.pdf, page 2 (recognised text)" in out and "can have mistakes" in out, out)
+    check("a photo of a note is found", "note.png (recognised text)" in kb.run({"action": "ask", "question": "umbrella"}))
+    check("typed text is not marked", "recognised" not in kb.run({"action": "ask", "question": "pendulum"}))
+    listed = kb.run({"action": "list"})
+    check("photos without text are not listed", "holiday" not in listed and "bad.png" not in listed
+          and "note.png" in listed, listed)
+    n = len(FakeReader.read_)
+    read_now()
+    if docs._scan_worker:
+        docs._scan_worker.join(20)
+    check("nothing is read twice", len(FakeReader.read_) == n and docs.counts()["scans"] == 0)
+    docs.read_scans_again()
+    read_now()
+    docs._scan_worker.join(20)
+    check("a better reader reads them once more", len(FakeReader.read_) == n + 5
+          and bool(docs.search("boiler")), FakeReader.read_[n:])
+    ocr.engine, ocr.Reader, docs._on_battery = real
+
+    db, docs.DB_FILE = docs.DB_FILE, TMP / "config" / "old.db"          # as Mark CXLVII made it
+    with closing(sqlite3.connect(docs.DB_FILE)) as c, c:
+        c.execute("CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT UNIQUE, mtime REAL, size INTEGER, error TEXT, "
+                  "passages INTEGER)")
+        c.execute("CREATE TABLE passages (id INTEGER PRIMARY KEY AUTOINCREMENT, file INTEGER, place TEXT, page INTEGER)")
+        c.executemany("INSERT INTO files VALUES(?,?,5,5,'',0)", [(1, "a.pdf"), (2, "b.md")])
+    with closing(docs._db()) as c, c:
+        c.execute("INSERT INTO passages(file,place,page,recognised) VALUES(1,'',0,1)")
+        check("the database of the last version is taken over, and its PDFs looked at again",
+              c.execute("SELECT mtime FROM files ORDER BY id").fetchall() == [(0.0,), (5.0,)])
+    docs.DB_FILE = db
+
+
 def big() -> None:
     semantic.engine = lambda: semantic._BUILTIN
     root = TMP / "big"
@@ -252,14 +333,16 @@ def private() -> None:
     root = Path(__file__).resolve().parent.parent
     ignored = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
     check("git never takes the database", "config/*" in ignored and not any(l.startswith("!") and "db" in l for l in ignored))
-    src = Path(backup.__file__).read_text(encoding="utf-8")
-    check("a backup doesn't take it", 'cfg.glob("*.json")' in src and "documents.db" not in src
-          and docs.DB_FILE.suffix == ".db")
+    with tempfile.TemporaryDirectory() as d, mock.patch.object(backup.store.config_manager, "CONFIG_DIR", Path(d)):
+        for name in (docs.DB_FILE.name, "api_keys.json"):
+            (Path(d) / name).write_text("{}")
+        taken = [arc for _p, arc in backup.store._files() if arc.startswith("config/")]
+        check("a backup doesn't take it", taken == ["config/api_keys.json"], taken)
 
 
 def main() -> int:
     file_finder.index_age = lambda: None
-    for part in (places, changes, folders, meaning, big, private):
+    for part in (places, changes, folders, meaning, scans, big, private):
         part()
     print(f"\n{len(FAILS)} FAILED: {', '.join(FAILS)}" if FAILS else "\nALL PASSED")
     return 1 if FAILS else 0

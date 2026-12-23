@@ -54,6 +54,11 @@ HOW THE MERGE STAYS CORRECT
         changed here, unchanged there     -> keep ours   (including a deletion)
         changed on both                   -> keep ours; the other side picks it up next round
 
+    A shared file that is damaged, or gone, is no deletion either: it is written again from what
+    this computer knows, and a mark (repaired.json) has every other computer add what it knows too,
+    instead of reading the gaps as deletions. When another computer drops or replaces a lot of facts
+    at once, a backup is made here first (memory/backups.py), and a card says so.
+
     The snapshot remembers WHICH shared copy it was agreed with. Pointing a computer at a new
     one (moving from OneDrive to git, say) starts from no snapshot, so nothing is read as
     "deleted there" and nothing is lost: the first round is a union.
@@ -85,6 +90,7 @@ MEMORY_STUB = '["Memory is encrypted in long_term.enc. Update Jarvis on this com
 # one above, for the same reason: names, projects, city and folders are nobody else's business.
 SETTINGS_STUB = '["Settings are encrypted in secrets.enc. Update Jarvis on this computer to sync."]\n'
 FILES_DIR = "files"
+REPAIRED_NAME = "repaired.json"        # see _mend()
 INTERVAL_SECONDS = 60
 MAX_ROUNDS = 3
 
@@ -622,10 +628,100 @@ def _forget_losses(folder: Path, base: dict) -> dict:
     return base
 
 
+def _shared_state(path: Path, passphrase: str) -> str:
+    """"ok", "wrong" (encrypted, and this passphrase doesn't fit), "broken" (not even an encrypted
+    file any more), "busy" or "none"."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return "none"
+    except UnicodeDecodeError:
+        return "broken"
+    except OSError:
+        return "busy"
+    try:
+        if path.suffix == ".json":
+            json.loads(text)
+        else:
+            vault.open_text(text, passphrase)
+        return "ok"
+    except (WrongPassphrase, vault.WrongPassphrase):
+        return "wrong"
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "broken"
+
+
+_unreadable_since: dict[str, float] = {}
+
+
+def _mend(folder: Path, repo, passphrase: str, agreed: bool) -> list[str]:
+    """Take damaged files out of the shared copy, so that this round writes them again. Returns their
+    names; [] when nothing is certain, and then nothing is touched.
+
+    Git hands over a file whole, so one that can't be parsed there IS damaged; a cloud folder gets an
+    hour first, to finish its download. One that parses but doesn't open could simply mean a mistyped
+    passphrase here: it only counts as damaged when this passphrase opens the others."""
+    names = [SHARED_NAME, SETTINGS_NAME]
+    if passphrase:
+        names += [SEALED_NAME, SECRETS_NAME] + [f"{FILES_DIR}/{n}.enc" for n in SHARED_FILES]
+    state = {n: _shared_state(folder / n, passphrase) for n in names}
+    sealed = [v for n, v in state.items() if n.endswith(".enc")]
+    if "busy" in state.values():
+        return []
+    fits = "ok" in sealed or ("wrong" not in sealed and agreed)
+    bad = [n for n, v in state.items() if v == "broken" or (v == "wrong" and "ok" in sealed)]
+    if not bad or (sealed and not fits):
+        return []
+    if repo is None:
+        key = str(folder)
+        if time.time() - _unreadable_since.setdefault(key, time.time()) < 3600:
+            return []
+        _unreadable_since.pop(key, None)
+    for n in bad:                              # git's history keeps the damaged one; a folder doesn't
+        p = folder / n
+        if repo is None:
+            os.replace(p, p.with_name(f"{p.name}.damaged-{int(time.time())}"))
+        else:
+            p.unlink()
+    return bad
+
+
+def _repair_mark(folder: Path) -> str:
+    return str((_read_json(folder / REPAIRED_NAME) or {}).get("id") or "")
+
+
+def _big_change(ours: dict, merged: dict) -> int:
+    """Another computer dropped or replaced many facts: keep how it was here first. No backup, no round."""
+    from memory import backups
+    try:
+        return backups.guard(ours, merged, "a big change from another device")
+    except Exception as e:
+        raise RuntimeError(f"Another device dropped or changed many facts, and no backup could be made here first "
+                           f"({str(e)[:120]}). Nothing was changed.")
+
+
 def _round(folder: Path, repo) -> tuple[int, int, str]:
     """Merge once. Raises _Retry when GitHub refused the push."""
+    try:
+        return _merge_round(folder, repo, [])
+    except RuntimeError:
+        mended = _mend(folder, repo, _passphrase(), bool(_load_base()))
+        if not mended:
+            raise
+    print(f"[Sync] damaged in the shared copy, written again from here: {', '.join(mended)}")
+    return _merge_round(folder, repo, mended)
+
+
+def _merge_round(folder: Path, repo, mended: list[str]) -> tuple[int, int, str]:
     note = ""
     base = _load_base()
+    mark = _repair_mark(folder)
+    if base and mark != base.get("repaired", ""):
+        base = {k: v for k, v in base.items() if k in ("v", "where")}     # as if meeting for the first time
+    if mended:
+        for part in ("memory", "settings", "secrets", "files"):
+            base.pop(part, None)
+        note = " A damaged file in the shared copy was mended from this computer."
     passphrase = _passphrase()
     seal = bool(passphrase)
     if seal and not (vault.available() and _crypto_ok()):
@@ -649,6 +745,7 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     ours_files = _local_files()
 
     # theirs
+    had_memory = bool(base.get("memory"))
     shared_mem = folder / SHARED_NAME
     sealed_mem = folder / SEALED_NAME
     theirs_mem = _read_shared_memory(folder, passphrase)
@@ -658,6 +755,10 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
         theirs_mem = {}
         base = dict(base)
         base.pop("memory", None)
+        if had_memory:
+            mended = mended or [SEALED_NAME]   # it had one and lost it: the others must add theirs too
+    if mended:
+        mark = os.urandom(8).hex()
     theirs_files = _read_shared_files(folder, passphrase)
     sec_path = folder / SECRETS_NAME
     base_set, base_sec = _readable(base.get("settings", {})), base.get("secrets", {})
@@ -667,11 +768,14 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
         theirs_set, theirs_sec = {}, _travels({**raw_set, **opened})
         base_set, base_sec = {}, _travels({**base.get("settings", {}), **base_sec})
     else:
-        note = " Keys stay on each computer (no sync passphrase set)."
+        note += " Keys stay on each computer (no sync passphrase set)."
         theirs_set, theirs_sec, salt = _readable(raw_set), {}, None
 
     # merge
     mem, i1, o1 = merge(base.get("memory", {}), ours_mem, theirs_mem)
+    lost = _big_change(ours_mem, mem)
+    if lost:
+        note += f" {lost} facts were dropped or replaced by another device; a backup from just before is kept."
     st, i2, o2 = merge_flat(base_set, ours_set, theirs_set)
     fl, i3, o3 = merge_flat(base.get("files", {}), ours_files, theirs_files)
     sec, i4, o4 = merge_flat(base_sec, ours_sec, theirs_sec) if seal else ({}, 0, 0)
@@ -714,6 +818,8 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     if seal and (sec != opened or not sec_path.exists()):
         _write_atomic(sec_path, encrypt_secrets(sec, passphrase, salt))
 
+    if mended:
+        _write_atomic(folder / REPAIRED_NAME, {"id": mark})
     if repo is not None:
         repo.commit("sync")                    # the history is public: no computer names in it
         if repo.ahead() and not repo.push():
@@ -740,12 +846,15 @@ def _round(folder: Path, repo) -> tuple[int, int, str]:
     final_fl = fl if now_files == ours_files else merge_flat(ours_files, now_files, fl)[0]
     _write_local_files(now_files, final_fl)
 
-    snap = {"v": 2, "where": _where(), "memory": mem, "settings": st, "files": fl}
+    snap = {"v": 2, "where": _where(), "memory": mem, "settings": st, "files": fl, "repaired": mark}
     if seal:
         snap["secrets"] = sec
     elif base.get("secrets"):
         snap["secrets"] = base["secrets"]
     _write_atomic(SNAPSHOT_FILE, snap)
+    _unreadable_since.pop(str(folder), None)
+    if lost:
+        _tell_big_change(lost)
     return i1 + i2 + i3 + i4, o1 + o2 + o3 + o4, note
 
 
@@ -786,6 +895,15 @@ def _tell_topics_replaced() -> None:
     try:
         from core import addons
         addons.notice("Phone topics replaced", TOPICS_NOTE, "warn")
+    except Exception:
+        pass
+
+
+def _tell_big_change(n: int) -> None:
+    try:
+        from core import addons
+        addons.notice("Many facts changed", f"Another device dropped or replaced {n} facts in Jarvis's memory. If that "
+                      "wasn't meant, say \"put my memory back to before that change\".", "warn")
     except Exception:
         pass
 
@@ -844,7 +962,126 @@ def sync_once(interactive: bool = False) -> str:
         else:
             result = "The other computer kept pushing at the same moment; trying again in a minute."
     _status.update(last_run=time.strftime("%H:%M:%S"), last_result=result)
+    if wrong_passphrase(result):
+        _tell_wrong_passphrase()
     return result
+
+
+# ── a new passphrase, on every device ─────────────────────────────────────────
+def _rekeyed(folder: Path, old: str, new: str) -> dict[Path, str]:
+    """Every encrypted file of the shared copy, opened with `old`, as it reads with `new`. Raises
+    rather than leave one out. Writes nothing."""
+    salt, out = os.urandom(16), {}
+    for p in [*sorted(folder.glob("*.enc")), *sorted((folder / FILES_DIR).glob("*.enc"))]:
+        out[p] = vault.seal_text(vault.open_text(p.read_text(encoding="utf-8"), old), new, salt)
+        if vault.open_text(out[p], new) != vault.open_text(p.read_text(encoding="utf-8"), old):
+            raise ValueError(p.name)
+    for p in folder.glob("handoff_*.json"):
+        data = _read_json(p) or {}
+        if "sealed" in data:
+            try:
+                out[p] = json.dumps({**data, "sealed": vault.seal(vault.open_(data["sealed"], old), new, salt)})
+            except vault.WrongPassphrase:
+                continue                       # a few old turns nobody can read any more
+    return out
+
+
+def _new_topics() -> dict:
+    """The phone topics work like passwords and were readable wherever the old passphrase was."""
+    cur = config_manager.get_plugin_config("phone_link") or {}
+    return {k: prefix + os.urandom(16).hex() for k, prefix in _TOPICS.items() if cur.get(k)}
+
+
+def change_passphrase(new: str, interactive: bool = True) -> tuple[bool, str]:
+    """On the first device: encrypt the shared copy again with `new`. On the others, where the shared
+    copy no longer opens with the passphrase they have: take `new` over if it is the right one.
+
+    The shared copy changes in one push, and this computer's passphrase only after GitHub took it, so
+    whenever this stops, running it again finishes it."""
+    old = _passphrase()
+    if _folder() is None or not old:
+        return False, "Sync with a passphrase isn't set up on this computer."
+    if len(new) < 12:
+        return False, "Use at least 12 characters; a few random words work well."
+    if not (vault.available() and _crypto_ok()):
+        return False, "This computer can't encrypt: pip install cryptography. Nothing was changed."
+    result = sync_once(interactive=interactive)
+    if wrong_passphrase(result):
+        ok, result = turn_on({"passphrase": new}, interactive=interactive)
+        if not ok:
+            return False, ("Neither the passphrase this computer has nor that one opens the shared copy. Nothing was changed."
+                           if wrong_passphrase(result) else result)
+        from memory import backups
+        backups.reseal()
+        return True, "This computer uses the new passphrase now. " + result
+    if not result.startswith("in sync"):
+        return False, result
+    if new == old:
+        return False, "That is the passphrase already in use."
+    from memory import backups
+    try:
+        backups.make("before changing the passphrase", before=True)
+    except Exception as e:
+        return False, f"No backup could be made first ({str(e)[:120]}). Nothing was changed."
+    folder = _folder()
+    with _lock:
+        repo = None
+        if _method() == "git":
+            from core import gitsync
+            repo = gitsync.DataRepo(folder, _remote(), _branch())
+            if not repo.fetch(interactive=interactive):
+                return False, "GitHub can't be reached. Nothing was changed."
+            repo.reset_to_remote()
+        try:
+            fresh = _rekeyed(folder, old, new)
+        except (vault.WrongPassphrase, OSError, ValueError, KeyError) as e:
+            return False, f"The shared copy could not be read whole ({type(e).__name__}); try again. Nothing was changed."
+        before = {p: p.read_text(encoding="utf-8") for p in fresh}
+        try:
+            for p, text in fresh.items():
+                _write_atomic(p, text)
+            if repo is not None:
+                repo.commit("sync")
+                if not repo.push(interactive=interactive):
+                    raise RuntimeError("another computer was syncing at the same moment; try again")
+        except Exception as e:
+            if repo is not None:
+                repo.reset_to_remote()
+            else:
+                for p, text in before.items():
+                    _write_atomic(p, text)
+            return False, f"Not changed: {str(e)[:200]}"
+        config_manager.save_plugin_config(NAMESPACE, {"passphrase": new})
+        topics = _new_topics()
+        if topics:
+            config_manager.save_plugin_config("phone_link", topics)
+            link = folder / "link.json"        # folder mode shares them there (plugins/_ntfy.py)
+            if repo is None and link.exists():
+                _write_atomic(link, {**(_read_json(link) or {}), **topics})
+    result = sync_once(interactive=interactive)
+    left = backups.reseal()
+    note = f" {left} older backup(s) still need the old passphrase." if left else ""
+    if topics:
+        note += (" The phone-notification topics are new too: if you use the ntfy app, subscribe to the two in "
+                 "PLUGIN SETTINGS > PHONE & DEVICES.")
+    return True, ("The shared copy and the backups use the new passphrase now. " + result + note)
+
+
+_told_wrong = False
+
+
+def _tell_wrong_passphrase() -> None:
+    """This computer used to sync and no longer can: probably the passphrase was changed elsewhere."""
+    global _told_wrong
+    if _told_wrong or not _load_base():
+        return
+    _told_wrong = True
+    try:
+        from core import addons
+        addons.notice("New sync passphrase needed", "The shared copy no longer opens with the passphrase on this computer. "
+                      "If you changed it on another one: Ctrl+K, Bring Jarvis over, and type the new one here too.", "warn")
+    except Exception:
+        pass
 
 
 JOIN_BRANCH = "jarvis-data"

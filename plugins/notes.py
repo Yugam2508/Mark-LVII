@@ -105,8 +105,9 @@ def _notion_text() -> str:
 
 def _gdoc_id(create: bool) -> str | None:
     from plugins import _google_auth as gauth
-    if not gauth.has_access("docs"):
-        raise RuntimeError(gauth.RECONNECT if gauth.load_credentials() else gauth.SETUP_STEPS)
+    problem = gauth.problem("docs")
+    if problem:
+        raise RuntimeError(problem)
     doc_id = str(get_plugin_setting(NAMESPACE, "gdoc_id", "") or "")
     if doc_id or not create:
         return doc_id or None

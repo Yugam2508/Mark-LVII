@@ -52,6 +52,12 @@ PLUGIN_SETTINGS = {
 }
 
 
+def _reader_missing() -> bool:
+    """Scans and photos are read with nothing, or only with what Windows has."""
+    from core import ocr
+    return ocr.engine() != "rapidocr"
+
+
 def _finder_missing() -> bool:
     """Ollama is running and has no model that searches files and memories by meaning, nor has Python."""
     from core import local_setup
@@ -70,6 +76,8 @@ def missing(plan) -> list[str]:
                    "a real conversation offline needs more memory than this PC has, so basic commands only")
     if _finder_missing():
         out.append("to find things in your files by meaning, not only by word: say 'get ready to work offline'")
+    if _reader_missing():
+        out.append("to read scanned PDFs and photos of notes well: say 'get ready to work offline'")
     if plan.stt is None:
         out.append("to be heard offline: "
                    + ("say 'get ready to work offline' to download speech recognition"
@@ -125,7 +133,7 @@ def _get_whisper() -> tuple[bool, str]:
         return False, f"the speech recognition download failed: {str(e)[:150]}"
 
 
-def _work(player, whisper: bool, model: bool, finder: bool = False) -> None:
+def _work(player, whisper: bool, model: bool, finder: bool = False, reader: bool = False) -> None:
     """The downloads, one after the other, then one message about how it went."""
     from core import addons
     results = []
@@ -133,6 +141,15 @@ def _work(player, whisper: bool, model: bool, finder: bool = False) -> None:
         if whisper:
             _show(player, "OFFLINE", "Downloading speech recognition, about 500 MB")
             results.append(_get_whisper())
+        if reader:
+            from core import ocr
+            _show(player, "OFFLINE", f"Installing the reader for scans and photos, about {ocr.SIZE_MB} MB")
+            problem = ocr.install()
+            if not problem:
+                from memory import documents
+                documents.read_scans_again()
+            results.append((not problem, f"the reader for scans did not install: {problem}" if problem else
+                            "scanned PDFs and photos of notes can be read"))
         if model or finder:
             from core import local_setup
             last = [0.0, ""]
@@ -158,9 +175,10 @@ def _work(player, whisper: bool, model: bool, finder: bool = False) -> None:
                   kind="info" if all(ok for ok, _t in results) else "warning", asked=True)
 
 
-def _begin(player, whisper: bool, model: bool, finder: bool = False) -> None:
+def _begin(player, whisper: bool, model: bool, finder: bool = False, reader: bool = False) -> None:
     _busy.set()
-    threading.Thread(target=_work, args=(player, whisper, model, finder), daemon=True, name="offline-prepare").start()
+    threading.Thread(target=_work, args=(player, whisper, model, finder, reader), daemon=True,
+                     name="offline-prepare").start()
 
 
 def _prepare(player) -> str:
@@ -171,25 +189,28 @@ def _prepare(player) -> str:
     can_hear = find_spec("faster_whisper") is not None
     whisper = plan.stt is None and can_hear
     best = None if plan.has_model else local_setup.choose(local_setup.hardware())
-    finder = _finder_missing()
-    if not whisper and best is None and not finder:
+    finder, reader = _finder_missing(), _reader_missing()
+    if not whisper and best is None and not finder and not reader:
         return outcome.done("offline_prepare", thinking=plan.llm_label, hearing=plan.stt_label or "typing only",
                             note="nothing left to download", missing=" | ".join(missing(plan)) or "nothing")
     if offline.is_down():
         return outcome.failed("offline_prepare", "there is no internet to download it with")
+    from core import ocr
+    scans = [f"the reader for scans and photos, {ocr.SIZE_MB} MB"] if reader else []
     if best is None:
-        _begin(player, whisper, False, finder)
+        _begin(player, whisper, False, finder, reader)
         return outcome.started("offline_prepare", downloading=" and ".join(
             ([f"Whisper {WHISPER_MODEL}, about 500 MB"] if whisper else [])
-            + ([f"the model that searches files by meaning, {local_setup.EMBEDDER_GB:g} GB"] if finder else [])))
+            + ([f"the model that searches files by meaning, {local_setup.EMBEDDER_GB:g} GB"] if finder else []) + scans))
     # Several GB and a new program: the person says yes on the screen, not the model.
     parts = ([] if local_setup.ollama_path() or local_setup.running() else ["the Ollama app (about 1 GB)"]) \
-        + [f"{best.model}, {best.download_gb:g} GB", f"a small one to search files, {local_setup.EMBEDDER_GB:g} GB"] + (["speech recognition, 0.5 GB"] if whisper else [])
+        + [f"{best.model}, {best.download_gb:g} GB", f"a small one to search files, {local_setup.EMBEDDER_GB:g} GB"] \
+        + (["speech recognition, 0.5 GB"] if whisper else []) + scans
 
     def go() -> str:
         if _busy.is_set():
             return "Already downloading."
-        _begin(player, whisper, True)
+        _begin(player, whisper, True, reader=reader)
         return "Downloading in the background. I'll say when it's ready."
     return confirm.request("offline_prepare", "Set up a local AI model",
                            f"Downloads {', '.join(parts)}. {best.model} {best.why}. "
