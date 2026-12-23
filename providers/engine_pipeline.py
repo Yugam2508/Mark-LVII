@@ -1465,6 +1465,14 @@ class PipelineEngine:
                     offline_brain.note_user(text)
             except Exception:
                 pass
+            # A model that only reads can't hear a whisper (core/moment.py).
+            try:
+                from core import voicectl
+                how = voicectl.moment_now()
+                if how:
+                    _model_text += f"\n[HOW TO SPEAK NOW] {how}"
+            except Exception:
+                pass
             await self.send_client_content(
                 turns={"role": "user", "parts": [{"text": _model_text}]})
         return text

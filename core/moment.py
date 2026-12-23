@@ -33,7 +33,7 @@ VOICED = 0.55                   # this much like itself one pitch period later
 ABOVE = 2.2                     # times the room's level: somebody is making a sound
 RUN = 4                         # frames in a row; a key press is shorter
 ENOUGH = 12                     # frames of sound before anything is judged
-WHISPER_SHARE = 0.12            # fewer voiced frames than this: whispered
+WHISPER_SHARE = 0.25            # fewer voiced frames than this: whispered
 NOISY_FLOOR = 0.008             # of full scale; a quiet room is 0.001 to 0.004
 NOISY_AT, CALM_AT = 3.5, 5.0    # the voice is so many times the room's level
 FAST, FASTER = 7.0, 1.3         # syllables a second; times the usual
@@ -194,7 +194,10 @@ class Ear:
     def _judge(self) -> None:
         s = self._now
         if s.active < ENOUGH:
-            return                                          # "yes" says nothing about how
+            # "Yes" says nothing about how. A sentence that hardly stands out from the room does.
+            if not self._gated and self._floor > NOISY_FLOOR and len(self._text.split()) >= 4:
+                self._at, self._noisy, self._whisper = self._clock(), True, False
+            return
         self._at = self._clock()
         self._noisy = not self._gated and is_noisy(float(np.median(s.levels)), self._floor, self._noisy)
         self._whisper = is_whisper(s.active, s.voiced, self._noisy)
@@ -229,9 +232,13 @@ class Ear:
             out.add("rushed")
         return frozenset(out)
 
-    def news(self, late: bool = False) -> str:
+    def begin(self, late: bool = False) -> None:
+        """A conversation opens whose instructions already say whether it is `late`."""
+        self._told = ("late",) if late else ()
+
+    def news(self, late: bool = False, fit: bool = True) -> str:
         """A line for the model when how to speak has changed since the last one, else ""."""
-        state = tuple(sorted(self.cues() | ({"late"} if late else set())))
+        state = tuple(sorted((self.cues() if fit else set()) | ({"late"} if late else set())))
         if state == self._told:
             return ""
         self._told = state

@@ -116,6 +116,7 @@ from core import hub_care as _hub_care, offline_brain, outcome
 from core.home import store as home_store
 from core import closing
 from core import interpreting
+from core import moment
 from core import quick_commands
 from core import names as taught_names
 from core import room_recorder
@@ -2679,6 +2680,7 @@ class JarvisLive:
             _manners_block = _manners.instructions_block(_mset) + "\n\n"
             try:
                 _manners_block += _vc.prompt_block() + "\n\n"
+                moment.ear.begin(_vc.soft_voice())
             except Exception:
                 pass
         except Exception:
@@ -3259,6 +3261,8 @@ class JarvisLive:
         while q.full():
             q.get_nowait()
         q.put_nowait(item)
+        # A phone saving data leaves the silence out, and with it the room.
+        moment.ear.feed(item.get("data") or b"", gated=self._phone_active)
         try:
             self._voice_rules_feed(item)
         except Exception as e:
@@ -3736,6 +3740,7 @@ class JarvisLive:
                             if txt and not self._room_talk(txt):
                                 in_buf.append(txt)
                                 self._last_user_speech = time.monotonic()
+                                moment.ear.words(txt)
                                 try:
                                     from core import dictation as _dict
                                     if not room_recorder.active():
@@ -3771,6 +3776,7 @@ class JarvisLive:
                         if sc.turn_complete:
                             self._turn_open = False
                             injection_guard.turn_ended()
+                            self._keep_task(asyncio.create_task(self._how_to_speak()))
                             if self._turn_done_event:
                                 self._turn_done_event.set()
 
@@ -4365,6 +4371,20 @@ class JarvisLive:
                 print("[Memory] related past mention offered as context")
         except Exception as e:
             print(f"[Memory] hint: {e}")
+
+    async def _how_to_speak(self) -> None:
+        """After an answer: tell the model when the user began or stopped whispering, being in a hurry
+        or being somewhere noisy, or when it got late (core/moment.py). Context only, like the hint above;
+        the answer just given didn't wait for it, because Gemini hears a whisper itself."""
+        moment.ear.answered()
+        try:
+            note = "" if self._bare or self._interp else await asyncio.to_thread(_vc.moment_news)
+            if note and self.session:
+                await self.session.send_client_content(
+                    turns={"role": "user", "parts": [{"text": note}]}, turn_complete=False)
+                print(f"[Moment] {note}")
+        except Exception as e:
+            print(f"[Moment] {e}")
 
     async def _learn_from_session(self, log: list[str]) -> None:
         """Save the lasting facts the user mentioned but nobody saved."""

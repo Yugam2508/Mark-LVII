@@ -32,6 +32,12 @@ QUIET HOURS
     never. While quiet: gain x quiet_gain, a brevity line in the prompt, and
     main.py holds non-urgent announcements until quiet ends.
 
+THE MOMENT
+    With "fit" on (the default) a whisper is answered at the quiet volume and a noisy
+    place at a louder one (core/moment.py), and the model has a standing instruction to
+    whisper back and to be short with somebody in a hurry. "Speak normally" switches all
+    of that off, the softer voice at night included; announcements still wait for morning.
+
 REPLAY
     The playback loop hands every batch of the voice to ReplyCache before gain
     is applied, so a replay is at the user's CURRENT volume. A replay re-enters
@@ -61,6 +67,7 @@ DEFAULTS: dict = {
     "quiet_gain": 0.5,          # extra multiplier while quiet
     "quiet_override": "",       # "on" | "off" | "" (follow the clock)
     "quiet_override_until": 0.0,
+    "fit": True,                # whisper back, be short in a hurry, speak up in noise
     "repeat_cache_s": 60.0,
     "tool_filler": True,
     "tool_filler_after_s": 2.5,
@@ -183,15 +190,30 @@ def seconds_until_quiet_ends(now: Optional[datetime] = None, cfg: Optional[dict]
     return max(0.0, (next_end(now, cfg["quiet_end"]) - now).total_seconds())
 
 
-def effective_gain(cfg: Optional[dict] = None, now: Optional[datetime] = None) -> float:
+def soft_voice(now: Optional[datetime] = None, cfg: Optional[dict] = None) -> bool:
+    """Speak softly and briefly because of the hour, or because quiet mode was asked for."""
+    cfg = cfg or settings()
+    now = now or datetime.now()
+    if cfg["quiet_override"] == "on" and cfg["quiet_override_until"] > now.timestamp():
+        return True
+    return cfg["fit"] and quiet_active(now, cfg)
+
+
+NOISE_GAIN = 1.5
+
+
+def effective_gain(cfg: Optional[dict] = None, now: Optional[datetime] = None, cues=frozenset()) -> float:
+    """`cues`: core/moment.py's, of how the user is speaking now."""
     cfg = cfg or settings()
     g = cfg["gain"]
-    if quiet_active(now, cfg):
+    if soft_voice(now, cfg) or (cfg["fit"] and "whisper" in cues):
         g *= cfg["quiet_gain"]
+    elif cfg["fit"] and "noisy" in cues:
+        g *= NOISE_GAIN
     return g
 
 
-_gain_memo = (0.0, 1.0)
+_gain_memo: tuple = (0.0, 1.0, frozenset())
 
 
 def current_gain() -> float:
@@ -199,27 +221,48 @@ def current_gain() -> float:
     config file is re-read at most once a second so a spoken change lands on
     the next sentence without costing a disk read per batch."""
     global _gain_memo
-    now = time.monotonic()
-    if now - _gain_memo[0] > 1.0:
+    from core import moment
+    now, cues = time.monotonic(), moment.ear.cues()
+    if now - _gain_memo[0] > 1.0 or cues != _gain_memo[2]:
         try:
-            _gain_memo = (now, effective_gain())
+            _gain_memo = (now, effective_gain(cues=cues), cues)
         except Exception:
-            _gain_memo = (now, 1.0)
+            _gain_memo = (now, 1.0, cues)
     return _gain_memo[1]
 
 
 def invalidate() -> None:
     global _gain_memo
-    _gain_memo = (0.0, 1.0)
+    _gain_memo = (0.0, 1.0, frozenset())
+
+
+def moment_news() -> str:
+    """What to tell the model after an answer, when how to speak has changed (core/moment.py)."""
+    from core import moment
+    cfg = settings()
+    return moment.ear.news(soft_voice(cfg=cfg), cfg["fit"])
+
+
+def moment_now() -> str:
+    """The same for an engine that only reads what was said, beside those words. "" most of the time."""
+    from core import moment
+    return moment.say(moment.ear.cues()) if settings()["fit"] else ""
+
+
+_KNEE = 23_000.0
 
 
 def apply_gain(pcm: bytes, gain: float) -> bytes:
-    """Scale 16-bit little-endian mono PCM, clipping instead of wrapping."""
+    """Scale 16-bit little-endian mono PCM. Made louder, the peaks are rounded off rather
+    than cut, which would crackle; nothing ever wraps."""
     if not pcm or abs(gain - 1.0) < 0.01:
         return pcm
     try:
         import numpy as np
         a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) * gain
+        if gain > 1.0:
+            over = np.abs(a) > _KNEE
+            a[over] = np.sign(a[over]) * (_KNEE + (32767 - _KNEE) * np.tanh((np.abs(a[over]) - _KNEE) / (32767 - _KNEE)))
         return np.clip(a, -32768, 32767).astype(np.int16).tobytes()
     except ImportError:
         import array
@@ -239,7 +282,11 @@ def prompt_block(cfg: Optional[dict] = None, now: Optional[datetime] = None) -> 
              "action=repeat at once and say nothing yourself if it succeeds."]
     if abs(cfg["speed"] - 1.0) > 0.05:
         lines.append(f"Speak {speed_words(cfg['speed'])}: set by the user, keep it for the whole conversation.")
-    if quiet_active(now, cfg):
+    if cfg["fit"]:
+        lines.append("[THE MOMENT] Fit how you speak to how they speak. If they whisper, whisper back in one short "
+                     "sentence. If they talk fast or say they are in a hurry, give only the answer. Never mention "
+                     "it. 'Speak normally' = voice_control action=fit on=false.")
+    if soft_voice(now, cfg):
         lines.append("[QUIET MODE] It is night or the user asked for quiet. Speak softly and in "
                      "one short sentence unless asked for more. Do not volunteer extra information.")
     return "\n".join(lines)

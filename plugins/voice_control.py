@@ -16,16 +16,17 @@ PLUGIN = {
         "Controls how the assistant's own voice sounds. action='speed' with direction "
         "faster/slower/normal ('speak faster', 'slow down', 'normal speed'); action='volume' "
         "with direction louder/quieter/normal ('louder', 'turn it down'); action='quiet_mode' "
-        "with on=true/false ('quiet mode on', 'night mode off'); action='repeat' for 'repeat "
+        "with on=true/false ('quiet mode on', 'night mode off'); action='fit' with on=false for "
+        "'speak normally' or 'stop whispering', on=true to fit whispers, hurry and noise again; action='repeat' for 'repeat "
         "that', 'say that again', 'what did you say' - call it immediately and, when it "
         "succeeds, say nothing: the last answer is replayed from memory. action='status'."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["speed", "volume", "quiet_mode", "repeat", "status"]},
+            "action": {"type": "STRING", "enum": ["speed", "volume", "quiet_mode", "fit", "repeat", "status"]},
             "direction": {"type": "STRING", "enum": ["faster", "slower", "louder", "quieter", "normal"]},
-            "on": {"type": "BOOLEAN", "description": "For quiet_mode"},
+            "on": {"type": "BOOLEAN", "description": "For quiet_mode and fit"},
         },
         "required": ["action"],
     },
@@ -41,6 +42,8 @@ PLUGIN_SETTINGS = {
          "type": "toggle", "default": True},
         {"key": "quiet_start", "label": "Quiet from (HH:MM)", "type": "text", "default": "23:00"},
         {"key": "quiet_end", "label": "Quiet until (HH:MM)", "type": "text", "default": "07:00"},
+        {"key": "fit", "label": "Fit the moment (quiet when you whisper or it's late, brief when you're rushed, "
+                                "louder in noise)", "type": "toggle", "default": True},
         {"key": "tool_filler", "label": "Say 'Still on it.' when a tool is slow (pipeline engine)",
          "type": "toggle", "default": True},
     ],
@@ -50,7 +53,7 @@ PLUGIN_SETTINGS = {
 def _status() -> dict:
     cfg = voicectl.settings()
     return {"speed": round(cfg["speed"], 2), "volume": round(cfg["gain"], 2),
-            "quiet_mode": voicectl.quiet_active(cfg=cfg)}
+            "quiet_mode": voicectl.quiet_active(cfg=cfg), "fits_the_moment": cfg["fit"]}
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
@@ -95,6 +98,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                                 note=("speak softly and in one short sentence; only urgent things "
                                       "will be announced until morning") if on
                                 else "back to normal volume and length")
+        if action == "fit":
+            on = p.get("on")
+            if on is None:
+                return outcome.ask("voice_control", "Fit how you speak to the moment, or speak normally?")
+            voicectl.save({"fit": True} if on else {"fit": False, "quiet_override": ""})
+            return outcome.done("voice_control", fits_the_moment=bool(on),
+                                note="from now on whisper back, be short in a hurry; confirm in two words" if on else
+                                "normal voice, volume and length from now on, whatever the hour; confirm in two words")
         return outcome.done("voice_control", **_status())
     except Exception as e:
         return outcome.failed("voice_control", f"could not change the voice: {e}")
