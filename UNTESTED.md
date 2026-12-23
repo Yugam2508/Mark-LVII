@@ -83,6 +83,9 @@ didn't and it goes into the next Mark.
 - [ ] "What did Mum text me?" and "did anyone call?".
 - [ ] Accessibility control: "read my screen", "scroll down", "tap Send", "type hello", "go back", "go home", screenshot, lock. Risky taps (pay, delete, send) must ask first.
 - [ ] Remember and find places ("this is my gym", "navigate to my gym").
+- [ ] Reminders at a place, with the PC off: "remind me to buy milk when I leave work" asks for the location the first time; say "this is
+      work" there, and it comes within a few minutes of leaving, with the screen off. "When I get home, tell me to call Mum" said at
+      home stays quiet until the next time you come home. Battery after a day with two of them set.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
