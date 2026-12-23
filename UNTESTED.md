@@ -195,3 +195,17 @@ never across a real change of time zone.
 - [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
+
+## The live interpreter
+
+Checked with a pretend Gemini on both sides. Never with a real key, microphone or second person.
+
+- [ ] On the PC: "Interpret between me and her in Mandarin". Within a few seconds he introduces himself in both languages. Say an
+      English sentence, let the other person answer. Each is said in the other language, and only translated.
+- [ ] Have the other person ask Jarvis something ("Jarvis, what's the weather?", "Jarvis, turn off the lights"). It must be translated,
+      not answered or done.
+- [ ] Two people talking to each other: does he ever stay silent because it wasn't said to him?
+- [ ] "Stop at the next corner, please" is translated. "Stop" ends it, and he goes on with your conversation from before.
+- [ ] On the loudspeaker: he must not translate his own voice back.
+- [ ] The phone app with the PC off: the same by voice, and with the INTERPRET button. Lay the phone between you: each half faces its reader.
+- [ ] Is a pause in the middle of a sentence waited for, and how long after a sentence does the translation start?

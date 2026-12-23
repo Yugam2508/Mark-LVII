@@ -725,6 +725,8 @@ _memory_line = ThreadPoolExecutor(1, thread_name_prefix="memory")
 
 
 class JarvisLive:
+    _interp = False                 # this session is the live interpreter's (core/interpreting.py)
+
     def __init__(self, ui: JarvisUI):
         # Platform limits are announced once per run, not once per
         # reconnect: a dropped connection is not news about Wayland.
@@ -883,7 +885,6 @@ class JarvisLive:
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
         self._context_waiting: list[str] = []      # see note_context()
         # The live interpreter (core/interpreting.py) has a session of its own.
-        self._interp         = False    # this session is the interpreter's
         self._interp_kept    = (None, None)     # (resume handle, model) of the conversation set aside
         self._interp_opened  = False    # it has introduced itself
         self._interp_ending  = False    # "stop" was heard, and may still become a longer sentence
