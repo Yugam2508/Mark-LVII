@@ -23,7 +23,7 @@ from PyQt6.QtCore import (
     QUrl, pyqtSignal,
 )
 from PyQt6.QtGui import (
-    QBrush, QColor, QConicalGradient, QDragEnterEvent, QDropEvent, QFont,
+    QBrush, QColor, QCursor, QConicalGradient, QDragEnterEvent, QDropEvent, QFont,
     QFontDatabase, QKeySequence, QLinearGradient, QPainter, QPainterPath,
     QPen, QPixmap, QRadialGradient, QShortcut,
 )
@@ -517,6 +517,8 @@ class MainWindow(QMainWindow):
         sc_help.activated.connect(lambda: self._open_palette(help_mode=True))
         sc_mini = QShortcut(QKeySequence("Ctrl+Shift+M"), self)
         sc_mini.activated.connect(self._enter_mini)
+        sc_big = QShortcut(QKeySequence("Ctrl+Shift+B"), self)
+        sc_big.activated.connect(self._toggle_big_screen)
         sc_input = QShortcut(QKeySequence("Ctrl+L"), self)
         sc_input.activated.connect(self._focus_input)
         self._checklist_sig.connect(self._show_checklist)
@@ -531,6 +533,8 @@ class MainWindow(QMainWindow):
         self._caption_sig.connect(lambda who, text: self._flow.caption(who, text))
         self._caption_sig.connect(lambda who, text: self._mini.caption(who, text)
                                   if getattr(self, "_mini", None) is not None else None)
+        self._caption_sig.connect(lambda who, text: self._big.heard(who, text) if self._big_up() else None)
+        self._context_sig.connect(lambda label, kind: self._big.used(label) if self._big_up() else None)
         self._apply_layout(self._saved_layout())
 
     def _show_camera_frame(self, img_bytes: bytes):
@@ -1284,6 +1288,72 @@ class MainWindow(QMainWindow):
             self.raise_()
             self.activateWindow()
 
+    # ── The big screen (gui/bigscreen.py) ────────────────────────────────────
+
+    _big = None
+
+    def _big_up(self) -> bool:
+        return self._big is not None and self._big.isVisible()
+
+    def _toggle_big_screen(self) -> None:
+        if self._big_up():
+            self._big.close()
+        else:
+            self._open_big_screen()
+
+    def _open_big_screen(self, where: str = "") -> str:
+        """Open it, or move it. `where` is what the user called the monitor. Returns a sentence."""
+        from core import bigscreen as data
+        from gui.bigscreen import BigScreen, pick_screen
+        screens = QApplication.screens()
+        rows = [{"name": s.name(), "x": s.geometry().x(), "y": s.geometry().y(),
+                 "primary": s is QApplication.primaryScreen()} for s in screens]
+        under = QApplication.screenAt(QCursor.pos())
+        busy = screens.index(under) if under in screens else 0
+        i = pick_screen(rows, where, data.settings()["screen"], busy)
+        if i is None:
+            return f"no monitor called {where}; there {'is 1' if len(rows) == 1 else f'are {len(rows)}'}"
+        if where:
+            data.save_setting("screen", rows[i]["name"])
+        if self._big is None:
+            hud = self.hud
+            big = BigScreen(lambda: {"state": hud.state, "muted": self._muted, "level": hud._amp_disp},
+                            getattr(self, "_assistant_name", "JARVIS") or "JARVIS")
+            big.closed.connect(self._big_screen_closed)
+            big.stop_talking.connect(self._do_interrupt)
+            big.toggle_mute.connect(self._toggle_mute)
+            big.open_window.connect(self._tray.show_window)
+            self._big = big
+        ov = getattr(self, "_confirm_overlay", None)
+        self._big.set_alert(getattr(ov, "big_title", "") if ov is not None else "")
+        self._big.open_on(screens[i], active=i == busy)
+        over = self.isVisible() and self.screen() is screens[i]
+        self.hud.big_screen = "over" if over else "beside"
+        from core import presence
+        presence.big_screen_up = True
+        return "the big screen is up" + (f" on {'this' if i == busy else 'the other'} monitor" if len(rows) > 1 else "")
+
+    def _big_screen_closed(self) -> None:
+        from core import presence
+        presence.big_screen_up = False
+        self.hud.big_screen = ""
+        self.hud.update()
+
+    def _big_command(self, action: str, target: str) -> str:
+        if action == "big_open":
+            where, _, panel = target.partition("|")
+            msg = self._open_big_screen(where)
+            if panel and self._big_up():
+                self._big.ask(panel)
+            return msg
+        if not self._big_up():
+            return "no big screen is open"
+        if action == "big_close":
+            self._big.close()
+            return "the big screen is closed"
+        self._big.dismiss(target)
+        return f"the {target} panel is gone" if target else "the panels are gone"
+
     def _toggle_fullscreen(self):
         if self.isFullScreen():
             self.showNormal()
@@ -1310,6 +1380,8 @@ class MainWindow(QMainWindow):
                 self._summon.stop()
         except Exception:
             pass
+        if self._big_up():
+            self._big.close()
         super().closeEvent(event)
 
     def resizeEvent(self, event):
@@ -2084,6 +2156,8 @@ class MainWindow(QMainWindow):
         # The panel opens below the head, so the head looks down at it. It is a
         # tiny thing that answers "did that land?" before you read a word.
         self.hud.glance(0.0, -0.85, hold=1.3)
+        if self._big_up():
+            self._big.used(str(title))
         try:
             self.hud.push_context(str(title).split(" — ")[0].split(" · ")[0][:24], "panel")
         except Exception:
@@ -2160,7 +2234,9 @@ class MainWindow(QMainWindow):
             return cards[0]                                     # newest first
         msg = ""
         try:
-            if action == "close":
+            if action.startswith("big_"):
+                msg = self._big_command(action, target)
+            elif action == "close":
                 if t in ("all", "everything") or not cards:
                     for c in cards:
                         flow._remove(c)
@@ -3157,12 +3233,15 @@ class MainWindow(QMainWindow):
             self._cmd_panel.set_alert(True)     # amber while something waits for your OK
         if getattr(self, "_mini", None) is not None and self._mini.isVisible():
             self._mini.set_alert(title)
+        if self._big_up():
+            self._big.set_alert(title)
         try:
             from core.confirm import pending_fields
             fields = pending_fields()
         except Exception:
             fields = []
         ov = ConfirmBanner(title, detail, parent=self.centralWidget(), fields=fields)
+        ov.big_title = title
         ov.answered.connect(self._on_confirm_answered)
         self._centre_overlay(ov)
         # Hidden in the tray or minimised: the banner can't be seen, so the tray says it.
@@ -3247,7 +3326,7 @@ class MainWindow(QMainWindow):
     # ── Command palette (Ctrl+K / F1 / "/") ──────────────────────────────────
 
     _SHORTCUTS = [("Ctrl+K", "commands"), ("F1", "this list"), ("Ctrl+L", "type"),
-                  ("Ctrl+Shift+M", "mini mode"),
+                  ("Ctrl+Shift+M", "mini mode"), ("Ctrl+Shift+B", "big screen"),
                   ("F4", "mute mic"), ("Esc", "stop talking"), ("F2", "layout"),
                   ("F11", "fullscreen"), ("Ctrl+Alt+J", "summon Jarvis"),
                   ("Ctrl+Alt+S", "stop (any app)"), ("Ctrl+Alt+M", "mute (any app)")]
@@ -3306,6 +3385,8 @@ class MainWindow(QMainWindow):
         act("Switch layout: immersive / panels", g("_toggle_layout"), "F2", "view mode")
         act("Fullscreen", g("_toggle_fullscreen"), "F11", "maximise")
         act("Type to Jarvis", self._focus_input, "Ctrl+L", "input text box")
+        act("Big screen (a whole monitor)", self._toggle_big_screen, "Ctrl+Shift+B",
+            "cinematic full screen second monitor holo display tv")
         act("Mini mode (small bar, always on top)", self._enter_mini, "Ctrl+Shift+M",
             "compact floating small overlay minimise corner")
         act("What can you do?", lambda: self._open_palette(help_mode=True), "F1", "help phrases")
@@ -3596,6 +3677,8 @@ class MainWindow(QMainWindow):
             self._cmd_panel.set_alert(False)
         if getattr(self, "_mini", None) is not None:
             self._mini.set_alert("")
+        if self._big is not None:
+            self._big.set_alert("")
         ov = getattr(self, "_confirm_overlay", None)
         if ov is not None:
             ov.hide()

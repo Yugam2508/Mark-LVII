@@ -73,7 +73,9 @@ class ConversationPanel(
     private val scroll = android.widget.ScrollView(context)
     private val input = HudField(context, "Type, or just talk")
     private val mic = ReactorButton(context)
-    private var confirmTitle = ""
+    private val questions = ArrayList<Protocol.Event.Card>()      // the phone's own first, then the PC's
+    private val DONE = "CONFIRMED ✓"
+    private val hideConfirm = Runnable { if (questions.isEmpty()) confirm.visibility = GONE else showConfirm() }
     private var seqNo = 0x3F20
 
     init {
@@ -199,6 +201,7 @@ class ConversationPanel(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Hub.add(this)
+        questions.clear(); confirm.visibility = GONE; Hub.questions().forEach { asked(it) }      // asked or answered while this wasn't there
         Hub.connect(context)
         LiveAudio.add(this)
         // Listening is the default: the app and the assistant overlay both open the microphone.
@@ -267,8 +270,7 @@ class ConversationPanel(
                 if (event.speaker == "user") Hud.decode(heard, "“${event.text}”") else Hud.decode(reply, event.text)
             }
             is Protocol.Event.Card -> {
-                if (event.kind == "confirm") { showConfirm(event.title, event.text); return }
-                if (event.kind == "confirm_done") { confirm.visibility = GONE; confirmTitle = ""; return }
+                if (event.asks) { asked(event); return }
                 seqNo++; seq.text = "SEQ 0x%04X".format(seqNo)
                 Hud.decode(reply, if (event.text.isNotEmpty()) "${event.title}: ${event.text}" else event.title)
             }
@@ -286,8 +288,18 @@ class ConversationPanel(
         } else satPower.set("AC", "MAINS POWER")
     }
 
-    private fun showConfirm(title: String, text: String) {
-        confirmTitle = title
+    /** The PC and this phone can both be waiting for a yes: one is on screen at a time, and a press answers that one. */
+    private fun asked(e: Protocol.Event.Card) {
+        val before = questions.firstOrNull()
+        questions.removeAll { it.own == e.own }
+        if (e.kind == "confirm") questions.add(if (e.own) 0 else questions.size, e)
+        if (questions.firstOrNull() == before) return
+        removeCallbacks(hideConfirm)
+        if (questions.isNotEmpty()) showConfirm() else if (confirmState.text == DONE) postDelayed(hideConfirm, 700) else confirm.visibility = GONE
+    }
+
+    private fun showConfirm() {
+        val (title, text) = questions.first()
         confirmText.text = if (text.isNotEmpty()) "$title\n$text" else title
         confirmState.text = "HOLD TO CONFIRM"; confirmState.setTextColor(Hud.AMBER)
         hold.reset()
@@ -303,13 +315,9 @@ class ConversationPanel(
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); if (oh - h > Hud.dp(context, 120f)) toEnd() }
 
     private fun answerConfirm(accepted: Boolean) {
-        if (confirmTitle.isNotEmpty()) Hub.confirm(confirmTitle, accepted)
-        ConfirmNote.clear(context)
-        confirmTitle = ""
-        if (accepted) {
-            confirmState.text = "CONFIRMED ✓"; confirmState.setTextColor(Hud.GREEN)
-            postDelayed({ confirm.visibility = GONE }, 700)
-        } else confirm.visibility = GONE
+        val card = questions.firstOrNull() ?: return
+        if (accepted) { confirmState.text = DONE; confirmState.setTextColor(Hud.GREEN) }
+        Hub.confirm(card, accepted)                                // answers with the end of this question, and the next one
     }
 
     // ── the voice ────────────────────────────────────────────────────────────

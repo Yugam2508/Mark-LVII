@@ -45,6 +45,8 @@ class TrayIntegration(QObject):
         self._add(menu, "Immersive / panels", window._toggle_layout)
         if hasattr(window, "_enter_mini"):
             self._add(menu, "Mini mode (small bar on top)", window._enter_mini)
+        if hasattr(window, "_toggle_big_screen"):
+            self._add(menu, "Big screen", window._toggle_big_screen)
         menu.addSeparator()
         # One click for the things people ask most, without opening the window: they go to Jarvis as if typed.
         quick = menu.addMenu("Quick")

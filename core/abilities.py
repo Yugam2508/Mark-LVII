@@ -124,7 +124,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("ON SCREEN", [
         ("close that", "display_control"), ("pin the calendar", "display_control"),
-        ("clear the screen", "display_control"), ("holo mode", "holo_display"),
+        ("clear the screen", "display_control"), ("show me the big screen", "holo_display"),
+        ("put it on the other monitor", "holo_display"), ("open the holo page", "holo_display"),
     ]),
     ("THINKING & BACKGROUND WORK", [
         ("think harder about that", "deep_think"), ("look into … and report back", ""),
