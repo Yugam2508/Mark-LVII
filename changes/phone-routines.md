@@ -1,0 +1,3 @@
+- With no PC on, your phone now runs timed home routines, AC plans and AC timers by itself: it does the AC, remotes, do not disturb, ringer, alarm and volume steps, and shows what still needs the PC
+- Nothing runs twice when the PC comes back, and the AC is never switched on late. The PC lists what the phone did
+- "Goodnight" and your other home routines work by voice on the phone without the PC. The switch is in PROTOCOLS, Home routines

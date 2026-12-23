@@ -132,17 +132,26 @@ object Routines {
 
     // ── by hand ──────────────────────────────────────────────────────────────
 
-    /** Runs one now, by name, phrase or id. The PC does the whole of it when it is there. */
+    /** Runs one now, by name, phrase or id. The PC does the whole of it when it is there. Not on the main thread. */
     fun runNow(c: Context, words: String): PhoneActions.Result {
         val item = use(c, change = false) { b -> b.items.firstOrNull { it.id == words } ?: b.find(words) }
             ?: return PhoneActions.Result(false, use(c, change = false) { b -> b.items.filter { !it.acOnly }.joinToString(", ") { it.name } }
                 .let { if (it.isEmpty()) "This phone doesn't have your home routines yet. They come over when it links to your PC" else "There is no routine like that. There are: $it" })
-        if (!item.acOnly && Hub.connected) { Hub.leaveForPc(c, "Run the home routine ${item.name}"); return PhoneActions.Result(true, "Your PC is running ${item.name}") }
+        if (!item.acOnly && Hub.answers(c)) { Hub.leaveForPc(c, "Run the home routine ${item.name}"); return PhoneActions.Result(true, "Your PC is running ${item.name}") }
         val key = use(c) { it.byHand(item, System.currentTimeMillis()) }
         synchronized(working) { carryOn(c) }
         arm(c)
         val (results, over) = use(c, change = false) { it.results(key) to it.finished(key) }
         return PhoneActions.Result(results.isEmpty() || results.any { it.optBoolean("ok") }, summary(item.name, results) + if (over) "" else " The rest follows after a wait.")
+    }
+
+    /** "Do it now" on a missed one: buttons are pressed on the main thread, so the result comes as a notification. */
+    fun fromButton(c: Context, id: String): String {
+        Thread {
+            val r = try { runNow(c, id).text } catch (e: Exception) { "It failed: ${e.message}" }
+            note(c, 7700 + (id.hashCode() and 0xFF), "Home routine", r)
+        }.start()
+        return "On it"
     }
 
     fun list(c: Context): String = use(c, change = false) { b -> b.items.sortedBy { it.id.substringBefore(':') != "routine" }.joinToString("\n") { line(it) } }

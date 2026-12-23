@@ -165,7 +165,8 @@ class RoutineBook(text: String? = null) {
     fun find(words: String): Item? {
         val said = plain(words); if (said.isEmpty()) return null
         val l = items.filter { !it.acOnly }
-        return l.firstOrNull { plain(it.name) == said } ?: l.firstOrNull { i -> i.phrases.any { plain(it) == said } }
+        val same = { s: String -> plain(s).replace(" ", "") == said.replace(" ", "") }            // "good night" is "goodnight"
+        return l.firstOrNull { same(it.name) } ?: l.firstOrNull { i -> i.phrases.any(same) }
             ?: l.singleOrNull { plain(it.name).let { n -> n.isNotEmpty() && (said in n || n in said) } }
     }
 

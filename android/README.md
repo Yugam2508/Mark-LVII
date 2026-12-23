@@ -140,7 +140,10 @@ What to know:
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.
-- **Not from here**: PC files and apps, email, focus sessions and home routines. Jarvis offers to leave those for the PC.
+- **Home routines** go on without a PC: at their times this phone does the AC, remote, do not disturb, ringer, alarm and volume steps, and
+  lists what needs the PC in a notification. "Goodnight" works by voice too. It never repeats what a PC did, or puts the AC on late.
+  The switch and the list are in PROTOCOLS → *Home routines* (`Routines.kt`, `RoutineBook.kt`).
+- **Not from here**: PC files and apps, email and focus sessions. Jarvis offers to leave those for the PC.
 
 ## More it can do (asked on the PC or through the phone)
 Read and reply to WhatsApp/Telegram/Messages notifications, read your texts and call log, announce a ringing
