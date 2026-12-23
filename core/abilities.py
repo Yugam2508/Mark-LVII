@@ -84,6 +84,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("AC on", "aircon"), ("set the AC to 24", "aircon"), ("~every weeknight at 22:30 set the AC to 25", "ac_comfort"),
         ("open the home dashboard", "hub"), ("TV power", "ir_remote"), ("turn off the lights", "home_assistant"), ("goodnight", "home_routines"),
         ("I'm leaving", "home_routines"), ("save this as movie night", "home_scenes"),
+        ("what have you noticed about me?", "noticed_patterns"),
         ("is everything OK at home?", "home_health"), ("watch the house", "home_watch"),
         ("what's using the most power?", "home_energy"),
     ]),

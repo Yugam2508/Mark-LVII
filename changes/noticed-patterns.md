@@ -1,0 +1,4 @@
+- Jarvis notices what you ask for regularly, like the same apps every weekday morning or the AC every night, and offers once to do it for you. It shows exactly what it would do, and after a yes it makes an ordinary routine; "yes, but at half past ten" and "yes, without Slack" work too
+- "What have you noticed about me?" lists the patterns with the reason for each. "Forget the one about the AC", "forget all of that" and "stop noticing" do what they say
+- It learns only from what you ask Jarvis, never from watching the PC, and what it notes stays on that PC, out of the sync and the backups
+- Routines that open apps or lock the screen stay on the PC they were made on, also when another computer is the hub
