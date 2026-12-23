@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 139                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 140                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXL", "date": "2026-12-23", "items": [
+        "\"I'm sick today\", \"clear my afternoon\" or \"push everything after 3 by an hour\": one card shows every change to your calendar before you say yes, and \"undo\" puts it all back",
+        "Meetings with other people stay, and Jarvis drafts a note asking them for another time. It doesn't say why, and goes out only when you press SEND",
+        "One-off reminders move along when you push or move part of a day",
+    ]},
     {"version": "CXXXIX", "date": "2026-12-23", "items": [
         "\"What Jarvis remembers\" is in the phone app too, under PROTOCOLS, Phone brain, or say \"show me what you remember about Ayse\". It works with every PC off",
         "Search it, see how and when Jarvis learnt a fact and what it was before, and correct it or forget it. Your PCs follow when one next links up with the phone",
