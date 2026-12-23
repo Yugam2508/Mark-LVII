@@ -303,8 +303,11 @@ class SoloVoiceTest {
     @Test fun textTypedDuringATalkJoinsIt() {
         gemini()
         SoloVoice.wake(); speak(5)
-        Solo.send(c, "and in German please"); until("typed") { sent("and in German please") }
-        assertTrue(SoloVoice.talking); assertTrue(got.indexOfFirst { "audio/pcm" in it } < got.indexOfFirst { "German" in it })
+        Solo.send(c, "and in German please")
+        // The opening instructions quote the conversation so far, so they can hold these words too.
+        fun typed() = got.indexOfFirst { "German" in it && "\"setup\"" !in it }
+        until("typed") { typed() >= 0 }
+        assertTrue(SoloVoice.talking); assertTrue(got.indexOfFirst { "audio/pcm" in it } in 0 until typed())
     }
 
     @Test fun aCallWithoutANetworkCanBeConfirmedBySpeaking() {
