@@ -399,11 +399,6 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 
 - [ ] "Make a Physics deck", "add a card: what is h-bar? / reduced Planck constant", "make 10 flashcards on
       quantum spin" → "quiz me" asks each card, grade it; due cards come back later and in the morning briefing.
-- [ ] Study coach, with real notes: "quiz me on chapter 3" → one question at a time out loud, no hint of the answer, and
-      the page named after each. Say "I don't know" once: that topic is in "quiz me on what I'm weak at" afterwards.
-- [ ] A real textbook PDF (two columns, a contents page): "chapter 3" starts and ends in the right place.
-- [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
-      a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
 - [ ] "Track a habit: stretch every day, remind me at 9 pm" → "I did my stretches" → "how are my habits?"
       shows the streak. Leave one open past its time → a reminder (at most once a day).
 - [ ] "Plan my IRONMAN 70.3 on <date>, 8 hours a week, rest day Monday" → "what's my training today?", "show this

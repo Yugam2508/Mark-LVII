@@ -39,6 +39,11 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Tray: the Quick menu, the Ctrl+Alt+S and Ctrl+Alt+M summon keys, the wake word toggle.
 - [ ] Interface: boot sequence, globe, readouts (CPU / MEM / NET / GPU / PHN), beams to cards, tilt with the mouse.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
+- [ ] Study coach, with real notes: "quiz me on chapter 3" → one question at a time out loud, no hint of the answer, and
+      the page named after each. Say "I don't know" once: that topic is in "quiz me on what I'm weak at" afterwards.
+- [ ] A real textbook PDF (two columns, a contents page): "chapter 3" starts and ends in the right place.
+- [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
+      a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
 
 ## Phone (OnePlus 13), after installing the app
 
