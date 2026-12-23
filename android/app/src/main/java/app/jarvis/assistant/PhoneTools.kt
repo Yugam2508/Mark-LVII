@@ -177,7 +177,7 @@ object PhoneTools {
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
             "noticed" -> Noticed.tool(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
-            "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
+            "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command"), if (Solo.automatic) Hub.By.TRIGGER else Hub.By.WORDS); done("Waiting for the PC") }
             in names -> of(PhoneActions.run(c, name, a))
             else -> failed("There is no tool called $name on the phone")
         }
