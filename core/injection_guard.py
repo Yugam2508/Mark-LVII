@@ -130,16 +130,16 @@ def user_typed(text: str) -> None:
     """A typed command, here or on the paired phone: always a new request."""
     with _lock:
         _s.words, _s.words_done = str(text or "").lower(), True
-        _s.words_at = time.monotonic()
+        _s.words_at = time.perf_counter()
         _clear()
     confirm.user_spoke(new=True)
 
 
 def words_since(moment: float) -> str:
-    """What the user themselves last said or typed, if that was after `moment` (time.monotonic())."""
+    """What the user themselves last said or typed, if that was after `moment` (time.perf_counter():
+    Windows moves time.monotonic() in steps of 16 ms, so before and after could look the same)."""
     with _lock:
-        # Not ">": Windows' clock moves in steps of 16 ms, so both can carry the same time.
-        return _s.words if _s.words_at >= moment else ""
+        return _s.words if _s.words_at > moment else ""
 
 
 def turn_ended() -> None:
@@ -173,7 +173,7 @@ def user_said(piece: str, jarvis_speaking: bool = False) -> None:
             return
         _s.words = (piece if _s.words_done else f"{_s.words} {piece}").lower()[-2000:]
         _s.words_done = False
-        _s.words_at = now
+        _s.words_at = time.perf_counter()
         if _s.source and (_s.turn_ended or now - _s.at > SPEECH_SETTLE_S):
             _clear()
     confirm.user_spoke()
