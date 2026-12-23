@@ -116,6 +116,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 pass
         return outcome.done("window_search", query=query, windows=len(results),
                             focused=results[0]["title"][:60] if parameters.get("focus") else None,
-                            skipped=skipped or None) + "\n" + outcome.untrusted("matches", "\n".join(lines))
+                            skipped=skipped or None) + "\n" + outcome.untrusted("window text", "\n".join(lines))
     except Exception as e:
         return outcome.failed("window_search", str(e)[:160])

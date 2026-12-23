@@ -47,6 +47,7 @@ button.quiet{background:none;border-color:transparent;color:var(--soft);min-heig
 .bars div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:12.5px;color:var(--faint);font-variant-numeric:tabular-nums}
 .bars i{display:block;width:min(24px,70%);background:var(--c);border-radius:4px 4px 0 0;margin:3px 0 0}
 .bars span{border-top:1px solid var(--line);width:100%;text-align:center;padding-top:3px}
+#notes{border-color:var(--warn);margin-bottom:16px}#notes .item{flex-wrap:wrap}#notes .item>div:first-child{flex:1 1 260px}#notes .row{margin:0}
 .chart{margin-top:16px}.none{color:var(--faint);margin:0}
 details>summary{cursor:pointer;color:var(--soft);min-height:32px}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:20px;overflow:auto}
@@ -63,6 +64,7 @@ border:1px solid var(--ok);border-radius:8px;padding:12px 18px;opacity:0;pointer
 <body><div class="wrap">
 <header><h1>JARVIS</h1><span id="where">Connecting…</span><a href="/">Talk to Jarvis</a><span id="clock"></span></header>
 <div id="note" role="status"></div>
+<section id="notes" hidden></section>
 <main class="cols">
   <div class="col"><section id="ac"></section><section id="routines"></section></div>
   <div class="col"><section id="devices"></section><section id="remotes"></section></div>
@@ -232,6 +234,13 @@ function problems(p) {
     : h('ul', {class: 'list'}, line('ok', 'Everything works', ''))];
 }
 
+function notes(list) {
+  $('notes').hidden = !list.length;
+  return [head('Needs a look'), h('ul', {class: 'list'}, list.map(n => { const done = b => press({do: 'note_done', id: n.id}, b);
+    return h('li', {class: 'item'}, h('div', {}, n.text, h('small', {}, ago(n.at))),
+      h('div', {class: 'row'}, n.button && button(n.button.text, async b => { if ((await press(n.button.do, b)).ok) done(); }), button('Dismiss', done, 'quiet'))); }))];
+}
+
 // ── adding codes ────────────────────────────────────────────────────────────
 function openAdd(device) {
   const box = $('add'), isAc = device === 'ac';
@@ -267,8 +276,8 @@ function openAdd(device) {
 
 // ── keeping up ──────────────────────────────────────────────────────────────
 const drawn = {};
-function draw(id, data, make) {                          // only what changed, so a press or a scroll isn't disturbed
-  const key = JSON.stringify(data); if (drawn[id] === key) return; drawn[id] = key;
+function draw(id, data, make) {                          // only what changed (and every 5 minutes, for "3 min ago"), so a press isn't disturbed
+  const key = JSON.stringify(data) + Math.floor(Date.now() / 3e5); if (drawn[id] === key) return; drawn[id] = key;
   const open = $(id).querySelector('details')?.open;
   $(id).replaceChildren(...make(data).filter(Boolean));
   if (open && $(id).querySelector('details')) $(id).querySelector('details').open = true;
@@ -279,7 +288,8 @@ function render(d) {
   const note = d.via === 'alone' ? (d.hub_name || 'The hub') + ' doesn’t answer, so this is what this computer knows by itself.' : '';
   $('note').textContent = note; $('note').style.display = note ? 'block' : 'none';
   if (d.devices) delete d.devices.age; if (d.problems) delete d.problems.age;
-  draw('ac', d.ac, ac); draw('routines', d.routines, routines); draw('devices', d.devices, devices);
+  const news = [...(d.notes || []), ...((d.here && d.here.notes) || [])];
+  draw('notes', news, notes); draw('ac', d.ac, ac); draw('routines', d.routines, routines); draw('devices', d.devices, devices);
   draw('remotes', d.remotes, remotes); draw('health', {health: d.health, here: d.here, via: d.via}, health); draw('problems', d.problems, problems);
 }
 let loading = false;

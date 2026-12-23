@@ -4,14 +4,18 @@ Nothing here is urgent. `UNTESTED.md` has the fifteen minutes that matter, and "
 work at all. These are the finer points, checked so far only with fakes: tick a line when it worked, or write what
 happened. `TESTING.md` has longer step-by-step versions of some of them.
 
-## 1. First: the things that went wrong before
+## First: the things that went wrong before
 
 - [ ] **Notion.** "Add a long note to Notion" (more than 100 lines). It reports how many blocks it wrote; open the page and count.
 - [ ] **Deep thinking.** Ordinary questions are answered by the normal model. "Think harder about X" uses the stronger one.
 - [ ] **Forgetting.** Talk for a while, close and reopen Jarvis, ask what you were talking about. "Search my conversations for X" finds it.
 
-## 2. PC
+## PC
 
+- [ ] **API trouble.** With a wrong key or no internet the screen shows why ("Jarvis can't connect" plus the reason). "Run diagnostics" checks the key.
+- [ ] **Taking turns by voice** (install `faster-whisper` first). The console prints "First word N ms after you stopped". Ask
+      "what's the time?" (quick), then "open Spotify and..." with a two-second pause before "...play some jazz" (he must wait).
+      Checked so far with synthetic voices and the real recogniser, never with a microphone or a Gemini key.
 - [ ] Talk over a long answer. He goes quiet within about a third of a second and answers all of what you said. With your voiceprint
       enrolled, let the TV talk over him: he pauses for a second, then carries on where he was.
 - [ ] On a Teams call, say something to the others. He stays quiet. "Jarvis, mute the music" still works.
@@ -34,7 +38,7 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Interface: boot sequence, globe, readouts (CPU / MEM / NET / GPU / PHN), beams to cards, tilt with the mouse.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
 
-## 3. Phone (OnePlus 13), after installing the app
+## Phone (OnePlus 13), after installing the app
 
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
 - [ ] PROTOCOLS → Home Screen & tiles: add both widgets and the tiles. Resize the HUD widget from one row to full height:
@@ -43,6 +47,14 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
 - [ ] A watch, if you have one: the Ask box there still takes any command while the phone is locked.
+- [ ] Notifications without the PC: "What did I miss?" after a missed call, a WhatsApp message and a one-time code (the code is
+      only counted), then "Reply to <name> that I'm testing": the question names the right chat, and it arrives after your yes only.
+      After reading a chat in WhatsApp, "What did I miss?" no longer mentions it.
+- [ ] Taking turns on the phone without the PC, with the loudspeaker and again with earphones: "What's the time?" is answered quickly;
+      "Open Spotify and..." waits for the rest; "stop" while he speaks silences him at once with no "okay"; a cough only pauses him.
+      If he keeps pausing himself, that is his own echo: turn *Talk over Jarvis* off and say so. Only tried with synthetic voices.
+- [ ] Lock the phone. From the lock screen: the AC tile and Pause PC work at once; Focus 60, CONFIRM and "text mum hello" in
+      the Ask box ask for an unlock. The assistant button (long-press power) asks for the unlock, then Jarvis listens.
 - [ ] After two days: "how much battery do you use on my phone?" gives a figure with and without listening.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
 - [ ] The phone's font size at its largest: every tab can be read to the end, and CORE scrolls. Put it back afterwards.
@@ -66,13 +78,13 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
 
-## 5. Mark CVI: a new PC finds your other copies
+## Mark CVI: a new PC finds your other copies
 
 - [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button shows the setup checklist.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
 - [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
 
-## 6. Jarvis speaking up at the right moment
+## Jarvis speaking up at the right moment
 
 - [ ] During a long chat with Jarvis, let a new important email arrive. It must not cut in; it tells you about 20 seconds after you stop.
 - [ ] Join a call, let two things arrive, hang up. You get one summary, not two announcements.
@@ -81,7 +93,7 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] With both PCs on, sit at the laptop: the desktop's news is told on the laptop, and the phone stays silent.
 - [ ] "Why did you tell me that?", "stop telling me about X", "what did I miss?".
 
-## 7. The home page and one home on every device
+## The home page and one home on every device
 
 - [ ] Laptop and hub both updated and synced. "Open the home dashboard" on each shows the same AC; the laptop's says "Through the hub".
 - [ ] Home page → Add AC codes with your model's file. Try a few in the room, untick what the AC ignores, save.
@@ -89,7 +101,7 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Phone app: SYSTEMS → Home hub → Open shows the page signed in. An AC press there updates the widget.
 - [ ] With the hub off, "AC off" said to the laptop still works while the phone is linked to the laptop.
 
-## 8. Offline and local models
+## Offline and local models
 
 A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was tried; these need the PC.
 
@@ -97,19 +109,6 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - [ ] "Practise being offline", then "open notepad", "add milk to my shopping list", "what's 12 plus 30": each answered within a few seconds on the desktop.
 - [ ] Turn the Wi-Fi off in the middle of a talk and on again: one sentence when it switches, and back to the usual voice at a pause.
 - [ ] When the Gemini voice runs out of quota (nothing to do but notice): Jarvis says it is using a backup, keeps answering, and returns by itself.
-
-## 4. Known gaps, so nobody is surprised
-
-- A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
-- Screen recording and a few Windows settings are "unverified": Jarvis presses the key and says so rather than claiming success.
-- The Android app is checked for compile errors but has never been installed from here.
-- Marks LXII to CV were built in other sessions and are not listed here.
-- Economic releases were tried live against FRED for dates and results. Release dates for 2027 are built in from the official schedules (read 22 Dec 2026) and change by themselves only once FRED lists that year. Fed meeting dates are built in up to January 2028.
-- The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
-- New papers citing saved ones: tested with made-up answers. Semantic Scholar could not be reached from here, so its date filter and how often it refuses callers without a key are not known first-hand.
-- Option prices and Greeks agree with published textbook values, and live spot, rate and dividend inputs were fetched. They were never compared with a broker's own quotes, and Gemini filling in the option's details from speech was not tried. There is no free source of option quotes, so an implied volatility needs the option's price from you.
-- Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
-- Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
 
 ## Memory: facts that change
 
@@ -123,11 +122,22 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
 - [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".
 
+## The hub looks after itself
+
+- [ ] On the hub: run `hub-setup.ps1` again, then set "Restore on AC Power Loss" to On in the BIOS.
+- [ ] Restart the hub and don't sign in. After 10 minutes the phone gets "The hub needs you to sign in".
+- [ ] Set a routine for 5 minutes from now, close Jarvis with Task Manager and end the restart task for 25 minutes. Afterwards the
+  routine is not run, and the home page offers it.
+- [ ] Set "AC off in 10 minutes", unplug the hub for 30, plug it in and sign in. The AC goes off once the phone links.
+
 ## The MEMORY panel
 
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
 - [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
 - [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.
+- [ ] In the phone app, PROTOCOLS > Phone brain > WHAT JARVIS REMEMBERS, with the PC off: correct one fact and forget another. Both say they wait for your PC.
+  Start the PC: a minute later its MEMORY panel shows the same, and the phone's note is gone.
+- [ ] Ask Jarvis on the phone "show me what you remember about <name>": the page opens with that search.
 
 ## World clock and home time while travelling
 
@@ -140,3 +150,16 @@ never across a real change of time zone.
 - [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
+
+## Known gaps, so nobody is surprised
+
+- A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
+- Screen recording and a few Windows settings are "unverified": Jarvis presses the key and says so rather than claiming success.
+- The Android app is checked for compile errors but has never been installed from here.
+- Marks LXII to CV were built in other sessions and are not listed here.
+- Economic releases were tried live against FRED for dates and results. Release dates for 2027 are built in from the official schedules (read 22 Dec 2026) and change by themselves only once FRED lists that year. Fed meeting dates are built in up to January 2028.
+- The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
+- New papers citing saved ones: tested with made-up answers. Semantic Scholar could not be reached from here, so its date filter and how often it refuses callers without a key are not known first-hand.
+- Option prices and Greeks agree with published textbook values, and live spot, rate and dividend inputs were fetched. They were never compared with a broker's own quotes, and Gemini filling in the option's details from speech was not tried. There is no free source of option quotes, so an implied volatility needs the option's price from you.
+- Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
+- Mark CVI (new PC finds your other copies) is only tested with fake folders; see "a new PC finds your other copies".

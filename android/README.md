@@ -128,6 +128,9 @@ What to know:
 - **"Hey Jarvis"** is recognised on the phone (openWakeWord, about 4 MB downloaded once from its GitHub release; the model is licensed CC BY-NC-SA).
   Nothing is sent until it hears the phrase.
 - **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back; while linked, changes on the PC follow within a minute.
+  "What Jarvis remembers" (PROTOCOLS > Phone brain, or "show me what you remember about …") lists it all: search it, see where a
+  fact came from and what it was before, correct it or forget it (MemoryPage.kt). It works with every PC off. The change waits for the
+  next PC that links up, and that PC's sync takes it to the others; the phone itself only reads the sync copy.
 - **Asks first**: calls, texts, WhatsApp and replies always wait for your yes. After Jarvis has read a message, notification, web page
   or screen, other actions wait too until you speak or type again.
 - **Your day** (Mark CVII): "what's on tomorrow?", "put lunch with Sam on Friday at 1", "will it rain?", "show me my day". The calendar is
@@ -169,6 +172,12 @@ PROTOCOLS to show GRANTED.
   (or see SYSTEMS → *This phone*): it measures the drop with the screen off, with and without Jarvis listening.
 - **Smartwatch**: those answers are ordinary notifications, so a paired watch mirrors them; on Wear OS the Ask box
   takes your voice. PROTOCOLS → *Replies to lock screen & watch* sends every answer there while the app is closed.
+- **"What did I miss?"** (typed or spoken, without the PC): missed calls first, then people, then the rest, in a few
+  sentences. With the PC linked, the PC reads the same list, without the private ones, and sums it up. What you have read or cleared isn't repeated. "What did I miss on WhatsApp?" keeps to one app.
+- **"Reply to Sarah that I'm on my way"**: goes through the notification's own Reply button after your yes. The question names
+  the person or the group and the app. If two people match, Jarvis asks which one. Needs Notification access.
+- **One-time codes and bank messages** are never read out, remembered or sent to the PC. Jarvis only says that there were
+  some. It goes by wording, so a message that merely looks like one may be left out too. The rules are in `Missed.kt`.
 - **Notification digest**: SYSTEMS → *Signal intercepts*, a notification with *Brief me* / *Clear*, and the PC can
   ask for it ("what's on my phone?"). Needs Notification access.
 - **Automation triggers**: PROTOCOLS → *Automation triggers*. At a time ("weekdays 07:30" → "Show me my day") or on

@@ -280,6 +280,9 @@ def test_windows() -> None:
     said = log.read_text(encoding="utf-8", errors="replace") if log.exists() else "no log"
     task = hub_check._run(["schtasks", "/Query", "/TN", hub_check.TASK_NAME, "/XML"]) or ""
     check("the restart task is registered", "watchdog.py" in task and "PT5M" in task, task[-1500:] + said[-3000:])
+    waits = hub_check._run(["schtasks", "/Query", "/TN", "JARVIS hub waiting for sign-in", "/XML"]) or ""
+    check("so is the one for a PC nobody has signed in to", "waiting" in waits and "BootTrigger" in waits
+          and "S4U" in waits, waits[-1500:] + said[-3000:])
     check("at normal priority", "<Priority>5</Priority>" in task, task[-800:])
     ac = lambda s: hub_check.ac_timeout(hub_check._run(  # noqa: E731
         ["powercfg", "/query", "SCHEME_CURRENT", "SUB_SLEEP", s]))
@@ -288,6 +291,8 @@ def test_windows() -> None:
                           capture_output=True, text=True)
     check("the firewall rule is there", rule.returncode == 0, rule.stdout)
     subprocess.run([*setup, "-Undo"], capture_output=True, text=True, timeout=180)
+    check("undo removes the sign-in one", hub_check._run(
+        ["schtasks", "/Query", "/TN", "JARVIS hub waiting for sign-in"]) is None)
     check("undo removes the task", hub_check._run(["schtasks", "/Query", "/TN", hub_check.TASK_NAME]) is None)
 
 

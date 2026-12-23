@@ -6,11 +6,16 @@ process itself dies (a crash inside Qt or the audio driver, Windows closing it) 
 that is the always-on hub nobody is there to click the shortcut, so a Windows scheduled task runs
 
     pythonw core\\watchdog.py check        at sign-in and every 5 minutes
+    pythonw core\\watchdog.py waiting      when Windows starts, before anyone signs in
 
 which starts Jarvis when hub mode is on and no Jarvis is running. It leaves Jarvis alone when you
 quit it yourself (tray, Quit): that is remembered until the PC restarts or you open Jarvis again.
 A copy that is running but hasn't shown a sign of life for two checks in a row is closed and
 started again.
+
+The second one exists because Jarvis needs somebody signed in: after a power cut the PC can sit at the
+sign-in screen for days. If nobody has signed in 10 minutes after Windows started, the phone gets one alert.
+It also gets one when Jarvis keeps stopping and the check has given up.
 
     python core/watchdog.py status         what it sees
     python core/watchdog.py check          one check, now
@@ -79,7 +84,11 @@ def _log(text: str) -> None:
 
 def started() -> None:
     """main.py, once the lock is held."""
-    _write(STATE, {"pid": os.getpid(), "started": time.time()})
+    old = _read(STATE)
+    # What the last run left behind, for core/hub_care.py. A run that died before its first sign of life
+    # says nothing, so the one before it counts.
+    before = {k: old[k] for k in ("beat", "exit", "at") if k in old} or old.get("before") or {}
+    _write(STATE, {"pid": os.getpid(), "started": time.time(), "before": before})
 
 
 def beat() -> None:
@@ -199,8 +208,8 @@ def _launch() -> None:
         subprocess.Popen(cmd, cwd=str(REPO), creationflags=base, close_fds=True)
 
 
-def check(launch=_launch, stop=_stop_frozen) -> tuple[str, str]:
-    now = time.time()
+def check(launch=_launch, stop=_stop_frozen, push=None) -> tuple[str, str]:
+    now, push = time.time(), push or _push
     state, watch = _read(STATE), _read(WATCH)
     what, why = decide(state, watch, hub=_hub_mode(), alive=single.running(), now=now, boot=_boot_time())
     if what == "wait" and "sign of life" in why:
@@ -216,9 +225,45 @@ def check(launch=_launch, stop=_stop_frozen) -> tuple[str, str]:
         launch()
     if (what, why) != (watch.get("last"), watch.get("why")) and what not in ("ok",):
         _log(f"{what}: {why}")
+    if what == "leave" and "keeps stopping" in why and now - float(watch.get("told") or 0) > 86400:
+        if push("Jarvis keeps stopping", f"On the hub it {why}. It is tried again every hour; the reason is "
+                                         "in logs/crashes on that PC."):
+            watch["told"] = now
     watch.update(last=what, why=why, checked=now)
     _write(WATCH, watch)
     return what, why
+
+
+def _push(title: str, text: str) -> bool:
+    """To the phone's alert channel, without Jarvis running."""
+    try:
+        from plugins import _ntfy
+        return _ntfy.publish("alert", text, title=title, priority=4, tags=["warning"])
+    except Exception as e:
+        _log(f"could not tell the phone: {e}")
+        return False
+
+
+def needs_sign_in(state: dict, watch: dict, *, hub: bool, alive: bool, boot: float) -> bool:
+    """Windows is up, nobody has signed in since (a sign-in runs a check), and Jarvis isn't running."""
+    return hub and not alive and bool(boot) and float(watch.get("checked") or 0) < boot \
+        and float(state.get("started") or 0) < boot
+
+
+def waiting(push=_push, sleep=time.sleep, wait: float = 600, tries: int = 20) -> bool:
+    """The task at Windows' start. True when the phone was told."""
+    sleep(wait)
+    for _ in range(tries):                       # the router may need longer than the PC after a power cut
+        boot = _boot_time()
+        if not needs_sign_in(_read(STATE), _read(WATCH), hub=_hub_mode(), alive=single.running(), boot=boot):
+            return False
+        at = time.strftime("%H:%M", time.localtime(boot))
+        if push("The hub needs you to sign in", f"The hub PC restarted at {at} and is at the Windows sign-in screen. "
+                "Jarvis, routines and the AC timers start when you sign in."):
+            _log("told the phone that nobody has signed in")
+            return True
+        sleep(120)
+    return False
 
 
 def last_check() -> dict:
@@ -229,6 +274,8 @@ def last_check() -> dict:
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "check":
         print(": ".join(check()))
+    elif len(sys.argv) > 1 and sys.argv[1] == "waiting":
+        waiting()
     else:
         w = last_check()
         print(json.dumps({"hub_mode": _hub_mode(), "running": single.running(),
