@@ -146,6 +146,13 @@ object SelfCheck {
                 else -> CheckRow("What Jarvis remembers", CheckRow.WORKS, "$facts facts" + if (waiting > 0) ", $waiting changes wait for the PC" else "")
             }
         }
+        row("The locked phone") {
+            when (VoiceLock.mode(c)) {
+                VoiceLock.Mode.UNLOCK -> CheckRow("The locked phone", CheckRow.WORKS, "personal requests ask for an unlock")
+                VoiceLock.Mode.VOICE -> CheckRow("The locked phone", CheckRow.WORKS, "personal requests need your voice or an unlock")
+                VoiceLock.Mode.ANYONE -> CheckRow("The locked phone", CheckRow.LOOK, "anyone nearby can ask for personal things", "Change it in PROTOCOLS if that is not what you want")
+            }
+        }
         val heard = sound(c, onScreen, ::row, out)
         row("Quick spoken commands") {
             val on = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c)
@@ -269,9 +276,16 @@ object SelfCheck {
         CheckQuestion("voice", "The phone's own voice", "Did you hear me say “This is Jarvis”?", "nothing heard", "Android settings, Text-to-speech"),
         if (!mayNotify(c)) null else CheckQuestion("note", "Notes on the screen", "Did a test note from Jarvis just drop down?", "it did not show up", "Android settings, Notifications, Jarvis"),
         if (!LiveAudio.running || !Prefs(c).wakeWord) null else CheckQuestion("wake", "Hey Jarvis", "Say “Hey Jarvis”. Did the phone react?", "it did not wake up", "PROTOCOLS, Wake phrase"),
-        if (!LiveAudio.running || !Prefs(c).wakeWord) null else CheckQuestion("locked", "Hey Jarvis on a locked phone", "Lock the phone and ask “Hey Jarvis, what's the time?”. Then unlock it. Did it answer?", "no answer while locked", "Set the battery to unrestricted: PROTOCOLS, Clearances"),
+        if (!LiveAudio.running || !Prefs(c).wakeWord) null else lockedQuestion(VoiceLock.mode(c)),
         acButton(c)?.let { CheckQuestion("ac", "AC by infrared", "Point the phone at the AC. May I send it “${it.replace("temp_", "").replace('_', ' ')}” once?", permission = true) },
     )
+
+    /** The one thing to try on a locked phone. What should happen depends on who may ask there. */
+    fun lockedQuestion(mode: VoiceLock.Mode): CheckQuestion = if (mode == VoiceLock.Mode.UNLOCK)
+        CheckQuestion("locked", "Hey Jarvis on a locked phone", "Lock the phone and ask “Hey Jarvis, what's on my calendar?”. Did it ask you to unlock, and answer after the unlock?",
+            "it did not ask for the unlock, or gave no answer after it", "Set the battery to unrestricted: PROTOCOLS, Clearances")
+    else CheckQuestion("locked", "Hey Jarvis on a locked phone", "Lock the phone and ask “Hey Jarvis, what's on my calendar?”. Did it answer you without an unlock?",
+            "no answer while locked", "Set the battery to unrestricted: PROTOCOLS, Clearances")
 
     /** What happens just before a question is asked. Off the main thread. */
     fun before(c: Context, key: String) { when (key) { "beep" -> beep(c); "voice" -> { Announcer.say(c, "This is Jarvis."); Thread.sleep(1800) }; "note" -> { note(c); Thread.sleep(600) } } }

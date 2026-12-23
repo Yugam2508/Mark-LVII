@@ -118,7 +118,7 @@ class LinkService : Service() {
         val listen = when (intent?.action) {
             ACTION_STOP_LISTEN -> false
             ACTION_MUTE -> LiveAudio.running
-            else -> (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true && Prefs(this).openMic) || LiveAudio.running
+            else -> (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true && (Prefs(this).openMic || Interpreter.active)) || LiveAudio.running
         }
         val canMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val micOn = startForegroundCompat(listen && canMic)

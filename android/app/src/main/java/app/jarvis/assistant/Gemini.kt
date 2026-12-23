@@ -40,7 +40,7 @@ object Gemini {
             "generationConfig" to obj("responseModalities" to JSONArray().put("AUDIO"),
                 "speechConfig" to obj("voiceConfig" to obj("prebuiltVoiceConfig" to obj("voiceName" to voice)))),
             "systemInstruction" to obj("parts" to part(system)),
-            "tools" to JSONArray().put(obj("functionDeclarations" to decls)),
+            "tools" to if (decls.length() == 0) null else JSONArray().put(obj("functionDeclarations" to decls)),
             // The phone says when a turn is over (TurnTaking.kt, sent as audioEnd); this wait is only the backup.
             "realtimeInputConfig" to obj("automaticActivityDetection" to obj("silenceDurationMs" to TurnTaking.SERVER_MS,
                 "prefixPaddingMs" to 250, "endOfSpeechSensitivity" to "END_SENSITIVITY_LOW")),

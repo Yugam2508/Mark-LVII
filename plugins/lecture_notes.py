@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-from core import addons, dictation, outcome, room_recorder
+from core import addons, dictation, interpreting, outcome, room_recorder
 from memory.config_manager import get_plugin_setting
 
 NAMESPACE = "lecture_notes"
@@ -249,6 +249,8 @@ def _hear(job: dict):
 def _start(p: dict) -> str:
     if dictation.active() or room_recorder.current() is not None or _session:
         return outcome.failed("notes_start", "already writing something down; say 'stop taking notes' first")
+    if interpreting.active():       # it needs the microphone
+        return outcome.failed("notes_start", "the interpreter is on; say 'stop' first")
     kind = str(p.get("kind") or "lecture").lower()
     kind = kind if kind in KINDS else "lecture"
     title = " ".join(str(p.get("title") or "").split())[:120]

@@ -122,6 +122,20 @@ def _lists(data: dict) -> dict:
 
 
 def _reminders(now: float | None = None) -> list[dict]:
+    """This computer's, and on the hub also the ones set on your other computers."""
+    now = time.time() if now is None else now
+    out = own_reminders(now)
+    try:
+        from core import hub_role
+        if hub_role.is_hub():
+            for items in hub_role.reminders().values():
+                out += [r for r in items if now < r["at"] < now + 60 * 86400 and r not in out]
+    except Exception as e:
+        print(f"[Phone] the other PCs' reminders: {type(e).__name__}: {e}")
+    return sorted(out, key=lambda r: (r["at"], r["what"]))[:50]
+
+
+def own_reminders(now: float | None = None) -> list[dict]:
     now = time.time() if now is None else now
     try:
         from core.routines import desktop
@@ -142,6 +156,19 @@ def _timed() -> dict:
         return {} if t is None else {"timed": t}
     except Exception as e:
         print(f"[Phone] routines not shared: {type(e).__name__}: {e}")
+        return {}
+
+
+def _hub() -> dict:
+    """{"talks": False} from a hub that only looks after the home: the phone then answers by itself.
+    {"hub_moved": …} once the home has moved to another computer (core/home/move.py)."""
+    try:
+        from core import hub_role
+        from core.home import move
+        where = move.new_address()
+        return {**({"talks": False} if hub_role.is_box() else {}), **({"hub_moved": where} if where else {})}
+    except Exception as e:
+        print(f"[Phone] hub: {type(e).__name__}: {e}")
         return {}
 
 
@@ -185,7 +212,7 @@ def _known() -> dict:
     except Exception:
         voice = ""
     memory = mm.load_memory()
-    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), **_timed(),
+    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), **_timed(), **_hub(),
             "memory": {c: memory.get(c) or {} for c in SHARED}}
 
 
