@@ -44,6 +44,9 @@ email or deleting an event always needs a confirmation the owner presses on scre
   forgotten by voice; "forget X" also removes X from the conversation log and stops
   it being learned again. Memory search runs locally (no text is sent to a search or
   embedding service; Ollama, if used, runs on the same computer).
+- The text of files in the folders the owner chose to search is indexed in `config/documents.db` on that
+  computer only. It is not synced or backed up. The passages that answer a question go to the AI model in
+  use, like any other request; with a model on the owner's own computer they go nowhere.
 - If the owner turns on device sync, memory travels between their computers through
   a folder or git repository they choose. With a sync passphrase, everything shared
   (memory, small memory files, conversation handoffs, settings and keys) is encrypted

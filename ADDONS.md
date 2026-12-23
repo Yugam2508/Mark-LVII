@@ -41,7 +41,7 @@ does nothing until you set it up, and any plugin can be switched off in the Plug
 | Personality | "Be more sarcastic", "stop calling me sir" — applies instantly (§37) | `core/personality.py`, `plugins/personality.py` |
 | Audio follows devices | Headphones / Bluetooth on or off → switches by itself (§38) | `core/audio_watch.py` |
 | Agents | Daily digest, study coach, deal hunter (run in the background) | `agents/*.md` |
-| Knowledge folder | "What do my notes say about momentum?" | `plugins/knowledge_base.py` |
+| Answers from your files, with file and page (§1) | "What does my lease say about pets?", "open that page", "search my Uni folder too" | `plugins/knowledge_base.py` |
 | Interrupt by voice | Talk over JARVIS to stop it | `plugins/voice_interrupt.py` + `main.py` |
 | Smart home | "Turn off the bedroom light", "Movie mode" | `plugins/home_assistant.py` |
 | Device sync | Every PC shares one memory, settings and keys, through git or OneDrive | `plugins/device_sync.py`, `jarvis_sync.py` |
@@ -169,14 +169,29 @@ files in `agents/` and edit the text.
 
 ## 6. Knowledge folder
 
+Ask about your own notes, PDFs, Word files and slides: "what does my lease say about pets?",
+"in my Uni notes, how does a lock-in amplifier work?". Jarvis answers from what it finds and names the
+file and the page, slide or heading. "Open that" shows a PDF at that page.
+
 Put notes, PDFs, Word files, slides and text files in **OneDrive → JARVIS Knowledge**
 (created on first use, or press INDEX NOW in **⚙ → PLUGIN SETTINGS → KNOWLEDGE FOLDER**).
-Then ask "What do my notes say about…?" or "Check my documents: when is the coursework due?"
+To have other folders searched on this computer too, say "search my Uni folder too" (and "stop
+searching my Uni folder"). They are only read, never changed, and not copied anywhere.
+
+It finds things by word straight away. To find them by meaning as well ("can I keep a cat?" finds
+"animals are not permitted"), say **"get ready to work offline"** once: that downloads a small search
+model (0.34 GB) for Ollama. Then it all works without internet, with a local model to phrase the answer.
+A big folder is read in the background the first time; you can ask while it does.
 
 Because it's in OneDrive, both PCs see the same files, and you can drop a file in from the
 OneDrive app on your phone. Scanned PDFs without real text can't be read; INDEX NOW lists them.
-Everything is searched on your own PC; nothing is uploaded except the passages JARVIS
-reads to answer.
+Files that look like keys or passwords are never read, and outside the knowledge folder files that
+OneDrive keeps only in the cloud are left there.
+
+Everything is searched on your own PC, and the index (`config/documents.db`) stays there: it isn't
+in the backup, the sync or git, and Jarvis's answers from your files are left out of what is handed to
+your other devices and remembered. While the Gemini voice is on, the few passages that answer a
+question go to Gemini; offline, nothing leaves the PC.
 
 ---
 

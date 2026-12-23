@@ -363,12 +363,11 @@ def _recent_email(people: list[dict], query: str = "") -> list[dict]:
 
 def _notes(ev: dict, people: list[dict]) -> list[dict]:
     from plugins import knowledge_base as kb
-    if not kb._stats.get("n"):
-        try:
-            if kb._folder().is_dir():
-                kb._ensure_fresh()
-        except Exception:
-            return []
+    try:
+        if kb._folder().is_dir():
+            kb._ensure_fresh()
+    except Exception:
+        return []
     query = " ".join([str(ev.get("summary") or "")] + [p["name"] for p in people[:4]])
     hits = kb.search(query, k=3) if query.strip() else []
     return [{"file": name, "text": re.sub(r"\s+", " ", passage)[:220]} for _s, name, passage in hits]
