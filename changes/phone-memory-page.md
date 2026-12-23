@@ -1,3 +1,0 @@
-- "What Jarvis remembers" is in the phone app too, under PROTOCOLS, Phone brain, or say "show me what you remember about Ayse". It works with every PC off
-- Search it, see how and when Jarvis learnt a fact and what it was before, and correct it or forget it. Your PCs follow when one next links up with the phone
-- What you forget on the phone is not learnt again by itself, the same as on the PC

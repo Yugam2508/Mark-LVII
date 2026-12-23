@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 138                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 139                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXXIX", "date": "2026-12-23", "items": [
+        "\"What Jarvis remembers\" is in the phone app too, under PROTOCOLS, Phone brain, or say \"show me what you remember about Ayse\". It works with every PC off",
+        "Search it, see how and when Jarvis learnt a fact and what it was before, and correct it or forget it. Your PCs follow when one next links up with the phone",
+        "What you forget on the phone is not learnt again by itself, the same as on the PC",
+    ]},
     {"version": "CXXXVIII", "date": "2026-12-23", "items": [
         "After a power cut, restart or crash the hub says once how long it was off and why, and the home page lists what needs a look, with a button for each",
         "Routines and AC timers that fell due while Jarvis was off are no longer silently lost: up to 15 minutes late they run, later they are skipped and offered. The AC is never switched on late, but a missed \"AC off\" is still sent",
