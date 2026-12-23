@@ -723,6 +723,29 @@ dates are kept in `JARVIS Life/` in your knowledge folder. With the Gemini voice
 passages a quiz is made from do go to Gemini. Chapters are found by a heading or a file name such as
 "Chapter 3"; scans count once Jarvis has read them (section 6).
 
+### Working through a problem
+
+- **"Help me with this problem"**, with the exercise on the screen; "question 3 on the photo I sent"
+  (on the phone: Share, then Jarvis); "question 4 in chapter 2 of the mechanics book". Jarvis reads
+  it, says which numbers he read, and asks what you would do first. If he misread one: "the mass is
+  3 kilos, not 8".
+- **Say each step**: "v squared equals two g h". He says if it holds, and when it doesn't he first
+  lets you look for the slip and only then names it: a sign, a factor of 2, a missing square,
+  degrees taken as radians, a unit. Another way of writing the same thing is right too, and so is
+  a rounded number.
+- **"Check my working"** with a photo of your page. He names the exact line where it went wrong.
+  Lines after it that follow correctly from the slip aren't counted as new mistakes.
+- **"Give me a hint"** starts with a nudge, then the idea, then the step. "Show me how it's done"
+  gives the whole way. "Another one like that" and "a problem on something I'm weak at" give practice.
+
+The working is on the screen as proper formulas. Steps are checked by calculation, not by the
+model: units, algebra, derivatives, integrals, statistics and Black-Scholes prices. The model does
+set the problem up. If its own solution doesn't hold when it is calculated, Jarvis says he isn't
+sure. Vectors, matrices, proofs and drawings can't be checked this way; he says so and talks them
+through. A topic with mistakes joins your weak topics. The problem and your working aren't saved
+with your notes: only the topic is. The last few pictures of the working stay in the PC's temporary
+folder, and photos and pages go to Gemini to be read.
+
 ## 28. Screen helper
 
 - **"Summarise this page":** the page open in Chrome, Edge, Firefox, Brave or Opera.

@@ -115,6 +115,7 @@ PER_MACHINE = (
     ("plugin_config", "phone_link", "allow_power"),
     ("plugin_config", "phone_link", "allow_freeform"),
     ("plugin_config", "conversation", "hub_mode"),    # one PC is the hub, not all of them
+    ("plugin_config", "conversation", "hub_since"),
     ("plugin_config", "agent_watch", "run_here"),     # "only one PC should"
     ("plugin_config", "modes", "default_mode"),
     ("plugin_config", "voice_interrupt", "output_kind"),

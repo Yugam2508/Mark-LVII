@@ -138,7 +138,8 @@ object LiveAudio {
     private fun connect() {
         val c = ctx ?: return
         if (connecting) return
-        if (Solo.active(c)) { startSolo(c); return }
+        if (Solo.active(c) || Interpreter.active) { startSolo(c); return }
+        if (solo) { solo = false; SoloVoice.end() }                  // the PC came while the microphone was away
         connecting = true
         emit(State.CONNECTING)
         Hub.freshToken(c) { token ->
@@ -217,7 +218,7 @@ object LiveAudio {
         retry = (retry * 2).coerceAtMost(cap)
     }
 
-    private val tryAgain = Runnable { if (wanted && socket == null && !solo) connect() }
+    private val tryAgain = Runnable { if (wanted && socket == null && (!solo || record == null)) connect() }
 
     private fun teardown() {
         socket?.close(1000, "bye"); socket = null
@@ -355,7 +356,7 @@ object LiveAudio {
 
     /** Tap on the orb: wake Jarvis without saying the phrase. */
     fun wakeNow() { muted = false; wakeUntil = 0L; if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
-    fun sleepNow() { if (solo) { flush(); SoloVoice.sleep() } else socket?.send("""{"type":"sleep_now"}""") }
+    fun sleepNow() { if (solo) { flush(); if (!Interpreter.stop()) SoloVoice.sleep() } else socket?.send("""{"type":"sleep_now"}""") }
 
     /** Tap while Jarvis is talking: silence the speaker here at once and tell the PC to stop. */
     fun interruptNow() {
