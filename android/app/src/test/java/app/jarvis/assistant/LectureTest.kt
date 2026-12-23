@@ -189,6 +189,13 @@ class LectureTest {
         assertFalse(ask("action" to "start").ok); assertFalse(Lecture.active)
     }
 
+    @Test fun aTriggerNeverStartsARecording() {
+        @Suppress("UNCHECKED_CAST") val own = Solo.javaClass.getDeclaredField("own").apply { isAccessible = true }.get(Solo) as ThreadLocal<Solo.Guard?>
+        own.set(Solo.Guard())
+        try { assertTrue("starts by itself" in ask("action" to "start").text); assertFalse(Lecture.active) } finally { own.remove() }
+        start(); assertTrue(Lecture.active)                            // the same when you ask
+    }
+
     // ── the rules ────────────────────────────────────────────────────────────
 
     @Test fun whatCountsAsAsking() {

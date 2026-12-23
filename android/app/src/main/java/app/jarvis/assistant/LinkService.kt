@@ -44,7 +44,7 @@ class LinkService : Service() {
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> { showMusic(false); PowerLog.displayOff(c) }
                 Intent.ACTION_POWER_CONNECTED -> PowerLog.ended(c)
-                Intent.ACTION_SCREEN_ON -> { PowerLog.ended(c); showMusic(true); HudWidget.refresh(c); refresh(c); Hub.nudge(c) }
+                Intent.ACTION_SCREEN_ON -> { PowerLog.ended(c); showMusic(true); HudWidget.refresh(c); refresh(c); Hub.nudge(c); PlaceWatch.look(c) }
                 Intent.ACTION_USER_PRESENT -> { Hub.nudge(c); SoloVoice.unlocked() }
             }
         }
@@ -85,6 +85,7 @@ class LinkService : Service() {
         PhoneVitals.ChargeWatch.start(this) // "tell me when the phone is at 80%"
         try { Routines.arm(this) } catch (e: Exception) { }
         Lecture.goOn(this)             // a recording Android cut short, notes that still wait for Gemini
+        PlaceWatch.start(this)         // reminders at a place, sooner than Android would notice
         HomeWatch.start(this)          // home Wi-Fi joined / left -> home routines on the PC
         handler.postDelayed(updateTick, 60 * 1000L)
     }
@@ -99,6 +100,7 @@ class LinkService : Service() {
             try { getSystemService(android.hardware.camera2.CameraManager::class.java)?.unregisterTorchCallback(torch) } catch (e: Exception) { }
             try { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(network) } catch (e: Exception) { }
         }
+        PlaceWatch.stop(this)
         PhoneVitals.StepWatch.stop(this)
         PhoneVitals.ChargeWatch.stop(this)
         super.onDestroy()

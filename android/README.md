@@ -139,7 +139,8 @@ What to know:
 - **Reminders at a place**: "remind me to buy milk when I leave work", "when I get home, tell me to call Mum", "every time I leave
   the house…", or just "when I leave" for where you are now. Say "this is home" or "this is work" once when you are there; a reminder
   asked for earlier waits for that. The first one asks for the location, *all the time*. Android's own geofencing does the watching,
-  so it costs little battery, and it can be a few minutes late. Places stay on this phone: not in Jarvis's memory, on the PC or in
+  which can be half an hour late, so Jarvis also looks when the phone changes Wi-Fi, lights up or starts moving, at most every
+  four minutes and not while it lies still (`PlaceWatch.kt`). Expect a few minutes. Places stay on this phone: not in Jarvis's memory, on the PC or in
   the sync. The rules are in `Places.kt`. Said to a linked PC, the reminder is set here too, once, and the PC keeps no copy
   (`PlaceActions.kt`, `plugins/_phone_places.py`). Places that older versions kept in the synced memory are offered to you once,
   to move onto the phone only; "move my saved places to my phone" on the PC does the same.

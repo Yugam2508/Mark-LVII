@@ -111,6 +111,29 @@ def test_nothing_slow_is_loaded_at_the_start():
     assert json.loads(line[0][7:]) == [], line[0]
 
 
+def test_a_level_reaches_the_right_tool():
+    """What a small model really sent for "volume to 30" and "brightness to max": both have to work."""
+    import actions.computer_control as cc
+    import actions.computer_settings as cs
+    names = ("_PYAUTOGUI", "volume_set", "volume_get", "brightness_set", "brightness_get")
+    old, got = {n: getattr(cs, n) for n in names if hasattr(cs, n)}, []
+    cs._PYAUTOGUI = True
+    cs.volume_set = lambda v: got.append(("volume", v))
+    cs.brightness_set = lambda v: got.append(("brightness", v))
+    try:
+        cs.computer_settings({"action": "volume_set", "description": "Set volume to 30", "times": 30})
+        cs.computer_settings({"action": "volume_set", "times": 40})
+        cs.computer_settings({"action": "volume_set", "value": 20, "description": "Set volume to 30"})
+        cc.computer_control({"action": "brightness_set", "description": "Set brightness to maximum"})
+        assert got == [("volume", 30), ("volume", 40), ("volume", 20), ("brightness", 100)], got
+        cs.computer_settings({"action": "volume_set", "description": "Set the volume", "times": 1})
+        assert len(got) == 4, "no level was named"
+    finally:
+        for n, f in old.items():
+            setattr(cs, n, f)
+    assert "Unknown action" in cc.computer_control({"action": "restart"})
+
+
 def test_habits_move_up():
     with tempfile.TemporaryDirectory() as d, mock.patch.object(toolset, "USAGE_FILE", Path(d, "u.json")):
         now = 2_000_000_000.0

@@ -128,7 +128,7 @@ object Lecture {
                 val left = jobs(c).filter { it !== now && it.state != MADE }
                 if (left.isEmpty()) return PhoneActions.Result(true, "Every recording on the phone has its notes")
                 QuickEar.again()
-                left.filter { it.state == STUCK }.forEach { it.put("state" to HEARING, "way" to if (a.optBoolean("use_gemini")) LectureRules.GEMINI else LectureRules.HERE) }
+                left.filter { it.state == STUCK }.forEach { it.put("state" to HEARING, "way" to if (a.optBoolean("use_gemini") && !Solo.automatic) LectureRules.GEMINI else LectureRules.HERE) }
                 goOn(c)
                 PhoneActions.Result(true, "Trying again now. I'll tell you when the notes are ready")
             }
@@ -142,6 +142,7 @@ object Lecture {
 
     @Synchronized private fun start(c: Context, a: JSONObject): PhoneActions.Result {
         fun no(s: String) = PhoneActions.Result(false, s)
+        if (Solo.automatic) return no("Recording never starts by itself. Say take notes when you want it")   // a trigger went off: nobody asked just now
         if (now != null) return no("It is recording already. Say stop taking notes first")
         if (Interpreter.active) return no("The microphone is busy interpreting. Say stop to end that first")
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return no("Allow the microphone for Jarvis on the phone first")
