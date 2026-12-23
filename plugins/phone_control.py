@@ -189,13 +189,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 args = {"when": args.get("trigger_when", ""), "do": args.get("trigger_do", ""),
                         "id": args.get("trigger_id", "")}
             if action == "send_to_phone" and not str(args.get("text") or "").strip():
-                try:
-                    import pyperclip
-                    args["text"] = pyperclip.paste()
-                except Exception:
-                    args["text"] = ""
-                if not str(args["text"]).strip():
-                    return outcome.ask("phone_send_to_phone", "What should I send? The clipboard is empty.")
+                from plugins import pick_up             # what is copied can be a password: it isn't shown there
+                return pick_up.run({"action": "to_phone", "what": "copied"})
             if action == "open_url":
                 u = str(args.get("url", ""))
                 if not re.match(r"^https?://", u, re.I) and re.match(r"^[\w-]+(\.[\w-]+)+", u):

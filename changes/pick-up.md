@@ -1,0 +1,4 @@
+- "Send this page to my phone", or on the phone "open what I had on my PC": the web page or document you have open opens on the other device
+- "Send what I copied to my phone" and "get what I copied on my phone" put it on the other clipboard. The text is never shown, saved or read by the AI, and it stays out of the clipboard history
+- "Open the photo I just took on my PC" brings the newest photo over and opens it
+- Text that a password manager copies no longer shows up in Jarvis's clipboard panel or its list of what you copied

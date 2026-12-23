@@ -198,6 +198,11 @@ object CommandRules {
         Rule("(?:add|put) (?<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?") { m, _ ->
             m["i"]!!.trim().let { if (WEBSITES.containsMatchIn(it)) null else Quick("shopping_list", mapOf("action" to "add", "items" to it), "Added $it.") } },
         Rule("(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)") { _, _ -> Quick("self_check", mapOf("action" to "start"), "Checking myself. You'll hear a short sound.") },
+        Rule("(?:open|send|put|show) (?:this|the) (?<what>(?:web ?)?page|website|tab|article|document|doc) (?:to|on|onto) my phone") { m, _ ->
+            Quick("pick_up", mapOf("action" to "to_phone", "what" to if (m["what"]!!.lowercase().startsWith("doc")) "document" else "page")) },
+        Rule("(?:send|copy|put) (?:what i(?: just)? copied|my clipboard) (?:to|on|onto) my phone") { _, _ -> Quick("pick_up", mapOf("action" to "to_phone", "what" to "copied")) },
+        Rule("(?:open|show me|bring up|pull up) what i (?:had|have|was) (?:open |reading |looking at )?on my phone") { _, _ -> Quick("pick_up", mapOf("action" to "from_phone", "what" to "any")) },
+        Rule("(?:get|copy|paste) what i(?: just)? copied on my phone") { _, _ -> Quick("pick_up", mapOf("action" to "from_phone", "what" to "copied")) },
         Rule("convert (?<a>.+?) (?:to|into|in) (?<b>.+)", convert),
         Rule("(?:what(?:'s| is)|calculate|how much is) (?<e>.+)", sum),
         Rule("(?:close|quit|exit) (?<app>[\\w .+&'-]{2,40})") { m, _ -> app(m)?.let { Quick("computer_control", mapOf("action" to "close_app", "app_name" to it), "Closed $it.") } },
@@ -293,8 +298,10 @@ object CommandRules {
 
     /** What to do on this phone, or null when it takes Gemini (or the PC, which Gemini can leave it for). */
     fun onPhone(text: String, now: LocalDateTime = LocalDateTime.now()): Hit? {
-        if (text.trim().startsWith("[") || PC.containsMatchIn(text)) return null
+        if (text.trim().startsWith("[")) return null
         val t = clean(text.replace('’', '\'')).lowercase()
+        PageRules.rule(t)?.let { (way, what) -> return Hit("pick_up", args("way" to way, "what" to what)) }     // the only ones about the PC
+        if (PC.containsMatchIn(text)) return null
         InterpreterRules.asks(t)?.let { (a, b) -> return Hit("interpreter", args("action" to "start", "language_a" to a, "language_b" to b), "Interpreting between $a and $b.") }
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
         Missed.rule(t, asWritten, WHO)?.let { return it }

@@ -89,6 +89,8 @@ object PhoneTools {
         Tool("find_place", "How far a remembered spot is and which way, or open the directions to it.", listOf(s("name", "What it was called"), b("directions", "Open the directions in the map app", false))),
         Tool("now_playing", "What is playing on this phone: app, title, artist.", listOf()),
         Tool("photos_to_pc", "Send the phone's latest photos or screenshots to the PC in full quality. They wait if the PC is away. Other files: the user shares them to Jarvis from any app.", listOf(i("count", "How many, 1-20", false), s("kind", "Which", false, "camera", "screenshots"))),
+        Tool("pick_up", "Open or copy on one device what the user has open or copied on the other, only when they ask: from_pc = 'open what I had on my PC', to_pc = 'open this page on my PC'. Copied text is never shown to you. Only while the PC is reachable.",
+            listOf(s("way", "Which way", true, "from_pc", "to_pc"), s("what", "any, page, document (from_pc only), copied, or photo (the newest one, to_pc only)", false, "any", "page", "document", "copied", "photo"))),
         Tool("carry_on_at_pc", "Move this conversation to the PC when the user asks to carry on there. Only works while the PC is reachable.", listOf()),
         Tool("pc_conversation", "What was said between the user and you on their PC in the last half hour. Use it when they carry on with something you know nothing about, or ask where you were.", listOf()),
         Tool("leave_for_pc", "Leave something only the PC can do (files, PC apps, email, focus sessions). It runs when the PC is next reachable. Offer this; use it when the user agrees or asks.", listOf(s("command", "The request, complete in itself"))),
@@ -148,6 +150,7 @@ object PhoneTools {
             "find_place" -> offering(c, PlaceStore.find(c, a.optString("name"), a.optBoolean("directions")))
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
             "check_yourself" -> of(SelfCheck.open(c))
+            "pick_up" -> of(PickUp.ask(a.optString("way"), a.optString("what")))
             "carry_on_at_pc" -> if (Hub.pc) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
             "reminders" -> { val now = LocalDateTime.now()

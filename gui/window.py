@@ -3648,7 +3648,9 @@ class MainWindow(QMainWindow):
         try:
             text = QApplication.clipboard().text().strip()
             try:
-                from core import clip_history
+                from core import clip_history, private_clip
+                if private_clip.kept_out():           # a password manager's, or what came from the phone
+                    return
                 clip_history.add(text)                # "what did I copy earlier?" (memory only)
             except Exception:
                 pass
