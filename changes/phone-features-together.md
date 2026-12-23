@@ -1,5 +1,0 @@
-- Phone: an automation that goes off while Jarvis asks you "send this?" can no longer take that question's place, so your "yes" is never used for a different message. Its own question waits, and needs a press
-- Phone: when you ask for two messages at once, the second question now stays on the screen and the lock screen instead of disappearing
-- Phone: the PC's question and the phone's own can both wait, one after the other, and a question asked while the app was closed is there when you open it
-- Phone: "turn on do not disturb" no longer cancels a question that is waiting
-- Phone: reminders at a place come within minutes of leaving or arriving; Android alone could take half an hour

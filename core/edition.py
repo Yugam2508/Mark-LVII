@@ -27,12 +27,19 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 173                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 174                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXIV", "date": "2026-12-24", "items": [
+        "Phone: an automation that goes off while Jarvis asks you \"send this?\" can no longer take that question's place, so your \"yes\" is never used for a different message. Its own question waits, and needs a press",
+        "Phone: when you ask for two messages at once, the second question now stays on the screen and the lock screen instead of disappearing",
+        "Phone: the PC's question and the phone's own can both wait, one after the other, and a question asked while the app was closed is there when you open it",
+        "Phone: \"turn on do not disturb\" no longer cancels a question that is waiting",
+        "Phone: reminders at a place come within minutes of leaving or arriving; Android alone could take half an hour",
+    ]},
     {"version": "CLXXIII", "date": "2026-12-24", "items": [
         "\"Volume to 30\" and \"brightness to max\" also work when a small local model puts the number in the wrong place or picks the neighbouring tool",
     ]},
