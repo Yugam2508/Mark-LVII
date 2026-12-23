@@ -54,16 +54,17 @@ object HomeWatch {
             .build()
         try {
             cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { wifiNets[network] = ipv4(cm.getLinkProperties(network)); settle() }
-                override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) { wifiNets[network] = ipv4(lp); settle() }
-                override fun onLost(network: Network) { wifiNets.remove(network); settle() }
+                override fun onAvailable(network: Network) { wifiNets[network] = ipv4(cm.getLinkProperties(network)); settle(context) }
+                override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) { wifiNets[network] = ipv4(lp); settle(context) }
+                override fun onLost(network: Network) { wifiNets.remove(network); settle(context) }
             })
             started = true
         } catch (e: Exception) { }
-        settle()
+        settle(context)
     }
 
-    private fun settle() {
+    private fun settle(c: Context) {
+        PlaceWatch.look(c, changed = true)
         main.removeCallbacks(sendNow)
         main.postDelayed(sendNow, 3000)
     }

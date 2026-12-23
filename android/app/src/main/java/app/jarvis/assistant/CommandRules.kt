@@ -79,7 +79,7 @@ object CommandRules {
     private val OTHER_DAY = words("(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|next|week|month|january|february|march|april|june|july|august|" +
         "september|october|november|december|\\d{1,2}(?:st|nd|rd|th)")
     private val NOT_AN_APP = words("and|then|to|from|in|on|with|for|of|that|this|it|my|your|a|an|new|last|latest|file|files|folder|document|pdf|tab|tabs|page|" +
-        "window|door|gate|blinds?|curtains?|garage|windows|everything|all|app|apps|link|image|photo|picture|report|email|emails")
+        "window|door|gate|blinds?|curtains?|garage|windows|everything|all|app|apps|screen|display|monitor|link|image|photo|picture|report|email|emails")
     private val WEBSITES = Regex("\\b(?:youtube|gmail|google|netflix|reddit|twitter|instagram|facebook|website|web ?page)\\b|\\.(?:com|org|net|sg|io)\\b", RegexOption.IGNORE_CASE)
     private val NOT_A_ROOM = words("and|except|but|all|traffic|flash|head|torch")
 

@@ -31,6 +31,7 @@ does nothing until you set it up, and any plugin can be switched off in the Plug
 | Memory boxes | Always-on "who you are" and "the essentials" — steer every reply (§39) | `memory/memory_manager.py` |
 | Claude on the web | Opens your Jarvis session in your Chrome profile; "add X to yourself" (§40) | `plugins/claude_web.py` |
 | Version & what's new | "MARK LVIII · YOUR NAME EDITION" in the header; "what's new?" | `core/edition.py`, `plugins/about_jarvis.py` |
+| Big screen | Jarvis across a whole monitor: a living core and panels that come and go (§47) | `gui/bigscreen.py`, `core/bigscreen.py` |
 | Holographic HUD | Rings, live spectrum and satellites showing what Jarvis is doing (§34) | `gui/holo.py` |
 | Presence | Quiet when you talk to someone; cards that stay; "I'm back" (§35) | `core/presence.py`, `plugins/conversation.py` |
 | Confirm by voice | Say "confirm" or "cancel" | `core/confirm.py` |
@@ -1172,6 +1173,23 @@ address, the Windows network category, and the firewall rule, and prints the fix
 first one that fails (the usual one: Windows treating Tailscale as a "Public" network).
 
 ---
+
+## 47. The big screen
+
+"Show me the big screen", Ctrl+Shift+B, Ctrl+K → *Big screen*, or the tray menu. It takes the monitor you are not using;
+"put it on the left monitor" moves it and is remembered on this PC. Esc or a double-click closes it.
+
+- **The core** rests in blue, turns green and follows your voice, amber while Jarvis thinks, and bursts outward with his voice.
+- **Panels** (today, home, tasks, research, music) slide in when they are talked about, when Jarvis uses the matching tool, or
+  when something happens: a task finishes, a new song, the AC changes, the next event is 15 minutes away. "Show my tasks on
+  the big screen" keeps one up, a click sends it away.
+- **It stays out of the way.** It never opens by itself, other windows go in front of it, and it closes when its monitor is unplugged.
+- **Power.** Full HD, measured on a 4-core test machine: about a quarter of one core while resting, half of one while
+  Jarvis speaks, under a tenth once nobody has been there for two minutes, next to nothing while covered. The main window draws less meanwhile.
+- **Motion** follows Windows' *Animation effects*.
+
+Files: `gui/bigscreen.py` (window), `gui/bigscreen_core.py`, `gui/bigscreen_panels.py`, `core/bigscreen.py` (which panel and
+its data; it only reads), `plugins/holo_display.py` (the voice tool). The browser page `/holo` is still there for tablets and the TV.
 
 ## Credits and licence
 

@@ -7,11 +7,13 @@ package app.jarvis.assistant
  * or a web page can confirm anything.
  */
 class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
-    class Pending(val title: String, val detail: String, at: Long, val run: () -> PhoneActions.Result) {
+    /** [auto]: a trigger asked for it, not you just now. */
+    class Pending(val title: String, val detail: String, at: Long, val auto: Boolean = false, val run: () -> PhoneActions.Result) {
         /** Since when it has been on screen. */
         @Volatile var at = at
             internal set
         internal var closed = false
+        internal var shown = false
         internal var turn = 0
         internal var followed = false
     }
@@ -25,48 +27,63 @@ class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
      * Only what is on screen can be confirmed. "Text Asha and Ben" makes two questions out of one request: the second waits
      * for the first, and null comes back. Once the user has said something else, a new question takes the place of the one on
      * screen, or of the one with its name that is still to come. The others stay, so none is dropped without a word.
+     *
+     * A trigger's question ([auto]) never takes the place of yours: it waits, and steps back when you ask for something.
      */
-    @Synchronized fun ask(title: String, detail: String, run: () -> PhoneActions.Result): Pending? {
-        val p = Pending(title, detail, clock(), run).also { it.turn = turn }
-        val now = waiting()
-        if (now != null && (next + now).any { it.title == title && it.detail == detail && it.turn == turn }) return null   // the model repeats itself
-        val same = next.indexOfFirst { it.title == title && it.turn != turn }
+    @Synchronized fun ask(title: String, detail: String, auto: Boolean = false, run: () -> PhoneActions.Result): Pending? {
+        val p = Pending(title, detail, clock(), auto, run).also { it.turn = turn }
+        var now = waiting()
+        if (auto) {
+            if ((next + listOfNotNull(now)).any { it.auto && it.title == title && it.detail == detail }) return null
+            if (now != null) { next.addLast(p); return null }
+            return put(p)
+        }
+        if (now?.auto == true) { now.shown = false; next.addFirst(now); pending = null; now = null }
+        if (now != null && (next + now).any { !it.auto && it.title == title && it.detail == detail && it.turn == turn }) return null   // the model repeats itself
+        val same = next.indexOfFirst { !it.auto && it.title == title && it.turn != turn }
         if (same >= 0 && now != null && now.title != title) { next[same] = p; return null }
         if (now != null && now.turn == turn) { next.addLast(p); return null }
-        pending?.closed = true; pending = p
-        return p
+        pending?.closed = true
+        return put(p)
     }
+
+    private fun put(p: Pending): Pending { p.shown = true; pending = p; return p }
 
     @Synchronized fun userSpoke() { turn++ }
 
     /** The question after the one that was just answered, now on screen; its time starts here. */
     @Synchronized fun following(): Pending? {
         if (pending != null) return null
-        return next.removeFirstOrNull()?.also { it.at = clock(); it.turn = turn; it.followed = true; pending = it }
+        val p = next.firstOrNull { !it.auto } ?: next.firstOrNull() ?: return null
+        next.remove(p); p.at = clock(); p.turn = turn; p.followed = true
+        return put(p)
     }
 
     /** Did [p] take another question's place only just now? A second "yes" was meant for that one. */
     fun unread(p: Pending): Boolean = p.followed && clock() - p.at < READ_MS
 
-    /** Nobody is there to answer the rest either. */
-    @Synchronized fun dropRest(): List<Pending> = next.toList().also { next.clear() }
+    /** Nobody is there to answer the rest of that request either. A trigger's questions are still to be shown. */
+    @Synchronized fun dropRest(): List<Pending> = next.filter { !it.auto }.also { next.removeAll(it.toSet()) }
+
+    /** The question your words answer. Never a trigger's: you may be answering something else when it comes up. */
+    fun byWords(): Pending? = waiting()?.takeIf { !it.auto }
 
     @Synchronized fun waiting(): Pending? {
         pending?.let { if (clock() - it.at > TIMEOUT_MS) pending = null }
         return pending
     }
 
-    /** Takes the pending question so it can be answered exactly once; null if [title] isn't the one waiting. */
-    @Synchronized fun take(title: String? = null): Pending? {
+    /** Takes the pending question so it can be answered exactly once; null if [title] (with [detail], when given) isn't the one waiting. */
+    @Synchronized fun take(title: String? = null, detail: String? = null): Pending? {
         val p = waiting() ?: return null
-        if (title != null && p.title != title) return null
+        if ((title != null && p.title != title) || (detail != null && p.detail != detail)) return null
         pending = null; p.closed = true
         return p
     }
 
     /** Nobody answered [p] in time. True only the first time, and never for one that was answered or replaced. */
     @Synchronized fun expire(p: Pending): Boolean {
-        if (p.closed || clock() - p.at <= TIMEOUT_MS) return false
+        if (p.closed || !p.shown || clock() - p.at <= TIMEOUT_MS) return false
         p.closed = true
         if (pending === p) pending = null
         return true
