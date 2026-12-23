@@ -9,9 +9,11 @@ contains "private", so device sync only ever sends it encrypted.
     is_hub()              this computer is the hub
     other()               the record of the hub when it is another computer, else {}
     reachable()           does that hub answer right now? (cached for five minutes)
+    take_over / step_down   the home moves here / away (core/home/move.py). The computer made the hub LAST is it
     background_here(d)    should background agents (price watches, deadline prep, digests) run here?
                           The hub does them. A client does them only while the hub can't be reached,
-                          and then only if it would have without a hub (`d`).
+                          and then only if it would have without a hub (`d`). A box without a screen
+                          (core/box.py) looks after the home only, so the agents stay where they were.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ import time
 
 NAMESPACE = "hub"
 KEY = "private_record"
+SINCE = "hub_since"           # when THIS computer was made the hub; stays on it, like hub_mode
 LINK_KEY = "private_link_key"  # what the other computers prove themselves with (core/home/link.py)
 PORT = 8000                   # dashboard/server.py: answers on http, directly or as the redirect
 PROBE_SECONDS = 300.0
@@ -73,7 +76,22 @@ def link_key() -> str:
         return ""
 
 
-def _describe(url: str = "") -> dict:
+def since() -> float:
+    try:
+        from memory.config_manager import get_plugin_setting
+        return float(get_plugin_setting("conversation", SINCE, 0) or 0)
+    except Exception:
+        return 0.0
+
+
+def is_box() -> bool:
+    """This is the hub without a screen (core/box.py)."""
+    import sys
+    box = sys.modules.get("core.box")
+    return bool(box is not None and box.running)
+
+
+def describe(url: str = "") -> dict:
     from core import tailnet
     s = tailnet.status()
     try:
@@ -89,21 +107,97 @@ def _describe(url: str = "") -> dict:
     except OSError:
         pass
     ip = s["ip"] if s.get("running") else ""
-    return {"machine": machine(), "name": name, "ip": ip, "lan": lan,
+    return {"machine": machine(), "name": name, "ip": ip, "lan": lan, "since": since(), "box": is_box(),
             "url": url or (f"http://{ip or lan}:{PORT}" if ip or lan else "")}
 
 
 def publish(url: str = "") -> dict:
     """This computer is the hub: tell the others where it is. Writes only when something changed."""
     from memory.config_manager import save_plugin_config
-    new, old = _describe(url), record()
+    new, old = describe(url), record()
     if old.get("machine") == new["machine"] and old.get("ip") and not new["ip"]:
-        new = old                  # Tailscale is reconnecting; the last address is still right
+        new = {**old, "since": new["since"], "box": new["box"]}      # Tailscale is reconnecting; the last address is still right
     if new != old:
         save_plugin_config(NAMESPACE, {KEY: new})
     if not link_key():
         save_plugin_config(NAMESPACE, {LINK_KEY: secrets.token_urlsafe(32)})
     return new
+
+
+def step_down(new: dict) -> None:
+    """Another computer is the hub from now on."""
+    from memory.config_manager import save_plugin_config
+    save_plugin_config(NAMESPACE, {KEY: new})
+    save_plugin_config("conversation", {"hub_mode": False})
+
+
+def settle() -> None:
+    """Two computers may both think they are the hub: one was off when the other took over, or its record
+    crossed the new one on the way through device sync. The one that was made the hub last is it."""
+    r = other()
+    if not flag() or not r.get("since"):
+        return
+    if float(r["since"]) >= since():
+        print(f"[Hub] '{r.get('name')}' was made the hub after this computer; stopping here.")
+        step_down(r)
+    else:
+        publish()
+
+
+# ── reminders set on the other computers ─────────────────────────────────────
+# The hub passes them on to the phone (core/phone_brain.py), so they also ring when the PC they were set on is off.
+
+_reminders: dict[str, list] | None = None
+
+
+def _reminders_path():
+    from memory.memory_manager import get_base_dir
+    return get_base_dir() / "memory" / "pc_reminders.json"
+
+
+def reminders() -> dict[str, list]:
+    global _reminders
+    if _reminders is None:
+        import json
+        try:
+            d = json.loads(_reminders_path().read_text(encoding="utf-8"))
+            _reminders = d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            _reminders = {}
+    return dict(_reminders)
+
+
+def keep_reminders(pc: str, items) -> None:
+    global _reminders
+    import json
+    clean = [{"what": str(i["what"])[:300], "at": int(i["at"])} for i in (items if isinstance(items, list) else [])[:50]
+             if isinstance(i, dict) and i.get("what") and isinstance(i.get("at"), (int, float))]
+    d = reminders()
+    if d.get(pc, []) == clean:
+        return
+    _reminders = {**d, str(pc)[:60]: clean}
+    p = _reminders_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(_reminders), encoding="utf-8")
+    tmp.replace(p)
+
+
+_sent_reminders = None
+
+
+def _as_client() -> None:
+    """On the other computers, while the hub answers: what was saved here belongs there."""
+    global _sent_reminders
+    from core import phone_brain
+    from core.home import link
+    if not link.client():
+        return
+    link.hand_over()
+    mine = phone_brain.own_reminders()
+    if mine != _sent_reminders:
+        link.ask("reminders", timeout=8, items=mine)
+        _sent_reminders = mine
 
 
 def retire() -> None:
@@ -144,7 +238,7 @@ def mark_down() -> None:
 def background_here(default: bool) -> bool:
     if is_hub():
         return True
-    if other() and reachable():
+    if other() and not other().get("box") and reachable():
         return False
     return default
 
@@ -159,10 +253,13 @@ def _loop(url_fn) -> None:
             print(f"[Hub] looking back: {e}")
     while True:
         try:
+            settle()
             if is_hub():
                 publish(url_fn() if url_fn else "")
             elif other():
-                hub_care.hub_answered(reachable(refresh=True), str(other().get("name") or ""))
+                hub_care.hub_answered(reachable(refresh=True), str(other().get("name") or ""),
+                                      box=bool(other().get("box")))
+                _as_client()
         except Exception as e:
             print(f"[Hub] {e}")
         time.sleep(PROBE_SECONDS)
@@ -179,7 +276,7 @@ def start(url_fn=None) -> None:
 def set_hub(on: bool) -> None:
     """Hub mode on or off for this computer, and tell the others."""
     from memory.config_manager import get_plugin_setting, save_plugin_config
-    save_plugin_config("conversation", {"hub_mode": on})
+    save_plugin_config("conversation", {"hub_mode": on, **({SINCE: time.time()} if on else {})})
     if not on:
         retire()
         return

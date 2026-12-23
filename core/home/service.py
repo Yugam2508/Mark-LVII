@@ -320,7 +320,22 @@ def _waits_for_phone(r: dict) -> bool:
         s.get("tool") in ("aircon", "ac_comfort", "ir_remote", "phone_control") for s in r.get("steps") or [])
 
 
+tick_lock = threading.RLock()           # held while the home moves to another computer (core/home/move.py)
+
+
+def start_again() -> None:
+    """The routines were just replaced: work out what is due from the last look, as after a start."""
+    global _looked
+    _next.clear()
+    _looked = False
+
+
 def tick(now: float | None = None) -> None:
+    with tick_lock:
+        _tick(now)
+
+
+def _tick(now: float | None = None) -> None:
     now = time.time() if now is None else now
     for ev in _presence.tick():
         _fire_presence(ev)

@@ -82,6 +82,21 @@ def seen(name: str, now: float) -> float | None:
         return max(float(last), now - LOOK_BACK_HOURS * 3600) if last else None
 
 
+def last_looks() -> dict:
+    """Every `seen`, exactly: another computer goes on from there (core/home/move.py)."""
+    with _lock:
+        return {**(_load().get("seen") or {}), **_written}
+
+
+def looked_until(looks: dict) -> None:
+    with _lock:
+        d = _load()
+        for name, at in looks.items():
+            if isinstance(at, (int, float)):
+                d.setdefault("seen", {})[str(name)] = _written[str(name)] = float(at)
+        _save(d)
+
+
 # ── notes ────────────────────────────────────────────────────────────────────
 
 def notes(now: float | None = None) -> list[dict]:
@@ -246,7 +261,7 @@ def nobody_there() -> bool:
 
 # ── from the other computers ─────────────────────────────────────────────────
 
-def hub_answered(ok: bool, name: str = "", now: float | None = None) -> None:
+def hub_answered(ok: bool, name: str = "", now: float | None = None, box: bool = False) -> None:
     """core/hub_role.py, after each look at the hub from another computer."""
     now = time.time() if now is None else now
     if ok:
@@ -269,8 +284,8 @@ def hub_answered(ok: bool, name: str = "", now: float | None = None) -> None:
     except Exception:
         return
     _gone["told"] = True
-    text = (f"{name or 'The hub'} hasn't answered since {_clock(_gone['since'], now)}. It may be off, or waiting "
-            "for someone to sign in to Windows.")
+    text = f"{name or 'The hub'} hasn't answered since {_clock(_gone['since'], now)}. It may be off" + (
+        "." if box else ", or waiting for someone to sign in to Windows.")
     note("hub-gone", text, tell=False)
     try:
         from core import addons

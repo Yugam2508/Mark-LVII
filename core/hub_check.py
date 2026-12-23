@@ -70,9 +70,25 @@ def watchdog_state(now: float | None = None) -> tuple[bool | None, str]:
     return True, "restarts Jarvis if it stops"
 
 
+def _box_problems() -> list[tuple[str, str]]:
+    """What only a hub without a screen has (core/box.py)."""
+    out = []
+    unit = _run(["systemctl", "is-enabled", "jarvis-hub"])
+    if unit is None or unit.strip() != "enabled":
+        out.append(("Jarvis doesn't start by itself after a power cut", "run hub-setup.sh once more"))
+    if (_run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"]) or "yes").strip() == "no":
+        out.append(("the clock isn't set from the internet yet, so routines may run at the wrong time",
+                    "check the network cable"))
+    throttled = _run(["vcgencmd", "get_throttled"])            # Raspberry Pi only
+    bits = int(throttled.strip().rpartition("=")[2] or "0", 16) if throttled else 0
+    if bits & 0x10001:
+        out.append(("the Raspberry Pi doesn't get enough power", "use its official power supply"))
+    return out
+
+
 def problems() -> list[tuple[str, str]]:
-    from core import keepawake, tailnet
-    out: list[tuple[str, str]] = []
+    from core import hub_role, keepawake, tailnet
+    out: list[tuple[str, str]] = _box_problems() if hub_role.is_box() else []
     if not keepawake.on_mains():
         out.append(("it is on battery, so it can still sleep", "plug it in"))
     if starts_at_login() is False:
@@ -90,7 +106,7 @@ def problems() -> list[tuple[str, str]]:
         free = shutil.disk_usage(Path(__file__).resolve().parent).free / 1e9
         if free < 3:
             out.append((f"only {free:.1f} GB of disk space is left, and Jarvis can't save without it",
-                        "empty the Recycle Bin or uninstall something"))
+                        "empty the Recycle Bin or uninstall something" if sys.platform == "win32" else "free some space"))
     except OSError:
         pass
     s = tailnet.status(refresh=True)
