@@ -1845,8 +1845,7 @@ class JarvisLive:
             self._note_user(text)
         await session.send_client_content(
             turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
-        if not auto:
-            self._app_turn_at = 0.0
+        self._app_turn_at = time.monotonic() if auto else 0.0        # not a habit of the user's (_user_asked)
 
     async def _between_turns(self, longest: float = 600.0) -> bool:
         """Wait until the user's own request is finished: a trigger's words in the middle of it would cut the
@@ -4700,7 +4699,6 @@ class JarvisLive:
     # ── dashboard command relay ─────────────────────────────────────────────
 
     async def _process_dashboard_commands(self) -> None:
-        from dashboard.server import Automatic
         while True:
             try:
                 text = await asyncio.wait_for(
@@ -4720,7 +4718,7 @@ class JarvisLive:
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
-                    auto = isinstance(text, Automatic)
+                    auto = isinstance(text, patterns.ByItself)
                     if not auto:
                         self._last_user_speech = time.monotonic()
                     self.ui.write_log(f"[{'Phone trigger' if auto else 'Web'}]: {text}")

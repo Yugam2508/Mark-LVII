@@ -62,6 +62,12 @@ def main() -> int:
         check("a linked phone is told once", first["ack"] == 0 and pb.news(mark) == (mark, None))
         mm.update_memory({"notes": {"wifi": "upstairs"}})
         check("and again when something changes", pb.news(mark)[1]["memory"]["notes"]["wifi"]["value"] == "upstairs")
+        box = {}
+        with mock.patch("memory.config_manager.get_plugin_config", lambda ns: dict(box.get(ns, {}))), \
+                mock.patch("memory.config_manager.save_plugin_config", lambda ns, v: box.setdefault(ns, {}).update(v)):
+            told = {"0123456789ab@1140": "offered"}
+            r4 = pb.exchange({"noticed": {**told, "AC on at 23:00": "offered"}})
+            check("what the phone offered isn't offered here", r4["noticed"] == told and pb.exchange({"noticed": 5})["noticed"] == told)
         check("no key in the answer", "gemini_api_key" not in json.dumps(r))
     return 1 if _failed else 0
 

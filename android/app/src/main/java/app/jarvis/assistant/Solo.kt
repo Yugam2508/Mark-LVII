@@ -100,7 +100,7 @@ object Solo {
     }
 
     private val own = ThreadLocal<Guard?>()
-    private fun <T> alone(work: () -> T): T { own.set(Guard()); try { return work() } finally { own.remove() } }
+    private fun <T> alone(work: () -> T): T { own.set(Guard(mine = false)); try { return work() } finally { own.remove() } }
 
     /** Is a trigger's command being carried out on this thread? */
     val automatic: Boolean get() = own.get() != null
@@ -109,7 +109,7 @@ object Solo {
     private fun byRule(c: Context, text: String): String? {
         val hit = CommandRules.onPhone(text) ?: return null
         if (hit.tool.isEmpty()) return hit.say
-        val r = PhoneTools.run(c, hit.tool, hit.args)
+        val r = Noticed.run(c, hit.tool, hit.args)
         return when (r.optString("status")) {
             "failed" -> if (online(c)) null else r.optString("text")            // nobody else to ask: say why
             "done" -> hit.say.ifEmpty { r.optString("text") }
@@ -120,6 +120,8 @@ object Solo {
     // ── confirmations ────────────────────────────────────────────────────────
 
     private val yours = Guard { approvals.userSpoke() }
+    /** How often the user has said something, also when asked from a trigger's thread. */
+    val turn: Int get() = yours.turn
     val guard: Guard get() = own.get() ?: yours
     private val clock by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
@@ -182,10 +184,21 @@ object Solo {
      * After something like that has been read, actions that go beyond looking need your OK, unless you have just spoken
      * again. Operating an app step by step is approved once per request; risky buttons always ask.
      */
-    class Guard(private val onSpoke: () -> Unit = {}) {
+    class Guard(private val mine: Boolean = true, private val onSpoke: () -> Unit = {}) {
         private var tainted = false
         private var handsOk = false
-        @Synchronized fun userSpoke() { tainted = false; handsOk = false; onSpoke() }
+        /** Goes up each time the user says something. */
+        @Volatile var turn = 0
+            private set
+        /** What runs now is the user's own request, and not a trigger's ([mine] false) or something the app told Jarvis. */
+        @Volatile var yours = mine
+            private set
+        @Synchronized fun userSpoke() { tainted = false; handsOk = false; yours = mine; turn++; onSpoke() }
+        @Synchronized fun appSpoke() { yours = false }
+        /** Something from outside was read since the user last spoke. */
+        @Synchronized fun outside(): Boolean = tainted
+        /** The user has said something after their turn [then], and nothing from outside was read since. */
+        @Synchronized fun spokenSince(then: Int): Boolean = yours && !tainted && turn > then
         @Synchronized fun read() { tainted = true }
         @Synchronized fun allowHands() { handsOk = true }
         /** Must [tool] be confirmed now? */
@@ -207,7 +220,7 @@ object Solo {
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
         if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
-        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() }, if (spoken) recent() else "", spoken)
+        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() } + Noticed.forPrompt(c), if (spoken) recent() else "", spoken)
     }
 
     private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +

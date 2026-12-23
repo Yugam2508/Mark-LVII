@@ -246,6 +246,10 @@ Tested with weeks of made-up requests and the real routine store. Never with a r
       offers once to do it for you, with a card of exactly what it would do. "Yes, but at half past ten" makes the routine for 22:30.
 - [ ] "What have you noticed about me?" lists each one with the reason. "Forget the one about the AC" removes it for good.
 - [ ] The next morning the routine opens the apps by itself. "Delete the weekday apps routine" ends it.
+- [ ] The phone by itself (PC off): after about a week of asking it for the same thing around the same time, a quiet notification "Shall I do
+      this for you?" lists exactly what it would do. "Yes, do it" puts it with the automations in PROTOCOLS, and the next day it happens at its time.
+- [ ] On the phone: "What have you noticed about me?" and "stop noticing". The switch in PROTOCOLS shows off, and the PC still has its own.
+- [ ] After saying yes or no on one device, and after they have been linked, the other one doesn't offer the same thing.
 
 ## Coding work through Claude Code
 

@@ -4,6 +4,7 @@
 """
 import asyncio
 import datetime as dt
+import json
 import pathlib
 import random
 import sys
@@ -15,6 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from core import addons, confirm, injection_guard as ig, patterns as P  # noqa: E402
 from core.home import link, service, store  # noqa: E402
+from memory import config_manager  # noqa: E402
 from plugins import home_routines, noticed_patterns as N  # noqa: E402
 
 TMP = pathlib.Path(tempfile.mkdtemp())
@@ -24,6 +26,9 @@ ON = [True]
 P.enabled = lambda: ON[0]
 P.switch, _switch = (lambda on: ON.__setitem__(0, on) or (on or P.forget_all())), P.switch
 link.client = lambda: False
+CONFIG = {}                                      # stands in for the settings file
+config_manager.get_plugin_config = lambda ns: dict(CONFIG.get(ns, {}))
+config_manager.save_plugin_config = lambda ns, values: CONFIG.setdefault(ns, {}).update(values)
 MON = dt.date(2026, 11, 2)                       # a Monday
 AC = ("aircon", {"action": "send", "command": "on"})
 
@@ -36,6 +41,7 @@ def fresh():
     for f in (P.PATH, store.PATH):
         f.unlink(missing_ok=True)
     ON[0] = True
+    CONFIG.clear()
     N._offer.clear()
     ig.reset()
 
@@ -299,6 +305,67 @@ def test_only_the_users_own_requests_count():
     with mock.patch.object(main.patterns, "asked", lambda *a: got.append(a)):
         asyncio.run(go())
     assert got == [("open_app", {"app_name": "Slack"}, "status=started action=open_app")], got
+
+
+def test_the_cases_shared_with_the_phone():
+    data = json.loads((pathlib.Path(P.__file__).parent / "patterns_cases.json").read_text(encoding="utf-8"))
+    assert len(data["cases"]) > 20
+    for c in data["cases"]:
+        fresh()
+        P._save({"asks": [{"at": a, "step": {"text": t, "tool": "x", "args": {}}} for a, t in c["asks"]], "settled": [], "last_offer": 0})
+        P.share(c["settled"])
+        got = [{"what": [s["text"] for s in g.steps], "at": g.at, "days": g.days, "why": g.why(), "offered": g.status == "offered"}
+               for g in P.groups(dt.datetime.fromisoformat(c["now"]))]
+        assert got == c["groups"], (c["name"], got)
+    assert all(P._mark(P._key(t)) == m for t, m in data["marks"].items())
+
+
+def test_only_what_was_settled_is_shared():
+    fresh()
+    for d in range(9):
+        ask(AC, d, "23:00")
+    P.told(P.groups(at(9, "12:00"))[0])
+    assert list(P.shared().values()) == ["offered"]
+    assert "ac on" not in json.dumps(CONFIG).lower()
+    first = P.shared()
+    # The other PC has noticed the same and only gets that.
+    fresh()
+    for d in range(9):
+        ask(AC, d, "23:10")
+    assert P.next_offer(at(9, "12:00")) is not None
+    assert P.share(first) and not P.share(first)
+    assert P.next_offer(at(9, "12:00")) is None and seen(at(9, "12:00"))[0][3] == "offered"
+    # A no from elsewhere hides it and stops the noting; a later "offered" doesn't undo it.
+    key = next(iter(first))
+    P.share({key: "forgotten"}), P.share({key: "offered"})
+    assert P.shared() == {key: "forgotten"} and not seen(at(9, "12:00")) and not ask(AC, 9, "23:00") and ask(AC, 10, "07:00")
+    assert not P.share({"AC on": "offered", "0123456789ab@7": 3}) and not P.share("x") and not P.share(None)
+
+
+def test_an_automation_of_the_phone_is_not_a_habit():
+    from unittest import mock
+    sys.modules.setdefault("sounddevice", mock.MagicMock())
+    import main
+    j = main.JarvisLive.__new__(main.JarvisLive)
+    j._last_user_speech = j._app_turn_at = 0.0
+    j._dashboard, j.ui, j.session = NS(_command_queue=asyncio.Queue()), mock.MagicMock(), mock.AsyncMock()
+    j._wake_enabled, j._awake, j._session_log, j._tasks = False, True, [], set()
+    j._note_user = lambda t: None
+    j._keep_task = j._tasks.add
+    j._trigger_turn, j._turn_open, j._offline_plan = asyncio.Lock(), True, None
+    j._between_turns = mock.AsyncMock(return_value=True)      # the user's turn is over (core/_phone_trigger_tests.py)
+    mine = []
+
+    async def go():
+        loop = asyncio.create_task(j._process_dashboard_commands())
+        for t in ("what is a photon", P.ByItself("what is a photon"), "what is a photon"):
+            await j._dashboard._command_queue.put(t)
+            await asyncio.sleep(0.05)
+            mine.append(j._user_asked())
+        loop.cancel()
+    with mock.patch("core.transcript.append", lambda *a: None):
+        asyncio.run(go())
+    assert mine == [True, False, True], mine
 
 
 if __name__ == "__main__":

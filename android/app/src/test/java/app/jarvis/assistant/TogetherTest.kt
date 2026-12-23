@@ -203,11 +203,11 @@ class TogetherTest {
             override fun cancel() { }
         }
         Hub.leaveForPc(c, "print the ticket", Hub.By.TRIGGER)
-        assertEquals("trigger", Prefs(c).pcQueue.optJSONObject(0)?.optString("by"))
+        assertEquals(true, Prefs(c).pcQueue.optJSONObject(0)?.optBoolean("auto"))
         set(Hub, "socket", pc); set(Hub, "connected", true)
         try {
             goesOff("Text Mum"); Hub.send("Text Asha")
-            assertEquals(listOf("Text Mum" to "trigger", "Text Asha" to ""), sent.filter { it.optString("type") == "command" }.map { it.optString("text") to it.optString("by") })
+            assertEquals(listOf("Text Mum" to true, "Text Asha" to false), sent.filter { it.optString("type") == "command" }.map { it.optString("text") to it.optBoolean("auto") })
             Hub.confirm(Protocol.Event.Card("Send a message", "To Asha", "confirm"), true)
             assertEquals("To Asha", sent.last { it.optString("type") == "confirm_answer" }.optString("detail"))
         } finally { set(Hub, "socket", null); set(Hub, "connected", false); Prefs(c).pcQueue = JSONArray() }

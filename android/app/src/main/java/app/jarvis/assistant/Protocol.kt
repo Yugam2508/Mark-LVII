@@ -67,9 +67,8 @@ object Protocol {
     fun pairBody(key: String, deviceName: String): String =
         JSONObject().put("pin", key.trim().uppercase()).put("name", deviceName).toString()
 
-    /** [trigger]: it went off by itself, so the PC doesn't take it for your words (core/confirm.py). */
-    fun commandBody(text: String, trigger: Boolean = false): String =
-        JSONObject().put("type", "command").put("text", text).apply { if (trigger) put("by", "trigger") }.toString()
+    /** [auto]: an automation on this phone sends it, so the PC doesn't take it for your words or a habit of yours. */
+    fun commandBody(text: String, auto: Boolean = false): String = JSONObject().put("type", "command").put("text", text).apply { if (auto) put("auto", true) }.toString()
 
     /** Tells the PC this phone is here and what it can do. */
     fun helloBody(name: String, abilities: List<String>): String =

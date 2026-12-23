@@ -812,10 +812,6 @@ class _Throttle:
             self._fails.pop(who, None)
 
 
-class Automatic(str):
-    """A command a trigger on the phone sent by itself: nobody typed or said it just now."""
-
-
 class DashboardServer:
 
     def __init__(self):
@@ -1823,7 +1819,10 @@ class DashboardServer:
                         enc = data.get("enc", "")
                         t   = self._decrypt(tok, enc) if enc else (data.get("text") or "").strip()
                         if t:
-                            await self._command_queue.put(Automatic(t) if data.get("by") == "trigger" else t)
+                            if data.get("auto"):
+                                from core.patterns import ByItself
+                                t = ByItself(t)
+                            await self._command_queue.put(t)
                             if self._wake_callback:
                                 self._wake_callback()
             except WebSocketDisconnect:

@@ -19,7 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core._session_tests import Session, drive  # noqa: E402  (first: it stands in for the sound library)
 from core import confirm, injection_guard as ig, outcome, quick_commands  # noqa: E402
-from dashboard.server import Automatic, DashboardServer  # noqa: E402
+from core.patterns import ByItself  # noqa: E402
+from dashboard.server import DashboardServer  # noqa: E402
 
 done: list = []
 shown: list = []
@@ -189,7 +190,7 @@ def test_the_phone_link_tells_them_apart():
     link = next(r.endpoint for r in d._build_app().routes if getattr(r, "path", "") == "/ws")
 
     async def go():
-        await link(Socket({"type": "command", "text": "lights on"}, {"type": "command", "text": "text Mum", "by": "trigger"}), "tok")
+        await link(Socket({"type": "command", "text": "lights on"}, {"type": "command", "text": "text Mum", "auto": True}), "tok")
         fresh()
         ask("Send a message", "To Asha")
         await link(Socket({"type": "hello", "name": "phone"},
@@ -201,7 +202,7 @@ def test_the_phone_link_tells_them_apart():
     from starlette.websockets import WebSocketDisconnect
     before, after, got = asyncio.run(go())
     assert before == "Send a message" and not after and until(lambda: done == ["Send a message"])
-    assert [type(t) for t in got] == [str, Automatic] and got == ["lights on", "text Mum"], got
+    assert [type(t) for t in got] == [str, ByItself] and got == ["lights on", "text Mum"], got
 
 
 # ── the whole assistant ───────────────────────────────────────────────────────
@@ -290,7 +291,7 @@ def test_the_queue_keeps_them_apart():
         async def answer(text, auto=False):
             got.append((str(text), auto, time.monotonic() - j._last_user_speech > 30))
         j._answer_text = answer
-        await j._dashboard._command_queue.put(Automatic("text Mum"))
+        await j._dashboard._command_queue.put(ByItself("text Mum"))
         t = asyncio.create_task(j._process_dashboard_commands())
         await asyncio.sleep(0.3)
         await j._dashboard._command_queue.put("text Asha")
