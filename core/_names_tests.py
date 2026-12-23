@@ -54,8 +54,8 @@ def test_taught_once():
     names.learn("Anne Marie", "an ma-ree")
     check("names that look alike stay apart", len(names.words()) == 4, names.words())
     check("a small word is no name", names.learn("me", "mee") is None and names.learn("", "x") is None)
-    check("the backup voices say it", "shiv-awn" in engine_pipeline._normalise_for_voice("Siobhan is here, and the time is right."),
-          engine_pipeline._normalise_for_voice("Siobhan is here, and the time is right."))
+    check("the backup voices say it", "shiv-awn" in engine_pipeline._normalise_for_voice("Siobhan is here for you and the time is right."),
+          engine_pipeline._normalise_for_voice("Siobhan is here for you and the time is right."))
     check("the recognisers know it", "Siobhan" in stt_quality.user_vocabulary() and "Siobhan" in names.vocabulary())
     check("the live voice is told", 'Siobhan: say "shiv-awn"' in names.prompt_block(), names.prompt_block())
     check("it isn't told twice", "shiv-awn" not in mm.format_memory_for_prompt(mm.load_memory()))

@@ -223,9 +223,13 @@ def test_bad_key_asks_for_a_key():
 
 
 def test_invalid_argument_is_not_a_bad_key():
-    j, _, ok = drive([api_error(1007, "Request contains an invalid argument."), Session()],
-                     lambda j, o: len(o) >= 2)
+    refused = api_error(1007, "Request contains an invalid argument.")
+    try:
+        j, opened, ok = drive([refused, refused, Session()], lambda j, o: len(o) >= 3 and j.session)
+    finally:
+        without, gemini._vocabulary_refused = gemini._vocabulary_refused, False
     assert ok and not j._seen_ui.prompt_reconfig.called
+    assert without and opened[0][0] == opened[1][0], "first the same model without the list of names"
 
 
 def test_retired_models_are_stepped_over():
