@@ -128,6 +128,12 @@ object Gemini {
             "\n\nAnswer from a web search in at most five short sentences, with exact names, numbers, dates and times. Say so if the results don't settle it."))),
         "tools" to JSONArray().put(obj("google_search" to JSONObject()))).toString()
 
+    /** A piece of sound (base64) to be written down. */
+    fun hearBody(sound: String, mime: String): String = obj("contents" to JSONArray().put(obj("role" to "user", "parts" to JSONArray()
+        .put(obj("inlineData" to obj("mimeType" to mime, "data" to sound))).put(obj("text" to LectureRules.HEARD))))).toString()
+
+    fun plainBody(text: String): String = obj("contents" to JSONArray().put(obj("role" to "user", "parts" to part(text)))).toString()
+
     /** A question about a picture (JPEG, base64). */
     fun lookBody(question: String, jpeg: String): String = obj(
         "contents" to JSONArray().put(obj("role" to "user", "parts" to JSONArray()

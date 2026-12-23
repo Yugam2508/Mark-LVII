@@ -31,7 +31,7 @@ object PhoneActions {
         "notifications", "reply_notification", "dismiss_notification", "recent_calls",
         "send_to_phone", "location", "dnd", "texts", "alarm", "screenshot", "lock", "answer_call", "decline_call",
         "screen_read", "tap", "scroll", "type_text", "nav", "ringer", "cab_fare", "ir_info", "ir_send",
-        "notification_digest", "triggers", "trigger_add", "trigger_remove") + PhoneVitals.abilities + LinkActions.abilities + PlaceActions.abilities + SelfCheck.ABILITY + PickUp.ABILITY
+        "notification_digest", "triggers", "trigger_add", "trigger_remove") + PhoneVitals.abilities + LinkActions.abilities + PlaceActions.abilities + SelfCheck.ABILITY + Lecture.ABILITY + PickUp.ABILITY
 
     class Result(val ok: Boolean, val text: String, val data: JSONObject? = null)
 
@@ -94,6 +94,7 @@ object PhoneActions {
             "trigger_remove" -> TriggerEngine.pcRemove(context, args.optString("id"))
             SelfCheck.ABILITY -> SelfCheck.forPc(context, args)
             PickUp.ABILITY -> PickUp.run(context, args)
+            Lecture.ABILITY -> Lecture.run(context, args)
             in LinkActions.abilities -> LinkActions.run(context, action, args)
             in PlaceActions.abilities -> PlaceActions.run(context, action, args)
             "ir_send" -> IrBlaster.send(context, args.optString("code"), args.optInt("repeat", 1)).also {

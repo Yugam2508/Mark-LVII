@@ -28,6 +28,8 @@ object Quick {
     const val KEY_ASK = "ask"
     const val EXTRA_UNLOCKS = "unlocks"
     const val EXTRA_WATCH = "watch"
+    /** The label of what an automation runs: that isn't a request of yours. */
+    const val TRIGGER = "trigger"
 
     /** Runs [action]; returns a short line saying what happened (for a toast or a tile's subtitle). */
     fun run(context: Context, action: String, label: String = ""): String {
@@ -61,7 +63,9 @@ object Quick {
                 HudWidget.refresh(c)
                 send(c, if (on) "Turn the AC on" else "Turn the AC off")
             }
-            else -> if (action.startsWith(Routines.RUN)) Routines.fromButton(c, action.removePrefix(Routines.RUN)) else if (action.startsWith("local:")) "Unknown action" else send(c, action, label)
+            else -> if (action.startsWith(Routines.RUN)) Routines.fromButton(c, action.removePrefix(Routines.RUN))
+                else if (action.startsWith(Noticed.YES) || action == Noticed.NO) Noticed.button(c, action)
+                else if (action.startsWith("local:")) "Unknown action" else send(c, action, label)
         }
     }
 
@@ -72,7 +76,7 @@ object Quick {
 
     private fun send(c: Context, command: String, label: String = ""): String {
         if (!Prefs(c).usable) return "Open Jarvis and set it up first"
-        val by = when (label) { "trigger" -> Hub.By.TRIGGER; "ask" -> Hub.By.WORDS; else -> Hub.By.BUTTON }
+        val by = when (label) { TRIGGER -> Hub.By.TRIGGER; "ask" -> Hub.By.WORDS; else -> Hub.By.BUTTON }
         if (Solo.active(c)) { Hub.command(c, command, by); return "On it" }
         return if (Hub.command(c, command, by)) "Sent to Jarvis" else "Queued · sends when the PC is reachable"
     }

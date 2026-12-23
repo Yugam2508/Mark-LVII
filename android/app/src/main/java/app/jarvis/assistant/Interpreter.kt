@@ -156,6 +156,7 @@ object Interpreter {
         if (!Prefs(app).hasKey) return PhoneActions.Result(false, "Interpreting needs a Gemini key on this phone. Add it in PROTOCOLS, under Phone brain.")
         if (!Solo.online(app)) return PhoneActions.Result(false, "Interpreting needs the internet, and this phone is offline")
         if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return PhoneActions.Result(false, "Allow the microphone for Jarvis first: app menu, PROTOCOLS")
+        if (Lecture.active) return PhoneActions.Result(false, "The phone is recording a ${Lecture.what}. Stop that first")
         if (active) InterpreterVoice.close()                        // other languages: a new conversation
         synchronized(this) { lines.clear(); live = Line("", ""); a = x; b = y; active = true }
         prefs(app).edit().putString("recent", (listOf(y) + recent(app).filter { it != y }).take(6).joinToString(",")).apply()

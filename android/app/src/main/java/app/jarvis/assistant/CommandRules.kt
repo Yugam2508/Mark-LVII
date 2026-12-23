@@ -166,6 +166,9 @@ object CommandRules {
     private const val ON = "(?<on>on|off)"
     private const val PUT = "(?:turn|switch|put)"
     private const val LIGHT = "(?:the |my )?(?<where>(?:[\\w']+ ){0,3}?)(?<thing>lights?|lamps?)"
+    /** Goodnight and nothing else (core/closing.py). */
+    private const val GOODNIGHT = "(?:good ?night|night[ -]night|nighty[ -]night)(?: then| everyone)?(?:,? jarvis)?" +
+        "(?:[,.!]? (?:i'?m|i am) (?:going|off) to (?:bed|sleep)|[,.!]? sleep well|[,.!]? see you (?:tomorrow|in the morning))?"
     private const val MUSIC = "(?:the |this |my )?(?:music|song|track|video|playback)"
 
     private val RULES: List<Rule> by lazy { listOf(
@@ -197,6 +200,7 @@ object CommandRules {
         Rule("remind me (?:to|that|about) (?<msg>.+?)(?: (?<day>today|tomorrow))? at $AT", atReminder),
         Rule("(?:add|put) (?<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?") { m, _ ->
             m["i"]!!.trim().let { if (WEBSITES.containsMatchIn(it)) null else Quick("shopping_list", mapOf("action" to "add", "items" to it), "Added $it.") } },
+        Rule(GOODNIGHT) { _, _ -> Quick("home_routines", mapOf("action" to "run", "name" to "goodnight")) },
         Rule("(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)") { _, _ -> Quick("self_check", mapOf("action" to "start"), "Checking myself. You'll hear a short sound.") },
         Rule("(?:open|send|put|show) (?:this|the) (?<what>(?:web ?)?page|website|tab|article|document|doc) (?:to|on|onto) my phone") { m, _ ->
             Quick("pick_up", mapOf("action" to "to_phone", "what" to if (m["what"]!!.lowercase().startsWith("doc")) "document" else "page")) },
@@ -304,9 +308,11 @@ object CommandRules {
         if (PC.containsMatchIn(text)) return null
         InterpreterRules.asks(t)?.let { (a, b) -> return Hit("interpreter", args("action" to "start", "language_a" to a, "language_b" to b), "Interpreting between $a and $b.") }
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
+        NoticedBook.rule(t)?.let { return Hit("noticed", args("action" to it)) }
         Missed.rule(t, asWritten, WHO)?.let { return it }
         Places.rule(asWritten)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
+        LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null
         return when (q.tool) {
@@ -315,6 +321,7 @@ object CommandRules {
             "aircon" -> if (q.args["action"] != "send") null else Hit("remote", args("device" to "ac", "button" to (q.args["command"] ?: "temp_${q.args["temperature"]}")))
             "open_app" -> Hit("open_app", args("name" to q.args["app_name"]!!), q.say)
             "reminder" -> remind(q, now)
+            "home_routines" -> Hit("home_routine", args("name" to q.args["name"]!!))
             "self_check" -> Hit("check_yourself", say = q.say)
             "shopping_list" -> Hit("shopping", args("action" to "add", "items" to q.args["items"]!!), q.say)
             "computer_settings" -> when (q.args["action"]) {

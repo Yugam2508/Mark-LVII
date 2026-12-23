@@ -673,6 +673,84 @@
    "args": {}
   },
   {
+   "text": "Goodnight",
+   "tool": "home_routines",
+   "args": {
+    "action": "run",
+    "name": "goodnight"
+   }
+  },
+  {
+   "text": "good night, Jarvis.",
+   "tool": "home_routines",
+   "args": {
+    "action": "run",
+    "name": "goodnight"
+   }
+  },
+  {
+   "text": "Jarvis, goodnight",
+   "tool": "home_routines",
+   "args": {
+    "action": "run",
+    "name": "goodnight"
+   }
+  },
+  {
+   "text": "Night night",
+   "tool": "home_routines",
+   "args": {
+    "action": "run",
+    "name": "goodnight"
+   }
+  },
+  {
+   "text": "Goodnight Jarvis, see you tomorrow",
+   "tool": "home_routines",
+   "args": {
+    "action": "run",
+    "name": "goodnight"
+   }
+  },
+  {
+   "text": "Good night, I'm going to bed",
+   "tool": "home_routines",
+   "args": {
+    "action": "run",
+    "name": "goodnight"
+   }
+  },
+  {
+   "text": "what does goodnight do?",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "text mum saying goodnight",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "did I have a good night",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "goodnight moon",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "good night, and shut down the PC",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "shut down",
+   "tool": null,
+   "args": {}
+  },
+  {
    "text": "Jarvis, send this page to my phone",
    "tool": "pick_up",
    "args": {

@@ -153,6 +153,11 @@ What to know:
 - **Home routines** go on without a PC: at their times this phone does the AC, remote, do not disturb, ringer, alarm and volume steps, and
   lists what needs the PC in a notification. "Goodnight" works by voice too. It never repeats what a PC did, or puts the AC on late.
   The switch and the list are in PROTOCOLS → *Home routines* (`Routines.kt`, `RoutineBook.kt`).
+- **Lecture and meeting notes**: "take notes of this lecture", then STOP or "stop taking notes". Meanwhile the microphone is the recording's alone
+  (`Lecture.active`), and the link's notification is a red recording sign with STOP. The sound is written to this app's private storage first and
+  becomes words with Android's on-device recognition, piece by piece. A phone without it says so and sends the sound to Gemini after the end; if it breaks
+  off half-way, nothing is sent before you say so. The sound is then deleted (say "keep the sound" for a copy in Download/Jarvis), the notes are made with
+  your key, and a linked PC files them in *Lectures and meetings* (`POST /api/lecture`). A recording Android cuts short is finished later (`Lecture.kt`).
 - **Not from here**: PC files and apps, email and focus sessions. Jarvis offers to leave those for the PC.
 
 ## More it can do (asked on the PC or through the phone)
@@ -202,6 +207,10 @@ PROTOCOLS to show GRANTED.
   some. It goes by wording, so a message that merely looks like one may be left out too. The rules are in `Missed.kt`.
 - **Notification digest**: SYSTEMS → *Signal intercepts*, a notification with *Brief me* / *Clear*, and the PC can
   ask for it ("what's on my phone?"). Needs Notification access.
+- **Noticing what you ask for regularly** (`Noticed.kt`, `NoticedBook.kt`): what you ask the phone itself for at the same time again and
+  again. It offers once, in a silent notification, to do it by itself; a yes makes an automation. The notes stay in the app's storage.
+  Only a hash and a time of day saying "offered" or "turned down" reach your PC and, encrypted, the sync, so no device offers it twice.
+  "What have you noticed about me?", "forget the one about…", "stop noticing"; the switch is in PROTOCOLS → *Voice protocols*.
 - **Automation triggers**: PROTOCOLS → *Automation triggers*. At a time ("weekdays 07:30" → "Show me my day") or on
   arriving at / leaving a place ("arrive home" → "Turn the AC on"; the place is where the phone is when you arm it).
   Or tell Jarvis on the PC: "when I get home, turn on the AC". Place triggers want *Location all the time*; exact
