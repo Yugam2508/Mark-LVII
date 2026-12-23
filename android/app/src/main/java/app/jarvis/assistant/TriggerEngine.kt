@@ -71,22 +71,26 @@ object TriggerEngine {
     /** "When I get home, remind me to…". One for a place without a position is kept until you name the place on the spot. */
     fun remindAt(c: Context, whenText: String, what: String, each: Boolean = false): PhoneActions.Result {
         val w = Triggers.parseWhen(whenText) as? Triggers.When.Place ?: return PhoneActions.Result(false, "Say it as “arrive home” or “leave work”")
-        val (rule, said) = add(c, whenText, (if (each) Triggers.REMIND_EACH else Triggers.REMIND) + what)
+        val action = (if (each) Triggers.REMIND_EACH else Triggers.REMIND) + what
+        // Asked twice, by you or by a PC that didn't hear the answer: it is still one reminder.
+        reminders(c).firstOrNull { w.place != "here" && it.enabled && it.kind == (if (w.arrive) Triggers.ARRIVE else Triggers.LEAVE) && Places.key(it.place) == Places.key(w.place) && it.action.equals(action, true) }
+            ?.let { return PhoneActions.Result(true, "That reminder is set already: ${Places.line(it)}.", JSONObject().put("id", it.id).put("again", true)) }
+        val (rule, said) = add(c, whenText, action)
         if (rule == null) return PhoneActions.Result(false, said)
         val out = StringBuilder("I'll remind you ${if (each) "each time" else "when"} you ")
             .append(if (!w.arrive) "leave ${Places.where(w.place)}" else if (w.place == "home") "get home" else "get to ${w.place}").append(": $what.")
         if (!rule.placed) out.append(" I don't know where ${w.place} is yet, so when you're there, say “this is ${w.place}”.".let { if (Places.rule("this is ${w.place}") == null) it.replace("this is", "remember this place as") else it })
         else if (w.arrive && PlaceStore.inside(c, rule.id) == true) out.append(" You're there now, so it counts from the next time.")
         if (PlaceAccess.needed(c)) out.append(" It needs Location, all the time. ${PlaceAccess.ask(c)}")
-        return PhoneActions.Result(true, out.toString())
+        return PhoneActions.Result(true, out.toString(), JSONObject().put("id", rule.id))
     }
 
-    /** [name] was pinned to [here]: every rule for it moves along. Returns how many reminders had been waiting for it. */
-    fun placed(c: Context, name: String, here: android.location.Location): Int {
+    /** [name] was pinned to a position: every rule for it moves along. [there]: the phone is in it now. Returns how many reminders had been waiting for it. */
+    fun placed(c: Context, name: String, lat: Double, lon: Double, there: Boolean?): Int {
         val rules = all(c)
         val mine = rules.filter { it.isPlace && Places.key(it.place) == Places.key(name) }
-        mine.forEach { PlaceStore.setInside(c, it.id, true) }
-        save(c, rules.map { if (it in mine) it.copy(lat = here.latitude, lon = here.longitude) else it })
+        mine.forEach { PlaceStore.setInside(c, it.id, there) }
+        save(c, rules.map { if (it in mine) it.copy(lat = lat, lon = lon) else it })
         return mine.count { !it.placed }
     }
 

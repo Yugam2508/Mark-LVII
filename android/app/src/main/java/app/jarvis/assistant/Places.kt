@@ -137,9 +137,12 @@ object PlaceStore {
     fun all(c: Context): Map<String, Places.Place> = Places.fromJson(sp(c).getString("places", "{}"))
     fun get(c: Context, name: String): Places.Place? = all(c)[Places.key(name)]
 
-    @Synchronized fun save(c: Context, name: String, lat: Double, lon: Double) {
-        sp(c).edit().putString("places", Places.toJson(all(c) + (Places.key(name) to Places.Place(name, lat, lon, System.currentTimeMillis())))).commit()
+    @Synchronized fun save(c: Context, name: String, lat: Double, lon: Double, at: Long = System.currentTimeMillis()) {
+        sp(c).edit().putString("places", Places.toJson(all(c) + (Places.key(name) to Places.Place(name, lat, lon, at)))).commit()
     }
+
+    /** True the first time only: moving older places is offered once ([PlaceActions.offer]). */
+    @Synchronized fun firstOffer(c: Context): Boolean = !sp(c).getBoolean("offered", false).also { sp(c).edit().putBoolean("offered", true).commit() }
 
     fun inside(c: Context, id: String): Boolean? = when (sp(c).getInt("in_$id", -1)) { 1 -> true; 0 -> false; else -> null }
     fun watchedSince(c: Context, id: String): Long = sp(c).getLong("since_$id", 0L)
@@ -188,7 +191,7 @@ object PlaceStore {
         val l = now(c) ?: return PhoneActions.Result(false, "The phone has no position right now. Is Location switched on?")
         if (!good(l)) return PhoneActions.Result(false, "The position isn't exact enough here. Try again by a window or outside.")
         save(c, say, l.latitude, l.longitude)
-        val waiting = TriggerEngine.placed(c, say, l)
+        val waiting = TriggerEngine.placed(c, say, l.latitude, l.longitude, there = true)
         return PhoneActions.Result(true, "Saved this spot as $say, on this phone only." + when (waiting) { 0 -> ""; 1 -> " The reminder that was waiting for it is set."; else -> " The $waiting reminders that were waiting for it are set." })
     }
 
