@@ -50,7 +50,10 @@ RATINGS = {"again": 1, "hard": 3, "good": 4, "easy": 5}
 _RATING_ALIASES = {"wrong": "again", "fail": "again", "forgot": "again", "missed": "again",
                    "difficult": "hard", "ok": "good", "okay": "good", "right": "good",
                    "correct": "good", "perfect": "easy", "trivial": "easy"}
-_DONT_KNOW = {"", "idk", "i dont know", "dont know", "no idea", "pass", "skip", "?", "not sure", "no clue"}
+_DONT_KNOW = {"idk", "dont know", "no idea", "pass", "skip", "not sure", "no clue", "dont remember", "cant remember",
+              "forgot", "forgotten", "no answer"}
+_FILLER = {"i", "im", "ive", "have", "got", "um", "uh", "erm", "hmm", "well", "sorry", "honestly", "really", "just",
+           "sir", "please"}
 
 
 def _today() -> dt.date:
@@ -144,12 +147,30 @@ def _norm_text(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def blank(given: str) -> bool:
+    """Nothing, or a way of saying "I don't know" and no more."""
+    if not any(ch.isalnum() for ch in str(given or "")):
+        return True
+    words = _norm_text(re.sub(r"['’]", "", str(given))).split()
+    return " ".join(words) in _DONT_KNOW or " ".join(w for w in words if w not in _FILLER) in _DONT_KNOW
+
+
+def _unseen(text: str) -> tuple:
+    """What _norm_text drops though it changes a science answer: a minus sign, a Greek letter, a 'not'."""
+    s = unicodedata.normalize("NFKC", str(text or "")).casefold()
+    return (re.findall(r"[^a-z0-9\s.,;:!?'\"’‘“”()]", s),
+            re.findall(r"\b(?:not|no|never|cannot|(?:is|are|was|were|do|does|did|ca|wo|would|should|could|ha[sv]e?)"
+                       r"n['’]?t)\b", s))
+
+
 def auto_grade(answer: str, given: str) -> bool | None:
     """True for a clear match, False for a blank/don't-know, None for the assistant to judge."""
-    g, a = _norm_text(given), _norm_text(answer)
-    if g in _DONT_KNOW:
+    if blank(given):
         return False
-    if not a:
+    if " ".join(str(answer).casefold().split()) == " ".join(str(given).casefold().split()):
+        return True
+    g, a = _norm_text(given), _norm_text(answer)
+    if not a or not g or _unseen(answer) != _unseen(given):
         return None
     if g == a or (len(a.split()) <= 4 and re.search(rf"\b{re.escape(a)}\b", g) and len(g.split()) <= len(a.split()) + 4):
         return True
