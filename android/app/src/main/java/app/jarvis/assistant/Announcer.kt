@@ -12,26 +12,29 @@ import android.speech.tts.UtteranceProgressListener
 object Announcer {
     private var tts: TextToSpeech? = null
     private var ready = false
-    private var next: String? = null
+    private val next = ArrayDeque<String>()
     @Volatile private var until = 0L
+    @Volatile private var last = ""
+    private var count = 0
 
     /** The microphone must not take this for you. */
     val talking: Boolean get() = System.currentTimeMillis() < until
 
+    /** After what is being said now, not over it. */
     @Synchronized fun say(c: Context, text: String) {
-        next = Names.spoken(text, Names.taught(c))
+        next.addLast(Names.spoken(text, Names.taught(c)))
         woman = Prefs(c).voice in WOMEN
         if (ready) { speak(); return }
         if (tts == null) tts = TextToSpeech(c.applicationContext) { status -> started(status == TextToSpeech.SUCCESS) }
     }
 
     @Synchronized private fun started(ok: Boolean) {
-        if (!ok) { tts = null; return }
+        if (!ok) { tts = null; next.clear(); return }
         ready = true
         tts?.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) = Unit
-            override fun onDone(id: String?) { until = System.currentTimeMillis() + 300 }
+            override fun onDone(id: String?) { if (id == last) until = System.currentTimeMillis() + 300 }
             @Deprecated("Deprecated in Java") override fun onError(id: String?) { until = 0L }
         })
         speak()
@@ -57,12 +60,15 @@ object Announcer {
     } catch (e: Exception) { }                                          // some engines have no list
 
     private fun speak() {
-        val t = next ?: return
-        next = null
         likeJarvis()
-        until = System.currentTimeMillis() + 2000 + t.length * 90L           // in case the end is never reported
-        tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+        while (true) {
+            val t = next.removeFirstOrNull() ?: return
+            val now = System.currentTimeMillis()
+            until = maxOf(until, now) + 2000 + t.length * 90L                // in case the end is never reported
+            last = "jarvis${++count}"
+            tts?.speak(t, TextToSpeech.QUEUE_ADD, null, last)
+        }
     }
 
-    @Synchronized fun stop() { next = null; until = 0L; try { tts?.stop() } catch (e: Exception) { } }
+    @Synchronized fun stop() { next.clear(); until = 0L; try { tts?.stop() } catch (e: Exception) { } }
 }

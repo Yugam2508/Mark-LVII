@@ -164,6 +164,9 @@ object SoloVoice : LiveTalk.Events {
         return talk ?: old
     }
 
+    /** A talk on a locked phone that was told nothing personal, and mustn't be. */
+    val inTheDark: Boolean get() = bare && talk != null
+
     /** The phone was unlocked: a talk that was kept in the dark may now know, and do what it had to refuse. */
     fun unlocked() {
         val c = ctx ?: return
@@ -183,7 +186,7 @@ object SoloVoice : LiveTalk.Events {
     /** Back to waiting once nothing has been said for a while. */
     fun expire() {
         val now = System.currentTimeMillis()
-        if ((talk != null || first != null) && tools == 0 && Solo.approvals.waiting() == null &&
+        if ((talk != null || first != null) && tools == 0 && Solo.approvals.byWords() == null &&
             (now - activeAt > FOLLOW_UP_MS || now - answeredAt > LONGEST_WITHOUT_ANSWER_MS)) sleep()
     }
 
@@ -192,7 +195,7 @@ object SoloVoice : LiveTalk.Events {
     /** False when the phone can't: then speech goes straight to Gemini. */
     private fun listenFirst(c: Context): Boolean {
         // A yes or no is Gemini's to hear, unless there is no Gemini.
-        if (!Prefs(c).quickVoice || (Solo.approvals.waiting() != null && pendingTrouble == null)) return false
+        if (!Prefs(c).quickVoice || (Solo.approvals.byWords() != null && pendingTrouble == null)) return false
         val f = FirstWords()
         val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f, it) }, done = { judged(c, f, it?.let { t -> Names.fix(t, Names.taught(c)) }) }) ?: return false
         ear = e; first = f
@@ -230,13 +233,14 @@ object SoloVoice : LiveTalk.Events {
         if (first !== f) return
         // Without Gemini every rule is worth having: its answer is then read out in the phone's own voice.
         val alone = pendingTrouble != null
-        if (alone && text != null && Solo.approvals.waiting() != null && Approvals.verdict(text) != null) {
+        val asked = Solo.approvals.byWords()
+        if (alone && text != null && asked != null && Approvals.verdict(text) != null) {
             Solo.said("user", text.replaceFirstChar { it.uppercase() })
             synchronized(this) { if (first !== f) return; f.claimed = true; tools++ }
             Solo.background {
                 val may = try { Approvals.verdict(text) != true || VoiceLock.mayConfirm(c, voice) } finally { synchronized(this) { tools-- } }
                 sleep()
-                if (may) Solo.answerByWords(text) { if (on && !LiveAudio.muted) Announcer.say(c, it) }
+                if (may) Solo.answerByWords(text, asked) { if (on && !LiveAudio.muted) Announcer.say(c, it) }
                 else { Solo.said("jarvis", VoiceLock.SAY); if (on && !LiveAudio.muted) Announcer.say(c, VoiceLock.SAY) }
             }
             return
@@ -357,10 +361,10 @@ object SoloVoice : LiveTalk.Events {
                 // Words over Jarvis's voice: that answer is over, whether or not Gemini has noticed yet.
                 if (synchronized(turns) { turns.heard(e.text).also { if (it) turns.dropped() } }) { LiveAudio.hush(); dropAudio = answering }
                 // Judged once you have paused, so "yes… actually, cancel" isn't taken for a yes.
-                val p = Solo.approvals.waiting()
+                val p = Solo.approvals.byWords()
                 if (p != null && heardAt > p.at && !LiveAudio.playing) {
                     main.removeCallbacksAndMessages(JUDGE)
-                    main.postAtTime({ if (Solo.approvals.waiting() === p) confirm(ctx, all) }, JUDGE, android.os.SystemClock.uptimeMillis() + 900)
+                    main.postAtTime({ if (Solo.approvals.byWords() === p) confirm(ctx, all, p) }, JUDGE, android.os.SystemClock.uptimeMillis() + 900)
                 }
             }
             is Gemini.Live.Spoke -> { showHeard(); synchronized(this) { spoke.append(e.text) } }
@@ -378,8 +382,8 @@ object SoloVoice : LiveTalk.Events {
     }
 
     /** Anyone may say no. On a locked phone a yes needs the unlock, or the owner's voice. */
-    private fun confirm(c: Context?, words: String) = Solo.background {
-        if (c == null || Approvals.verdict(words) != true || VoiceLock.mayConfirm(c, voice)) Solo.answerByWords(words)
+    private fun confirm(c: Context?, words: String, p: Approvals.Pending) = Solo.background {
+        if (c == null || Approvals.verdict(words) != true || VoiceLock.mayConfirm(c, voice)) Solo.answerByWords(words, p)       // telling whose voice it is takes a moment
         else tell("[SYSTEM] Not confirmed: the phone is locked. Say only \"${VoiceLock.SAY}\"")
     }
 

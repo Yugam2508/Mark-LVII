@@ -61,7 +61,7 @@ object Quick {
                 HudWidget.refresh(c)
                 send(c, if (on) "Turn the AC on" else "Turn the AC off")
             }
-            else -> if (action.startsWith(Routines.RUN)) Routines.fromButton(c, action.removePrefix(Routines.RUN)) else if (action.startsWith("local:")) "Unknown action" else send(c, action)
+            else -> if (action.startsWith(Routines.RUN)) Routines.fromButton(c, action.removePrefix(Routines.RUN)) else if (action.startsWith("local:")) "Unknown action" else send(c, action, label)
         }
     }
 
@@ -70,10 +70,11 @@ object Quick {
 
     fun quiet(c: Context): Boolean = (c.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter ?: 0) > NotificationManager.INTERRUPTION_FILTER_ALL
 
-    private fun send(c: Context, command: String): String {
+    private fun send(c: Context, command: String, label: String = ""): String {
         if (!Prefs(c).usable) return "Open Jarvis and set it up first"
-        if (Solo.active(c)) { Hub.command(c, command); return "On it" }
-        return if (Hub.command(c, command)) "Sent to Jarvis" else "Queued · sends when the PC is reachable"
+        val by = when (label) { "trigger" -> Hub.By.TRIGGER; "ask" -> Hub.By.WORDS; else -> Hub.By.BUTTON }
+        if (Solo.active(c)) { Hub.command(c, command, by); return "On it" }
+        return if (Hub.command(c, command, by)) "Sent to Jarvis" else "Queued · sends when the PC is reachable"
     }
 
     /** Desk-mic mode: the phone listens, the PC's speakers answer. Restarts the audio link if it is running. */

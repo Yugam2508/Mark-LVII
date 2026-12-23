@@ -9,9 +9,15 @@ import sys
 import time
 
 from plugins import _mathline as ml
+from plugins import _working
 from plugins._working import Checker, WorkingError
 
 FAILS: list[str] = []
+# These cases ask whether the verdict is right, not whether this machine is quick: a busy one (CI runs four suites at a
+# time) ran out of time and said "unknown". The limits themselves are tested with the real ones, further down.
+LIMITS = {n: getattr(_working, n) for n in ("BUILD_SECONDS", "CHECK_SECONDS", "VARIANT_SECONDS")}
+for _name, _s in LIMITS.items():
+    setattr(_working, _name, _s * 10)
 
 
 def check(name: str, cond, detail="") -> None:
@@ -198,6 +204,8 @@ for name, bad in (("no content", None), ("symbols that aren't", {"symbols": [1]}
         check(f"{name} is refused", True)
 c = Checker(problem({"x": "|", "y": "|"}, ["x + y = 10", "x - y = 4"], ["x"]))
 slowest = 0.0
+for _name, _s in LIMITS.items():
+    setattr(_working, _name, _s)
 for line in ("x = 10^10^10", "x = 200!^2", "x = int(1/x, x, 0, 1)", "x = sum(n^n, n, 1, 10^9)", "x = " + "(" * 200, "", "x = $$$", "hello world", "x" * 5000,
              "x = " + "-" * 300 + "1", "x = diff(diff(diff(x^x^x, x), x), x)"):
     start = time.monotonic()
@@ -205,6 +213,8 @@ for line in ("x = 10^10^10", "x = 200!^2", "x = int(1/x, x, 0, 1)", "x = sum(n^n
     slowest = max(slowest, time.monotonic() - start)
     check(f"'{line[:24]}' can't be decided", got == "unknown", got)
 check("and none of it takes long", slowest < 5, round(slowest, 1))
+for _name, _s in LIMITS.items():
+    setattr(_working, _name, _s * 10)
 c = Checker(problem({"x": "|", "y": "|"}, ["x + y = 10"], ["x"]))
 check("too few relations: a number is neither right nor wrong", c.check("x = 4")["verdict"] == "unknown", c.check("x = 4"))
 
