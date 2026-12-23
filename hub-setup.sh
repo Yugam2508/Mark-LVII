@@ -5,7 +5,8 @@
 #
 # Run it as your normal user, on the Pi itself or over ssh. It asks for your sync passphrase once. What it does:
 #   1. Installs git and Python's venv, and downloads JARVIS to ~/jarvis with its own Python packages.
-#   2. Brings settings and AC codes over from your PCs (device sync, encrypted with your passphrase).
+#   2. Signs in to GitHub (a code to type in any browser) and brings settings and AC codes over from your PCs
+#      (device sync, encrypted with your passphrase). Without the sign-in it can read them, but your PCs don't hear back.
 #   3. Installs the service "jarvis-hub": starts at boot, starts again when it stops or hangs.
 #   4. Offers Tailscale, so that your phone reaches the hub from outside.
 #   5. Offers to take the home over: the present hub hands over its routines and timers, and stops running them.
@@ -74,11 +75,19 @@ say "Installing its packages (a few minutes on a Raspberry Pi)"
 if [ "$SYNC" = 1 ]; then
     say "Bringing your settings and AC codes over"
     if [ "$TTY" = 1 ]; then
+        if ! git config --global --get-regexp '^credential\.' >/dev/null &&
+           ask "Sign in to GitHub, so that changes made here reach your PCs? (a code to type in any browser)"; then
+            { $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gh >/dev/null &&
+              gh auth login --hostname github.com --git-protocol https --web </dev/tty && gh auth setup-git; } ||
+                echo "   That didn't work. Later: gh auth login, then gh auth setup-git"
+        fi
         until .venv/bin/python -m core.box join </dev/tty; do
-            ask "Try again?" || { echo "   Left out. Later: cd $DIR && .venv/bin/python -m core.box join"; break; }
+            ask "Try again?" || { echo "   Left out. Later: cd $DIR && .venv/bin/python -m core.box join"
+                                   [ "$TAKE" = ask ] && TAKE=no; break; }
         done
     else
         echo "   Left out, there is nobody to ask. Later: cd $DIR && .venv/bin/python -m core.box join"
+        [ "$TAKE" = ask ] && TAKE=no
     fi
 fi
 

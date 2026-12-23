@@ -76,6 +76,10 @@ def _box_problems() -> list[tuple[str, str]]:
     unit = _run(["systemctl", "is-enabled", "jarvis-hub"])
     if unit is None or unit.strip() != "enabled":
         out.append(("Jarvis doesn't start by itself after a power cut", "run hub-setup.sh once more"))
+    from plugins import device_sync
+    if device_sync._folder() is not None and not (_run(["git", "config", "--global", "--get-regexp", r"^credential\."]) or ""):
+        out.append(("it isn't signed in to GitHub, so what changes here doesn't reach your PCs",
+                    "run: gh auth login, then: gh auth setup-git"))
     if (_run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"]) or "yes").strip() == "no":
         out.append(("the clock isn't set from the internet yet, so routines may run at the wrong time",
                     "check the network cable"))
