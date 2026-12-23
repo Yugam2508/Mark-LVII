@@ -285,14 +285,9 @@ def _setting(namespace: str, key: str) -> bool:
 
 
 # Tools whose own confirmation can be switched off count only while it is off. WhatsApp, calls,
-# texts, commands, installs and power always ask by themselves and are not listed at all.
+# texts, commands, installs, Claude Code and power always ask by themselves and are not listed at all.
 def _email(a: dict, act: str) -> bool:
     return act in ("send", "reply") and not _setting("google", "send_requires_confirm")
-
-
-def _claude(a: dict, act: str) -> bool:
-    return (act in ("run", "reply", "approve") and str(a.get("permission") or "") != "plan"
-            and not _setting("claude_code", "confirm_edits"))
 
 
 RISKY: dict[str, Callable[[dict, str], bool]] = {
@@ -303,7 +298,6 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "phone_control": _phone,
     "open_app": lambda a, act: bool(re.search(r"[:/\\]", str(a.get("app_name") or ""))),
     "system_tools": lambda a, act: act == "open_url" and not _plain_address(a.get("url")),
-    "claude_code": _claude,
     "code_helper": lambda a, act: act != "explain",
     "dev_agent": lambda a, act: str(a.get("mode") or "").lower() != "status",
     "file_controller": _in("create_file", "create_folder", "write", "delete", "move", "copy", "rename",
@@ -331,7 +325,7 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
 
 _WORDS = {"send_message": "Send a message", "browser_control": "In the browser",
           "computer_control": "On this PC", "file_controller": "Change files",
-          "background_tasks": "Start a background task", "claude_code": "Give Claude Code a task"}
+          "background_tasks": "Start a background task"}
 
 
 def _describe(name: str, args: dict) -> tuple[str, str]:
