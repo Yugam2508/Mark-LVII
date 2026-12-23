@@ -27,12 +27,15 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 134                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 135                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXXV", "date": "2026-12-23", "items": [
+        "The research brief tells you when a new paper cites one you saved or read. Ask \"is anyone citing my papers?\" for the last month's",
+    ]},
     {"version": "CXXXIV", "date": "2026-12-23", "items": [
         "Ask \"what time is it in London?\", \"what's 3pm here in New York?\", \"convert 9am IST to my time\" or \"how far ahead is Tokyo?\". It's answered at once, on the PC and on the phone, even with no internet",
         "Say \"my home is Singapore\" once. While you're travelling, \"what time is it?\" gives the time where you are and at home, and \"what time is it at home?\" works too",
