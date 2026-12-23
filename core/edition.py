@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 169                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 170                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXX", "date": "2026-12-23", "items": [
+        "\"Help me with this problem\": from the screen, a photo from your phone or a page of your files, Jarvis works through a physics, maths or options problem with you, with hints before answers",
+        "Every step you say is checked by calculation, and \"check my working\" on a photo of your page names the exact line where a mistake crept in",
+        "The working is drawn as proper formulas, and topics with mistakes join your weak topics",
+    ]},
     {"version": "CLXIX", "date": "2026-12-23", "items": [
         "\"Check yourself\" on the phone also says who may ask for personal things while it is locked, and has you try it",
     ]},

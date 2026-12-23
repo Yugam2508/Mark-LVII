@@ -1,3 +1,0 @@
-- "Help me with this problem": from the screen, a photo from your phone or a page of your files, Jarvis works through a physics, maths or options problem with you, with hints before answers
-- Every step you say is checked by calculation, and "check my working" on a photo of your page names the exact line where a mistake crept in
-- The working is drawn as proper formulas, and topics with mistakes join your weak topics
