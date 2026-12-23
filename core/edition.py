@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 153                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 154                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLIV", "date": "2026-12-23", "items": [
+        "Jarvis reads scanned PDFs and photos of notes in your folders, on the PC itself, free and without internet. It does this slowly in the background, and not on battery",
+        "When an answer comes from a scan or photo, Jarvis says the text was recognised, because it can have mistakes",
+        "\"Get ready to work offline\" installs the reader for scans (60 MB). Until then Windows' own reader is used, for printed text only",
+    ]},
     {"version": "CLIII", "date": "2026-12-23", "items": [
         "\"Where's my parcel?\": Jarvis reads your shipping emails and says what waits to be collected, what comes when and what is late",
         "A parcel to collect can go on your errands after one yes, with the place, opening hours and last day",
