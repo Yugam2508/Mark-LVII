@@ -217,6 +217,8 @@ check("the lines after it only carry it on", "follow_from_it=2" in out, out)
 check("without giving the answer", "19.8" not in out)
 out = run(action="check", text="v^2 = 2 g h\nv = sqrt(2*9.81*20)\nv = 19.8")
 check("typed working without a mistake", "problem_solved" in out, out)
+out = run(action="check", text="v^2 = 2 g h\nv = sqrt(2*9.81*2.0)")
+check("a number copied wrongly is the clue", "copied wrongly: 2.0" in out and "h = 20 m" in out, out)
 model({"lines": []})
 check("working that can't be read", "status=failed" in run(action="check", from_="photo"))
 

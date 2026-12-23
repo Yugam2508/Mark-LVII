@@ -14,6 +14,7 @@ quizzes of study_coach, so a topic with mistakes comes back. The problem and the
 """
 from __future__ import annotations
 
+import re
 import threading
 import uuid
 from pathlib import Path
@@ -49,6 +50,20 @@ class _Work:
         last = self.rows[-1] if self.rows else None
         if r["verdict"] == "carried" and last["tree"] and self._sides(r["tree"]) == self._sides(last["tree"]):
             r = self.checker.check(line, [x["line"] for x in self.rows if x["verdict"] in OK])
+        return self.with_clue(r)
+
+    def with_clue(self, r: dict) -> dict:
+        """20 copied as 2.0: the checker compares values and doesn't know where a number came from."""
+        def digits(text):
+            return re.sub(r"[eE].*|\.", "", text).strip("0")
+        if r["verdict"] != "wrong" or r["clue"] or not r["tree"]:
+            return r
+        given = {n: re.match(r"-?\d+\.?\d*(?:[eE][-+]?\d+)?", i["value"]) for n, i in self.problem["symbols"].items()}
+        for number in re.findall(r"\('num', '([^']+)'\)", repr(r["tree"])):
+            for name, value in given.items():
+                if value and len(number) > 1 < len(value[0]) and digits(number) == digits(value[0]) and float(number) != abs(float(value[0])):
+                    return {**r, "clue": f"perhaps a number was copied wrongly: {number} is written, and the problem has "
+                                         f"{name} = {self.problem['symbols'][name]['value']}"}
         return r
 
     @staticmethod
@@ -345,7 +360,7 @@ def _check(p: dict, player) -> str:
 
 def _checked(w: _Work, lines: list[dict], player) -> str:
     result = w.checker.check_all([x["line"] or x["text"] for x in lines])
-    rows = [{**r, "text": x["text"]} for r, x in zip(result["lines"], lines)]
+    rows = [{**w.with_clue(r), "text": x["text"]} for r, x in zip(result["lines"], lines)]
     bad = result["first_wrong"]
     for i, r in enumerate(rows):
         r["note"] = ("here it went wrong" + (f": {r['clue']}" if r["clue"] else "")) if i == bad else None
