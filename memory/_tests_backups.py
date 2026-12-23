@@ -386,6 +386,68 @@ def test_a_mistyped_passphrase_mends_nothing():
             assert files() == before and a.notes() == {"sister": "Mina", "team": "blue"}
 
 
+def test_a_new_passphrase_everywhere():
+    from core import gitsync
+    import jarvis_sync
+    new = "seven quiet otters"
+    for git in (False, True):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(gitsync, "is_public_github", lambda url: None), \
+                mock.patch("core.single.running", lambda: False), mock.patch.object(ds, "_told_wrong", False):
+            root = pathlib.Path(d)
+            a, b = (PC(root, n, root / (f"clone_{n}" if git else "shared"), PHRASE) for n in "ab")
+            if git:
+                gitsync._run(["init", "--bare", "--quiet", str(root / "remote.git")], None)
+                for pc in (a, b):
+                    with pc.on():
+                        cm.save_plugin_config("device_sync", {"method": "git", "remote": str(root / "remote.git"), "branch": "data"})
+            with a.on():
+                cm.save_api_keys(KEY)
+                cm.save_plugin_config("phone_link", {"command_topic": "jarvis-cmd2-old", "alert_topic": "jarvis-alerts2-old"})
+                mm.update_memory({"notes": {"sister": {"value": "Mina"}}})
+                old_backup = bk.make()
+                with mock.patch.object(bk, "passphrase", lambda: ""):
+                    bk.make()                                        # and a readable one
+            for pc in (a, b, a):
+                assert "in sync" in pc.sync()
+            b.learn(only_b="not synced yet")
+
+            def change(pc, phrase, second=None):
+                answers = iter([phrase, second or phrase])
+                with pc.on(), mock.patch("builtins.print"), mock.patch.object(jarvis_sync.getpass, "getpass", lambda *_: next(answers)):
+                    return jarvis_sync.main(["change-passphrase"])
+
+            assert change(a, new, "seven quiet otter") == 1 and change(a, "short") == 1 and change(a, PHRASE) == 1
+            # stopped half way: nothing has changed anywhere
+            stop = mock.patch.object(gitsync.DataRepo, "push", lambda *a, **k: False) if git else \
+                mock.patch.object(ds, "_rekeyed", side_effect=OSError("disk"))
+            with stop:
+                assert change(a, new) == 1
+            assert "in sync" in b.sync() and "in sync" in a.sync()
+            assert change(a, new) == 0
+            shared = root / ("clone_a" if git else "shared")
+            for p in [*shared.glob("*.enc"), *(shared / "files").glob("*.enc")]:
+                bk.vault.open_text(p.read_text(), new)
+            with a.on():
+                assert all(p.suffix == ".enc" for p in bk.backups()) and old_backup in bk.backups()
+                for p in bk.backups():
+                    assert bk.memory_in(p, [new])["notes"]["sister"]["value"] == "Mina"
+                assert bk._passphrases() == [new]
+                topic = cm.get_plugin_config("phone_link")["command_topic"]
+                assert topic.startswith("jarvis-cmd2-") and topic != "jarvis-cmd2-old"
+            # the other computer: refused until it is told, nothing lost, a card says why
+            b.learn(later="learnt while locked out")
+            with mock.patch("core.addons.notice") as card:
+                assert "Nothing was changed" in b.sync() and "Nothing was changed" in b.sync()
+                assert card.call_count == 1
+            assert change(b, "a wrong new passphrase") == 1
+            assert change(b, new) == 0
+            a.sync()
+            assert a.notes() == b.notes() == {"sister": "Mina", "only_b": "not synced yet", "later": "learnt while locked out"}
+            with b.on():
+                assert cm.get_plugin_config("phone_link")["command_topic"] == topic
+            assert b.setting("gemini_api_key") == KEY
+
+
 def test_a_dead_pc():
     """Its backup, on a new computer: everything is back, and what belongs to the old one isn't."""
     with tempfile.TemporaryDirectory() as d:

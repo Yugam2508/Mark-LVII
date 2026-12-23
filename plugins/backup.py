@@ -135,6 +135,10 @@ def _daily() -> None:
     from core import doctor
     if store.seal_readable():
         print("[Backup] older readable backups are encrypted now")
+    if len(store._state().get("passphrases") or []) > 1:
+        from plugins import device_sync
+        if str(device_sync._status["last_result"]).startswith("in sync"):      # so it is no typing mistake
+            store.reseal()
     own = store.mine()
     if (not own or (dt.datetime.now() - store.made(own[-1])).total_seconds() > 24 * 3600) \
             and not doctor.memory_is_fresh():             # an empty Jarvis has nothing to keep

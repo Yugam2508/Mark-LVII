@@ -962,7 +962,126 @@ def sync_once(interactive: bool = False) -> str:
         else:
             result = "The other computer kept pushing at the same moment; trying again in a minute."
     _status.update(last_run=time.strftime("%H:%M:%S"), last_result=result)
+    if wrong_passphrase(result):
+        _tell_wrong_passphrase()
     return result
+
+
+# ── a new passphrase, on every device ─────────────────────────────────────────
+def _rekeyed(folder: Path, old: str, new: str) -> dict[Path, str]:
+    """Every encrypted file of the shared copy, opened with `old`, as it reads with `new`. Raises
+    rather than leave one out. Writes nothing."""
+    salt, out = os.urandom(16), {}
+    for p in [*sorted(folder.glob("*.enc")), *sorted((folder / FILES_DIR).glob("*.enc"))]:
+        out[p] = vault.seal_text(vault.open_text(p.read_text(encoding="utf-8"), old), new, salt)
+        if vault.open_text(out[p], new) != vault.open_text(p.read_text(encoding="utf-8"), old):
+            raise ValueError(p.name)
+    for p in folder.glob("handoff_*.json"):
+        data = _read_json(p) or {}
+        if "sealed" in data:
+            try:
+                out[p] = json.dumps({**data, "sealed": vault.seal(vault.open_(data["sealed"], old), new, salt)})
+            except vault.WrongPassphrase:
+                continue                       # a few old turns nobody can read any more
+    return out
+
+
+def _new_topics() -> dict:
+    """The phone topics work like passwords and were readable wherever the old passphrase was."""
+    cur = config_manager.get_plugin_config("phone_link") or {}
+    return {k: prefix + os.urandom(16).hex() for k, prefix in _TOPICS.items() if cur.get(k)}
+
+
+def change_passphrase(new: str, interactive: bool = True) -> tuple[bool, str]:
+    """On the first device: encrypt the shared copy again with `new`. On the others, where the shared
+    copy no longer opens with the passphrase they have: take `new` over if it is the right one.
+
+    The shared copy changes in one push, and this computer's passphrase only after GitHub took it, so
+    whenever this stops, running it again finishes it."""
+    old = _passphrase()
+    if _folder() is None or not old:
+        return False, "Sync with a passphrase isn't set up on this computer."
+    if len(new) < 12:
+        return False, "Use at least 12 characters; a few random words work well."
+    if not (vault.available() and _crypto_ok()):
+        return False, "This computer can't encrypt: pip install cryptography. Nothing was changed."
+    result = sync_once(interactive=interactive)
+    if wrong_passphrase(result):
+        ok, result = turn_on({"passphrase": new}, interactive=interactive)
+        if not ok:
+            return False, ("Neither the passphrase this computer has nor that one opens the shared copy. Nothing was changed."
+                           if wrong_passphrase(result) else result)
+        from memory import backups
+        backups.reseal()
+        return True, "This computer uses the new passphrase now. " + result
+    if not result.startswith("in sync"):
+        return False, result
+    if new == old:
+        return False, "That is the passphrase already in use."
+    from memory import backups
+    try:
+        backups.make("before changing the passphrase", before=True)
+    except Exception as e:
+        return False, f"No backup could be made first ({str(e)[:120]}). Nothing was changed."
+    folder = _folder()
+    with _lock:
+        repo = None
+        if _method() == "git":
+            from core import gitsync
+            repo = gitsync.DataRepo(folder, _remote(), _branch())
+            if not repo.fetch(interactive=interactive):
+                return False, "GitHub can't be reached. Nothing was changed."
+            repo.reset_to_remote()
+        try:
+            fresh = _rekeyed(folder, old, new)
+        except (vault.WrongPassphrase, OSError, ValueError, KeyError) as e:
+            return False, f"The shared copy could not be read whole ({type(e).__name__}); try again. Nothing was changed."
+        before = {p: p.read_text(encoding="utf-8") for p in fresh}
+        try:
+            for p, text in fresh.items():
+                _write_atomic(p, text)
+            if repo is not None:
+                repo.commit("sync")
+                if not repo.push(interactive=interactive):
+                    raise RuntimeError("another computer was syncing at the same moment; try again")
+        except Exception as e:
+            if repo is not None:
+                repo.reset_to_remote()
+            else:
+                for p, text in before.items():
+                    _write_atomic(p, text)
+            return False, f"Not changed: {str(e)[:200]}"
+        config_manager.save_plugin_config(NAMESPACE, {"passphrase": new})
+        topics = _new_topics()
+        if topics:
+            config_manager.save_plugin_config("phone_link", topics)
+            link = folder / "link.json"        # folder mode shares them there (plugins/_ntfy.py)
+            if repo is None and link.exists():
+                _write_atomic(link, {**(_read_json(link) or {}), **topics})
+    result = sync_once(interactive=interactive)
+    left = backups.reseal()
+    note = f" {left} older backup(s) still need the old passphrase." if left else ""
+    if topics:
+        note += (" The phone-notification topics are new too: if you use the ntfy app, subscribe to the two in "
+                 "PLUGIN SETTINGS > PHONE & DEVICES.")
+    return True, ("The shared copy and the backups use the new passphrase now. " + result + note)
+
+
+_told_wrong = False
+
+
+def _tell_wrong_passphrase() -> None:
+    """This computer used to sync and no longer can: probably the passphrase was changed elsewhere."""
+    global _told_wrong
+    if _told_wrong or not _load_base():
+        return
+    _told_wrong = True
+    try:
+        from core import addons
+        addons.notice("New sync passphrase needed", "The shared copy no longer opens with the passphrase on this computer. "
+                      "If you changed it on another one: Ctrl+K, Bring Jarvis over, and type the new one here too.", "warn")
+    except Exception:
+        pass
 
 
 JOIN_BRANCH = "jarvis-data"

@@ -6,3 +6,4 @@
 - A damaged file in the synced copy is mended from your computers instead of stopping sync for good
 - scrub-history first keeps the old history and Jarvis as he is now on your PC, encrypted and checked, and stops if that fails
 - New PC without a sync copy: python jarvis_sync.py restore --everything
+- New: python jarvis_sync.py change-passphrase gives every device a new sync passphrase safely. The other PCs keep everything and ask for the new one. Worth doing once: OneDrive's recycle bin can keep the old readable backups for about 30 days

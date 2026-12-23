@@ -370,6 +370,40 @@ def seal_readable() -> int:
     return n
 
 
+def reseal() -> int:
+    """Encrypt the backups (and kept histories) here again with the passphrase in use, so that one is all
+    there is to remember. Returns how many still need another one; none of those is touched."""
+    phrase, left = passphrase(), 0
+    if not phrase or not vault.available():
+        return 0
+    seal_readable()
+    with _lock:
+        known = _passphrases()
+        for p in [*backups(), *sorted(folder().glob("jarvis-history-*.enc"))]:
+            if p.suffix != ".enc":
+                continue
+            try:
+                vault.open_(json.loads(p.read_text(encoding="utf-8")), phrase)
+                continue
+            except (vault.WrongPassphrase, OSError, ValueError, KeyError, TypeError):
+                pass
+            new = p.with_name(p.name + ".new")
+            try:
+                data = read(p, known)
+                _write(new, _seal(data, phrase))
+                if _unseal(new.read_bytes(), [phrase]) != data:
+                    raise CannotOpen("it reads back differently")
+                os.replace(new, p)
+            except (OSError, CannotOpen) as e:
+                new.unlink(missing_ok=True)
+                left += 1
+                print(f"[Backup] {p.name} keeps its old passphrase: {e}")
+        state = _state()
+        state["passphrases"] = known[::-1] if left else [phrase]
+        _save_state(state)
+    return left
+
+
 def health() -> tuple[str, str]:
     """("ok"|"warn"|"bad", one line) for the self-check and the home page."""
     own = mine()

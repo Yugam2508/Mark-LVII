@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+from unittest import mock
 import time
 from contextlib import closing
 from pathlib import Path
@@ -252,9 +253,11 @@ def private() -> None:
     root = Path(__file__).resolve().parent.parent
     ignored = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
     check("git never takes the database", "config/*" in ignored and not any(l.startswith("!") and "db" in l for l in ignored))
-    src = Path(backup.__file__).read_text(encoding="utf-8")
-    check("a backup doesn't take it", 'cfg.glob("*.json")' in src and "documents.db" not in src
-          and docs.DB_FILE.suffix == ".db")
+    with tempfile.TemporaryDirectory() as d, mock.patch.object(backup.store.config_manager, "CONFIG_DIR", Path(d)):
+        for name in (docs.DB_FILE.name, "api_keys.json"):
+            (Path(d) / name).write_text("{}")
+        taken = [arc for _p, arc in backup.store._files() if arc.startswith("config/")]
+        check("a backup doesn't take it", taken == ["config/api_keys.json"], taken)
 
 
 def main() -> int:

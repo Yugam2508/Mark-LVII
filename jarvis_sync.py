@@ -20,6 +20,9 @@ already set up. After that Jarvis keeps both in step by itself every minute whil
                                     lists and the conversation log, for a new PC
     python jarvis_sync.py open-backup FILE FOLDER
                                     unpack one backup into readable files
+    python jarvis_sync.py change-passphrase
+                                    a new sync passphrase: run it on one computer, then again on
+                                    each of the others, and type the same new one
     python jarvis_sync.py scrub-history
                                     after memory is encrypted, replace the data branch's
                                     history with one commit, so older plain-text copies of
@@ -215,6 +218,26 @@ def _phrases(path=None) -> list[str]:
         return [typed, *known] if typed else known
 
 
+def change_passphrase() -> int:
+    if _running():
+        return 1
+    print("Type the NEW sync passphrase: at least 12 characters, a few random words works well.\n"
+          "If you already changed it on another computer, type that same one.")
+    new = getpass.getpass("New sync passphrase: ")
+    if new != getpass.getpass("Again: "):
+        print("The two did not match; nothing changed.")
+        return 1
+    ok, result = device_sync.change_passphrase(new)
+    print(result)
+    if ok:
+        print("\nWrite it down somewhere safe: without it, a dead computer's backups can't be opened.\n"
+              "Next:\n"
+              "  1. On each other computer: Ctrl+K, Bring Jarvis over, and type the new one.\n"
+              "  2. On the phone: PROTOCOLS, Phone brain, type it where it says sync passphrase, and save.\n"
+              "  3. Here: python jarvis_sync.py scrub-history. Older commits on GitHub still open with the old one.")
+    return 0 if ok else 1
+
+
 def list_backups() -> int:
     found = backups.backups()
     print(f"{len(found)} backup(s) in {backups.folder()}")
@@ -281,6 +304,7 @@ def main(argv=None) -> int:
     o = sub.add_parser("open-backup", help="unpack one backup into readable files")
     o.add_argument("file")
     o.add_argument("folder")
+    sub.add_parser("change-passphrase", help="use a new sync passphrase (run it on each computer)")
     sc = sub.add_parser("scrub-history", help="squash the data branch to one encrypted commit")
     sc.add_argument("--yes", action="store_true", help="don't ask")
     a = ap.parse_args(argv)
@@ -301,6 +325,8 @@ def main(argv=None) -> int:
         except Exception as e:
             print(f"No backup was made: {e}")
             return 1
+    if a.cmd == "change-passphrase":
+        return change_passphrase()
     if a.cmd == "backups":
         return list_backups()
     if a.cmd == "restore":
