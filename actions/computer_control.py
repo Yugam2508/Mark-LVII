@@ -676,10 +676,10 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control: type, click, hotkeys, scroll, move the mouse, screenshots, find things on "
+        "Direct mouse and keyboard control: type, click, hotkeys, scroll, move the mouse, screenshots, find things on "
         "screen, and CLOSE an application: close_app with 'app_name' whenever the user asks to close, quit or "
         "exit a program ('close Spotify'). Always name it: nothing closes 'whatever is in front', because "
-        "that is usually the assistant. To OPEN one use open_app. Status: 'done' = confirmed; 'unverified' = "
+        "that is usually the assistant. To OPEN one use open_app; for volume and brightness use computer_settings. Status: 'done' = confirmed; 'unverified' = "
         "requested but NOT confirmed, so say that; 'ask' = nothing was done and the question goes to the user "
         "first."),
     # Used in place of `description` only when a small model is on a tool

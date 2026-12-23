@@ -1306,8 +1306,8 @@ def computer_settings(
 TOOL = {
     "name": "computer_settings",
     "description": (
-        "ANY single computer command: volume, brightness, media keys, windows, tabs, zoom, scrolling, "
-        "shortcuts, typing, dark mode, WiFi, screenshot, lock, restart, shutdown. NUMBERS MATTER: a level the "
+        "Controls the computer: volume, mute, brightness, media keys, windows, tabs, zoom, scrolling, "
+        "shortcuts, typing, dark mode, WiFi, screenshot, lock, restart, shutdown. Use for ANY single computer command. NUMBERS MATTER: a level the "
         "user names is volume_set / brightness_set with that value ('max' = 100, 'half' = 50); an amount is "
         "volume_up / volume_down / brightness_up / brightness_down with value = the amount ('30 louder' = 30; "
         "none = 10). Never reach a level with repeated up/down calls; to repeat a key pass `times`. Media "

@@ -383,7 +383,7 @@ def open_app(parameters=None, response=None, player=None,
 TOOL = {
     "name": "open_app",
     "description": (
-        "Opens an application on this computer. Put its name in 'app_name' exactly as the user said it. It "
+        "Opens an application on this computer: use it whenever the user asks to open, launch or start one. Put its name in 'app_name' exactly as the user said it. It "
         "answers at once and confirms in the background: on status=started say only that it is opening, never "
         "that it is open. If it does not appear you will be told: relay that plainly. Never say you opened "
         "something without calling this. To CLOSE one use computer_control action='close_app'. NOT for "

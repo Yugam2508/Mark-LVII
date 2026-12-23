@@ -178,6 +178,15 @@
             </intent-filter>
         </service>
 
+        <!-- Asks for the location the first time a reminder at a place needs it -->
+        <activity
+            android:name=".PlaceAccessActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Jarvis.Ask" />
+
         <!-- The assistant button on a locked phone: asks for the unlock, then opens Jarvis -->
         <activity
             android:name=".UnlockActivity"
@@ -254,6 +263,10 @@
 
         <receiver
             android:name=".ReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".RoutineReceiver"
             android:exported="false" />
 
         <receiver
