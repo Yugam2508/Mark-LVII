@@ -223,6 +223,15 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
+        <!-- The live interpreter: two halves, one for each person. Not exported, and not shown over the lock screen -->
+        <activity
+            android:name=".InterpreterActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Interpreter"
+            android:launchMode="singleTask" />
+
         <!-- "Share → Jarvis" from any app sends text, links, photos and files to the PC -->
         <activity
             android:name=".ShareActivity"
