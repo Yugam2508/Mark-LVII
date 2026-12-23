@@ -138,6 +138,28 @@ def status() -> int:
     return 0
 
 
+def _still_on_github(first: str, last: str) -> str:
+    """What GitHub's own page on removing sensitive data says is left, and what helps."""
+    repo = device_sync._remote().rstrip("/").removesuffix(".git")
+    if "github.com" not in repo:
+        return "The server may keep the old commits for a while for whoever knows their address."
+    return f"""
+NOT GONE YET: GitHub keeps the old commits, and anyone who has a commit's address can still open it.
+The addresses are listed on {repo}/activity
+Your Mark-LVII is also a fork, so the project it was forked from may show them too.
+Only GitHub can clear them. Open a ticket at https://support.github.com/request and paste:
+
+  Please remove cached views of, and garbage-collect, commits that are no longer on any branch of
+  {repo}
+  They hold personal data about me (private notes, not a password I could change). I have already
+  rewritten the branch {device_sync._branch()}. The old commits run from {first}
+  to {last}. Affected pull requests: 0.
+  The repository is a fork, so please check the whole fork network.
+
+Don't put any of the personal data itself in the ticket. GitHub decides whether it helps. What was
+readable there may have been seen; the new passphrase protects everything saved from now on."""
+
+
 def scrub_history(yes: bool = False) -> int:
     cfg = get_plugin_config(device_sync.NAMESPACE)
     if not cfg.get("enabled") or device_sync._method() != "git":
@@ -166,7 +188,7 @@ def scrub_history(yes: bool = False) -> int:
         with device_sync._lock:
             now = backups.make("before scrub-history", before=True)
             history, commits = backups.keep_history(repo)
-            kept = repo.tip()
+            kept, first = repo.tip(), repo.first()
     except Exception as e:
         print(f"Not scrubbed: no backup could be made and checked first ({e}). Nothing changed.")
         return 1
@@ -192,8 +214,7 @@ def scrub_history(yes: bool = False) -> int:
         print(f"Not finished: GitHub now has {left if left else 'an unknown number of'} commits on that branch "
               "instead of 1.\nClose Jarvis on every computer, check the connection, and run this again.")
         return 1
-    print("Done. GitHub may still serve old commits to someone who already has their exact\n"
-          "address for a while; anything that was in them should be treated as seen.")
+    print("Done: the branch holds one commit, and nobody who downloads it gets the old ones.\n" + _still_on_github(first, kept))
     return 0
 
 

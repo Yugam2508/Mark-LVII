@@ -361,7 +361,12 @@ def test_git_mends_at_once_and_the_scrubbed_history_can_still_be_read():
             with mock.patch("builtins.input", lambda *_: "no"):
                 assert jarvis_sync.main(["scrub-history"]) == 1
             assert int(gitsync._run(["rev-list", "--count", "data"], remote).stdout) > 3
+            commits = gitsync._run(["rev-list", "--reverse", "data"], remote).stdout.split()
             assert jarvis_sync.main(["scrub-history", "--yes"]) == 0
+            url = "https://github.com/someone/Mark-LVII.git"
+            with mock.patch.object(ds, "_remote", lambda: url):
+                text = jarvis_sync._still_on_github(commits[0], commits[-1])
+            assert "NOT GONE YET" in text and "/Mark-LVII/activity" in text and commits[0] in text and commits[-1] in text
             assert gitsync._run(["rev-list", "--count", "data"], remote).stdout.strip() == "1"
             kept = sorted((a.base / "backups").glob("jarvis-history-*.enc"))[-1]
             assert "Elm Street" not in kept.read_text()

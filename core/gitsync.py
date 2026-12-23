@@ -230,6 +230,10 @@ class DataRepo:
         out = _run(["ls-remote", "--heads", "origin", self.branch], self.folder, want_output=True).stdout.split()
         return out[0] if out else ""
 
+    def first(self) -> str:
+        """The oldest commit of the data branch, as last fetched."""
+        return (_run(["rev-list", "--reverse", f"origin/{self.branch}"], self.folder).stdout.split() or [""])[0]
+
     def bundle(self) -> tuple[bytes, str, int]:
         """The whole history of the data branch as one file: (bytes, newest commit, how many commits)."""
         ref = f"origin/{self.branch}"
