@@ -21,6 +21,10 @@ plugins/shopping_list.py keeps them), and "city" tells the phone where the weath
 "timed" is the timetable of the home routines, and "ran" what the phone ran by itself while no computer was on
 (core/home/phone_clock.py).
 
+Notes said on the phone come as "notes" ([{"id", "at": ms, "text"}]) and are saved word for word in the background,
+because Notion or Google Docs can take a while. "notes_saved" names the ones that are written down ("id-at"), in this
+answer or in the next news(); the phone keeps sending a note until it is named.
+
 "noticed" goes both ways: which regular requests were already offered or turned down as a routine, as hashes
 (core/patterns.py). What was asked and when stays on the device where it was asked.
 
@@ -36,6 +40,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 
 from memory import browse, memory_manager as mm
@@ -43,6 +48,8 @@ from memory import browse, memory_manager as mm
 SHARED = ("core_self", "core_user", "identity", "preferences", "projects", "relationships", "wishes", "notes")
 MAX_CHANGES = 500
 _last_lines: list = []
+NOTES_FILE, NOTES_KEPT = "phone_notes.json", 1000      # which notes from phones are saved already
+_notes_lock, _saving = threading.Lock(), set()
 
 
 def _at(change: dict) -> float:
@@ -122,6 +129,51 @@ def _lists(data: dict) -> dict:
         return out
     except Exception as e:
         print(f"[Phone] shopping lists not shared: {type(e).__name__}: {e}")
+        return {}
+
+
+def _saved_notes() -> list:
+    from plugins import _life_store as store
+    return store.load(NOTES_FILE, {"saved": []})["saved"]
+
+
+def _save_notes(batch: list) -> None:
+    """Write notes where plugins/notes.py keeps them. They are the user's words, only ever stored. A note that can't
+    be saved isn't marked, so the phone sends it again."""
+    with _notes_lock:                      # one at a time, in the order they were said
+        for key, at, text in batch:
+            try:
+                from plugins import _life_store as store, notes
+                if key not in _saved_notes():
+                    said = time.strftime("%a %d %b %Y, %H:%M", time.localtime(at / 1000))
+                    notes._ADD[notes._backend()](f"## {said} — on the phone\n{text}")
+                    with store.lock():
+                        store.save(NOTES_FILE, {"saved": (_saved_notes() + [key])[-NOTES_KEPT:]})
+            except Exception as e:
+                print(f"[Phone] note not saved: {type(e).__name__}: {e}")
+            finally:
+                _saving.discard(key)
+
+
+def _notes(data: dict, wait: float = 0.5) -> dict:
+    """Start saving the notes that are new, and name those that are saved. A quick save is in this answer already."""
+    try:
+        sent = data.get("notes")
+        batch = [(f"{n['id']}-{n['at']}", n["at"], n["text"]) for n in (sent if isinstance(sent, list) else [])[:MAX_CHANGES]
+                 if isinstance(n, dict) and type(n.get("id")) is int and type(n.get("at")) is int
+                 and isinstance(n.get("text"), str) and n["text"].strip()]
+        saved = _saved_notes()
+        fresh = [n for n in batch if n[0] not in saved and n[0] not in _saving]
+        if fresh:
+            _saving.update(n[0] for n in fresh)
+            t = threading.Thread(target=_save_notes, args=(fresh,), name="phone-notes", daemon=True)
+            t.start()
+            t.join(wait)
+            saved = _saved_notes()
+        mine = {n[0] for n in batch}
+        return {"notes_saved": [k for k in saved if k in mine] if mine else saved[-300:]}
+    except Exception as e:
+        print(f"[Phone] notes not taken in: {type(e).__name__}: {e}")
         return {}
 
 
@@ -231,7 +283,7 @@ def exchange(data: dict) -> dict:
         ack = int(data.get("last") or 0)
     except (TypeError, ValueError):
         ack = 0
-    return {**_known(), "ack": ack, "turns": turns, **_lists(data)}
+    return {**_known(), "ack": ack, "turns": turns, **_lists(data), **_notes(data)}
 
 
 def _known() -> dict:
@@ -247,6 +299,6 @@ def _known() -> dict:
 
 def news(seen: str = "") -> tuple[str, dict | None]:
     """(mark, message): the message for a linked phone when anything differs from what `seen` stood for, else None."""
-    now = {**_known(), "ack": 0, "turns": 0, **_lists({})}
+    now = {**_known(), "ack": 0, "turns": 0, **_lists({}), **_notes({})}
     mark = hashlib.sha256(json.dumps(now, sort_keys=True, default=str).encode()).hexdigest()
     return mark, (now if mark != seen else None)

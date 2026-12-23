@@ -207,7 +207,7 @@ object Solo {
         companion object {
             /** Tools that bring in text somebody else wrote. */
             val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "now_playing", "calendar", "my_day", "trip", "look_at_photo", "pc_conversation", "lecture_notes")
-            val ACTS = setOf("open_url", "trigger_add", "trigger_remove", "calendar_add", "reminder_remove", "leave_for_pc", "remember", "forget", "save_remote", "dismiss_notification", "dnd", "ringer", "home_routine", "lecture_notes")
+            val ACTS = setOf("open_url", "note", "trigger_add", "trigger_remove", "calendar_add", "reminder_remove", "leave_for_pc", "remember", "forget", "save_remote", "dismiss_notification", "dnd", "ringer", "home_routine", "lecture_notes")
             val HANDS = setOf("tap", "type_text")
         }
     }
@@ -252,6 +252,7 @@ object Solo {
             else "You don't know the user's name yet. If it comes up, save it with remember (identity, name).\n\n")
         append("[MANNER] Calm, dry, exact. The answer or result comes first, then stop. One sentence by default, two at most, more only when asked. ")
         append("No filler, no praise for the question, no closing offers. Always answer in the language of the user's current message.\n\n")
+        append(GoMode.manner)
         if (spoken) append("[LISTENING] The microphone hears the whole room. Stay silent when speech is plainly meant for someone else, on a call, or from a TV: say nothing at all. " +
             "Never cut the user off. If they say \"wait\", \"stop\", or speak over you, stop and listen; don't resume or apologise.\n\n")
         append("[DOING THINGS] When a tool fits, use it rather than describing it. Say something is done only when a tool in this turn answered status done; \"waiting\" means it is NOT done yet; \"failed\" means say so and why. ")

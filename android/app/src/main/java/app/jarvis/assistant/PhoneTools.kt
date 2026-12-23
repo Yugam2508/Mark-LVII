@@ -51,6 +51,8 @@ object PhoneTools {
                 s("trip", "Which trip, by where it goes; the next one if not said", false))),
         Tool("shopping", "The user's shopping lists, shared with the PC.", listOf(s("action", "'off' when something was bought or isn't needed", true, "add", "off", "show"), s("items", "The items with amounts, separated by commas; 'all' with off empties the list", false), s("list", "Which list; groceries if not said", false))),
         Tool("look_at_photo", "Look at a photo or screenshot on this phone and answer a question about it: read text, say what it shows, translate a sign.", listOf(s("question", "What to find out from it"), s("kind", "Which pictures", false, "camera", "screenshots", "any"), i("index", "1 for the newest, 2 for the one before", false))),
+        Tool("note", "Quick notes on this phone, copied to the notes on the PC. Keep the user's own words.", listOf(s("action", "What to do", true, "add", "read", "search", "remove"), s("text", "add: the note; read: 'last', 'today' or 'yesterday'; search: words; remove: 'that', 'last' or words", false))),
+        Tool("on_the_move", "Hands-free mode for walking, running, cycling or driving: reads out messages and says when to leave. leave: when to leave for the next event with a place, also while the mode is off.", listOf(s("action", "What to do", true, "start", "stop", "status", "read", "leave"), s("how", "For start", false, "walk", "run", "cycle", "drive"))),
         Tool("lecture_notes", "Record a lecture, class, meeting or call around the phone and make notes of it, ONLY when the user asks for it. start stops this conversation until it is over, so say nothing after it. stop ends it and makes the notes. read gives earlier notes.",
             listOf(s("action", "What to do", true, "start", "stop", "status", "read", "keep_sound", "retry"), s("title", "What it is, only if the user said it, e.g. 'Thermodynamics week 6'; for read: words from the title", false),
                 s("kind", "What is recorded", false, "lecture", "class", "meeting", "call"), b("keep_sound", "For start: true only if the user wants to keep the sound, which is deleted otherwise", false),
@@ -137,7 +139,7 @@ object PhoneTools {
                 val r = act(c, name, a)
                 PhoneActions.Result(r.optString("status") != "failed", r.optString("text"))
             }
-        } else act(c, name, a).also { if (name in Solo.Guard.READS) guard.read() }
+        } else act(c, name, a).also { if (name in Solo.Guard.READS || name == "on_the_move" && a.optString("action") in setOf("read", "leave")) guard.read() }
     } catch (e: Exception) {
         failed("It failed: ${e.message}")
     }
@@ -179,7 +181,7 @@ object PhoneTools {
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
             "noticed" -> Noticed.tool(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
-            "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
+            "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command"), if (Solo.automatic) Hub.By.TRIGGER else Hub.By.WORDS); done("Waiting for the PC") }
             in names -> of(PhoneActions.run(c, name, a))
             else -> failed("There is no tool called $name on the phone")
         }
@@ -224,7 +226,7 @@ object PhoneTools {
         val text = a.optString("text").trim()
         if (text.isEmpty()) return failed("What should the reply say?")
         if (!NotifyService.enabled(c)) return failed("Notification access is off. In the Jarvis app menu choose \"Let Jarvis read notifications\".")
-        return when (val p = PhoneActions.whom(a.optString("from"), a.optString("app"))) {
+        return when (val p = (a.optString("from") to a.optString("app")).let { if (it.first.isBlank()) GoMode.replyTo() ?: it else it }.let { PhoneActions.whom(it.first, it.second) }) {
             is Missed.Pick.One -> ask("Reply to ${Missed.place(p.note)}", "“$text”" + (if (p.note.text.isBlank()) "" else "\nTo: ${Missed.clip(p.note.text)}")) {
                 PhoneActions.run(c, "reply_notification", JSONObject().put("key", p.note.key).put("chat", Missed.chat(p.note.title)).put("text", text))
             }
