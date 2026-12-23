@@ -1,0 +1,3 @@
+- Jarvis reads scanned PDFs and photos of notes in your folders, on the PC itself, free and without internet. It does this slowly in the background, and not on battery
+- When an answer comes from a scan or photo, Jarvis says the text was recognised, because it can have mistakes
+- "Get ready to work offline" installs the reader for scans (60 MB). Until then Windows' own reader is used, for printed text only
