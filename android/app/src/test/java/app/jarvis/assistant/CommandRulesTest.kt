@@ -48,6 +48,7 @@ class CommandRulesTest {
         assertEquals("weather date=tomorrow", shown("will it rain tomorrow?")); assertEquals("weather date=", shown("what's the weather like"))
         assertEquals("my_day", shown("Show me my day")); assertEquals("my_day date=tomorrow", shown("what's on my calendar tomorrow"))
         assertEquals("shopping action=show", shown("what's on my shopping list?")); assertEquals("reminders", shown("what are my reminders"))
+        assertEquals("home_routine name=goodnight", shown("Good night, Jarvis")); assertNull(hit("goodnight everyone is asleep"))
         assertEquals("volume level=30", shown("volume 30%"))
         assertEquals("volume direction=up", shown("turn the volume up"))
         assertEquals("media key=pause", shown("pause the music"))
