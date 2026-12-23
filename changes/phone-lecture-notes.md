@@ -1,4 +1,0 @@
-- "Take notes of this lecture" works on the phone alone, without the PC: it records with the screen off, then writes a summary, key points, formulas and to-dos
-- A red line in the notifications, on the lock screen and in the app shows that the phone is recording, with a STOP button
-- The phone turns the sound into words itself and deletes it; it says so beforehand, or asks you, when Gemini would have to do it
-- Notes made on the phone land in "Lectures and meetings" on the PC, where search and the study coach find them
