@@ -1,1 +1,0 @@
-- "Clear my afternoon" and "I'm on a call, give me some minutes" work right away, also with the small offline model. Clearing still shows you what would move and asks first
