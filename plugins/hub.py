@@ -50,6 +50,11 @@ def _left_to_do() -> str:
 
 
 def _set(on: bool) -> str:
+    if on and hub_role.other():                        # the home comes along, and the other one stops
+        from core.home import move
+        ok, text = move.take(anyway=not hub_role.reachable(refresh=True))
+        return (outcome.done("hub_mode", enabled=True, moved=text, still_needed=_left_to_do()) if ok else
+                outcome.failed("hub_mode", text))
     hub_role.set_hub(on)
     return outcome.done("hub_mode", enabled=on, still_needed=_left_to_do() if on else "nothing")
 

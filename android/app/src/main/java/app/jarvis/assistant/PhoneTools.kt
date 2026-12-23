@@ -152,7 +152,7 @@ object PhoneTools {
             "find_place" -> offering(c, PlaceStore.find(c, a.optString("name"), a.optBoolean("directions")))
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
             "check_yourself" -> of(SelfCheck.open(c))
-            "carry_on_at_pc" -> if (Hub.connected) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
+            "carry_on_at_pc" -> if (Hub.pc) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
             "reminders" -> { val now = LocalDateTime.now()
                 val l = Reminders.all(c).map { "${it.id}. ${Reminders.say(it, now.toLocalDate())}" } + Reminders.pc(c).filter { it.at.isAfter(now) }.map { "From the PC: ${Reminders.say(it, now.toLocalDate())}" } + TriggerEngine.reminders(c).map { Places.line(it) }
@@ -170,7 +170,7 @@ object PhoneTools {
             "lecture_notes" -> of(Lecture.run(c, a))
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
-            "leave_for_pc" -> { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
+            "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
             in names -> of(PhoneActions.run(c, name, a))
             else -> failed("There is no tool called $name on the phone")
         }

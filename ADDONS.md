@@ -730,6 +730,29 @@ dates are kept in `JARVIS Life/` in your knowledge folder. With the Gemini voice
 passages a quiz is made from do go to Gemini. Chapters are found by a heading or a file name such as
 "Chapter 3"; scans count once Jarvis has read them (section 6).
 
+### Working through a problem
+
+- **"Help me with this problem"**, with the exercise on the screen; "question 3 on the photo I sent"
+  (on the phone: Share, then Jarvis); "question 4 in chapter 2 of the mechanics book". Jarvis reads
+  it, says which numbers he read, and asks what you would do first. If he misread one: "the mass is
+  3 kilos, not 8".
+- **Say each step**: "v squared equals two g h". He says if it holds, and when it doesn't he first
+  lets you look for the slip and only then names it: a sign, a factor of 2, a missing square,
+  degrees taken as radians, a unit. Another way of writing the same thing is right too, and so is
+  a rounded number.
+- **"Check my working"** with a photo of your page. He names the exact line where it went wrong.
+  Lines after it that follow correctly from the slip aren't counted as new mistakes.
+- **"Give me a hint"** starts with a nudge, then the idea, then the step. "Show me how it's done"
+  gives the whole way. "Another one like that" and "a problem on something I'm weak at" give practice.
+
+The working is on the screen as proper formulas. Steps are checked by calculation, not by the
+model: units, algebra, derivatives, integrals, statistics and Black-Scholes prices. The model does
+set the problem up. If its own solution doesn't hold when it is calculated, Jarvis says he isn't
+sure. Vectors, matrices, proofs and drawings can't be checked this way; he says so and talks them
+through. A topic with mistakes joins your weak topics. The problem and your working aren't saved
+with your notes: only the topic is. The last few pictures of the working stay in the PC's temporary
+folder, and photos and pages go to Gemini to be read.
+
 ## 28. Screen helper
 
 - **"Summarise this page":** the page open in Chrome, Edge, Firefox, Brave or Opera.
@@ -754,6 +777,12 @@ Google for Sheets"** once. Without it the list is a CSV file in your knowledge f
 "Add Dune to my watch list", "save this link to read later", "what's on my watch list?",
 "pick something for tonight", "I've watched Dune". It's a list called **Reading &
 Watching** in Google Tasks, so it's on your phone too.
+
+**Reading a paper together.** "Let's read the second one on my reading list", or drop a PDF in and say "read this with me".
+Jarvis explains one section at a time. Say "next", "go back", "skip to the results", ask anything about it (the answer
+comes with its page), "explain equation 3" (shown as printed, then term by term), "keep that point" (saved with its page
+in the paper's note), "show me the page", and "let's carry on with the paper" another day. A paper you haven't downloaded
+yet is fetched when there is a free PDF. Scans can't be read this way.
 
 ---
 

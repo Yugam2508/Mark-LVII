@@ -133,7 +133,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ("RESEARCH & PAPERS", [
         ("do a literature review on…", "lit_review"), ("find papers on…", "paper_finder"), ("what's my research brief?", "arxiv_watch"),
         ("when's the next CPI?", "markets"), ("remind me before the next jobs report", "deadline_radar"),
-        ("who cites number 2?", "paper_finder"), ("save the second one", "paper_finder"),
+        ("who cites number 2?", "paper_finder"), ("save the second one", "paper_finder"), ("let's read the second one", "read_paper"),
+        ("explain equation 3", "read_paper"),
         ("which papers have I read?", "reading_list"), ("watch arXiv for…", "arxiv_watch"),
         ("check the references in my draft", "reference_check"), ("cite it in APA", "citations"),
         ("log a run: …", "lab_notebook"), ("check my LaTeX paper", "latex_doctor"),
@@ -148,7 +149,9 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("STUDY", [
         ("quiz me on chapter 3 of my notes", "study_coach"), ("plan my revision for the exam on…", "study_coach"),
-        ("what should I study now?", "study_coach"),
+        ("what should I study now?", "study_coach"), ("help me with this problem", "problem_coach"),
+        ("check my working in the photo I sent", "problem_coach"), ("where did I go wrong?", "problem_coach"),
+        ("give me a problem on something I'm weak at", "problem_coach"),
         ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),
         ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"), ("read my notes from Tuesday's lecture", "lecture_notes"),
         ("what grade do I need on the final?", "grade_tracker"), ("mock interview", "mock_interview"),
