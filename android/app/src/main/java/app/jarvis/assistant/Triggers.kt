@@ -109,7 +109,7 @@ object Triggers {
     }
 
     /** The action as shown: local actions get a name, commands are quoted. */
-    fun describeAction(action: String): String = LOCAL[action] ?: if (action.startsWith(REMIND)) "Reminder: ${action.removePrefix(REMIND)}"
+    fun describeAction(action: String): String = LOCAL[action] ?: if (action.startsWith(NoticedBook.DO)) NoticedBook.steps(action).joinToString(", ") { it.text } else if (action.startsWith(REMIND)) "Reminder: ${action.removePrefix(REMIND)}"
         else if (action.startsWith(REMIND_EACH)) "Reminder: ${action.removePrefix(REMIND_EACH)}" else "“$action”"
 
     /** A one-off reminder tied to a place: the words after it are shown, and the rule is gone afterwards. */
@@ -190,7 +190,7 @@ object Triggers {
 
     /** For the PC ("what phone triggers do I have?"). */
     fun listJson(rules: List<Rule>): JSONArray = JSONArray().apply {
-        rules.forEach { put(JSONObject().put("id", it.id).put("when", describe(it).lowercase()).put("do", it.action).put("enabled", it.enabled)) }
+        rules.forEach { put(JSONObject().put("id", it.id).put("when", describe(it).lowercase()).put("do", if (it.action.startsWith(NoticedBook.DO)) describeAction(it.action) else it.action).put("enabled", it.enabled)) }
     }
 
     /** Ready-made triggers offered on the PROTOCOLS screen: label, when, do. */

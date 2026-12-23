@@ -33,7 +33,7 @@ object TextTalk {
         PhoneMemory.refreshIfStale(c)
         try {
             val lines = Solo.lines(24).map { it.first to it.second.take(1500) }
-            val text = converse(key, Solo.instructions(c, spoken = false), Gemini.contents(lines), PhoneTools.declarations) { PhoneTools.run(c, it.name, it.args) }
+            val text = converse(key, Solo.instructions(c, spoken = false), Gemini.contents(lines), PhoneTools.declarations) { Noticed.run(c, it.name, it.args) }
             seen = last
             Solo.said("jarvis", text)
         } catch (e: Failed) {
@@ -86,14 +86,19 @@ object TextTalk {
         JSONObject().put("status", "failed").put("text", e.message)
     }
 
+    /** One long piece of work: [body] to the first model that takes it, with minutes to answer. */
+    fun work(c: Context, body: String): String = ask(SecretStore(c).get(SecretStore.GEMINI), Gemini.SEARCH_MODELS, body, patient).text
+
+    private val patient by lazy { http.newBuilder().readTimeout(4, TimeUnit.MINUTES).writeTimeout(3, TimeUnit.MINUTES).callTimeout(6, TimeUnit.MINUTES).build() }
+
     /** Down the list of models until one answers; a model that is out of quota or missing rests a while. */
-    private fun ask(key: String, models: List<String>, body: String): Gemini.Reply {
+    private fun ask(key: String, models: List<String>, body: String, by: okhttp3.OkHttpClient = http): Gemini.Reply {
         var last = Gemini.Trouble.OTHER
         val now = System.currentTimeMillis()
         synchronized(resting) { if (restingFor != key) { resting.clear(); restingFor = key } }
         val awake = models.filter { (synchronized(resting) { resting[it] } ?: 0L) < now }.ifEmpty { models }
         for (m in awake) {
-            val (code, text) = post(urlFor(m), key, body)
+            val (code, text) = post(urlFor(m), key, body, by)
             if (code == 200) return Gemini.parseReply(text)
             last = Gemini.trouble(code, text)
             val rest = when (last) { Gemini.Trouble.QUOTA -> 5; Gemini.Trouble.BUSY -> 2; Gemini.Trouble.MODEL -> 360; Gemini.Trouble.OTHER -> 0; else -> throw Failed(last) }
@@ -102,8 +107,8 @@ object TextTalk {
         throw Failed(last)
     }
 
-    private fun post(url: String, key: String, body: String): Pair<Int, String> = try {
-        http.newCall(Request.Builder().url(url).header(Gemini.KEY_HEADER, key).post(body.toRequestBody("application/json".toMediaType())).build())
+    private fun post(url: String, key: String, body: String, by: okhttp3.OkHttpClient): Pair<Int, String> = try {
+        by.newCall(Request.Builder().url(url).header(Gemini.KEY_HEADER, key).post(body.toRequestBody("application/json".toMediaType())).build())
             .execute().use { it.code to it.body?.string().orEmpty() }
     } catch (e: IOException) {
         0 to ""

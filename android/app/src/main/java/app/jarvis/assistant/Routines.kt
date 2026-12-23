@@ -157,6 +157,12 @@ object Routines {
     fun list(c: Context): String = use(c, change = false) { b -> b.items.sortedBy { it.id.substringBefore(':') != "routine" }.joinToString("\n") { line(it) } }
         .ifEmpty { "None yet. They come over when this phone links to your PC" }
 
+    /** The one these words mean. */
+    fun find(c: Context, words: String): RoutineBook.Item? = use(c, change = false) { b -> b.items.firstOrNull { it.id == words } ?: b.find(words) }
+
+    /** For infrared by the clock: true when this phone is on the home Wi-Fi, or doesn't know which that is. */
+    fun atHome(c: Context): Boolean = use(c, change = false) { it.home }.let { it.isEmpty() || RoutineBook.atHome(HomeWatch.address(c), it) }
+
     fun items(c: Context) = use(c, change = false) { it.items }
 
     /** "goodnight, daily 23:30: AC to 26, phone on do not disturb. Needs the PC: lock the pc". */

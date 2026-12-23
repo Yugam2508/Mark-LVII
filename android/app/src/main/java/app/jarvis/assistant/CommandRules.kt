@@ -166,6 +166,9 @@ object CommandRules {
     private const val ON = "(?<on>on|off)"
     private const val PUT = "(?:turn|switch|put)"
     private const val LIGHT = "(?:the |my )?(?<where>(?:[\\w']+ ){0,3}?)(?<thing>lights?|lamps?)"
+    /** Goodnight and nothing else (core/closing.py). */
+    private const val GOODNIGHT = "(?:good ?night|night[ -]night|nighty[ -]night)(?: then| everyone)?(?:,? jarvis)?" +
+        "(?:[,.!]? (?:i'?m|i am) (?:going|off) to (?:bed|sleep)|[,.!]? sleep well|[,.!]? see you (?:tomorrow|in the morning))?"
     private const val MUSIC = "(?:the |this |my )?(?:music|song|track|video|playback)"
 
     private val RULES: List<Rule> by lazy { listOf(
@@ -201,6 +204,7 @@ object CommandRules {
         Rule("(?:when(?:'s| is)|what time is|what(?:'s| is)|show me) my (?:next )?(?:flight|train)(?: home)?") { _, _ -> Quick("trips", mapOf("action" to "plan", "ask" to "flight")) },
         Rule("where (?:am i|are we) (?:staying|sleeping)(?: tonight)?|(?:what(?:'s| is)|where(?:'s| is)|show me) (?:my|the) hotel(?:'s)?(?: address)?") { _, _ -> Quick("trips", mapOf("action" to "plan", "ask" to "stay")) },
         Rule("(?:show me |what(?:'s| is) )?(?:my|the) (?:trip|travel) plan|(?:show me )?my (?:trip|itinerary)") { _, _ -> Quick("trips", mapOf("action" to "plan")) },
+        Rule(GOODNIGHT) { _, _ -> Quick("home_routines", mapOf("action" to "run", "name" to "goodnight")) },
         Rule("(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)") { _, _ -> Quick("self_check", mapOf("action" to "start"), "Checking myself. You'll hear a short sound.") },
         Rule("convert (?<a>.+?) (?:to|into|in) (?<b>.+)", convert),
         Rule("(?:what(?:'s| is)|calculate|how much is) (?<e>.+)", sum),
@@ -301,9 +305,11 @@ object CommandRules {
         val t = clean(text.replace('’', '\'')).lowercase()
         InterpreterRules.asks(t)?.let { (a, b) -> return Hit("interpreter", args("action" to "start", "language_a" to a, "language_b" to b), "Interpreting between $a and $b.") }
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
+        NoticedBook.rule(t)?.let { return Hit("noticed", args("action" to it)) }
         Missed.rule(t, asWritten, WHO)?.let { return it }
         Places.rule(asWritten)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
+        LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null
         return when (q.tool) {
@@ -313,6 +319,7 @@ object CommandRules {
             "open_app" -> Hit("open_app", args("name" to q.args["app_name"]!!), q.say)
             "reminder" -> remind(q, now)
             "trips" -> Hit("trip", args("ask" to if (q.args["action"] == "list") "list" else q.args["ask"] ?: "plan"))
+            "home_routines" -> Hit("home_routine", args("name" to q.args["name"]!!))
             "self_check" -> Hit("check_yourself", say = q.say)
             "shopping_list" -> Hit("shopping", args("action" to "add", "items" to q.args["items"]!!), q.say)
             "computer_settings" -> when (q.args["action"]) {
