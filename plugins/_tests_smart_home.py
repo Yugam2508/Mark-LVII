@@ -16,6 +16,8 @@ from core.home import steps as S
 
 _tmp = Path(tempfile.mkdtemp())
 ac_state.PATH = _tmp / "ac_state.json"
+from core import hub_care  # noqa: E402
+hub_care.PATH = _tmp / "hub_care.json"
 
 from plugins import aircon, ac_comfort as C, home_health as H, home_scenes as SC  # noqa: E402
 

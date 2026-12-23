@@ -219,6 +219,8 @@ Say "open the home dashboard", press Home on the phone page, or SYSTEMS → Home
 shows the AC (on, off, temperature, timers, hours and cost), the other remotes, routines, lights and plugs, what
 needs attention around the house, and Jarvis's own health. Left open on a tablet it keeps itself up to date.
 
+"Needs a look" at the top lists what the hub missed while it was off, with a button to do it now.
+
 Locks, alarms and garage doors are not on it: those stay with the voice tools, which ask first.
 
 ## Adding the AC's codes, or any remote's
