@@ -164,6 +164,18 @@ object CommandRules {
         Sums.convert(a, b)?.let { Quick("physics_calc", mapOf("expression" to a, "unit" to b), "$a is ${Sums.show(it)} $b.") }
     }
 
+    // The computer's calendar and quiet time: on the phone by itself, Gemini takes both.
+    private val clearDay = { m: Found, _: LocalDateTime ->
+        val part = when (m["part"]!!.lowercase()) { "morning" -> mapOf("until_time" to "12:00"); "afternoon" -> mapOf("from_time" to "12:00"); "evening" -> mapOf("from_time" to "18:00"); else -> emptyMap() }
+        Quick("calendar_control", mapOf("action" to "change", "range" to (m["day"] ?: "today").lowercase()) + part)
+    }
+    private val onACall = { m: Found, _: LocalDateTime ->
+        val why = mapOf<String, Any>("action" to "pause", "reason" to m["why"]!!.lowercase())
+        val n = m["n"]?.let { number(it) }
+        if (m["n"] == null) Quick("conversation", why, "I'll be quiet.")
+        else if (n == null || n !in 1.0..480.0) null else Quick("conversation", why + ("minutes" to n.toInt()), "I'll be quiet.")
+    }
+
     private const val AC = "(?:the |my )?(?:ac|a\\.c\\.|a/c|air ?con|air ?conditioner|air ?conditioning)"
     private const val ON = "(?<on>on|off)"
     private const val PUT = "(?:turn|switch|put)"
@@ -203,6 +215,10 @@ object CommandRules {
         Rule("(?:add|put) (?<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?") { m, _ ->
             m["i"]!!.trim().let { if (WEBSITES.containsMatchIn(it)) null else Quick("shopping_list", mapOf("action" to "add", "items" to it), "Added $it.") } },
         Rule(GOODNIGHT) { _, _ -> Quick("home_routines", mapOf("action" to "run", "name" to "goodnight")) },
+        Rule("(?:(?:i'?m|i am) (?:sick|ill|not feeling well|unwell)(?: today)?,? (?:so )?(?:please )?)?" +
+            "clear (?:my|the) (?<part>morning|afternoon|evening|day)(?: (?<day>today|tomorrow))?", clearDay),
+        Rule("(?:i'?m|i am) (?<why>on a call|on the phone|in a meeting)(?: now| right now)?" +
+            "(?:[,.]? (?:so )?(?:please )?give me (?:some|a few|$N) (?:minutes?|mins?))?", onACall),
         Rule("(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)") { _, _ -> Quick("self_check", mapOf("action" to "start"), "Checking myself. You'll hear a short sound.") },
         Rule("convert (?<a>.+?) (?:to|into|in) (?<b>.+)", convert),
         Rule("(?:what(?:'s| is)|calculate|how much is) (?<e>.+)", sum),
