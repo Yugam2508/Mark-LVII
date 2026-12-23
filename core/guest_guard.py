@@ -65,7 +65,7 @@ PRIVATE = frozenset({
     "mission_control", "phone_files", "phone_vitals", "pc_notifications", "recent_files",
     "file_finder", "window_search", "window_snip", "screen_helper", "display_control",
     "usb_watch", "net_sentry", "privacy_check", "race_plan", "gear_wear", "writing_progress",
-    "citations", "paper_finder", "routines", "noticed_patterns",
+    "citations", "paper_finder", "read_paper", "routines", "noticed_patterns",
 })
 
 # Things that DO something in the owner's name or change the owner's setup.
