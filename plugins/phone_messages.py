@@ -124,6 +124,12 @@ def _fmt_age(s: int) -> str:
     return "just now" if s < 90 else f"{s // 60} min ago" if s < 5400 else f"{s // 3600} h ago"
 
 
+def _left_out(r: dict) -> str:
+    """The phone keeps one-time codes and bank messages to itself; it only says that there were some."""
+    left = str((r.get("data") or {}).get("left_out") or "").rstrip(".")
+    return f"; {left.replace('I left out', 'not sent by the phone:')}" if left else ""
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(parameters.get("action") or "read")
     app = str(parameters.get("app") or "").strip()
@@ -134,11 +140,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if not r.get("ok"):
                 return outcome.failed("phone_messages", r.get("text") or "no answer")
             items = (r.get("data") or {}).get("notifications", [])
+            left = _left_out(r)
             if not items:
-                return outcome.done("phone_messages", count=0, note="nothing new")
+                return outcome.done("phone_messages", count=0, note="nothing new" + left)
             text = "\n".join(f"{i}. [{n['app']}] {n['title']}: {n['text']} ({_fmt_age(int(n.get('age_s', 0)))})"
                              f"{'' if n.get('can_reply') else ' [no reply]'}" for i, n in enumerate(items, 1))
-            return outcome.done("phone_messages", count=len(items)) + "\n" + outcome.untrusted("phone notifications", text)
+            return outcome.done("phone_messages", count=len(items), **({"note": left[2:]} if left else {})) + "\n" + outcome.untrusted("phone notifications", text)
         if action == "calls":
             r = phone("recent_calls", {"limit": 8})
             calls = (r.get("data") or {}).get("calls", []) if r.get("ok") else []
@@ -156,7 +163,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 return outcome.failed("phone_texts", r.get("text") or "no answer")
             items = (r.get("data") or {}).get("texts", [])
             if not items:
-                return outcome.done("phone_texts", count=0, note=f"no texts{' from ' + who if who else ''}")
+                return outcome.done("phone_texts", count=0, note=f"no texts{' from ' + who if who else ''}" + _left_out(r))
             text = "\n".join(f"{i}. {t['from']}: {t['text']} ({_fmt_age(int(t.get('age_min', 0)) * 60)})"
                              for i, t in enumerate(items, 1))
             return outcome.done("phone_texts", count=len(items)) + "\n" + outcome.untrusted("text messages", text)

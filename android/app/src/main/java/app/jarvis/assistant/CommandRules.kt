@@ -295,6 +295,7 @@ object CommandRules {
         if (text.trim().startsWith("[") || PC.containsMatchIn(text)) return null
         val t = clean(text.replace('’', '\'')).lowercase()
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
+        Missed.rule(t, asWritten, WHO)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null

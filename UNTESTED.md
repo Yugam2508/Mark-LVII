@@ -62,6 +62,9 @@ didn't and it goes into the next Mark.
 - [ ] Lock the phone. From the lock screen: the AC tile and Pause PC work at once; Focus 60, CONFIRM and "text mum hello" in
       the Ask box ask for an unlock. The assistant button (long-press power) asks for the unlock, then Jarvis listens.
 - [ ] A watch, if you have one: the Ask box there still takes any command while the phone is locked.
+- [ ] Notifications without the PC: "What did I miss?" after a missed call, a WhatsApp message and a one-time code (the code is
+      only counted), then "Reply to <name> that I'm testing": the question names the right chat, and it arrives after your yes only.
+      After reading a chat in WhatsApp, "What did I miss?" no longer mentions it.
 - [ ] After two days: "how much battery do you use on my phone?" gives a figure with and without listening.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
 - [ ] The phone's font size at its largest: every tab can be read to the end, and CORE scrolls. Put it back afterwards.

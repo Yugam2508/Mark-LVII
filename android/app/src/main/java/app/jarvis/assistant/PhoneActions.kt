@@ -36,12 +36,13 @@ object PhoneActions {
     class Result(val ok: Boolean, val text: String, val data: JSONObject? = null)
 
     /** What piled up on the phone since the last digest, folded by app; [clear] starts the next one from now. */
-    private fun digest(context: Context, clear: Boolean, post: Boolean): Result {
+    private fun digest(context: Context, clear: Boolean, post: Boolean, app: String): Result {
         if (!NotifyService.enabled(context)) return Result(false, "Turn on notification access for Jarvis on the phone first")
         val s = DigestNote.summary(context)
+        val said = Missed.say(NotifyService.notes(), Prefs(context).digestSince, app)
         if (post) DigestNote.post(context, always = true)
         if (clear) DigestNote.clear(context)
-        return Result(true, Digest.headline(s) + (if (s.empty) "" else ": " + Digest.lines(s).joinToString("; ")), Digest.toJson(s))
+        return Result(true, said, Digest.toJson(s))
     }
 
     private var ringing: Ringtone? = null
@@ -87,7 +88,7 @@ object PhoneActions {
             "whatsapp" -> whatsapp(context, args.optString("number"), args.optString("message"))
             "navigate" -> navigate(context, args.optString("where"))
             "ir_info" -> IrBlaster.info(context)
-            "notification_digest" -> digest(context, args.optBoolean("clear", false), args.optBoolean("post", false))
+            "notification_digest" -> digest(context, args.optBoolean("clear", false), args.optBoolean("post", false), args.optString("app"))
             "triggers" -> TriggerEngine.pcList(context)
             "trigger_add" -> TriggerEngine.pcAdd(context, args.optString("when"), args.optString("do"))
             "trigger_remove" -> TriggerEngine.pcRemove(context, args.optString("id"))
@@ -305,15 +306,28 @@ object PhoneActions {
         if (!NotifyService.enabled(context))
             return Result(false, "Notification access is off. In the Jarvis app menu choose \"Let Jarvis read notifications\".")
         val list = NotifyService.list(app, limit.coerceIn(1, 30))
-        return Result(true, "${list.length()} notification(s)", JSONObject().put("notifications", list))
+        val left = Missed.leftOut(NotifyService.notes().mapNotNull { it.hidden })
+        return Result(true, "${list.length()} notification(s). $left".trim(), JSONObject().put("notifications", list).put("left_out", left))
     }
 
+    /** Whom a reply is for: among the notifications still there, or else those that were read a moment ago. */
+    fun whom(from: String, app: String): Missed.Pick = Missed.pick(NotifyService.notes(), from, app)
+        .let { if (it is Missed.Pick.None) Missed.pick(NotifyService.notes(all = true), from, app) else it }
+
     private fun replyNotification(context: Context, a: JSONObject): Result {
-        val e = NotifyService.find(a.optString("key"), a.optString("app"), a.optString("from"))
-            ?: return Result(false, "I can't find that message on the phone any more")
         if (a.optString("text").isBlank()) return Result(false, "What should the reply say?")
+        val key = a.optString("key").ifEmpty {
+            when (val p = whom(a.optString("from"), a.optString("app"))) {
+                is Missed.Pick.One -> p.note.key
+                is Missed.Pick.Many -> return Result(false, "Several people match. Ask which: " + p.names.joinToString(", "))
+                is Missed.Pick.None -> return Result(false, p.why)
+            }
+        }
+        val e = NotifyService.find(key, "", "") ?: return Result(false, "I can't find that message on the phone any more")
+        // Some apps use one notification for everybody: after a yes for Sarah it may be Ravi's by now.
+        if (a.has("chat") && !Missed.chat(e.title).equals(a.optString("chat"), true)) return Result(false, "That notification is from someone else now, so I sent nothing")
         if (!NotifyService.reply(context, e, a.optString("text"))) return Result(false, "That notification has no reply button")
-        return Result(true, "Replied to ${e.title} in ${e.app}")
+        return Result(true, "Replied to ${Missed.place(e.note())}")
     }
 
     private fun dismissNotification(a: JSONObject): Result {
@@ -372,6 +386,7 @@ object PhoneActions {
             android.provider.Telephony.Sms.DATE)
         val want = from.trim().lowercase()
         val names = HashMap<String, String>()
+        val left = ArrayList<Private.Kind>()
         context.contentResolver.query(uri, cols, null, null, "${android.provider.Telephony.Sms.DATE} DESC")?.use { c ->
             var scanned = 0
             while (c.moveToNext() && out.length() < limit.coerceIn(1, 30) && scanned < 500) {
@@ -379,11 +394,13 @@ object PhoneActions {
                 val addr = c.getString(0) ?: continue
                 val name = names.getOrPut(addr) { contactName(context, addr) ?: addr }
                 if (want.isNotEmpty() && !name.lowercase().contains(want) && !addr.filter { it.isDigit() }.contains(want.filter { it.isDigit() }.ifEmpty { "\u0000" })) continue
+                val hidden = Private.kind("", "", name, c.getString(1) ?: "")
+                if (hidden != null) { left += hidden; continue }
                 out.put(JSONObject().put("from", name).put("text", (c.getString(1) ?: "").take(500))
                     .put("age_min", (System.currentTimeMillis() - c.getLong(2)) / 60000))
             }
         }
-        return Result(true, "${out.length()} text(s)", JSONObject().put("texts", out))
+        return Result(true, "${out.length()} text(s). ${Missed.leftOut(left)}".trim(), JSONObject().put("texts", out).put("left_out", Missed.leftOut(left)))
     }
 
     private fun contactName(context: Context, number: String): String? = try {
