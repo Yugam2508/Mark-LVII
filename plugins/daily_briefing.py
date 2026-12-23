@@ -190,7 +190,8 @@ def _extras(skip: tuple = ()) -> list[str]:
     except Exception:
         pass
     for mod in ("deadline_radar", "writing_progress", "night_review", "important_dates", "trips",
-                "comedy_notebook", "practice_log", "arxiv_watch", "flashcards", "habits", "race_plan", "renewals", "deliveries",
+                "comedy_notebook", "practice_log", "arxiv_watch", "study_coach", "flashcards", "habits", "race_plan",
+                "renewals", "deliveries",
                 "decision_journal", "keep_in_touch", "on_this_day", "sleep_log", "goals",
                 "gear_wear", "lent_owed", "promises", "last_done", "ac_comfort", "grade_tracker",
                 "meal_planner", "race_fuel", "shopping_list", "watchlist",

@@ -1,0 +1,5 @@
+- "Quiz me on chapter 3": questions out loud from your own notes, marked against the page they came from
+- Topics that went badly in a quiz come back a few days later, and the morning briefing names them
+- "Plan my revision for the exam on the 12th" fits sessions around your calendar and books them after one yes
+- "What should I study now?" puts your weak topics, flashcards, exams and study time together
+- Flashcards no longer count "minus 5" as right for "5", or "not diffraction" as right for "diffraction"
