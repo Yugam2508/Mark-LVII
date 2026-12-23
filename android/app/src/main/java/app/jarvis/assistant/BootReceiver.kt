@@ -18,6 +18,7 @@ class BootReceiver : BroadcastReceiver() {
         try { if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) TravelNote.onZoneChanged(context) else TravelNote.attach(context) } catch (e: Exception) { }
         try { TriggerEngine.armAll(context) } catch (e: Exception) { }
         try { Reminders.armAll(context) } catch (e: Exception) { }
+        try { Routines.arm(context) } catch (e: Exception) { }
         if (!started) return
         Shortcuts.publish(context)
         try { LinkService.start(context) } catch (e: Exception) { }

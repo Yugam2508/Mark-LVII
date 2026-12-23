@@ -16,6 +16,9 @@ changes nothing.
 The shopping lists travel the same way ("list_changes", "list_last" there, "lists", "list_ack" back;
 plugins/shopping_list.py keeps them), and "city" tells the phone where the weather is for.
 
+"timed" is the timetable of the home routines, and "ran" what the phone ran by itself while no computer was on
+(core/home/phone_clock.py).
+
 "reminders" are the coming one-off reminders of this PC ("pc"): the phone shows them too, in case you are out or the PC is off.
 While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
 is up to date when this PC is switched off.
@@ -135,6 +138,25 @@ def _reminders(now: float | None = None) -> list[dict]:
         return []
 
 
+def _timed() -> dict:
+    """{"timed": …}, or nothing when another computer runs the routines."""
+    try:
+        from core.home import phone_clock
+        t = phone_clock.timetable()
+        return {} if t is None else {"timed": t}
+    except Exception as e:
+        print(f"[Phone] routines not shared: {type(e).__name__}: {e}")
+        return {}
+
+
+def _ran(runs) -> None:
+    try:
+        from core.home import phone_clock
+        phone_clock.heard(runs)
+    except Exception as e:
+        print(f"[Phone] what the phone ran is not recorded: {type(e).__name__}: {e}")
+
+
 def _pc() -> str:
     from core import handoff
     return handoff.device_name()
@@ -151,6 +173,7 @@ def _city() -> str:
 def exchange(data: dict) -> dict:
     """Take in what the phone learned and answer with what this PC knows."""
     _apply(data.get("changes"))
+    _ran(data.get("ran"))
     turns = _turns(data.get("turns"))
     try:
         ack = int(data.get("last") or 0)
@@ -166,7 +189,7 @@ def _known() -> dict:
     except Exception:
         voice = ""
     memory = mm.load_memory()
-    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(),
+    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), **_timed(),
             "memory": {c: memory.get(c) or {} for c in SHARED}}
 
 

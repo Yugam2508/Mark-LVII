@@ -70,6 +70,7 @@ object PhoneTools {
         Tool("triggers", "List the automations on this phone.", listOf()),
         Tool("trigger_add", "Run a command by itself at a time, or on arriving at or leaving the place where the phone is now.", listOf(s("when", "'07:30', 'weekdays 7am', 'arrive home', 'leave work'"), s("do", "What to do then, in words"))),
         Tool("trigger_remove", "Remove an automation.", listOf(s("id", "Its id, from triggers"))),
+        Tool("home_routine", "The user's home routines, such as goodnight, home, leaving and morning. Run one when they say its name or its phrase (\"goodnight\", \"I'm leaving\"): this phone does the AC, remotes, sound and alarm steps, and answers what is left for the PC. Say what was left out, briefly.", listOf(s("action", "run one, or list them all with their times", true, "run", "list"), s("name", "For run: the routine or what the user said", false))),
         Tool("screen_read", "Read what is on the phone's screen now, to operate an app step by step.", listOf()),
         Tool("tap", "Tap something on the screen by its words.", listOf(s("text", "The words on it"))),
         Tool("type_text", "Type into the box in focus.", listOf(s("text", "What to type"))),
@@ -159,6 +160,7 @@ object PhoneTools {
                 if (save != null && !TravelNote.setHome(c, save)) failed("I couldn't save your home time zone") else done(text) }
             "shopping" -> shopping(c, a)
             "look_at_photo" -> look(c, a)
+            "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
             "leave_for_pc" -> { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
             in names -> of(PhoneActions.run(c, name, a))
@@ -319,11 +321,21 @@ object PhoneTools {
     private val IR_NAMES = mapOf("aircon" to "ac", "air_con" to "ac", "air_conditioner" to "ac", "air_conditioning" to "ac", "television" to "tv", "telly" to "tv")
     private fun device(s: String) = key(s).let { IR_NAMES[it] ?: it }
 
+    private fun button(have: JSONObject, want: String): String? =
+        listOf(want, "temp_$want", "power").firstOrNull { have.has(it) && (it != "power" || want in setOf("on", "off", "power")) }
+
+    /** The saved code [remote] would send for this button, or "". */
+    fun buttonCode(c: Context, device: String, button: String): String =
+        Prefs(c).irCodes.optJSONObject(device(device))?.let { have -> button(have, key(button))?.let { have.optString(it) } }.orEmpty()
+
+    /** Is the AC's [button] really one power button, which could just as well do the opposite? */
+    fun toggles(c: Context, button: String): Boolean = Prefs(c).irCodes.optJSONObject("ac")?.let { button(it, button) } == "power"
+
     private fun remote(c: Context, a: JSONObject): JSONObject {
         val p = Prefs(c); val dev = device(a.optString("device"))
         val buttons = p.irCodes.optJSONObject(dev) ?: return failed("No $dev remote is saved on this phone. Codes come over from the PC, or can be pasted here.")
         val want = key(a.optString("button"))
-        val button = listOf(want, "temp_$want", "power").firstOrNull { buttons.has(it) && (it != "power" || want in setOf("on", "off", "power")) }
+        val button = button(buttons, want)
             ?: return failed("The $dev remote has no $want. It has: " + buttons.keys().asSequence().joinToString(", "))
         val r = PhoneActions.run(c, "ir_send", JSONObject().put("code", buttons.getString(button)).put("repeat", a.optInt("repeat", 1)))
         if (r.ok && dev == "ac") {

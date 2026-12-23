@@ -45,13 +45,13 @@ def handle(data: dict) -> str:
         except Exception as e:
             return f"home presence: {e}"
     if kind == "phone_event" and str(data.get("event")) == "ac_sent":
-        return _ac_sent(str(data.get("command") or "")[:40], data.get("at"))
+        return ac_sent(str(data.get("command") or "")[:40], data.get("at"))
     if kind == "phone_event" and str(data.get("event")) == "ir_saved":
         return _ir_saved(data)
     return ""
 
 
-def _ac_sent(command: str, at) -> str:
+def ac_sent(command: str, at) -> str:
     from datetime import datetime
     from core.home import ac_state, link
     now = datetime.now()
