@@ -113,7 +113,9 @@ def day_always_on(w: World) -> None:
     w.live_until(lambda: hub.reminded("call Mum"), "the reminder of 18:00")
     assert near(hub.reminded("call Mum"), 18, 0), hub.spoken[-5:]
     checkins = hub.said("PROACTIVE_CHECK")
-    assert 1 <= len(checkins) <= 8, f"{len(checkins)} check-ins to an empty room: {checkins}"
+    assert 1 <= len(checkins) <= 8, (
+        f"{len(checkins)} check-ins to an empty room: {checkins}",
+        [x[:200] for x in hub.output.read_text("utf-8", "replace").splitlines() if re.search("checkin|Proactive|Routines", x)])
 
     hub.ask("good night")
     w.until(22, 58)
