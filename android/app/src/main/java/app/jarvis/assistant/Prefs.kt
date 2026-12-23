@@ -72,6 +72,11 @@ class Prefs(context: Context) {
     /** When this phone last sent the AC something (epoch ms); 0 = never, so [acOn] means nothing yet. */
     val acAt: Long get() = sp.getLong("acAt", 0L)
 
+    /** Notice what you ask for regularly and offer to do it ([Noticed]). */
+    var noticing: Boolean
+        get() = sp.getBoolean("noticing", true)
+        set(v) = sp.edit().putBoolean("noticing", v).apply()
+
     /** Run the home routines' phone steps here at their times while no PC is on ([Routines]). */
     var phoneRoutines: Boolean
         get() = sp.getBoolean("phoneRoutines", true)

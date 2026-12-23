@@ -71,11 +71,11 @@ object Solo {
     /** How many messages were typed: a count, because the phone's clock can be moved back. */
     val asked = java.util.concurrent.atomic.AtomicInteger()
 
-    /** Something typed, or a command from a widget, tile or trigger. Always accepted; the answer arrives as an event. */
-    fun send(c: Context, text: String) {
+    /** Something typed, or a command from a widget, tile or trigger ([auto]). Always accepted; the answer arrives as an event. */
+    fun send(c: Context, text: String, auto: Boolean = false) {
         val ctx = c.applicationContext
         said("user", text)
-        guard.userSpoke()
+        guard.userSpoke(auto)
         val n = asked.incrementAndGet()
         if (answerByWords(text)) return
         // Rules have their own line, so "torch on" never waits for an answer that is still being written.
@@ -88,7 +88,7 @@ object Solo {
     private fun byRule(c: Context, text: String): Boolean {
         val hit = CommandRules.onPhone(text) ?: return false
         if (hit.tool.isEmpty()) { said("jarvis", hit.say); return true }
-        val r = PhoneTools.run(c, hit.tool, hit.args)
+        val r = Noticed.run(c, hit.tool, hit.args)
         if (r.optString("status") == "failed") {
             if (online(c)) return false
             said("jarvis", r.optString("text")); return true            // nobody else to ask: say why
@@ -159,7 +159,19 @@ object Solo {
     class Guard(private val onSpoke: () -> Unit = {}) {
         private var tainted = false
         private var handsOk = false
-        @Synchronized fun userSpoke() { tainted = false; handsOk = false; onSpoke() }
+        /** Goes up each time the user says something. */
+        @Volatile var turn = 0
+            private set
+        /** What runs now is the user's own request, and not an automation's or something the app told Jarvis. */
+        @Volatile var yours = true
+            private set
+        /** [auto]: an automation sent the words. */
+        @Synchronized fun userSpoke(auto: Boolean = false) { tainted = false; handsOk = false; yours = !auto; if (!auto) { turn++; onSpoke() } }
+        @Synchronized fun appSpoke() { yours = false }
+        /** Something from outside was read since the user last spoke. */
+        @Synchronized fun outside(): Boolean = tainted
+        /** The user has said something after their turn [then], and nothing from outside was read since. */
+        @Synchronized fun spokenSince(then: Int): Boolean = yours && !tainted && turn > then
         @Synchronized fun read() { tainted = true }
         @Synchronized fun allowHands() { handsOk = true }
         /** Must [tool] be confirmed now? */
@@ -181,7 +193,7 @@ object Solo {
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
         if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
-        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() }, if (spoken) recent() else "", spoken)
+        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() } + Noticed.forPrompt(), if (spoken) recent() else "", spoken)
     }
 
     private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +

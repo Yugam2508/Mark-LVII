@@ -368,11 +368,11 @@ object Hub {
      * A command from outside the app (widget, tile, lock screen, trigger, shortcut): sent now, or kept and sent
      * the moment the link is back. Jarvis's answer then shows as a notification ([ReplyNote]). True when sent now.
      */
-    fun command(context: Context, text: String): Boolean {
+    fun command(context: Context, text: String, auto: Boolean = false): Boolean {
         ReplyNote.expect()
         if (appContext == null) appContext = context.applicationContext
-        if (send(text)) return true
-        sendRaw(Protocol.commandBody(text), queue = true)
+        if (send(text, pcOnly = false, auto = auto)) return true
+        sendRaw(Protocol.commandBody(text, auto), queue = true)
         try { LinkService.start(context) } catch (e: Exception) { }   // Android may refuse from the background
         connect(context)
         return false
@@ -381,12 +381,12 @@ object Hub {
     /** Say something to Jarvis as text: to the PC, or to the phone's own brain when the PC isn't there. False when neither is. */
     fun send(text: String): Boolean = send(text, pcOnly = false)
 
-    private fun send(text: String, pcOnly: Boolean): Boolean {
+    private fun send(text: String, pcOnly: Boolean, auto: Boolean = false): Boolean {
         val c = appContext
-        if (!pcOnly && c != null && Solo.active(c)) { Solo.send(c, text); return true }
+        if (!pcOnly && c != null && Solo.active(c)) { Solo.send(c, text, auto); return true }
         val s = socket ?: return false
-        if (!connected || !s.send(Protocol.commandBody(text))) return false
-        if (!pcOnly && c != null && Solo.ready(c)) watch(c, s, text)
+        if (!connected || !s.send(Protocol.commandBody(text, auto))) return false
+        if (!pcOnly && c != null && Solo.ready(c)) watch(c, s, text, auto)
         return true
     }
 
@@ -396,13 +396,13 @@ object Hub {
      * A PC that was switched off a moment ago still looks connected for up to a minute. When it says nothing at all
      * after a command and doesn't answer the door either, the phone takes over and answers instead.
      */
-    private fun watch(c: Context, s: WebSocket, text: String) {
+    private fun watch(c: Context, s: WebSocket, text: String, auto: Boolean) {
         val at = System.currentTimeMillis()
         main.postDelayed({
             if (socket === s && heardPcAt < at) freshToken(c) { token ->
                 if (token == null && socket === s && heardPcAt < at) {
                     s.cancel()
-                    Solo.send(c, text)
+                    Solo.send(c, text, auto)
                 }
             }
         }, 5000)

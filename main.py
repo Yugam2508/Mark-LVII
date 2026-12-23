@@ -1785,7 +1785,8 @@ class JarvisLive:
         self._note_user(text)
         await session.send_client_content(
             turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
-        self._app_turn_at = 0.0
+        if not isinstance(text, patterns.ByItself):
+            self._app_turn_at = 0.0
 
     async def _note_quick(self, text: str, said: str) -> None:
         """What a rule did, everywhere a normal answer would show up: the log, the phone, the
@@ -4451,6 +4452,8 @@ class JarvisLive:
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
                     self._last_user_speech = time.monotonic()
+                    if isinstance(text, patterns.ByItself):
+                        self._app_turn_at = time.monotonic()    # an automation of the phone's, not a habit
                     self.ui.write_log(f"[Web]: {text}")
                     try:
                         from core import transcript as _tr

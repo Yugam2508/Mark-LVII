@@ -296,6 +296,7 @@ object CommandRules {
         if (text.trim().startsWith("[") || PC.containsMatchIn(text)) return null
         val t = clean(text.replace('’', '\'')).lowercase()
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
+        NoticedBook.rule(t)?.let { return Hit("noticed", args("action" to it)) }
         Missed.rule(t, asWritten, WHO)?.let { return it }
         Places.rule(asWritten)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }

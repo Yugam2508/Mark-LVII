@@ -33,7 +33,7 @@ object TextTalk {
         PhoneMemory.refreshIfStale(c)
         try {
             val lines = Solo.lines(24).map { it.first to it.second.take(1500) }
-            val text = converse(key, Solo.instructions(c, spoken = false), Gemini.contents(lines), PhoneTools.declarations) { PhoneTools.run(c, it.name, it.args) }
+            val text = converse(key, Solo.instructions(c, spoken = false), Gemini.contents(lines), PhoneTools.declarations) { Noticed.run(c, it.name, it.args) }
             seen = last
             Solo.said("jarvis", text)
         } catch (e: Failed) {

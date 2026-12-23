@@ -14,6 +14,13 @@ WHAT IT LEARNS FROM
 WHERE IT STAYS
     memory/noticed.json on this PC: when, and which step. Not synced, not in the backups, gone after KEEP_DAYS,
     and gone at once when you say "forget that" or switch this off.
+    One thing is shared with your other devices: that something was offered or turned down, so that none of them
+    offers it again (`shared`). It is a setting that counts as private, so the sync carries it encrypted or not at
+    all, and it holds a hash and a time of day, not the request.
+
+ON THE PHONE
+    The phone app does the same for what you ask it while no PC is on, with its own notes (android/, Noticed.kt and
+    NoticedBook.kt). Both must give the answers in core/patterns_cases.json: change them together.
 
 HOW IT DECIDES (counting, no model)
     The day runs from 4 in the morning, so ten past midnight belongs to the evening before. For each step: the
@@ -38,6 +45,8 @@ from pathlib import Path
 from typing import Optional
 
 NAMESPACE = "noticed"
+SHARED = "noticed_private"      # "private" makes plugins/device_sync.py treat it as a secret
+MAX_SHARED = 300
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "memory" / "noticed.json"
 PATH = DEFAULT_PATH
 
@@ -119,6 +128,10 @@ def step_for(tool: str, args: dict) -> Optional[dict]:
     return None
 
 
+class ByItself(str):
+    """A command that an automation on the phone sent: not a request of the user's."""
+
+
 def _key(text: str) -> str:
     """"Open Google Chrome" and "open chrome" are the same request."""
     t = " ".join(str(text).lower().split())
@@ -162,6 +175,43 @@ def switch(on: bool) -> None:
             _save({**_load(), "asks": []})
 
 
+# ── with the other devices ────────────────────────────────────────────────────
+
+def _mark(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()[:12]
+
+
+def shared() -> dict:
+    """{"<hash of the step>@<minute>": "offered" or "forgotten"}: all that other devices get to know."""
+    try:
+        from memory.config_manager import get_plugin_config
+        return _valid(get_plugin_config(SHARED))
+    except Exception:
+        return {}
+
+
+def _valid(data) -> dict:
+    return {k: v for k, v in (data.items() if isinstance(data, dict) else ())
+            if isinstance(k, str) and re.fullmatch(r"[0-9a-f]{12}@\d{1,4}", k) and v in ("offered", "forgotten")}
+
+
+def share(data) -> bool:
+    """Take in what another device settled, or what was settled here. True when something was new."""
+    have = shared()
+    new = {k: v for k, v in _valid(data).items() if have.get(k) not in (v, "forgotten")}
+    new = dict(list(new.items())[:max(0, MAX_SHARED - len(have))])
+    if new:
+        from memory.config_manager import save_plugin_config
+        save_plugin_config(SHARED, new)
+    return bool(new)
+
+
+def _known(d: dict) -> list:
+    """Everything settled, here and elsewhere: (hash, minute, how)."""
+    return ([(_mark(str(s.get("key"))), int(s.get("minute") or 0), s.get("how")) for s in d["settled"]]
+            + [(k.split("@")[0], int(k.split("@")[1]), how) for k, how in shared().items()])
+
+
 def asked(tool: str, args: dict, result: str = "status=done", now: Optional[dt.datetime] = None) -> bool:
     """The user asked for this and it was done. True when it was noted. Never raises."""
     try:
@@ -174,6 +224,9 @@ def asked(tool: str, args: dict, result: str = "status=done", now: Optional[dt.d
         if _status(result) not in STATUS_OK or "[CONFIRMATION_PENDING]" in str(result):
             return False
         now = now or dt.datetime.now()
+        shifted = now - dt.timedelta(minutes=DAY_STARTS)
+        if _settled(_key(step["text"]), shifted.hour * 60 + shifted.minute, _known(_load())) == "forgotten":
+            return False
         oldest = (now - dt.timedelta(days=KEEP_DAYS)).isoformat(timespec="minutes")
         with _lock:
             d = _load()
@@ -383,8 +436,9 @@ def _near(a: int, b: int, within: int) -> bool:
     return min((a - b) % 1440, (b - a) % 1440) <= within
 
 
-def _settled(p: Pattern, settled: list) -> str:
-    hows = [s.get("how") for s in settled if s.get("key") == _key(p.text) and _near(int(s.get("minute") or 0), p.minute, SETTLED_MIN)]
+def _settled(key: str, minute: int, known: list) -> str:
+    mark = _mark(key)
+    hows = [how for m, at, how in known if m == mark and _near(at, minute, SETTLED_MIN)]
     return "forgotten" if "forgotten" in hows else "offered" if hows else "new"
 
 
@@ -413,10 +467,10 @@ def groups(now: Optional[dt.datetime] = None) -> list[Group]:
     from core.home import store
     routines = store.load()
     with _lock:
-        settled = _load()["settled"]
+        known = _known(_load())
     by: dict[str, list[list[Pattern]]] = {"new": [], "offered": []}
     for p in find(now):
-        how = _settled(p, settled)
+        how = _settled(_key(p.text), p.minute, known)
         if how == "forgotten" or _already_runs(p, routines):
             continue
         home = next((g for g in by[how] if _joins(g, p)), None)
@@ -447,6 +501,10 @@ def settle(g: Group, how: str = "offered") -> None:
                     return True
             d["asks"] = [x for x in d["asks"] if not of_it(x)]
         _save(d)
+    try:
+        share({f"{_mark(k)}@{m}": how for k, m in keys.items()})
+    except Exception as e:                       # settled here all the same
+        print(f"[Noticed] not shared: {type(e).__name__}: {e}")
 
 
 def forget_all() -> int:
