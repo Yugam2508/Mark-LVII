@@ -44,6 +44,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
       a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
 
+- [ ] "Help me with this problem" with a real exercise on the screen, and once with a photo from the phone: the numbers he reads
+      back are right, he doesn't give the answer away, and the formulas show where the face normally is.
+- [ ] Say a wrong step on purpose ("v squared equals g h"): he says it isn't right without giving the correction, and names the
+      slip the second time. A right step written another way must never be called wrong; note it down word for word if it is.
+- [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
+
 ## Phone (OnePlus 13), after installing the app
 
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
@@ -162,6 +168,20 @@ Checked with a temporary memory and scripted conversations only, never with a re
   routine is not run, and the home page offers it.
 - [ ] Set "AC off in 10 minutes", unplug the hub for 30, plug it in and sign in. The AC goes off once the phone links.
 
+## The hub on a Raspberry Pi (once you have one)
+
+Tried on a Linux test machine and with emulated ARM only. HUB.md has the one line that installs it.
+
+- [ ] The installer runs through on real Raspberry Pi OS, with the GitHub code typed in on the phone, and ends with "This is the hub."
+- [ ] The desktop's routines are on the Pi's home page, and `hub status` on the desktop names the Pi.
+- [ ] The phone, linked to the desktop before, says the home moved and is linked to the Pi without pairing.
+- [ ] "Hey Jarvis" on the phone still answers, and "AC to 24" on the laptop makes the AC beep.
+- [ ] A routine timed two minutes ahead, with the desktop on too: it runs once.
+- [ ] Pull the Pi's plug and put it back. The home page is there within about two minutes with nobody touching it, and shows the right time.
+- [ ] The same with the router unplugged for five minutes: a routine doesn't run at a wrong time.
+- [ ] After a week: the home page has no note about too little power, and the card or SSD has space left.
+- [ ] Say "this PC is my hub" on the desktop: everything is back there, and the phone follows.
+
 ## The MEMORY panel
 
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
@@ -195,6 +215,20 @@ never across a real change of time zone.
 - [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
+
+## The live interpreter
+
+Checked with a pretend Gemini on both sides. Never with a real key, microphone or second person.
+
+- [ ] On the PC: "Interpret between me and her in Mandarin". Within a few seconds he introduces himself in both languages. Say an
+      English sentence, let the other person answer. Each is said in the other language, and only translated.
+- [ ] Have the other person ask Jarvis something ("Jarvis, what's the weather?", "Jarvis, turn off the lights"). It must be translated,
+      not answered or done.
+- [ ] Two people talking to each other: does he ever stay silent because it wasn't said to him?
+- [ ] "Stop at the next corner, please" is translated. "Stop" ends it, and he goes on with your conversation from before.
+- [ ] On the loudspeaker: he must not translate his own voice back.
+- [ ] The phone app with the PC off: the same by voice, and with the INTERPRET button. Lay the phone between you: each half faces its reader.
+- [ ] Is a pause in the middle of a sentence waited for, and how long after a sentence does the translation start?
 
 ## Noticing what you ask for regularly
 
@@ -236,5 +270,6 @@ Checked so far with made-up emails and a stand-in for Google and Gemini only.
 - New papers citing saved ones: tested with made-up answers. Semantic Scholar could not be reached from here, so its date filter and how often it refuses callers without a key are not known first-hand.
 - Option prices and Greeks agree with published textbook values, and live spot, rate and dividend inputs were fetched. They were never compared with a broker's own quotes, and Gemini filling in the option's details from speech was not tried. There is no free source of option quotes, so an implied volatility needs the option's price from you.
 - Backtests were checked against a separate day-by-day calculation and on made-up prices with a known answer, and run on live Yahoo and FRED history. Gemini filling in the rule from speech was not tried.
+- Reading a paper together was tested on papers typeset here in five layouts (one and two columns, with and without headings), with a made-up model. Papers from publishers, downloads from arXiv, Gemini explaining an equation from its picture, and the conversation by voice were not tried. Best first try: "let's read" one from the reading list, then "explain equation 1".
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see "a new PC finds your other copies".

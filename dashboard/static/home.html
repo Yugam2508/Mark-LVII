@@ -68,7 +68,7 @@ border:1px solid var(--ok);border-radius:8px;padding:12px 18px;opacity:0;pointer
 <main class="cols">
   <div class="col"><section id="ac"></section><section id="routines"></section></div>
   <div class="col"><section id="devices"></section><section id="remotes"></section></div>
-  <div class="col"><section id="health"></section><section id="problems"></section></div>
+  <div class="col"><section id="health"></section><section id="problems"></section><section id="limits" hidden></section></div>
 </main></div>
 <dialog id="add"></dialog><div id="toast" role="status" aria-live="polite"></div>
 <script>
@@ -234,6 +234,11 @@ function problems(p) {
     : h('ul', {class: 'list'}, line('ok', 'Everything works', ''))];
 }
 
+function limits(list) {                                    // a hub without a screen (core/box.py) says what it leaves to the others
+  $('limits').hidden = !list.length;
+  return [head('Not on this hub'), h('ul', {class: 'list'}, list.map(t => h('li', {class: 'item'}, h('div', {}, t))))];
+}
+
 function notes(list) {
   $('notes').hidden = !list.length;
   return [head('Needs a look'), h('ul', {class: 'list'}, list.map(n => { const done = b => press({do: 'note_done', id: n.id}, b);
@@ -290,6 +295,7 @@ function render(d) {
   if (d.devices) delete d.devices.age; if (d.problems) delete d.problems.age;
   const news = [...(d.notes || []), ...((d.here && d.here.notes) || [])];
   draw('notes', news, notes); draw('ac', d.ac, ac); draw('routines', d.routines, routines); draw('devices', d.devices, devices);
+  draw('limits', d.limits || [], limits);
   draw('remotes', d.remotes, remotes); draw('health', {health: d.health, here: d.here, via: d.via}, health); draw('problems', d.problems, problems);
 }
 let loading = false;

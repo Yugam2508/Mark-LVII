@@ -20,7 +20,8 @@ HOW IT IS PROTECTED
     computers have. The hub makes it and device sync carries it, always encrypted ("private" in its name).
     Every message carries a time and a one-time number: a recorded one can't be sent again, and asking twice
     because the first answer got lost does the thing once. Only what is listed below can be asked for:
-    no calls, no messages, no reading the phone's screen.
+    no calls, no messages, no reading the phone's screen. "hand_home" gives the whole home to another of your
+    computers that has become the hub (core/home/move.py).
 """
 from __future__ import annotations
 
@@ -392,6 +393,16 @@ def _op_adopt(d: dict) -> dict:
     return {}
 
 
+def _op_reminders(d: dict) -> dict:
+    hub_role.keep_reminders(str(d.get("from") or "")[:60], d.get("items"))
+    return {}
+
+
+def _op_hand_home(d: dict) -> dict:
+    from core.home import move
+    return move.give(d)
+
+
 def _op_note_done(d: dict) -> dict:
     from core import hub_care
     hub_care.done(str(d.get("id") or ""))
@@ -399,12 +410,13 @@ def _op_note_done(d: dict) -> dict:
 
 
 _OPS = {"tool": _op_tool, "phone": _op_phone, "routine": _op_routine, "ran": _op_ran, "ac_sent": _op_ac_sent,
-        "snapshot": _op_snapshot, "adopt": _op_adopt, "note_done": _op_note_done}
+        "snapshot": _op_snapshot, "adopt": _op_adopt, "note_done": _op_note_done,
+        "reminders": _op_reminders, "hand_home": _op_hand_home}
 
 
 def serve(body: bytes) -> tuple[int, bytes]:
     """(HTTP status, sealed answer) for one request to /api/home/link. Runs on a worker thread."""
-    if not hub_role.is_hub() or not hub_role.link_key():
+    if not hub_role.link_key():
         return 404, b""
     if len(body) > MAX_BYTES:
         return 413, b""
@@ -416,6 +428,10 @@ def serve(body: bytes) -> tuple[int, bytes]:
     now = time.time()
     if abs(now - at) > MAX_AGE or len(nonce) != 32:
         return 403, b""
+    if not hub_role.is_hub():
+        from core.home import move
+        if d.get("op") != "hand_home" or not move.waits_for(str(d.get("from") or "")):
+            return 404, b""
     with _lock:
         for n in [n for n, e in _done.items() if now - e["at"] > 2 * MAX_AGE + 60]:
             del _done[n]
