@@ -27,12 +27,15 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 136                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 137                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXXXVII", "date": "2026-12-23", "items": [
+        "A morning briefing, a meeting brief, missed alerts, recorded notes and a mission's findings can quote other people. After one of these, Jarvis asks before it sends, deletes or runs anything you didn't ask for",
+    ]},
     {"version": "CXXXVI", "date": "2026-12-23", "items": [
         "Ask your phone \"What did I miss?\", also when the PC is off: missed calls first, then people, then the rest, in a few sentences",
         "\"Reply to Sarah that I'm on my way\" answers her message from the phone after your yes, and the question shows exactly which chat it goes to",

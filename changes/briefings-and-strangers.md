@@ -1,1 +1,0 @@
-- A morning briefing, a meeting brief, missed alerts, recorded notes and a mission's findings can quote other people. After one of these, Jarvis asks before it sends, deletes or runs anything you didn't ask for
