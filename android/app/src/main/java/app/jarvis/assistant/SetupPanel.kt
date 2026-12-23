@@ -38,7 +38,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
     private val autoHead = Hud.label(activity, "", Hud.AMBER_DIM, 8f)
     private val whenField = HudField(activity, "When · 07:30 · weekdays 7am · arrive home")
     private val doField = HudField(activity, "Do · “Show me my day” · digest · dnd on")
-    private val autoStatus = Hud.label(activity, "", Hud.AMBER_SOFT, 8f).apply { setLineSpacing(0f, 1.4f) }
+    private val autoStatus = Hud.label(activity, "", Hud.AMBER_SOFT, 8f).apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE; setLineSpacing(0f, 1.4f) }
     private val updateLine = Hud.text(activity, "", 13f, Hud.SOFT)
     private val updateBtn = HudButton(activity, "Check now")
     private var booted = false
@@ -64,12 +64,13 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
 
         // forgetting the PC is press-and-hold, on hazard stripes
         val sever = Hazard(activity)
-        val hold = HoldButton(activity, Hud.RED, 1400L) { Hub.disconnect(); Prefs(activity).forget(); onForget() }
+        val hold = HoldButton(activity, Hud.RED, 1400L) { Hub.disconnect(); Prefs(activity).forget(); onForget() }.apply { contentDescription = "Press and hold to forget this PC" }
         sever.addView(hold, LinearLayout.LayoutParams(Hud.dpi(activity, 52), Hud.dpi(activity, 52)).apply { marginEnd = Hud.dpi(activity, 12) })
         sever.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addView(Hud.label(activity, "⚠ Hold to sever link with PC", Hud.RED, 9f))
-            addView(Hud.label(activity, "Forgets this PC · you'll need its key again", Hud.alpha(Hud.RED, 0.6f), 7f).apply { setPadding(0, Hud.dpi(activity, 4), 0, 0) })
+            addView(Hud.label(activity, "Forgets this PC · you'll need its key again", Hud.RED, 7f).apply { setPadding(0, Hud.dpi(activity, 4), 0, 0) })
         })
         col.addView(sever, lp(14))
         refresh()
@@ -160,7 +161,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         clearances.removeAllViews()
         clearances.addView(hrow(activity, Hud.label(activity, "Clearances"), spacer(activity),
             Hud.label(activity, "$granted/${rows.size} granted", if (granted == rows.size) Hud.GREEN else Hud.DIM)))
-        clearances.addView(Integrity(activity, granted / rows.size.toFloat()),
+        clearances.addView(Access.mute(Integrity(activity, granted / rows.size.toFloat())),
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Hud.dpi(activity, 10)).apply { topMargin = Hud.dpi(activity, 8); bottomMargin = Hud.dpi(activity, 4) })
         // What still needs you comes first; the rest is a tap away, so the page isn't twenty green rows long.
         val pending = rows.filter { !it.ok }
@@ -175,12 +176,12 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
                 addView(Hud.label(activity, r.detail, Hud.FAINT, 7f).apply { setPadding(0, Hud.dpi(activity, 3), 0, 0) })
             }
             val status: View = if (r.ok) Hud.label(activity, "Granted", Hud.GREEN, 8f)
-                else HudButton(activity, "Authorise", Hud.AMBER, filled = true).apply { textSize = 8.5f; setPadding(Hud.dpi(activity, 10), Hud.dpi(activity, 7), Hud.dpi(activity, 10), Hud.dpi(activity, 7)); setOnClickListener { r.action(); postDelayed({ refresh() }, 400) } }
-            val row = hrow(activity, led, text, spacer(activity), status)
+                else HudButton(activity, "Authorise", Hud.AMBER, filled = true).apply { contentDescription = "Authorise ${r.title}"; textSize = 8.5f; setPadding(Hud.dpi(activity, 10), Hud.dpi(activity, 7), Hud.dpi(activity, 10), Hud.dpi(activity, 7)); setOnClickListener { r.action(); postDelayed({ refresh() }, 400) } }
+            val row = hrow(activity, led, text, status)
             led.layoutParams = LinearLayout.LayoutParams(Hud.dpi(activity, 7), Hud.dpi(activity, 7)).apply { marginEnd = Hud.dpi(activity, 12) }
-            text.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 4f)
+            text.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Hud.dpi(activity, 8) }
             row.setPadding(0, Hud.dpi(activity, 8), 0, Hud.dpi(activity, 8))
-            row.setOnClickListener { if (!r.ok) { r.action(); postDelayed({ refresh() }, 400) } }
+            if (!r.ok) row.setOnClickListener { r.action(); postDelayed({ refresh() }, 400) }
             clearances.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             if (!booted) Hud.bootIn(row, 2 + i, dx = -Hud.dp(activity, 10f))
         }
@@ -198,11 +199,11 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
                 addView(Hud.text(activity, title, 14f, Hud.TEXT))
                 addView(Hud.label(activity, detail, Hud.FAINT, 7f).apply { setPadding(0, Hud.dpi(activity, 3), 0, 0) })
             }
-            val sw = HudToggle(activity, on, change).apply { contentDescription = title }
+            val sw = HudToggle(activity, on, change)
             val row = hrow(activity, text, sw)
             text.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             row.setPadding(0, Hud.dpi(activity, 8), 0, Hud.dpi(activity, 8))
-            row.setOnClickListener { sw.performClick() }
+            Access.switchRow(row, sw)
             panel.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         fun restart() { LiveAudio.stop(); if (prefs.openMic) LinkService.start(activity, listen = true) }
@@ -232,7 +233,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = Hud.dpi(activity, 6) })
             }
         })
-        toggle("Private lock screen", if (prefs.privateLock) "Replies hidden, buttons ask you to unlock" else "Replies and buttons work without unlocking", prefs.privateLock, display) {
+        toggle("Ask for an unlock", if (prefs.privateLock) "Locked: only timers, sound, torch, lights and AC work" else "Locked: anyone holding the phone can use Jarvis", prefs.privateLock, display) {
             prefs.privateLock = it; LinkService.refresh(activity, force = true); refresh() }
         refreshRules()
 
@@ -286,9 +287,11 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             }
             val del = HudButton(activity, "✕", Hud.RED).apply {
                 textSize = 9f; setPadding(Hud.dpi(activity, 10), Hud.dpi(activity, 6), Hud.dpi(activity, 10), Hud.dpi(activity, 6))
+                contentDescription = "Delete the trigger ${Triggers.describe(r)}"
                 setOnClickListener { TriggerEngine.remove(activity, r.id); refreshRules() }
             }
             val sw = HudToggle(activity, r.enabled) { on -> TriggerEngine.setEnabled(activity, r.id, on); post { refreshRules() } }
+                .apply { contentDescription = "Trigger ${Triggers.describe(r)}" }
             val row = hrow(activity, text, sw, del)
             text.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             (del.layoutParams as? LinearLayout.LayoutParams)?.marginStart = Hud.dpi(activity, 10)

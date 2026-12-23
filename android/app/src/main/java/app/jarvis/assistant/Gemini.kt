@@ -41,8 +41,8 @@ object Gemini {
                 "speechConfig" to obj("voiceConfig" to obj("prebuiltVoiceConfig" to obj("voiceName" to voice)))),
             "systemInstruction" to obj("parts" to part(system)),
             "tools" to JSONArray().put(obj("functionDeclarations" to decls)),
-            // Patient: a pause to think is not the end of the sentence (the PC's "patient" setting).
-            "realtimeInputConfig" to obj("automaticActivityDetection" to obj("silenceDurationMs" to 1400,
+            // The phone says when a turn is over (TurnTaking.kt, sent as audioEnd); this wait is only the backup.
+            "realtimeInputConfig" to obj("automaticActivityDetection" to obj("silenceDurationMs" to TurnTaking.SERVER_MS,
                 "prefixPaddingMs" to 250, "endOfSpeechSensitivity" to "END_SENSITIVITY_LOW")),
             "inputAudioTranscription" to JSONObject(), "outputAudioTranscription" to JSONObject(),
             "sessionResumption" to obj("handle" to handle),
@@ -53,7 +53,7 @@ object Gemini {
     fun audioMessage(pcm: ByteArray): String = "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"" +
         Base64.getEncoder().encodeToString(pcm) + "\"}}}"
 
-    /** The microphone went quiet for a while (nothing is sent then): lets the server finish the turn. */
+    /** Your turn is over: Gemini answers at once instead of waiting out its own silence. Sound may follow at any time. */
     fun audioEnd(): String = "{\"realtimeInput\":{\"audioStreamEnd\":true}}"
 
     fun textMessage(text: String): String = obj("realtimeInput" to obj("text" to text)).toString()

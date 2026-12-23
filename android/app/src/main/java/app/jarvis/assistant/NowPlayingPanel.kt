@@ -56,10 +56,11 @@ class NowPlayingPanel(context: Context) : HudPanel(context) {
             rows.addView(Hud.text(context, if (NotifyService.enabled(context)) "Nothing is playing." else "Nothing on the PC. For this phone's players, allow \"Read notifications\" in PROTOCOLS.", 13f, Hud.FAINT))
             return
         }
+        val lines = if (Access.scale(context) > 1.2f) 3 else 1
         tracks.forEachIndexed { i, t ->
-            val title = Hud.text(context, t.title.ifBlank { t.app }, 14.5f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val title = Hud.text(context, t.title.ifBlank { t.app }, 14.5f).apply { maxLines = lines; ellipsize = TextUtils.TruncateAt.END }
             val sub = Hud.label(context, listOf(if (t.where == NowPlaying.PC) "PC" else "Phone", t.app, t.artist).filter { it.isNotBlank() }.joinToString(" · "),
-                if (t.playing) Hud.GREEN else Hud.DIM, 8f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; letterSpacing = 0.08f }
+                if (t.playing) Hud.GREEN else Hud.DIM, 8f).apply { maxLines = lines; ellipsize = TextUtils.TruncateAt.END; letterSpacing = 0.08f }
             val words = LinearLayout(context).apply { orientation = VERTICAL; addView(title); addView(sub.apply { setPadding(0, Hud.dpi(context, 4), 0, 0) }) }
             words.layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Hud.dpi(context, 8) }
             val name = t.title.ifBlank { t.app }
@@ -74,6 +75,7 @@ class NowPlayingPanel(context: Context) : HudPanel(context) {
     private fun press(t: NowPlaying.Track, key: String) = NowPlaying.press(context, t, key)
 
     private class Bar(context: Context, private val t: NowPlaying.Track) : View(context) {
+        init { Access.mute(this) }
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             p.color = Hud.alpha(Hud.CYAN, 0.15f); c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)

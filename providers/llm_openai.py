@@ -29,8 +29,10 @@ WHAT IS DELIBERATELY NOT HERE
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import threading
 import time
 import contextlib
 from importlib.util import find_spec
@@ -337,14 +339,11 @@ class _ToolCallBuffer:
             except Exception:
                 # A model that emits invalid JSON is common enough that dropping
                 # the call is the wrong answer: the tool name is usually right
-                # and the arguments usually salvageable. Try the largest object
-                # in the string before giving up on the call entirely.
-                args = {}
-                if "{" in raw and "}" in raw:
-                    try:
-                        args = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
-                    except Exception:
-                        args = {}
+                # and the arguments usually salvageable.
+                from .tool_choice import lenient_json
+                args = lenient_json(raw)
+                if args is None:
+                    args = {}
             if not isinstance(args, dict):
                 args = {"value": args}
             calls.append(FunctionCall(id=slot["id"] or f"call_{idx}",
@@ -403,6 +402,10 @@ class OpenAICompatLLM:
             "vision": bool(cfg.get("vision", False)),
             "max_tools": max_tools,
             "max_tool_chars": max_chars,
+            # A model with a budget also gets the short instructions
+            # (core/prompt_local.txt) and tools chosen per request
+            # (providers/tool_choice.py).
+            "small": _is_own_hardware(self.base) and bool(max_tools or max_chars),
         })
 
         # A proxy configured for the whole machine must not be used to reach a
@@ -428,8 +431,13 @@ class OpenAICompatLLM:
         if self.context <= 4096:
             self.context = 0
         self.keep_alive = str(cfg.get("keep_alive") or "30m").strip()
+        self.caps["context"] = (self.context or 4096) if _is_own_hardware(self.base) else None
         self._wire_model = ""
         self._ollama: Optional[bool] = None
+        # What Ollama says the model can do: "tools", "vision", "thinking"…
+        self.features: tuple = ()
+        self._ready = False
+        self._ready_lock = threading.Lock()
         self._log = cfg.get("log") if callable(cfg.get("log")) else None
 
     # -- headers ------------------------------------------------------------
@@ -446,8 +454,16 @@ class OpenAICompatLLM:
         if tools and self.caps["tools"]:
             body["tools"] = tools
             body["tool_choice"] = "auto"
+        if temperature is None and self.caps.get("small"):
+            temperature = 0.3       # tool names and arguments, not prose
         if temperature is not None:
             body["temperature"] = temperature
+        if "thinking" in self.features:
+            # Ollama turns thinking ON by default, and /v1 ignores its own
+            # `think` field: only reasoning_effort "none" switches it off
+            # (ollama/ollama#17969). Left on, a spoken answer waits for hundreds
+            # of hidden words. gpt-oss cannot stop thinking, only do less of it.
+            body["reasoning_effort"] = "low" if "gpt-oss" in self.model else "none"
         if "generativelanguage.googleapis.com" in self.base and "flash" in self.model:
             # Gemini 3 Flash models think before every answer unless told not
             # to, which is most of their wait in a spoken turn. Measured
@@ -468,6 +484,7 @@ class OpenAICompatLLM:
                  temperature: float | None = None) -> tuple[str, list[FunctionCall]]:
         """Text and any tool calls. Raises on failure so the ladder can read the
         error, classify it and rest this rung exactly as it rests a Gemini one."""
+        self.get_ready()
         try:
             with self._httpx.Client(timeout=timeout or self.timeout,
                                     trust_env=self._trust_env) as cl:
@@ -496,6 +513,8 @@ class OpenAICompatLLM:
         the end. Streaming is what lets speech start before the sentence is
         finished; a server that cannot stream still works, it just answers all
         at once."""
+        if not self._ready:
+            await asyncio.to_thread(self.get_ready)
         body = self._body(messages, tools, stream, temperature)
 
         # Not wrapped with the address here: the streaming path is only used by
@@ -596,49 +615,74 @@ class OpenAICompatLLM:
         b = self.base
         return b[:-3] if b.endswith("/v1") else b
 
-    async def warmup(self, log=None) -> None:
+    async def warmup(self, log=None, messages: list | None = None,
+                     tools: list | None = None) -> None:
         """Load the model before anybody speaks, and on Ollama make sure it can
         read the whole prompt.
 
         A local server loads a model on its first request. On a 7-8B model that
         is several seconds — spent, without this, on the first thing the user
         says. Hosted endpoints have nothing to load and are left alone.
+
+        `messages` and `tools` are what every turn will start with. A local
+        server keeps what it has read, so reading the instructions now (many
+        seconds on a CPU) means the first question only pays for itself.
         """
         log = log or self._log or (lambda m: None)
         if not self.model or not _is_own_hardware(self.base):
             return
+        t0 = time.monotonic()
         try:
+            await asyncio.to_thread(self.get_ready, log)
             async with self._httpx.AsyncClient(
-                    timeout=self.timeout, trust_env=self._trust_env) as cl:
-                if await self._is_ollama(cl):
-                    await self._ollama_prepare(cl, log)
+                    timeout=max(self.timeout, 180.0), trust_env=self._trust_env) as cl:
+                if self._ollama:
                     r = await cl.post(f"{self._root}/api/generate",
                                       json={"model": self._wire_model or self.model,
                                             "keep_alive": self.keep_alive})
                     if r.status_code < 400:
                         log(f"SYS: {self.model} loaded in Ollama and kept ready "
                             f"for {self.keep_alive}.")
-                    return
+                    if not messages:
+                        return
                 # LM Studio, llama.cpp, vLLM, Jan: one token is enough to load
                 # it (LM Studio loads models on first use).
-                await cl.post(f"{self.base}/chat/completions",
-                              headers=self._headers(),
-                              json={"model": self.model, "max_tokens": 1,
-                                    "messages": [{"role": "user",
-                                                  "content": "hi"}]})
+                body = self._body((messages or []) + [{"role": "user", "content": "hi"}],
+                                  tools, False, None)
+                await cl.post(f"{self.base}/chat/completions", headers=self._headers(),
+                              json={**body, "max_tokens": 1})
+                print(f"[LLM] {self.model} warm in {time.monotonic() - t0:.1f}s")
         except Exception as e:
             print(f"[LLM] warm-up skipped: {type(e).__name__}: {e}")
 
-    async def _is_ollama(self, cl) -> bool:
-        if self._ollama is None:
+    def get_ready(self, log=None) -> None:
+        """Once per model: is this Ollama, what can the model do, and can it read
+        a whole Jarvis prompt? Blocking (a few local requests). Never raises; a
+        server that is not running yet is asked again next time."""
+        if self._ready or not self.model or not _is_own_hardware(self.base):
+            self._ready = True
+            return
+        with self._ready_lock:
+            if self._ready:
+                return
+            log = log or self._log or (lambda m: None)
             try:
-                r = await cl.get(f"{self._root}/api/version", timeout=3.0)
-                self._ollama = r.status_code == 200 and "version" in r.text
-            except Exception:
-                self._ollama = False
-        return bool(self._ollama)
+                with self._httpx.Client(timeout=self.timeout,
+                                        trust_env=self._trust_env) as cl:
+                    try:
+                        r = cl.get(f"{self._root}/api/version", timeout=3.0)
+                        self._ollama = r.status_code == 200 and "version" in r.text
+                    except self._httpx.ConnectError:
+                        return                      # nothing is listening
+                    except Exception:
+                        self._ollama = False
+                    if self._ollama and not self._ollama_prepare(cl, log):
+                        return                      # not downloaded yet
+            except Exception as e:
+                print(f"[LLM] {self.model}: {type(e).__name__}: {e}")
+            self._ready = True
 
-    async def _ollama_prepare(self, cl, log) -> None:
+    def _ollama_prepare(self, cl, log) -> bool:
         """Give the model a context window big enough for Jarvis.
 
         THE PROBLEM
@@ -659,14 +703,17 @@ class OpenAICompatLLM:
             makes `jarvis-<model>` with `num_ctx` set, once, and talks to that.
             Nothing is downloaded and nothing the user chose is changed.
         """
-        want = self.context
-        if not want:
-            return
         try:
-            r = await cl.post(f"{self._root}/api/show", json={"model": self.model})
+            r = cl.post(f"{self._root}/api/show", json={"model": self.model})
+            if r.status_code == 404:
+                return False
             info = r.json() if r.status_code < 400 else {}
         except Exception:
             info = {}
+        self.features = tuple(str(c) for c in info.get("capabilities") or ())
+        want = self.context
+        if not want:
+            return True
         trained = 0
         for k, v in (info.get("model_info") or {}).items():
             if k.endswith(".context_length"):
@@ -676,6 +723,7 @@ class OpenAICompatLLM:
                     pass
         if trained:
             want = min(want, trained)
+            self.caps["context"] = want
         have = 0
         for line in str(info.get("parameters") or "").splitlines():
             bits = line.split()
@@ -685,14 +733,13 @@ class OpenAICompatLLM:
                 except ValueError:
                     pass
         if have >= want:
-            return
+            return True
 
         name = _ollama_copy_name(self.model, want)
         try:
-            r = await cl.post(f"{self._root}/api/create", timeout=120.0,
-                              json={"model": name, "from": self.model,
-                                    "parameters": {"num_ctx": want},
-                                    "stream": False})
+            r = cl.post(f"{self._root}/api/create", timeout=120.0,
+                        json={"model": name, "from": self.model,
+                              "parameters": {"num_ctx": want}, "stream": False})
             if r.status_code >= 400:
                 raise RuntimeError(f"{r.status_code} {_terse(r.text)}")
         except Exception as e:
@@ -700,10 +747,12 @@ class OpenAICompatLLM:
                 f"Ollama may cut off the start of the prompt — set the "
                 f"environment variable OLLAMA_CONTEXT_LENGTH={want} and "
                 f"restart Ollama.")
-            return
+            self.caps["context"] = 4096
+            return True
         self._wire_model = name
         log(f"SYS: {self.model} can now read {want:,} tokens at once "
             f"(Ollama's default would cut the prompt short).")
+        return True
 
     # -- for the settings panel ---------------------------------------------
     def models(self, timeout: float = 8.0) -> list[str]:

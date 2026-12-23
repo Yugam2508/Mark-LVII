@@ -155,7 +155,8 @@ class MemoryPage : Activity() {
             addView(Hud.label(context, MemoryRules.title(e) + " · " + MemoryRules.label(e) + if (e.waiting) " · waiting" else "", if (e.waiting) Hud.AMBER else Hud.DIM, 8.5f))
             addView(Hud.text(context, e.value, 15f), below(5))
             isClickable = true; isFocusable = true
-            contentDescription = "${MemoryRules.title(e)}: ${e.value}. ${if (on) "Open" else "Closed"}"
+            contentDescription = "${MemoryRules.title(e)}: ${e.value}"
+            Access.verb(this, if (on) "close" else "open")
             setOnClickListener { open = if (on) "" else id; mode = Mode.LOOK; draw() }
         }
         p.addView(head)

@@ -354,12 +354,34 @@ Look at the lines marked ⚠: a clash, a weekday that doesn't match the date, an
 zone, or words Jarvis couldn't find in the email. **"Undo"** removes everything it added.
 Events never get guests, so nobody is written to.
 
+**Attached files count too**: PDFs, Word files, scans and photos. A ticket becomes an event with
+its booking reference and a reminder 3 hours before a flight, in your own time zone; an unpaid
+bill becomes a to-do with the amount and due date. Jarvis never pays anything, and the card shows
+the sender's address, so check it before you pay. A file with a password is named, not read.
+**"Summarise that email"** covers its files as well. For a flight, "time to leave" allows two hours at the
+airport.
+
 **"Who hasn't answered me?"** lists emails you sent 3 to 21 days ago that got no answer.
 **"Tell me if Sarah hasn't replied by Friday"** makes Jarvis check at 17:00 that day and offer
 to draft a nudge. An automatic "I'm away" doesn't count as an answer.
 
 **"Put my errands in the calendar"** books the whole errand run in the first free stretch
 of the next four days when every stop is open. Say it again and the old booking is replaced.
+
+## 12c. Before and after a meeting or class
+
+**"Brief me on my next meeting"** (or by itself 10 minutes before) shows who is coming, recent
+email about it, passages from your notes and papers, and **what was agreed last time**, with
+which of your to-dos from it are still open. A class without guests is matched by its course code
+or name.
+
+Afterwards, say what came out of it: **"we agreed to ship in May, and I have to send Riya the draft
+by Friday"**. Jarvis shows one card with your to-dos, what others owe you and the next date. Say
+**"confirm"** or fix a line with **EDIT**; **"undo"** takes it all back. If Jarvis took notes ("take
+notes of this lecture"), say **"put the action items on my list"**.
+
+When a meeting with other people ends, Jarvis asks once whether anything came out of it, only at a
+quiet moment. Turn that off in **⚙ → PLUGIN SETTINGS → MEETING BRIEFS**.
 
 ## 13. Proactive alerts
 

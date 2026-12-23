@@ -3,6 +3,7 @@ package app.jarvis.assistant
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -48,12 +49,15 @@ class HudWidget : AppWidgetProvider() {
             if (sig == last) return
             last = sig
             try {
-                if (Build.VERSION.SDK_INT >= 31) {
+                val guard = Prefs(c).privateLock
+                for ((onLock, group) in ids.groupBy { guard && manager.getAppWidgetOptions(it).getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD }) {
+                    val shown = if (onLock) look.forAnyone() else look
                     // the launcher picks the one that fits, also while the widget is being resized
-                    manager.updateAppWidget(ids, RemoteViews(Fit.HEIGHTS.associate { SizeF(180f, it.toFloat()) to views(c, look, it) }))
-                } else for (id in ids) {
-                    val h = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140)
-                    manager.updateAppWidget(id, views(c, look, h))
+                    if (Build.VERSION.SDK_INT >= 31) manager.updateAppWidget(group.toIntArray(), RemoteViews(Fit.HEIGHTS.associate { SizeF(180f, it.toFloat()) to views(c, shown, it) }))
+                    else for (id in group) {
+                        val h = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140)
+                        manager.updateAppWidget(id, views(c, shown, h))
+                    }
                 }
             } catch (e: Exception) { }
         }
@@ -62,6 +66,9 @@ class HudWidget : AppWidgetProvider() {
         data class Look(val voice: String, val link: String, val linked: Boolean, val pc: String, val next: List<String>, val missions: List<String>,
                         val reply: String, val keys: List<String>, val lit: List<Boolean>,
                         val music: String = "", val playing: Boolean = false) {
+            /** For a widget on the lock screen: nothing personal. */
+            fun forAnyone() = copy(next = emptyList(), missions = emptyList(), reply = "Unlock to see more.")
+
             companion object {
                 fun now(c: Context): Look {
                     val prefs = Prefs(c)

@@ -56,7 +56,7 @@ object PhoneTools {
         Tool("location", "Where this phone is now.", listOf()),
         Tool("screen_time", "How long the phone or one app was used today.", listOf(s("app", "One app", false))),
         Tool("steps", "Steps walked today.", listOf()),
-        Tool("phone_health", "The phone's storage, memory and temperature.", listOf()),
+        Tool("phone_health", "The phone's storage, memory and temperature, and how fast its battery drops with the screen off (also with and without Jarvis listening).", listOf()),
         Tool("charge_alert", "Tell the user when the battery reaches a level.", listOf(i("level", "Percent"))),
         Tool("cab_fare", "Read the fare for a ride in one cab app (15-30 seconds, takes over the screen, books nothing).", listOf(s("app", "The cab app", true, "Grab", "Gojek", "TADA", "Zig"), s("destination", "Where to"))),
         Tool("remote", "Press a button on an infrared remote (AC, TV, fan…) with the phone's IR blaster. The device doesn't report back, so say it was sent, not that it worked.", listOf(s("device", "ac, tv, fan…"), s("button", "on, off, power, temp_24, volume_up…"), i("repeat", "Times, 1-5", false))),

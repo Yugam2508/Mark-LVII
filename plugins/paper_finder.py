@@ -8,7 +8,11 @@ citations, map a field, and build a literature review matrix.
     "Is there a free version of 10.1038/nature12373?" action=free_pdf id=10.1038/nature12373
     "What does paper 2 cite?" / "who cites it?"       action=chase id=2 direction=references | cited_by
     "Papers like number 4"                            action=chase id=4 direction=similar
-    "Summarise paper 3"                               action=summarize id=3
+    "Summarise paper 3" / "summarise it"              action=summarize id=3 | it  (kept as a note)
+    "Save the second one"                             action=save id="second one"  (reading list, PDF, citation)
+    "I've read it, the trick is the kernel"           action=done id=it note="the trick is the kernel"
+    "Note on that paper: compare with ours"           action=note id=it note=...
+    "Which papers have I read?"                       action=library status=read
     "Read number 2 properly"                          action=read id=2 (hands the PDF to lit_review)
     "Map the field of topological qubits"             action=map query=...  (papers per year, top authors, venues)
     "Make a lit review matrix for my thesis papers"   action=matrix collection=thesis
@@ -30,6 +34,12 @@ The search log records every search (date, query, filters, how many each
 source returned): it is what a methods section or a PRISMA diagram needs, and
 nobody remembers it afterwards.
 
+What you save, summarise or say about a paper is kept by _paper_notes.py: one note
+file beside the PDF, which the matrix, lit_review and knowledge_base read.
+
+"it" and "the second one" work across tools: arxiv_watch, the research brief and the
+reading list put what they show into the same "last list".
+
 State lives in "JARVIS Life/Paper Finder.json" beside the life profile.
 """
 from __future__ import annotations
@@ -45,10 +55,11 @@ from pathlib import Path
 
 from core import outcome
 from plugins import _life_store as store
+from plugins import _paper_notes as notes
 from plugins import _scholar as sch
 
 FILE = "Paper Finder.json"
-EMPTY = {"last": [], "last_title": "", "papers": {}, "searches": []}
+EMPTY = {"last": [], "last_title": "", "current": None, "papers": {}, "searches": []}
 MAX_LAST = 50
 MAX_SEARCHES = 500
 DEFAULT_COLLECTION = "Library"
@@ -101,6 +112,8 @@ def line(i: int, p: dict) -> str:
         flags.append("free PDF")
     if p.get("cited"):
         flags.append(f"cited {p['cited']}")
+    if p.get("status"):
+        flags.append(p["status"])
     ident = f"doi:{p['doi']}" if p.get("doi") else (f"arXiv:{p['arxiv']}" if p.get("arxiv") else "")
     head = f"{i}. {p.get('title', '')}\n   {_authors_short(p)} ({p.get('year') or 'n.d.'})"
     if p.get("venue"):
@@ -154,7 +167,7 @@ def _notify(title: str, text: str, instruction: str, error: bool = False) -> Non
 
 def _slim(p: dict) -> dict:
     keep = ("title", "authors", "year", "venue", "doi", "arxiv", "s2", "openalex", "abstract", "tldr",
-            "cited", "pdf", "url", "sources")
+            "cited", "pdf", "url", "sources", "why", "_lookup", "not_paper")
     q = {k: p.get(k) for k in keep if p.get(k) not in (None, "", [])}
     if q.get("abstract"):
         q["abstract"] = q["abstract"][:3000]
@@ -163,11 +176,14 @@ def _slim(p: dict) -> dict:
     return q
 
 
-def set_last(papers: list[dict], title: str) -> None:
+def set_last(papers: list[dict], title: str, current: dict | None = None) -> None:
+    """The list the user now sees or has just heard, and the paper "it" means, if one stands out."""
     with store.lock():
         data = store.load(FILE, EMPTY)
         data["last"] = [_slim(p) for p in papers[:MAX_LAST]]
         data["last_title"] = title
+        current = current or (papers[0] if len(papers) == 1 else None)
+        data["current"] = _slim(current) if current else None
         store.save(FILE, data)
 
 
@@ -181,15 +197,43 @@ def log_search(query: str, filters: dict, report: dict, kept: int) -> None:
         store.save(FILE, data)
 
 
+_WORDS = {w: i for i, pair in enumerate((("one", "first"), ("two", "second"), ("three", "third"), ("four", "fourth"),
+                                         ("five", "fifth"), ("six", "sixth"), ("seven", "seventh"),
+                                         ("eight", "eighth"), ("nine", "ninth"), ("ten", "tenth")), 1) for w in pair}
+_IT = re.compile(r"(?:it|that|this|(?:that|this|the)(?: same)? (?:one|paper|article))")
+_NTH = re.compile(r"(?:the )?(?:(?:number|no\.?|paper|item) |#)?(\w+?)(?:st|nd|rd|th)?(?: (?:one|paper|article))?")
+
+
+def spoken_ref(ref) -> str:
+    """'it' for the paper just talked about, '2' for 'the second one' or 'number two', '' for anything else."""
+    s = re.sub(r"\s+", " ", str(ref or "")).strip(" .?!").lower()
+    s = re.sub(r" (?:on|in|from) (?:the|my|that|your|this) (?:\w+ )?(?:list|brief)$", "", s)
+    if not s or _IT.fullmatch(s):
+        return "it"
+    if re.fullmatch(r"(?:the )?last(?: one| paper| article)?", s):
+        return "last"
+    m = _NTH.fullmatch(s)
+    word = m.group(1) if m else ""
+    n = _WORDS.get(s if s in _WORDS else word) or _WORDS.get(re.sub(r"^the | (?:one|paper|article)$", "", s))
+    return str(n) if n else (word if word.isdigit() and len(word) < 3 else "")
+
+
 def pick(data: dict, ref) -> list[dict]:
-    """Papers from '2', '1,3,5', '1-4', 'top 5', 'all', a DOI/arXiv id or title words."""
+    """Papers from '2', 'the second one', '1,3,5', '1-4', 'top 5', 'all', 'it', a DOI/arXiv id or title words."""
     last = data.get("last") or []
+    spoken = spoken_ref(ref)
+    if spoken == "it":
+        current = data.get("current") or (last[0] if len(last) == 1 else None)
+        return [current] if current else []
+    if spoken == "last":
+        return last[-1:]
+    if spoken:
+        return last[int(spoken) - 1:int(spoken)] if int(spoken) else []
     s = str(ref or "").strip().lower()
-    if not s:
-        return []
-    m = re.fullmatch(r"(?:the\s+)?(?:top|first)\s+(\d+)", s)
-    if m:
-        return last[:int(m.group(1))]
+    m = re.fullmatch(r"(?:the\s+)?(?:top|first)\s+(\w+)", s)
+    n = m and (int(m.group(1)) if m.group(1).isdigit() else _WORDS.get(m.group(1)))
+    if n:
+        return last[:n]
     if s in ("all", "everything", "all of them"):
         return list(last)
     if re.fullmatch(r"[\d,\s\-and]+", s):
@@ -220,7 +264,20 @@ def pick(data: dict, ref) -> list[dict]:
     return best[:1]
 
 
+def find(ref) -> list[dict]:
+    """pick(), and then the papers arXiv checks have found, by words of the title."""
+    data = store.load(FILE, EMPTY)
+    hits = pick(data, ref)
+    if not hits and not spoken_ref(ref):
+        from plugins import arxiv_watch
+        got = arxiv_watch._lookup(store.load(arxiv_watch.FILE, arxiv_watch.EMPTY), str(ref))
+        hits = [sch.from_arxiv(got)] if got else []
+    return hits
+
+
 def _resolve(p: dict) -> dict:
+    if p.get("not_paper"):
+        raise RuntimeError(f"'{p.get('title', '')[:60]}' on that list isn't a paper")
     if p.get("_lookup"):
         got = sch.lookup(p.get("doi") or p.get("arxiv"))
         if not got:
@@ -368,7 +425,7 @@ def get_one(p: dict, collection: str) -> dict:
     rec["citekey"] = _cite(p, tag)
     with store.lock():
         data = store.load(FILE, EMPTY)
-        k = sch.key_of(rec)
+        k = notes.find_key(data, rec)
         old = data["papers"].get(k) or {}
         if old:
             rec["collections"] = list(dict.fromkeys((old.get("collections") or []) + [collection]))
@@ -376,6 +433,7 @@ def get_one(p: dict, collection: str) -> dict:
             rec = {**old, **{kk: v for kk, v in rec.items() if v}}
         data["papers"][k] = rec
         store.save(FILE, data)
+    notes.rekey(rec)
     return rec
 
 
@@ -471,20 +529,32 @@ def summary_of(p: dict) -> dict:
 
 
 def do_summarize(p: dict, player) -> str:
-    data = store.load(FILE, EMPTY)
-    hits = pick(data, p.get("id") or p.get("query"))
+    hits = find(p.get("id") or p.get("query"))
     if not hits:
         return outcome.ask("summarise paper", "Which paper? A number from the list, a DOI or an arXiv id.")
 
     def work():
-        paper = _resolve(hits[0])
-        s = summary_of(paper)
-        text = f"{paper.get('title')}\n{_authors_short(paper)} ({paper.get('year') or 'n.d.'})\n\n" + \
-            "\n".join(f"{k.replace('_', ' ').upper()}: {v}" for k, v in s.items())
+        kept, full = notes.summary(hits[0])
+        if kept and not kept.startswith("### Abstract"):       # done before: instant, and works offline
+            paper, body = notes.remember(hits[0]), kept
+        else:
+            paper = _resolve(hits[0])
+            if not (paper.get("abstract") or paper.get("tldr")) and (paper.get("doi") or paper.get("arxiv")):
+                paper = {**paper, **{k: v for k, v in _resolve({**paper, "_lookup": True}).items() if v}}
+            s = summary_of(paper)
+            body = "### Summary\n" + (f"- Picked for you because: {paper['why']}\n" if paper.get("why") else "") + \
+                "\n".join(f"- {k.replace('_', ' ').capitalize()}: {v}" for k, v in s.items())
+            if len(s) > 1:
+                notes.put_summary(paper, body)
+            else:                      # no model answered: worth saying, not worth keeping
+                notes.remember(paper)
+                kept = None
+        text = f"{paper.get('title')}\n{_authors_short(paper)} ({paper.get('year') or 'n.d.'})\n\n{body}"
         _show(player, "PAPER SUMMARY", text)
-        return outcome.done("summarised paper", shown_on_screen=True,
-                            from_abstract_only=True, tip="for the full text, say 'read it properly'") + "\n" + \
-            outcome.untrusted("paper", text)
+        return outcome.done("summarised paper", shown_on_screen=True, from_abstract_only=not full,
+                            note_kept=kept is not None,
+                            tip=None if full else "for the full text, say 'read it properly'") + "\n" + \
+            outcome.untrusted("paper", text[:3000])
 
     return _bg("summarise paper", work)
 
@@ -492,11 +562,11 @@ def do_summarize(p: dict, player) -> str:
 def do_read(p: dict, player) -> str:
     """The deep read is lit_review's job: hand it the downloaded PDF (or the arXiv id)."""
     data = store.load(FILE, EMPTY)
-    hits = pick(data, p.get("id") or p.get("query"))
+    hits = find(p.get("id") or p.get("query"))
     if not hits:
         return outcome.ask("read paper", "Which paper? A number from the list, a DOI or an arXiv id.")
     h = hits[0]
-    rec = (data.get("papers") or {}).get(sch.key_of(h)) or h
+    rec = (data.get("papers") or {}).get(notes.find_key(data, h)) or h
     ref = rec.get("pdf_path") or rec.get("arxiv") or ""
     if not ref:
         return outcome.failed("read paper", "I haven't got its PDF; say 'get number N' first",
@@ -507,6 +577,74 @@ def do_read(p: dict, player) -> str:
         return outcome.failed("read paper", "the full-text reader (lit_review) isn't installed on this PC; "
                               "I can summarise it from the abstract instead")
     return lit_review.run({"action": "read", "paper": ref}, player=player)
+
+
+# ── save to read later, done, own notes ──────────────────────────────────────
+
+def _fetch_later(papers: list[dict], collection: str) -> None:
+    """The PDF and the citation of what was just saved, without keeping anyone waiting."""
+    def work():
+        for p in papers:
+            try:
+                get_one(p, collection or (p.get("collections") or [DEFAULT_COLLECTION])[0])
+            except Exception as e:
+                print(f"[paper_finder] fetching {p.get('title', '')[:60]}: {e}")
+    threading.Thread(target=work, name="paper_fetch", daemon=True).start()
+
+
+def _which(p: dict, action: str):
+    """(papers, None), or (None, the question to ask)."""
+    hits = [p["paper"]] if isinstance(p.get("paper"), dict) else find(p.get("id") or p.get("query"))
+    return (hits, None) if hits else (None, outcome.ask(action, "Which paper? A number from the list, its title, "
+                                                                "a DOI or an arXiv id."))
+
+
+def do_save(p: dict, player) -> str:
+    hits, question = _which(p, "save paper")
+    if question:
+        return question
+    collection = collection_name(p["collection"]) if p.get("collection") else ""
+
+    def work():
+        got = [notes.save(_resolve(h), str(p.get("note") or ""), collection) for h in hits]
+        _fetch_later([rec for rec, _listed in got], collection)
+        return outcome.done("saved paper", saved=len(got), on_reading_list=all(listed for _r, listed in got),
+                            note="the free PDF and the citation are being fetched in the background") + "\n" + \
+            outcome.untrusted("papers", "\n".join(rec["title"] for rec, _listed in got))
+
+    return _bg("save paper", work)
+
+
+def do_done(p: dict, player) -> str:
+    hits, question = _which(p, "finished paper")
+    if question:
+        return question
+    said = str(p.get("note") or "").strip()
+
+    def work():
+        got = [notes.finished(_resolve(h), said if len(hits) == 1 else "") for h in hits]
+        return outcome.done("marked as read", papers=len(got), off_the_reading_list=sum(t for _r, t in got),
+                            their_note_kept=bool(said) and len(hits) == 1,
+                            tip=None if said else "if they say what they thought of it, action=note keeps that") + \
+            "\n" + outcome.untrusted("papers", "\n".join(rec["title"] for rec, _t in got))
+
+    return _bg("finished paper", work)
+
+
+def do_note(p: dict, player) -> str:
+    said = str(p.get("note") or "").strip()
+    if not said:
+        return outcome.ask("paper note", "What should I note?")
+    hits, question = _which(p, "paper note")
+    if question:
+        return question
+
+    def work():
+        paper = _resolve(hits[0])
+        path = notes.add_own(paper, said)
+        return outcome.done("noted", file=path.name) + "\n" + outcome.untrusted("papers", paper["title"])
+
+    return _bg("paper note", work)
 
 
 # ── map the field ────────────────────────────────────────────────────────────
@@ -680,7 +818,7 @@ def do_matrix(p: dict, player) -> str:
         have = {sch.norm_title(x.get("title")) for x, _ in papers}
         papers += [(r, "") for r in coll if sch.norm_title(r.get("title")) not in have]
     else:
-        papers = [(r, "") for r in data.get("last") or []]
+        papers = [(r, "") for r in data.get("last") or [] if not r.get("not_paper")]
         name = data.get("last_title") or "last list"
     if not papers:
         return outcome.failed("lit review matrix", "no papers in that collection or review folder",
@@ -709,8 +847,11 @@ def do_matrix(p: dict, player) -> str:
 def do_library(p: dict, player) -> str:
     data = store.load(FILE, EMPTY)
     coll = str(p.get("collection") or "").strip().lower()
+    status = str(p.get("status") or "").strip().lower().replace("_", " ")
+    status = {"unread": notes.TO_READ, "finished": notes.READ, "done": notes.READ}.get(status, status)
     recs = [r for r in data["papers"].values()
-            if not coll or coll in [c.lower() for c in r.get("collections") or []]]
+            if (not coll or coll in [c.lower() for c in r.get("collections") or []])
+            and (not status or r.get("status") == status)]
     by: dict[str, int] = {}
     for r in data["papers"].values():
         for c in r.get("collections") or []:
@@ -718,12 +859,13 @@ def do_library(p: dict, player) -> str:
     if not recs:
         return outcome.done("paper library", papers=0, collections=", ".join(f"{k} ({v})" for k, v in by.items())
                             or "none")
-    recs.sort(key=lambda r: r.get("added", ""), reverse=True)
+    recs.sort(key=lambda r: r.get("read_on" if status == notes.READ else "added") or "", reverse=True)
     set_last(recs, f"library {coll or 'all'}")
     _show(player, f"PAPER LIBRARY · {(coll or 'ALL').upper()}", render(recs[:MAX_LAST]))
-    return outcome.done("paper library", papers=len(recs), with_pdf=sum(1 for r in recs if r.get("pdf_path")),
+    return outcome.done("paper library", papers=len(recs), status=status or None, with_pdf=sum(1 for r in recs if r.get("pdf_path")),
                         collections=", ".join(f"{k} ({v})" for k, v in by.items()), shown_on_screen=True,
-                        folder=str(papers_root()))
+                        folder=str(papers_root())) + "\n" + \
+        outcome.untrusted("papers", "\n".join(f"{i}. {r['title']}" for i, r in enumerate(recs[:5], 1)))
 
 
 def search_log_text(searches: list[dict], since: str = "") -> str:
@@ -778,26 +920,34 @@ def do_setup(p: dict) -> str:
 PLUGIN = {
     "name": "paper_finder",
     "description": (
-        "Find research papers across Semantic Scholar, OpenAlex, Crossref and arXiv at once (ranked, duplicates "
-        "merged, with TLDRs and citation counts), then: get chosen ones (downloads the free/open-access PDF via "
+        "Find research papers; 'summarise it', 'save the second one', 'I've read it', 'note on that paper'. Searches "
+        "Semantic Scholar, OpenAlex, Crossref and arXiv at once (ranked, duplicates merged, with TLDRs and citation "
+        "counts), then: save to read later (reading list, PDF and citation), summarise (kept as a note), done when "
+        "the user has read one and note for what they say about it, get chosen ones (downloads the free/open-access PDF via "
         "Unpaywall/arXiv into Papers/<collection>/ and adds them to the citation library), find a legal free PDF "
         "of a DOI, chase citations (what a paper cites, who cites it, similar papers), quick-summarise one, hand "
         "one to lit_review to read in full, map a field (papers per year, top authors, venues), build a "
         "literature review matrix (Excel/CSV/Markdown: aim, method, data, findings, limitations, theme per paper) "
         "for a collection or a lit_review folder, list the paper library, and export the search log for a methods "
-        "section. Numbers like 'get 1 and 3' refer to the last list shown. For a full written review use "
+        "section. Numbers like 'get 1 and 3' refer to the last list shown, by any tool: a search, "
+        "the research brief, arXiv or the reading list; 'it' is the paper last talked about. For a full written review use "
         "lit_review; for formatting references use citations; to verify a reference list use reference_check."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING",
-                       "description": "search | get | free_pdf | chase | summarize | read | map | matrix | "
+                       "description": "search | summarize | save | done (the user has read it) | note | get | "
+                                      "free_pdf | chase | read (Jarvis reads the full text) | map | matrix | "
                                       "library | search_log | setup"},
             "query": {"type": "STRING", "description": "search/map: topic or keywords"},
             "id": {"type": "STRING",
-                   "description": "Which paper(s): list number(s) '1,3,5' / '2-4' / 'top 5' / 'all', a DOI, "
-                                  "an arXiv id, or title words"},
+                   "description": "Which paper(s): 'it', 'second', list number(s) '1,3,5' / '2-4' / 'top 5' / "
+                                  "'all', a DOI, an arXiv id, or title words"},
+            "note": {"type": "STRING",
+                     "description": "done/note/save: what the user said about the paper, in their own words. Never "
+                                    "your own summary"},
+            "status": {"type": "STRING", "description": "library: 'read' or 'to read'"},
             "since": {"type": "INTEGER", "description": "Only papers from this year on"},
             "until": {"type": "INTEGER", "description": "Only papers up to this year"},
             "open_access": {"type": "BOOLEAN", "description": "search: only papers with a free PDF"},
@@ -805,7 +955,7 @@ PLUGIN = {
             "sources": {"type": "STRING",
                         "description": "search: limit to some of: semantic scholar, openalex, crossref, arxiv"},
             "collection": {"type": "STRING",
-                           "description": "get/matrix/library: collection (folder + citation tag), e.g. thesis"},
+                           "description": "get/save/matrix/library: collection (folder + citation tag), e.g. thesis"},
             "direction": {"type": "STRING", "description": "chase: references | cited_by | similar"},
             "focus": {"type": "STRING", "description": "matrix: the review question, to judge relevance"},
             "email": {"type": "STRING", "description": "setup: email for Unpaywall/OpenAlex/Crossref"},
@@ -815,7 +965,7 @@ PLUGIN = {
         "required": ["action"],
     },
     "tier": "extra",
-    "brief": "Find papers (Semantic Scholar/OpenAlex/Crossref/arXiv), get free PDFs, chase citations, lit matrix.",
+    "brief": "Find papers, summarise/save/mark one read, get free PDFs, chase citations, lit matrix.",
 }
 
 PLUGIN_SETTINGS = {
@@ -833,7 +983,7 @@ PLUGIN_SETTINGS = {
 def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     action = str(p.get("action") or "search").lower().strip()
-    action = {"find": "search", "download": "get", "save": "get", "summarise": "summarize", "cites": "chase",
+    action = {"find": "search", "download": "get", "finished": "done", "mark_read": "done", "summary": "summarize", "summarise": "summarize", "cites": "chase",
               "citations": "chase", "trend": "map", "field": "map", "list": "library", "log": "search_log",
               "oa": "free_pdf", "unpaywall": "free_pdf", "settings": "setup"}.get(action, action)
     try:
@@ -861,6 +1011,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return do_chase(p, player)
         if action == "summarize":
             return do_summarize(p, player)
+        if action == "save":
+            return do_save(p, player)
+        if action == "done":
+            return do_done(p, player)
+        if action == "note":
+            return do_note(p, player)
         if action == "read":
             return do_read(p, player)
         if action == "map":

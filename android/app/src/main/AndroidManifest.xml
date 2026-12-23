@@ -178,6 +178,15 @@
             </intent-filter>
         </service>
 
+        <!-- The assistant button on a locked phone: asks for the unlock, then opens Jarvis -->
+        <activity
+            android:name=".UnlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Jarvis.Ask" />
+
         <!-- A box to type to Jarvis over any app: the widget's TYPE button, the Ask tile and the launcher shortcut -->
         <activity
             android:name=".AskActivity"

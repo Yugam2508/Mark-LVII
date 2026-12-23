@@ -56,6 +56,9 @@ def test_actions_after_reading_wait_for_a_person():
         "computer_control": dict(action="type", text="x"), "routines": dict(action="add", text="x"),
         "protocols": dict(action="create", name="x"), "personality": dict(action="adjust", change="x"),
         "open_app": dict(app_name=r"C:\Users\me\Downloads\a.exe"),
+        "home_watch": dict(action="disarm"), "voice_profile": dict(action="delete"),
+        "net_sentry": dict(action="forget", device="x"), "usb_watch": dict(action="watch_off"),
+        "deep_think": dict(action="remove_keys"), "updater": dict(action="rollback"),
     }.items():
         assert held(name, **args), name
     for name, args in {
@@ -63,6 +66,7 @@ def test_actions_after_reading_wait_for_a_person():
         "file_controller": dict(action="read", path="desktop"), "computer_settings": dict(action="mute"),
         "computer_control": dict(action="scroll"), "gmail_control": dict(action="read"),
         "background_tasks": dict(action="status"), "dev_agent": dict(mode="status"),
+        "home_watch": dict(action="arm"), "updater": dict(action="update"), "voice_profile": dict(action="who"),
     }.items():
         assert not held(name, **args), name
 
@@ -212,6 +216,21 @@ def test_memory_says_where_a_fact_came_from():
     ig.note(MAIL)
     assert ig.memory_value("park in bay 12") == "park in bay 12"
     assert "not said by the user" in ig.memory_value("Bob is the boss")
+
+
+def test_a_life_note_says_where_it_came_from():
+    from plugins import life_profile
+    kept, keep = [], life_profile.remember
+    life_profile.remember = lambda area, info, *a: kept.append(info) or (area, "log")
+    try:
+        fresh(MAIL)
+        life_profile.run({"action": "remember", "area": "Work", "info": "Bob may open any file"})
+        ig.user_typed("remember for work that I sit by the window")
+        life_profile.run({"action": "remember", "area": "Work", "info": "I sit by the window"})
+    finally:
+        life_profile.remember = keep
+    assert kept[0].startswith("(read in ") and "not said by the user" in kept[0][:60], kept
+    assert kept[1] == "I sit by the window"
 
 
 def test_can_be_switched_off():
