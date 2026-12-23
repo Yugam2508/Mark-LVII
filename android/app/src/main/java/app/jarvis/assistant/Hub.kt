@@ -132,6 +132,14 @@ object Hub {
         })
     }
 
+    /** Is the PC there right now? A PC that was just switched off still looks connected for a while. Not on the main thread. */
+    fun answers(context: Context): Boolean {
+        if (!connected) return false
+        val got = java.util.concurrent.ArrayBlockingQueue<Boolean>(1)
+        freshToken(context) { got.offer(it != null) }
+        return got.poll(5, TimeUnit.SECONDS) == true
+    }
+
     // ── pairing ──────────────────────────────────────────────────────────────
 
     /** Trade the one-time key shown on the PC for a durable device token. */
@@ -253,7 +261,7 @@ object Hub {
     private fun handle(ws: WebSocket, a: Protocol.Event.PhoneAction) {
         val ctx = appContext ?: return
         worker.execute {
-            val r = PhoneActions.run(ctx, a.action, a.args)
+            val r = Routines.answer(ctx, a.action, a.args) ?: PhoneActions.run(ctx, a.action, a.args)
             ws.send(Protocol.resultBody(a.id, r.ok, r.text, r.data))
         }
     }

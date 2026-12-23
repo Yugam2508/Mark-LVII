@@ -37,6 +37,14 @@ object HomeWatch {
         lp?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
             ?.hostAddress ?: ""
 
+    /** This phone's Wi-Fi address now, or "" off Wi-Fi. Asks Android, so it also works right after the app was started. */
+    @Suppress("DEPRECATION")
+    fun address(context: Context): String {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return ""
+        return cm.allNetworks.filter { cm.getNetworkCapabilities(it)?.let { n -> n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !n.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true }
+            .map { ipv4(cm.getLinkProperties(it)) }.firstOrNull { it.isNotEmpty() }.orEmpty()
+    }
+
     fun start(context: Context) {
         if (started) return
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return

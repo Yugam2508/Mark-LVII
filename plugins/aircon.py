@@ -41,7 +41,7 @@ import uuid
 from pathlib import Path
 
 from core import addons, outcome
-from core.home import ircodes, link
+from core.home import ircodes, link, phone_clock
 from memory.config_manager import get_plugin_setting, save_plugin_config
 
 NAMESPACE = "aircon"
@@ -110,6 +110,9 @@ def send(command: str) -> str:
         return outcome.failed("aircon", str(e)[:160])
     if not r.get("ok"):
         return outcome.failed("aircon", r.get("text") or "the phone didn't answer")
+    if (r.get("data") or {}).get("already"):              # a timed one, done by the phone on time (phone_clock.py)
+        phone_clock.mark(phone_clock.current())
+        return outcome.done("aircon", command=command, note="the phone had done it on time by itself")
     try:                                    # remember it: comfort holds and the energy report read this
         from core.home import ac_state
         ac_state.record(command)
@@ -147,12 +150,12 @@ def _save(items: list[dict]) -> None:
     tmp.replace(p)
 
 
-def later(command: str, at: dt.datetime) -> None:
+def later(command: str, at: dt.datetime, due: str = "") -> None:
     """An AC plan that couldn't be sent when it was due: keep at it like a timer (plugins/ac_comfort.py)."""
     with _lock:
         items = _load()
         items.append({"id": uuid.uuid4().hex[:8], "command": command, "at": at.isoformat(timespec="minutes"),
-                      "retry": at.isoformat(timespec="seconds")})
+                      "due": due, "retry": at.isoformat(timespec="seconds")})
         _save(items)
 
 
@@ -173,6 +176,10 @@ def _verdict(command: str, at: dt.datetime, now: dt.datetime, state: dict, newer
     return "send" if late <= limit else "miss"
 
 
+def _due(i: dict) -> str:
+    return i.get("due") or phone_clock.due_key("ac", i["id"], dt.datetime.fromisoformat(i["at"]))
+
+
 def _when(at: dt.datetime, now: dt.datetime) -> str:
     return at.strftime("%H:%M" if at.date() == now.date() else "%a %H:%M")
 
@@ -182,7 +189,7 @@ def _missed(i: dict) -> None:
     why = "the phone couldn't be reached" if i.get("tries") else "Jarvis was off or asleep"
     name = i["command"].replace("temp_", "to ").replace("_", " ")
     hub_care.missed("ac", f"AC {name} at {_when(dt.datetime.fromisoformat(i['at']), dt.datetime.now())} was skipped: {why}.",
-                    {"text": "Do it now", "do": {"do": "ac", "command": i["command"]}})
+                    {"text": "Do it now", "do": {"do": "ac", "command": i["command"]}}, due=_due(i))
 
 
 def _tick(now: dt.datetime | None = None) -> None:
@@ -198,6 +205,8 @@ def _tick(now: dt.datetime | None = None) -> None:
     from core.home import ac_state
     before = ac_state.state()
     for i in sorted(due, key=at):
+        if phone_clock.ran(_due(i)):
+            continue
         late, tries = now - at(i), int(i.get("tries") or 0)
         verdict = _verdict(i["command"], at(i), now, before, newer=any(at(o) > at(i) for o in past))
         if verdict == "drop":
@@ -205,7 +214,10 @@ def _tick(now: dt.datetime | None = None) -> None:
         if verdict == "miss":
             _missed(i)
             continue
-        r = send(i["command"])
+        with phone_clock.during(_due(i)):
+            r = send(i["command"])
+        if phone_clock.ran(_due(i)):
+            continue
         bad = outcome.is_problem(r) and "status=unverified" not in r
         toggle = resolve(i["command"], codes())[1]
         # A power button pressed twice undoes itself, so it is only repeated when nothing can have been sent.

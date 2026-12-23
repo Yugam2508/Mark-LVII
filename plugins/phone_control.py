@@ -30,6 +30,9 @@ def _dashboard():
 
 
 def phone(action: str, args: dict | None = None, timeout: float = 25.0) -> dict:
+    from core.home import phone_clock
+    if phone_clock.current():                  # part of a timed routine, which the phone may have run already
+        args = {**(args or {}), "due": phone_clock.current()}
     d = _dashboard()
     if d is None or not getattr(d, "phone_info", lambda: True)():   # no phone here: the hub's phone can do the home things
         from core.home import link

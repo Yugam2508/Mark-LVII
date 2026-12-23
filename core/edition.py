@@ -27,12 +27,22 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 151                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 153                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLIII", "date": "2026-12-23", "items": [
+        "\"Where's my parcel?\": Jarvis reads your shipping emails and says what waits to be collected, what comes when and what is late",
+        "A parcel to collect can go on your errands after one yes, with the place, opening hours and last day",
+        "Emails that ask money for a held parcel are marked as a likely trick. Jarvis never opens links from delivery emails and never pays",
+    ]},
+    {"version": "CLII", "date": "2026-12-23", "items": [
+        "With no PC on, your phone now runs timed home routines, AC plans and AC timers by itself: it does the AC, remotes, do not disturb, ringer, alarm and volume steps, and shows what still needs the PC",
+        "Nothing runs twice when the PC comes back, and the AC is never switched on late. The PC lists what the phone did",
+        "\"Goodnight\" and your other home routines work by voice on the phone without the PC. The switch is in PROTOCOLS, Home routines",
+    ]},
     {"version": "CLI", "date": "2026-12-23", "items": [
         "\"Put my memory back to how it was on Monday\": Jarvis shows what would come back, change or go, and waits for your yes. \"Bring back what I lost\" keeps everything newer. Either can be undone",
         "Daily backups are encrypted with your sync passphrase and opened again to prove they work. Old ones thin out: two weeks of all, then weekly, then monthly for about half a year. \"Do my backups work?\" checks them",
