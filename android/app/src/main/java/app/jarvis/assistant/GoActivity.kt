@@ -2,7 +2,6 @@ package app.jarvis.assistant
 
 import android.Manifest
 import android.app.Activity
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -74,14 +73,11 @@ object GoScreen {
     }
 
     /** Something that waits for a yes, on screen since [at] (epoch ms). */
-    data class Question(val title: String, val detail: String, val at: Long)
+    data class Question(val card: Protocol.Event.Card, val at: Long) { val title get() = card.title; val detail get() = card.text }
 
-    /** The question on screen after a card came in. The PC takes its questions away without a name, the phone's own say which one. */
-    fun asked(now: Question?, kind: String, title: String, detail: String, at: Long): Question? = when (kind) {
-        "confirm" -> if (now != null && now.title == title && now.detail == detail) now else Question(title, detail, at)
-        "confirm_done" -> now?.takeIf { title.isNotEmpty() && it.title != title }
-        else -> now
-    }
+    /** The question to show out of those [waiting] now: the phone's own comes first. One that is on screen already keeps its time. */
+    fun asked(now: Question?, waiting: List<Protocol.Event.Card>, at: Long): Question? =
+        waiting.firstOrNull()?.let { if (now?.card == it) now else Question(it, at) }
 
     /** Nobody takes an answer to it any more (the PC and the phone both wait this long). */
     fun lapsed(q: Question, now: Long): Boolean = now - q.at !in 0..Approvals.TIMEOUT_MS + 1000
@@ -394,25 +390,16 @@ class GoActivity : Activity(), Hub.Listener, LiveAudio.Listener {
 
     // ── questions ────────────────────────────────────────────────────────────
 
-    /** One that was already waiting when the page opened: the phone's own, or the PC's, which only its notification still knows. */
-    private fun waiting(): GoScreen.Question? {
-        Solo.approvals.waiting()?.let { return GoScreen.Question(it.title, it.detail, it.at) }
-        if (!Hub.connected) return null
-        val n = try { getSystemService(NotificationManager::class.java)?.activeNotifications?.firstOrNull { it.notification.channelId == "confirm" } } catch (e: Exception) { null } ?: return null
-        val x = n.notification.extras
-        val title = x.getCharSequence("android.text")?.toString().orEmpty().ifEmpty { return null }
-        return GoScreen.Question(title, x.getCharSequence("android.bigText")?.toString().orEmpty().removePrefix(title).trim(), n.postTime).takeUnless { GoScreen.lapsed(it, System.currentTimeMillis()) }
-    }
+    private fun waiting() = GoScreen.asked(question, Hub.questions(), Solo.approvals.waiting()?.at ?: System.currentTimeMillis())
 
     /** The same way as everywhere in the app. The next question, if there is one, comes in by itself as a new card. */
     private fun answer(q: GoScreen.Question, accepted: Boolean) {
         if (question != q) return
-        if (Solo.approvals.waiting()?.title != q.title && !Hub.connected) {           // the PC's, and it can't hear: don't pretend
+        if (!q.card.own && !Hub.connected) {           // the PC's, and it can't hear: don't pretend
             note = "Your PC is away: try again"; yes?.reset(); update(); return
         }
-        Hub.confirm(q.title, accepted)
-        ConfirmNote.clear(this)
         put(null)
+        Hub.confirm(q.card, accepted)
     }
 
     private fun put(q: GoScreen.Question?) {
@@ -433,7 +420,7 @@ class GoActivity : Activity(), Hub.Listener, LiveAudio.Listener {
     override fun onEvent(event: Protocol.Event) {
         when (event) {
             is Protocol.Event.Said -> if (event.speaker == "jarvis") { said = event.text; update() }
-            is Protocol.Event.Card -> if (event.kind == "confirm" || event.kind == "confirm_done") put(GoScreen.asked(question, event.kind, event.title, event.text, System.currentTimeMillis()))
+            is Protocol.Event.Card -> if (event.asks) put(waiting())
                 else { said = listOf(event.title, event.text).filter { it.isNotBlank() }.joinToString(": "); update() }
             is Protocol.Event.Wake -> update()
             else -> Unit

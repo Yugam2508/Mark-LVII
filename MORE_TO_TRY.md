@@ -93,6 +93,9 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
       work" there, and it comes within a few minutes of leaving, with the screen off. "When I get home, tell me to call Mum" said at
       home stays quiet until the next time you come home. Battery after a day with two of them set.
 - [ ] The same said to the PC with the phone linked: it lands on the phone once, and Jarvis says so. With the phone off, it says it isn't set.
+- [ ] Leaving work with the phone in a pocket: how many minutes later does the reminder come, with and without Wi-Fi at work?
+- [ ] Two texts in one request ("text Asha and Ben that I'm late"), answered from the lock screen: the second question comes up after the first.
+- [ ] A time or place trigger that sends a text, going off while Jarvis is asking you something: yours is asked first, and a "yes" never sends the trigger's.
 - [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
       `memory/places.json` is empty on both PCs after a sync.
 - [ ] On the move, with headphones and the PC off: "I'm going for a walk" opens four big buttons. A WhatsApp message is read out over
@@ -255,6 +258,23 @@ Windows by hand, or with Julia.
       After your yes: a new branch, then what changed, whether the tests pass, and the diff on screen.
 - [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
 - [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
+
+## The big screen
+
+Checked with drawn pictures, a pretend conversation and one pretend monitor. Never on a real Windows PC, a graphics
+card or two real monitors.
+
+- [ ] "Show me the big screen" with two monitors: it fills the one without the mouse, and you can keep typing where you were.
+      "Put it on the main monitor", "...on the left one" moves it, and next time it opens where you last named.
+- [ ] Ask about your day, the AC and a running task. The matching panel slides in while Jarvis talks and leaves about half a
+      minute later. Click one to send it away. "Show my tasks on the big screen" keeps that one up.
+- [ ] The core turns green and moves with your voice, amber while he thinks, bright with his own voice. It must be smooth. If
+      not, write down the PC, the monitor's resolution and what Task Manager shows for Python.
+- [ ] With one monitor: click another window or Alt+Tab and work in front of it. Esc closes it, or stops Jarvis first if he is talking.
+- [ ] Ask for something that needs your OK while it covers the main window: an amber bar says so, and clicking it opens the buttons.
+- [ ] Unplug or switch off its monitor: it closes and does not land on your work.
+- [ ] With the big screen on the second monitor, Jarvis still speaks up by himself as usual (Windows calls it a full-screen program).
+- [ ] Windows Settings > Accessibility > Visual effects > Animation effects off: the core stands still and panels only fade.
 
 ## Known gaps, so nobody is surprised
 

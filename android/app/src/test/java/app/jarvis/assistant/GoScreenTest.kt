@@ -58,20 +58,18 @@ class GoScreenTest {
         assertEquals("", talk(hints = false).line); assertEquals("", talk(waiting = true, hints = false).line)
     }
 
-    @Test fun questionsFollowEachOther() {
-        val a = GoScreen.asked(null, "confirm", "Text Asha", "Hi", 1000)!!
-        assertEquals("shown again, its time doesn't start again", a, GoScreen.asked(a, "confirm", "Text Asha", "Hi", 5000))
-        assertEquals(a, GoScreen.asked(a, "notice", "Weather", "Rain", 2000))
-        assertEquals("another one was settled", a, GoScreen.asked(a, "confirm_done", "Text Ben", "", 2000))
-        assertNull(GoScreen.asked(a, "confirm_done", "Text Asha", "", 2000))
-        assertNull("the PC names none", GoScreen.asked(a, "confirm_done", "", "", 2000))
-        val b = GoScreen.asked(null, "confirm", "Text Ben", "Hi", 3000)!!
-        assertEquals("Text Ben", b.title)
-        assertEquals("changed text is a new question", 4000L, GoScreen.asked(b, "confirm", "Text Ben", "Hello", 4000)!!.at)
+    @Test fun questionsComeOneAtATime() {
+        fun card(title: String, text: String = "", own: Boolean = true) = Protocol.Event.Card(title, text, "confirm", own)
+        val a = GoScreen.asked(null, listOf(card("Text Asha", "Hi"), card("Lock the PC", own = false)), 1000)!!
+        assertEquals("Text Asha", a.title); assertTrue(a.card.own)
+        assertEquals("the same one keeps its time", 1000L, GoScreen.asked(a, listOf(card("Text Asha", "Hi")), 2000)!!.at)
+        assertEquals("changed text is a new question", 4000L, GoScreen.asked(a, listOf(card("Text Asha", "Hello")), 4000)!!.at)
+        assertFalse(GoScreen.asked(a, listOf(card("Text Asha", "Hi", own = false)), 5000)!!.card.own)
+        assertNull(GoScreen.asked(a, emptyList(), 2000))
     }
 
     @Test fun aQuestionLapsesAndIsNotAnsweredByAccident() {
-        val q = GoScreen.Question("Call Mum", "", 10_000)
+        val q = GoScreen.Question(Protocol.Event.Card("Call Mum", "", "confirm", own = true), 10_000)
         assertFalse(GoScreen.lapsed(q, 10_000)); assertFalse(GoScreen.lapsed(q, 99_000)); assertTrue(GoScreen.lapsed(q, 102_000))
         assertTrue("the clock was set back", GoScreen.lapsed(q, 5_000))
         assertTrue(GoScreen.tooSoon(1000, 1300)); assertFalse(GoScreen.tooSoon(1000, 1700))
