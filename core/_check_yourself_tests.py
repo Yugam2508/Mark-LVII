@@ -62,6 +62,41 @@ slow = cy._guard("Slow", lambda: time.sleep(1), limit=0.05)
 check("a hanging check ends", slow.status == cy.LOOK and "in time" in slow.share)
 check("nothing to check", cy._guard("None", lambda: None) is None)
 
+# ── Google: what is said is what is wrong ─────────────────────────────────────
+from plugins import _google_auth as g  # noqa: E402
+
+g_real = (g.TOKEN_FILE, g.check, g.service, g._wanted)
+g.TOKEN_FILE = Path(tempfile.mkdtemp()) / "token.json"
+check("Google not connected", cy._google()[0] == cy.SKIPPED)
+g.TOKEN_FILE.write_text("{}")
+
+
+def google(troubles, wanted=("gmail", "calendar"), fails=None):
+    """`troubles`: api ("" = the sign-in itself) → Trouble code; `fails`: what a call to Google raises."""
+    class Api:
+        def __getattr__(self, _name):
+            return lambda **_k: self
+
+        def execute(self):
+            if fails:
+                raise fails
+    g.check = lambda api="": g.Trouble(troubles[api], NASTY) if api in troubles else None
+    g.service = lambda api, _v: None if api in troubles else Api()
+    g._wanted = lambda _values: list(wanted)
+    return cy._google()
+
+
+check("Google works", google({})[:2] == (cy.WORKS, "email and calendar answer"), google({}))
+check("no internet is no broken sign-in", google({"": "offline"})[0] == cy.LOOK, google({"": "offline"}))
+check("signed out", google({"": "expired"})[:2] == (cy.BROKEN, "the sign-in has run out"))
+left_out = google({"calendar": "permission"}, wanted=["gmail"])
+check("a calendar the user left out is not broken", left_out[:2] == (cy.WORKS, "email answers"), left_out)
+refused = google({"calendar": "permission"})
+check("one that was asked for is", refused[:2] == (cy.BROKEN, "calendar: not allowed in the sign-in"), refused)
+down = google({}, fails=ConnectionError(NASTY))
+check("no answer to a call", down[0] == cy.LOOK and not any(x in down[1] for x in LEAKS), down)
+g.TOKEN_FILE, g.check, g.service, g._wanted = g_real
+
 evil_phone = {"ok": True, "data": {"version": f"Mark X {KEY}", "rows": [
     {"name": "Microphone", "status": "works"}, {"name": f"x {KEY}", "status": "broken", "share": NASTY, "detail": NASTY},
     {"name": "Bad", "status": "exploded"}, "junk", {"status": "works"}]}}
