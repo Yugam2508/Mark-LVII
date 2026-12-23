@@ -98,6 +98,19 @@ def test_the_language_is_asked_for():
 
 # ── the session ──────────────────────────────────────────────────────────────
 
+def test_notes_and_the_interpreter_take_turns():
+    from plugins import lecture_notes
+    with mock.patch("core.dictation.active", return_value=True):
+        assert "stop taking notes" in interpreter.run({"action": "start", "language_b": "Mandarin"})
+        assert not interpreting.active()
+    interpreting.start("English", "Chinese")
+    try:
+        with mock.patch("core.dictation.start") as begun:
+            assert "interpreter is on" in lecture_notes.run({"action": "start"}) and not begun.called
+    finally:
+        interpreting.stop()
+
+
 def test_a_session_without_tools_and_the_old_one_back():
     r = talk([spoke("I'll interpret for you both."), DONE, heard("How much is this?"), spoke("这个多少钱？"), sound(1), DONE,
               msg(session_resumption_update=NS(resumable=True, new_handle="MEANWHILE")), pause(0.3), heard("Stop."), pause(1)])

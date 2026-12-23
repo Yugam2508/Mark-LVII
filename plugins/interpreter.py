@@ -7,7 +7,7 @@ anything about the user (core/interpreting.py, main.py), so the other person's w
 """
 from __future__ import annotations
 
-from core import interpreting, outcome
+from core import dictation, interpreting, outcome
 
 
 def active() -> bool:
@@ -49,6 +49,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return outcome.ask("interpreter", "Which language does the other person speak?")
         if _offline():
             return outcome.failed("interpreter_start", "interpreting needs the internet and Gemini, and neither answers right now")
+        if dictation.active():      # the recording has the microphone, so nobody would be heard
+            return outcome.failed("interpreter_start", "notes are being taken; say 'stop taking notes' first")
         interpreting.start(a, b)
         return outcome.done("interpreter_start", between=f"{a} and {b}",
                             note="say nothing now: the interpreter introduces itself to both people in a moment")

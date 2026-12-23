@@ -84,6 +84,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("AC on", "aircon"), ("set the AC to 24", "aircon"), ("~every weeknight at 22:30 set the AC to 25", "ac_comfort"),
         ("open the home dashboard", "hub"), ("TV power", "ir_remote"), ("turn off the lights", "home_assistant"), ("goodnight", "home_routines"),
         ("I'm leaving", "home_routines"), ("save this as movie night", "home_scenes"),
+        ("what have you noticed about me?", "noticed_patterns"),
         ("is everything OK at home?", "home_health"), ("watch the house", "home_watch"),
         ("what's using the most power?", "home_energy"),
     ]),
@@ -149,7 +150,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("quiz me on chapter 3 of my notes", "study_coach"), ("plan my revision for the exam on…", "study_coach"),
         ("what should I study now?", "study_coach"),
         ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),
-        ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"),
+        ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"), ("read my notes from Tuesday's lecture", "lecture_notes"),
         ("what grade do I need on the final?", "grade_tracker"), ("mock interview", "mock_interview"),
     ]),
     ("HABITS & TRAINING", [

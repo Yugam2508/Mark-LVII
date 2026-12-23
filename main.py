@@ -115,6 +115,7 @@ from memory.memory_manager import (
 from core import hub_care as _hub_care, offline_brain, outcome
 from core import interpreting
 from core import quick_commands
+from core import room_recorder
 from core import toolset
 from core import voicectl as _vc
 from core.action_loader import strip_meta
@@ -134,7 +135,7 @@ from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
-from core                      import injection_guard, private_talk
+from core                      import injection_guard, patterns, private_talk
 from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
@@ -1738,6 +1739,18 @@ class JarvisLive:
             from core import offline_brain
             offline_brain.note_user(text)
 
+    def _user_asked(self) -> bool:
+        """Is what runs now the user's own request, and not a routine, a reminder or a guest?
+        For core/patterns.py, which must not mistake Jarvis's own work for the user's habits."""
+        spoke = self._last_user_speech
+        if spoke <= getattr(self, "_app_turn_at", 0.0) or time.monotonic() - spoke > 90:
+            return False
+        try:
+            from core import guest_guard
+            return not guest_guard.is_guest()
+        except Exception:
+            return False
+
     async def _run_quick(self, q: quick_commands.Quick) -> tuple[str | None, str]:
         """Run a rule's tool. (the sentence for the user, the raw result); no sentence
         means it did not work and the request belongs to the model."""
@@ -1764,6 +1777,7 @@ class JarvisLive:
             return "On it.", outcome.started(q.tool)
         result = job.result()
         print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
+        self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
         return quick_commands.answer(q, result), str(result)
 
     async def _answer_text(self, text: str) -> None:
@@ -1800,6 +1814,7 @@ class JarvisLive:
         self._note_user(text)
         await session.send_client_content(
             turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+        self._app_turn_at = 0.0
 
     # ── the live interpreter (core/interpreting.py) ──────────────────────────
     # Its session has no tools and knows nothing about the user, so what the other person
@@ -2153,6 +2168,10 @@ class JarvisLive:
 
     def _on_text_command(self, text: str):
         if not self._loop:
+            return
+        from core import dictation
+        if dictation.end_by_words(text):
+            self.ui.write_log(f"You: {text}")
             return
         # Respect wake-word sleep: a typed command must not be answered while
         # asleep either (the sleep gate is not just for the mic). Wake first with
@@ -3023,6 +3042,8 @@ class JarvisLive:
             self.speak_error(name, e)
 
         self._show_resting_state()
+        if self._user_asked():
+            self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, name, args, str(result))))
         result = injection_guard.mark_result(name, args, result)
         injection_guard.note(result)
         private_talk.note(result)
@@ -3104,6 +3125,8 @@ class JarvisLive:
 
         def callback(indata, frames, time_info, status):
             self._mic_last_cb = time.monotonic()     # core/audio_watch: mic alive
+            if room_recorder.active() and not self._phone_active and self._record_room(indata.tobytes()):
+                return
             # ── Wake-word gate ───────────────────────────────────────────────
             # While asleep, the mic audio NEVER goes to Gemini (nothing is
             # streamed, so JARVIS can't respond to speech not addressed to it and
@@ -3486,7 +3509,7 @@ class JarvisLive:
                         self._turn_open = True      # the server is mid-answer
                         try:
                             from core import dictation as _dict
-                            _dictating = _dict.active()
+                            _dictating = _dict.silent()
                         except Exception:
                             _dictating = False
                         if self._interp and self._interp_ending and not self._interrupted:
@@ -3531,12 +3554,13 @@ class JarvisLive:
 
                         if sc.input_transcription and sc.input_transcription.text:
                             txt = _clean_transcript(sc.input_transcription.text)
-                            if txt:
+                            if txt and not self._room_talk(txt):
                                 in_buf.append(txt)
                                 self._last_user_speech = time.monotonic()
                                 try:
                                     from core import dictation as _dict
-                                    _dict.feed(txt)          # on disk the moment it is heard
+                                    if not room_recorder.active():
+                                        _dict.feed(txt)      # on disk the moment it is heard
                                 except Exception as _e:
                                     print(f"[Dictation] {_e}")
                                 try:
@@ -3585,6 +3609,7 @@ class JarvisLive:
                                 continue
 
                             full_in = " ".join(in_buf).strip()
+                            self._room_talk("")
                             if full_in:
                                 try:
                                     from core import dictation as _dict
@@ -4317,6 +4342,32 @@ class JarvisLive:
             except Exception as e:
                 print(f"[PhoneRelay] {e}")
 
+    def _room_talk(self, text: str) -> bool:
+        """Notes of a lecture on a PC without its own speech model: these are other people's words, so they
+        go into the notes only, not into the log or memory, and can't confirm anything. "" ends a paragraph."""
+        from core import dictation
+        if not dictation.room() or room_recorder.active():
+            return False
+        self._last_user_speech = time.monotonic()
+        try:
+            dictation.feed(text) if text else dictation.paragraph()
+        except OSError as e:
+            print(f"[Dictation] {e}")
+        return True
+
+    def _record_room(self, pcm: bytes) -> bool:
+        """A lecture or meeting is being recorded (core/room_recorder.py): the sound goes into its file
+        and not to the voice model. False while Jarvis talks or the talk key is held, when it is for him."""
+        if self._ptt_enabled and self._ptt_held:
+            return False
+        with self._speaking_lock:
+            if self._is_speaking:
+                return False
+        self._last_user_speech = time.monotonic()    # don't fall asleep during it
+        if not self.ui.muted:
+            room_recorder.feed(pcm)
+        return True
+
     def _relay_idle(self) -> None:
         # No audio for 1 s. The phone sends sound only while someone talks (it saves data), so
         # quiet doesn't mean it's gone: while it is still the speaker, the PC mic stays off;
@@ -4347,6 +4398,8 @@ class JarvisLive:
             pw.wake_now() if ctl == "wake_now" else pw.sleep_now()
             return
         self._phone_active = True   # phone is streaming — silence PC mic
+        if room_recorder.active() and self._record_room(chunk["data"]):
+            return
         with self._speaking_lock:
             speaking = self._is_speaking
         dm = self._desk_mic()
@@ -5027,6 +5080,7 @@ class JarvisLive:
                             return None
                         injection_guard.note(str(kw.get("turns") or ""))
                         if kw.get("turn_complete", True):
+                            self._app_turn_at = time.monotonic()    # _answer_text takes it back for typed words
                             self._not_mine_until = 0.0      # what comes next answers this
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer

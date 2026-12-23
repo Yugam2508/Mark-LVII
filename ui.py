@@ -204,6 +204,10 @@ class JarvisUI:
         self._win._notice_sig.emit(str(title)[:120], str(text)[:2000], str(kind or "info"))
         self._mirror_out(title, text, str(kind or "notice"))
 
+    def show_recording(self, info: dict | None) -> None:
+        """Thread-safe: the red bar while a lecture or meeting is recorded (gui/recording.py); None takes it down."""
+        self._win._recording_sig.emit(info)
+
     def bring_to_front(self) -> None:
         """Thread-safe: show the window, also from the tray (a second copy was started)."""
         tray = getattr(self._win, "_tray", None)

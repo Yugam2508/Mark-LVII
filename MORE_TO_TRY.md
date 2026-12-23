@@ -206,6 +206,15 @@ Checked with a pretend Gemini on both sides. Never with a real key, microphone o
 - [ ] The phone app with the PC off: the same by voice, and with the INTERPRET button. Lay the phone between you: each half faces its reader.
 - [ ] Is a pause in the middle of a sentence waited for, and how long after a sentence does the translation start?
 
+## Noticing what you ask for regularly
+
+Tested with weeks of made-up requests and the real routine store. Never with a real week of use, Gemini or a microphone.
+
+- [ ] After about a week of saying "AC on" around the same time each night, or opening the same apps each weekday morning: Jarvis
+      offers once to do it for you, with a card of exactly what it would do. "Yes, but at half past ten" makes the routine for 22:30.
+- [ ] "What have you noticed about me?" lists each one with the reason. "Forget the one about the AC" removes it for good.
+- [ ] The next morning the routine opens the apps by itself. "Delete the weekday apps routine" ends it.
+
 ## Coding work through Claude Code
 
 Checked with real git, the real Claude Code program and a scripted stand-in for the model. Never with a real plan sign-in, on

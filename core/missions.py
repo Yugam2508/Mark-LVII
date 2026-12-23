@@ -64,12 +64,18 @@ def _errands() -> list[str]:
     return errands.mission_line()
 
 
+def _recording() -> list[str]:
+    from core import room_recorder
+    r = room_recorder.current()
+    return [f"Recording notes · {int(r.seconds() // 60)} min"] if r is not None and r.open else []
+
+
 def lines() -> list[str]:
     global _cache
     if time.time() - _cache[0] < 30:
         return list(_cache[1])
     out: list[str] = []
-    for fn in (_focus, _deadline, _missions, _trip, _errands, _streak, _queued):
+    for fn in (_recording, _focus, _deadline, _missions, _trip, _errands, _streak, _queued):
         try:
             out += fn()
         except Exception as e:
