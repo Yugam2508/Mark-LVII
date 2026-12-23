@@ -749,6 +749,85 @@
    "text": "shut down",
    "tool": null,
    "args": {}
+  },
+  {
+   "text": "I'm sick today, clear my afternoon",
+   "tool": "calendar_control",
+   "args": {
+    "action": "change",
+    "range": "today",
+    "from_time": "12:00"
+   }
+  },
+  {
+   "text": "clear my day tomorrow",
+   "tool": "calendar_control",
+   "args": {
+    "action": "change",
+    "range": "tomorrow"
+   }
+  },
+  {
+   "text": "Jarvis, clear my morning please",
+   "tool": "calendar_control",
+   "args": {
+    "action": "change",
+    "range": "today",
+    "until_time": "12:00"
+   }
+  },
+  {
+   "text": "I'm on a call, give me some minutes",
+   "tool": "conversation",
+   "args": {
+    "action": "pause",
+    "reason": "on a call"
+   },
+   "say": "I'll be quiet."
+  },
+  {
+   "text": "I'm in a meeting, give me 20 minutes",
+   "tool": "conversation",
+   "args": {
+    "action": "pause",
+    "reason": "in a meeting",
+    "minutes": 20
+   },
+   "say": "I'll be quiet."
+  },
+  {
+   "text": "I'm on the phone.",
+   "tool": "conversation",
+   "args": {
+    "action": "pause",
+    "reason": "on the phone"
+   },
+   "say": "I'll be quiet."
+  },
+  {
+   "text": "clear my desktop",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "clear my afternoon except the call with Ben",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "I'm on a call at 5 tomorrow",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "I'm sick today",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "I'm on a call with Ben, take notes",
+   "tool": null,
+   "args": {}
   }
  ]
 }
