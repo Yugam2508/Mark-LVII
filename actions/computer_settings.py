@@ -1305,7 +1305,16 @@ def computer_settings(
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "computer_settings",
-    "description": "Controls the computer: volume, mute, brightness, media playback (play/pause, next, previous, seek), window management, keyboard shortcuts, typing text on screen, fullscreen, dark mode, WiFi, restart, shutdown, scrolling, tab management, zoom, screenshots, lock screen, refresh/reload page. Use for ANY single computer control command. NUMBERS MATTER: a level the user names is volume_set / brightness_set with value = that level ('volume to 100', 'max' = 100, 'half' = 50); an amount to change by is volume_up / volume_down / brightness_up / brightness_down with value = the amount ('30 louder' = 30; no amount = 10). Never approximate a level with repeated up/down calls. For a key worth repeating (zoom_in, next_tab, go_back, page_down, undo...) pass `times`. Media keys reach music and video apps without focusing them; seek_forward / seek_backward take value = seconds and act on the app in front (for a video on the assistant's own display use video_player instead). restart, shutdown and toggle_wifi put a confirmation on the user's screen and do NOT happen until they press it — never claim they are done. Volume, mute, brightness and dark mode can be reversed with the `undo` tool.",
+    "description": (
+        "ANY single computer command: volume, brightness, media keys, windows, tabs, zoom, scrolling, "
+        "shortcuts, typing, dark mode, WiFi, screenshot, lock, restart, shutdown. NUMBERS MATTER: a level the "
+        "user names is volume_set / brightness_set with that value ('max' = 100, 'half' = 50); an amount is "
+        "volume_up / volume_down / brightness_up / brightness_down with value = the amount ('30 louder' = 30; "
+        "none = 10). Never reach a level with repeated up/down calls; to repeat a key pass `times`. Media "
+        "keys reach music and video apps without focusing them; seek_* act on the app in front (for a video "
+        "on the assistant's own display use video_player). restart, shutdown and toggle_wifi put a "
+        "confirmation on screen and do NOT happen until it is pressed: never claim they are done. Volume, "
+        "mute, brightness and dark mode can be reversed with `undo`."),
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
@@ -1355,11 +1364,8 @@ TOOL = {
             "value": {
                 "type": "STRING",
                 "description": (
-                    "volume_set / brightness_set: the level, 0-100. volume_up/down, "
-                    "brightness_up/down: how much to change by (default 10). "
-                    "seek_forward/backward: seconds. scroll_up/down: wheel notches. "
-                    "type_text: the text. press_key: the key name."
-                )
+                    "volume_set / brightness_set: the level, 0-100. *_up / *_down: how much (default 10; "
+                    "scroll: wheel notches). seek_*: seconds. type_text: the text. press_key: the key name.")
             },
             "times": {
                 "type": "INTEGER",

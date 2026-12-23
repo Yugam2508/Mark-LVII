@@ -1,0 +1,2 @@
+- Jarvis takes about a third less memory when it starts, because a screen-control library now loads only when something needs it
+- A little less is read before every answer than before this week's new features, and a check now stops it growing back

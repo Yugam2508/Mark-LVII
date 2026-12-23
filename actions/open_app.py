@@ -383,24 +383,13 @@ def open_app(parameters=None, response=None, player=None,
 TOOL = {
     "name": "open_app",
     "description": (
-        "Opens an application on this computer. Use whenever the user asks to "
-        "open, launch or start any app or program. Put the application's name "
-        "in 'app_name' exactly as the user said it. "
-        "This tool answers immediately and confirms the launch in the "
-        "background: on status=started say only that it is opening, never that "
-        "it is open. If it does not appear, you will be told separately - "
-        "relay that plainly rather than claiming success. Never say you opened "
-        "something without calling this tool. "
-        "To CLOSE an application use computer_control with action='close_app', "
-        "not this tool. "
-        "DO NOT use this tool to reach a WEB PAGE. 'open Chrome and go to "
-        "YouTube', 'open YouTube', 'search the web' are all browser_control "
-        "alone - it opens the browser itself. Calling open_app for the browser "
-        "first and browser_control after it launches the browser TWICE, the "
-        "second copy on a different profile, which is what puts a 'Who's using "
-        "Chrome?' picker on the screen. Use this tool only when the user wants "
-        "the application and nothing in it."
-    ),
+        "Opens an application on this computer. Put its name in 'app_name' exactly as the user said it. It "
+        "answers at once and confirms in the background: on status=started say only that it is opening, never "
+        "that it is open. If it does not appear you will be told: relay that plainly. Never say you opened "
+        "something without calling this. To CLOSE one use computer_control action='close_app'. NOT for "
+        "reaching a WEB PAGE: 'open Chrome and go to YouTube', 'open YouTube', 'search the web' are "
+        "browser_control alone, which opens the browser itself; calling both launches it TWICE, the second "
+        "copy on a different profile. Use this only when the user wants the application and nothing in it."),
     "parameters": {
         "type": "OBJECT",
         "properties": {

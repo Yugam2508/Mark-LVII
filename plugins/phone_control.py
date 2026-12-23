@@ -67,28 +67,17 @@ def resolve(who: str) -> tuple[str, str, list]:
 PLUGIN = {
     "name": "phone_control",
     "description": (
-        "Uses the user's Android phone: call someone, send a text, find the phone (rings loudly), "
-        "check battery and connection, look up a contact's number; open an app by name (open_app), "
-        "open a website (open_url), open the Bluetooth/Wi-Fi/sound/display settings page "
-        "(settings; Android won't let apps flip Bluetooth or Wi-Fi themselves, so say it is one tap "
-        "on the page), phone volume, flashlight, set a timer, play/pause/next on whatever the phone "
-        "is playing (media), start navigation (navigate); send text or a link (or the PC clipboard) to the "
-        "phone (send_to_phone: copied there and shown as a notification); where the phone is (location, "
-        "gives a map link); Do Not Disturb on/off (dnd, with on); set an alarm (alarm: hour, minute, label); "
-        "take a screenshot on the phone (screenshot) or lock it (lock); operate the app open on the phone: read "
-        "what's on its screen (screen_read), tap a button by its words (tap + button), scroll up/down (scroll + "
-        "direction), type into the box in focus (type_text + text), go back / home / recents / notifications "
-        "(nav + nav_to); the ringer: normal / vibrate / silent (ringer + mode); remember where something is "
-        "(remember_place + place, e.g. 'car' for 'remember where I parked') and find it again (find_place); the phone's "
-        "notification digest, folded by app (notification_digest; clear=true starts the next one from now); "
-        "automation triggers that run on the phone by themselves — list (triggers), add (trigger_add + trigger_when "
-        "such as '07:30', 'weekdays 7am', 'arrive home', 'leave work', and trigger_do: a command for Jarvis like "
-        "'Turn the AC on', or 'digest' / 'dnd on'), remove (trigger_remove + trigger_id). A place trigger pins the "
-        "spot where the phone is when it is added. For a multi-step job on the phone, "
-        "read the screen, act, and read again. For a person pass the name or number. "
-        "Calls and texts need the user's confirmation, which this tool asks for. Not for messages on "
-        "WhatsApp or email — use those tools. For music by name use spotify_control with the phone as the device."
-    ),
+        "The user's Android phone. call, text (both ask the user first), contacts, find_phone (rings loudly), "
+        "status (battery, connection), location (a map link), open_app, open_url, volume, flashlight, timer, "
+        "alarm, media (whatever the phone is playing), navigate, dnd, ringer, screenshot, lock. settings "
+        "opens a settings page: Android won't let apps flip Bluetooth or Wi-Fi, so say it is one tap there. "
+        "send_to_phone copies text or a link there and shows a notification. remember_place ('remember where "
+        "I parked') and find_place. notification_digest: its notifications, folded by app. To work the app "
+        "open on it: screen_read, tap, scroll, type_text (into the box in focus), nav; for several steps "
+        "read, act, read again. triggers / trigger_add / trigger_remove: automations the phone runs by "
+        "itself, at a time or a place (a place is pinned where the phone is when added). For a person pass "
+        "the name or number. Not for WhatsApp or email. For music by name use spotify_control with the phone "
+        "as the device."),
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -99,7 +88,9 @@ PLUGIN = {
                                                     "remember_place", "find_place", "notification_digest",
                                                     "triggers", "trigger_add", "trigger_remove"]},
             "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home', 'leave work'"},
-            "trigger_do": {"type": "STRING", "description": "For trigger_add: what Jarvis should do then, in words"},
+            "trigger_do": {"type": "STRING", "description": (
+                                                 "For trigger_add: what to do then, in words: 'Turn the AC "
+                                                 "on', 'digest', 'dnd on'")},
             "trigger_id": {"type": "STRING", "description": "For trigger_remove: the id from triggers"},
             "clear": {"type": "BOOLEAN", "description": "For notification_digest: start the next digest from now"},
             "place": {"type": "STRING", "description": "For remember_place / find_place: what to call it, e.g. 'car'"},
@@ -117,8 +108,8 @@ PLUGIN = {
             "page": {"type": "STRING", "description": "For settings: bluetooth, wifi, hotspot, mobile data, nfc, sound, "
                                                       "display, location, battery"},
             "level": {"type": "INTEGER", "description": "For volume: 0-100"},
-            "direction": {"type": "STRING", "description": "For volume: up or down"},
-            "on": {"type": "BOOLEAN", "description": "For flashlight: true or false"},
+            "direction": {"type": "STRING", "description": "For volume/scroll: up or down"},
+            "on": {"type": "BOOLEAN", "description": "For flashlight/dnd: true or false"},
             "seconds": {"type": "INTEGER", "description": "For timer: length in seconds"},
             "key": {"type": "STRING", "description": "For media: play, pause, next or previous"},
             "where": {"type": "STRING", "description": "For navigate: the destination"},

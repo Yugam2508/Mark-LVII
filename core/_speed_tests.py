@@ -78,6 +78,39 @@ def test_nothing_is_lost_and_it_is_smaller():
     assert after < before * 0.55 and len(full) < 80
 
 
+# What a conversation starts with, in characters: read again for every answer, so it costs time and memory each turn.
+# Over the limit? Shorten descriptions (say each thing once, in the tool or in the option, not both), or leave a tool
+# out of toolset.ALWAYS: it still works through use_ability. Raise a limit only for something used every day.
+START_LIMIT = 120_000        # prompt + tools; 117,400 in December 2026
+ONE_TOOL_LIMIT = 4_000       # a tool declared in full
+LISTED_LIMIT = 8_000         # what use_ability answers with, once per conversation
+SLOW_IMPORTS = {"cv2", "pyautogui", "playwright", "pandas", "docx", "pptx", "yt_dlp", "googleapiclient", "faster_whisper",
+                "torch", "onnxruntime", "sentence_transformers", "scipy", "matplotlib", "bs4"}
+
+
+def test_the_start_stays_small():
+    full, listed = toolset.split(_all_declarations())
+    prompt = (Path(main.__file__).parent / "core" / "prompt.txt").read_text(encoding="utf-8")
+    sizes = {d["name"]: len(json.dumps(d)) for d in full}
+    total = len(prompt) + len(toolset.describe(full, listed)) + sum(sizes.values()) + len(json.dumps(toolset.declaration()))
+    print(f"      a conversation starts with {total:,} characters, limit {START_LIMIT:,}")
+    biggest = sorted(sizes, key=sizes.get, reverse=True)[:8]
+    assert total <= START_LIMIT, f"{total:,} characters; the biggest tools: " + ", ".join(f"{n} {sizes[n]:,}" for n in biggest)
+    assert not (over := {n: s for n, s in sizes.items() if s > ONE_TOOL_LIMIT}), over
+    assert not (over := {d["name"]: n for d in listed if (n := len(toolset.options(d))) > LISTED_LIMIT}), over
+
+
+def test_nothing_slow_is_loaded_at_the_start():
+    """A library one tool needs is imported by that tool when it runs (core/lazyimport.py)."""
+    import subprocess
+    code = ("import json, sys; from core import _speed_tests as t; t._all_declarations(); "
+            "print('LOADED', json.dumps(sorted(t.SLOW_IMPORTS & set(sys.modules))))")
+    r = subprocess.run([sys.executable, "-c", code], cwd=Path(main.__file__).parent, capture_output=True, text=True, timeout=120)
+    line = [x for x in r.stdout.splitlines() if x.startswith("LOADED")]
+    assert line, (r.stdout + r.stderr)[-1500:]
+    assert json.loads(line[0][7:]) == [], line[0]
+
+
 def test_habits_move_up():
     with tempfile.TemporaryDirectory() as d, mock.patch.object(toolset, "USAGE_FILE", Path(d, "u.json")):
         now = 2_000_000_000.0

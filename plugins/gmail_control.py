@@ -52,19 +52,14 @@ PLUGIN_SETTINGS = gauth.PLUGIN_SETTINGS
 PLUGIN = {
     "name": "gmail_control",
     "description": (
-        "Reads and writes the user's Gmail. Use for checking new or unread email, "
-        "finding emails (Gmail search syntax such as from:, subject:, newer_than:7d), "
-        "reading one out, replying, sending a new email, saving a draft, or marking "
-        "messages read. triage sorts unread mail into needs-reply / important / FYI / "
-        "newsletters; summarize sums up a whole thread and its attached files; draft_reply writes a reply and "
-        "saves it as a draft for the user to check (it never sends); handle ('sort this "
-        "email out', 'put that in my calendar', 'remind me about this') turns an email into "
-        "calendar events, to-dos, errands, reminders and a reply draft, after one yes: "
-        "prefer it to adding them yourself; waiting lists emails the user sent that nobody "
-        "answered; watch tells them if one is still unanswered on a day; archive takes "
-        "messages out of the inbox (unarchive undoes it). Not for WhatsApp or Telegram — use send_message for those. "
-        "Refer to messages by their number in the last list you read out."
-    ),
+        "Reads and writes the user's Gmail: list (new or unread mail, or a Gmail search such as from:, "
+        "newer_than:7d), read, send, draft, reply, mark_read, archive (unarchive undoes it). triage sorts "
+        "unread mail into needs-reply / important / FYI / newsletters. summarize: a whole thread and its "
+        "attached files. draft_reply saves a reply as a draft and never sends. handle ('sort this email out', "
+        "'put that in my calendar', 'remind me about this') turns an email into events, to-dos, errands, "
+        "reminders and a reply draft after one yes: prefer it to adding them yourself. waiting: emails the "
+        "user sent that nobody answered; watch: tell them if one is still unanswered on a day. Not for "
+        "WhatsApp or Telegram (send_message). Refer to messages by their number in the last list."),
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -81,9 +76,7 @@ PLUGIN = {
             },
             "message_number": {
                 "type": "INTEGER",
-                "description": "For read/reply/mark_read/summarize/draft_reply/handle/watch/archive: "
-                               "number from the last list or triage (1 = first), or the number "
-                               "given with an email alert",
+                "description": "Number from the last list or triage (1 = first), or the one given with an email alert",
             },
             "group": {
                 "type": "STRING",
