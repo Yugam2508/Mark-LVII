@@ -201,6 +201,17 @@ Tested with weeks of made-up requests and the real routine store. Never with a r
 - [ ] "What have you noticed about me?" lists each one with the reason. "Forget the one about the AC" removes it for good.
 - [ ] The next morning the routine opens the apps by itself. "Delete the weekday apps routine" ends it.
 
+## Coding work through Claude Code
+
+Checked with real git, the real Claude Code program and a scripted stand-in for the model. Never with a real plan sign-in, on
+Windows by hand, or with Julia.
+
+- [ ] "Diagnose Claude Code" says it is installed, signed in and answers.
+- [ ] "Ask Claude Code to fix the failing test in my QuantJulia folder". The card shows the task, the folder and `julia ... Pkg.test()`.
+      After your yes: a new branch, then what changed, whether the tests pass, and the diff on screen.
+- [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
+- [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
+
 ## Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
