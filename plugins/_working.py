@@ -646,8 +646,9 @@ class _Core:
         self.labels: set[str] = set()                                        # "units" like "coins" that are only words
         self.short: dict[str, str] = {}
         self._expand_cache: dict = {}
+        self.proof = bool(problem.get("proof"))
         symbols = problem.get("symbols") or {}
-        if not isinstance(symbols, dict) or len(symbols) > MAX_SYMBOLS:
+        if not isinstance(symbols, dict) or len(symbols) > MAX_SYMBOLS * (3 if problem.get("components") else 1):
             raise WorkingError("the symbols can't be used")
         self.declared: set[str] = set()
         for raw, info in symbols.items():
@@ -670,10 +671,11 @@ class _Core:
         self.relations: list[_Eq] = []
         self.pieces: list = []                                               # every tree of the problem, for its integers
         lines = problem.get("relations") or []
-        if not isinstance(lines, (list, tuple)) or len(lines) > MAX_RELATIONS:
+        if not isinstance(lines, (list, tuple)) or len(lines) > MAX_RELATIONS * (4 if problem.get("components") else 1):
             raise WorkingError("the relations can't be used")
-        parsed = [(self.read(line, "relation"), str(line)) for line in lines]
-        goal_expr = str(problem.get("goal_expr") or "").strip()
+        parsed = [(self.read(line, "relation"), line if isinstance(line, str) else "") for line in lines]
+        goal_expr = problem.get("goal_expr") or ""
+        goal_expr = goal_expr if isinstance(goal_expr, tuple) else str(goal_expr).strip()
         self.goal_expr = None
         if goal_expr:
             tree = self.read(goal_expr, "goal")
@@ -783,8 +785,9 @@ class _Core:
         self.short.setdefault(name.replace("_", ""), name)
 
     def read(self, text, what="line", extra=()):
+        """text: a line, or the tree of one (plugins/_vectors.py writes a vector as its components)."""
         try:
-            tree = parse(_tidy(text), self.declared | set(extra))
+            tree = text if isinstance(text, tuple) else parse(_tidy(text), self.declared | set(extra))
         except LineError as e:
             if what == "line":
                 raise
@@ -1272,9 +1275,24 @@ class _Truth:
             worlds = self.agreeing(worlds, self.filters)
         if not worlds:
             return False
-        self.worlds = worlds
+        self.worlds = [(g, self.without_dust(env)) for g, env in worlds]
         self.finish()
         return True
+
+    def without_dust(self, env) -> dict:
+        """Solving can leave 3e-17 for a value that is zero. It is zero when everything still holds with it."""
+        for eqs, syms in self.plan:
+            for s in syms:
+                if 0 < abs(env[s]) < 1e-9:
+                    zero = {**env, s: np.float64(0.0)}
+                    try:
+                        if all(max(self.holds(e, a, b, zero) for a, b in e.alts) == 2 for e in self.relations if e.op == "=" and s in e.names):
+                            env = zero
+                    except _TimeUp:
+                        raise
+                    except _SAFE:
+                        pass
+        return env
 
     def next_block(self, eqs, known):
         open_ = [(e, e.names - known) for e in eqs]
@@ -1358,22 +1376,41 @@ class _Truth:
                     ways = _isolate(a, b, s, e.mode == "si")
                     if ways and len(ways) <= 2:
                         choices.append((len(ways), sum(_count(x, s) + _count(y, s) for x, y, _e in pairs), i, s, ways))
-            for _n, _c, i, s, ways in sorted(choices, key=lambda c: c[:4])[:1]:
-                out = []
-                for way in ways:
-                    rest = [tuple(_map(t, lambda k: way if k == ("sym", s) else None) for t in p[:2]) + (p[2],) for j, p in enumerate(pairs) if j != i]
-                    left = [n for n in syms if n != s and any(_has(t, n) for p in rest for t in p[:2])]
-                    if len(left) < len(syms) - 1:
-                        raise _Trivial
-                    for w in self.block(rest, left, env):
-                        ev = self.evaluator(w, pairs[i][2])
-                        v = ev(way)[0]
-                        if np.isfinite(v):
-                            w = {**w, s: np.float64(ev.si_of(s, float(v)))}
-                            if all(self.holds(e, a, b, w) == 2 for a, b, e in pairs):
-                                out.append(w)
-                return out
+            for k, (_n, _c, i, s, ways) in enumerate(sorted(choices, key=lambda c: c[:4])[:6]):
+                try:
+                    out = self.put_in(pairs, syms, env, i, s, ways)
+                except _Trivial:
+                    if not k:
+                        raise
+                    continue
+                if out:                                                     # none when it was divided by a coefficient that is 0: try another
+                    return out
+            if choices:
+                return []
         return self.newton(pairs, syms, env)
+
+    def put_in(self, pairs, syms, env, i, s, ways) -> list[dict]:
+        """s from equation i, put into the others."""
+        out = []
+        for way in ways:
+            rest = [tuple(_map(t, lambda k: way if k == ("sym", s) else None) for t in p[:2]) + (p[2],) for j, p in enumerate(pairs) if j != i]
+            left = [n for n in syms if n != s and any(_has(t, n) for p in rest for t in p[:2])]
+            if len(left) < len(syms) - 1:
+                raise _Trivial
+            for w in self.block(rest, left, env):
+                ev = self.evaluator(w, pairs[i][2])
+                v = ev(way)[0]
+                if np.isfinite(v):
+                    w = {**w, s: np.float64(ev.si_of(s, float(v)))}
+                    if all(self.holds(e, a, b, w) == 2 and not self.drowned(e, a, b, w) for a, b, e in pairs):
+                        out.append(w)
+        return out
+
+    def drowned(self, e, a, b, env) -> bool:
+        """1 = 3e25 - 3e25 "holds" only because the sum can't be told from anything: a system without a solution."""
+        ev = self.evaluator(env, e)
+        (x, ex), (y, ey) = ev(a), ev(b)
+        return any(p and ep < 1e-6 * abs(p) and 20 * eq > abs(p) for p, ep, eq in ((x, ex, ey), (y, ey, ex)))
 
     def roots(self, pair, s, env) -> list[float]:
         """Every value of s that makes the equation true, as far as a search can find them."""
@@ -1753,7 +1790,7 @@ class Checker:
             raise WorkingError("the problem can't be calculated") from None
         self._cache: dict = {}
         self._variants: dict = {}
-        self._late = False
+        self.window = 6                                                     # how many earlier slips are followed
 
     def other_readings(self) -> list[dict]:
         """Relations that can honestly be meant in two ways are solved both ways, and a line may agree with either."""
@@ -1880,8 +1917,8 @@ class Checker:
 
     def _judge(self, line: str, state: dict, clock: _Clock, out: dict) -> None:
         core, defs = self.core, state["defs"]
-        said = bool(re.match(r"\s*(?:let|call|define|say)\b", line, re.I))
-        text = self.functions(line, defs)
+        said = isinstance(line, str) and bool(re.match(r"\s*(?:let|call|define|say)\b", line, re.I))
+        text = self.functions(line, defs) if isinstance(line, str) else line
         tree = core.read(text, extra=set(defs) | core.known)
         out["tree"] = tree
         known = core.known | set(defs)
@@ -2127,6 +2164,8 @@ class Checker:
             settled = self.core.goal_expr is not None or self.core.goals and not set(self.core.goals) & set(t.free)
             identity = self.core.goal_expr is not None and tree[0] == "rel" and set(tree[2]) == {"="} \
                 and not any(s[0] == "sym" and s[1] in loose for s in tree[1]) and not self.core.relations
+            if self.core.proof:                                             # a counterexample counts, but "n = 2 k" may be an assumption
+                identity = tree[0] == "rel" and set(tree[2]) == {"="} and not any(s[0] == "sym" and s[1] in loose for s in tree[1])
             if not identity and not (settled and t.tied(names)):
                 return {"verdict": "unknown", "why": "nothing in the problem says so, and nothing says otherwise"}
         # a sample standard deviation or the one of the whole population: both are taught
@@ -2522,7 +2561,7 @@ class Checker:
                 if t.region:
                     continue
                 beams = [t.worlds]
-                for slip, _soft, reading in use[-6:]:
+                for slip, _soft, reading in use[-self.window:]:
                     if self.same_claim(slip, tree, t, clock):
                         return "rounded" if soft_only else "carried"
                     new = []
@@ -2695,7 +2734,8 @@ class Checker:
                     return False
                 u, _e, v, *_rest = judge.sides(p, q, r or reading)
                 with np.errstate(all="ignore"):
-                    return bool(np.nanmax((np.abs(u - v) / np.maximum(np.abs(u), np.abs(v)))[judge.pref]) <= 0.01)
+                    off = (np.abs(u - v) / np.maximum(np.abs(u), np.abs(v)))[judge.pref]
+                    return bool(np.isfinite(off).any() and np.nanmax(off) <= 0.01)
             except _TimeUp:
                 raise
             except _SAFE:
@@ -2783,7 +2823,7 @@ class Checker:
                         other = _Eq([alt], "=", e.text, e.mode)
                         changed = self.variant(("relation", k, j, m), relations=[other if r is e else r for r in core.relations])
                         if changed and self.agrees(changed, tree, clock):
-                            return f"{words}, in {e.text.strip()[:80]}"
+                            return words + (f", in {e.text.strip()[:80]}" if e.text else "")
         return ""
 
     # ── constants the problem didn't list ──
