@@ -1,4 +1,0 @@
-- Say "let's read the second one" and Jarvis goes through a paper from your reading list with you, section by section; "next", "go back" and "skip to the results" work, and it carries on where you stopped, even another day
-- Ask about the paper as you go: the answer comes with its page, and Jarvis says so when the paper doesn't tell
-- "Explain equation 3" shows the equation exactly as printed and goes through it term by term
-- "Keep that" saves a point with its page in the paper's note, where your literature reviews find it too
