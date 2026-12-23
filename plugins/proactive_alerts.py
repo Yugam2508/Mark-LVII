@@ -369,6 +369,18 @@ def check_unanswered(state: dict, cfg: dict) -> list[str]:
     return done
 
 
+def check_bills(state: dict, cfg: dict) -> list[str]:
+    """New subscriptions, trials and bills in the mail, once a day, only if that is switched on."""
+    from plugins import renewals
+    how = renewals.daily_look(state)
+    return [f"{how}: subscriptions and bills"] if how else []
+
+
+def _renewals_soon() -> None:
+    from plugins import renewals
+    renewals.speak_up()
+
+
 # ── the loop ──────────────────────────────────────────────────────────────────
 
 def check_once() -> list[str]:
@@ -378,7 +390,7 @@ def check_once() -> list[str]:
     with _lock:
         state = _load_state()
         results = []
-        for fn in (check_calendar, check_email, check_todos, check_unanswered):
+        for fn in (check_calendar, check_email, check_todos, check_unanswered, check_bills):
             try:
                 results += fn(state, cfg)
             except Exception as e:  # one failing check must not stop the others
@@ -410,7 +422,7 @@ def _offer_research(now: dt.datetime | None = None) -> str:
 def _loop() -> None:
     time.sleep(45)  # let the session connect first
     while True:
-        for check in (check_once, _offer_research):
+        for check in (check_once, _offer_research, _renewals_soon):
             try:
                 check()
             except Exception as e:
