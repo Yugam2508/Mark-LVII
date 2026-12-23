@@ -270,6 +270,12 @@ def hear(piece: str) -> Optional[bool]:
         _heard.append(piece)
         text = " ".join(_heard)[-600:].strip()
     answer = verdict(text)
+    if answer:
+        try:
+            if guest_guard.locked_out():
+                return None                # said to a locked phone: anyone may say no, not yes
+        except Exception:
+            pass
     if answer is False:
         _log(f"SYS: Heard '{text}' — cancelling.")
         _heard.clear()

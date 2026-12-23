@@ -909,6 +909,12 @@ class DashboardServer:
         """True while any phone is connected as a microphone (as speaker too, or desk-mic only)."""
         return bool(self._audio_out or self._audio_in)
 
+    def phone_lock(self) -> str:
+        """The phone you are talking through is locked: "unlock" or "voice" says what personal things need
+        there (core/guest_guard.py); "" when it is open, or only the desk microphone."""
+        modes = {v.get("lock") or "" for v in list(self._audio_out.values())}
+        return "unlock" if "unlock" in modes else "voice" if "voice" in modes else ""
+
     def phone_duplex(self) -> bool:
         """True when the phone cleans its own microphone of echo, so it can be heard while Jarvis speaks."""
         return any(v.get("duplex") for v in self._audio_out.values())
@@ -1568,9 +1574,13 @@ class DashboardServer:
                     text = msg.get("text") or ""
                     try:
                         import json as _j
-                        ctl = str(_j.loads(text).get("type") or "")
+                        sent = _j.loads(text)
+                        ctl = str(sent.get("type") or "")
                     except Exception:
-                        ctl = ""
+                        sent, ctl = {}, ""
+                    if ctl == "phone_lock" and websocket in self._audio_out:
+                        mode = str(sent.get("mode") or "")
+                        self._audio_out[websocket]["lock"] = mode if mode in ("", "voice") else "unlock"
                     if ctl in ("wake_now", "sleep_now", "interrupt"):
                         try:
                             self._phone_audio_queue.put_nowait({"control": ctl})
