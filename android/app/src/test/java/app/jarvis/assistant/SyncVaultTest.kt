@@ -27,5 +27,6 @@ class SyncVaultTest {
         assertEquals(0, SyncVault.flat("[\"Settings are encrypted in secrets.enc.\"]").length())
         assertEquals(0, SyncVault.flat(null).length())
         assertEquals("Puck", SyncVault.pick(SyncVault.flat("""{"[\"voice_name\"]":"Puck"}""")).voice)
+        assertEquals("offered", SyncVault.pick(JSONObject("""{"[\"plugin_config\",\"noticed_private\",\"0123456789ab@1140\"]":"offered"}""")).noticed.getString("0123456789ab@1140"))
     }
 }

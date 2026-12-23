@@ -249,7 +249,7 @@ object SoloVoice : LiveTalk.Events {
         // Claimed: neither the time limit nor new words may send it to Gemini as well.
         synchronized(this) { if (first !== f) return; f.claimed = true; tools++ }
         Solo.background {
-            val r = try { if (hit.tool.isEmpty()) JSONObject().put("status", "done") else VoiceLock.refuse(c, hit.tool, hit.args, voice) ?: PhoneTools.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
+            val r = try { if (hit.tool.isEmpty()) JSONObject().put("status", "done") else VoiceLock.refuse(c, hit.tool, hit.args, voice) ?: Noticed.run(c, hit.tool, hit.args) } finally { synchronized(this) { tools-- } }
             if (r.optString("status") == "failed" && !alone) { f.claimed = false; release(f, text); return@background }     // Gemini may know another way
             Solo.said("user", CommandRules.clean(text).replaceFirstChar { it.uppercase() })
             when (r.optString("status")) {
@@ -340,7 +340,7 @@ object SoloVoice : LiveTalk.Events {
     }
 
     /** Something Jarvis should know or say. False when no talk is open. */
-    fun tell(note: String): Boolean = talk?.up == true && say(note)
+    fun tell(note: String): Boolean = talk?.up == true && say(note).also { if (it) Solo.guard.appSpoke() }
 
     // ── what comes back ──────────────────────────────────────────────────────
 
@@ -405,7 +405,7 @@ object SoloVoice : LiveTalk.Events {
         synchronized(this) { tools++ }
         Solo.background {
             val r = try {
-                if (synchronized(cancelled) { call.id in cancelled }) null else VoiceLock.refuse(c, call.name, call.args, voice) ?: PhoneTools.run(c, call.name, call.args)
+                if (synchronized(cancelled) { call.id in cancelled }) null else VoiceLock.refuse(c, call.name, call.args, voice) ?: Noticed.run(c, call.name, call.args)
             } finally {
                 synchronized(this) { tools-- }
                 activeAt = System.currentTimeMillis(); answeredAt = activeAt

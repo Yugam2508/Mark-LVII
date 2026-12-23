@@ -84,10 +84,13 @@ class QuickEar private constructor(private val c: Context, private val partial: 
         private var failures = 0
 
         /** [partial] and [done] come on the main thread; [done] once, with null when it heard nothing it understood. */
-        fun open(c: Context, partial: (String) -> Unit, done: (String?) -> Unit): QuickEar? {
-            if (Build.VERSION.SDK_INT < 33 || broken) return null
-            if (!try { SpeechRecognizer.isOnDeviceRecognitionAvailable(c) } catch (e: Exception) { false }) return null
-            return QuickEar(c, partial, done).also { it.begin() }
-        }
+        fun open(c: Context, partial: (String) -> Unit, done: (String?) -> Unit): QuickEar? =
+            if (usable(c)) QuickEar(c, partial, done).also { it.begin() } else null
+
+        fun usable(c: Context): Boolean = Build.VERSION.SDK_INT >= 33 && !broken &&
+            try { SpeechRecognizer.isOnDeviceRecognitionAvailable(c) } catch (e: Exception) { false }
+
+        /** Worth another try, because somebody asked: its language may have been downloaded since. */
+        fun again() { broken = false; failures = 0 }
     }
 }

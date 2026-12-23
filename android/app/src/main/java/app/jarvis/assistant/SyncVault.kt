@@ -47,7 +47,7 @@ object SyncVault {
     }
 
     /** What the phone uses out of the PC's settings and secrets. */
-    class Found(var geminiKey: String = "", var voice: String = "", var name: String = "", var city: String = "", val ir: JSONObject = JSONObject())
+    class Found(var geminiKey: String = "", var voice: String = "", var name: String = "", var city: String = "", val ir: JSONObject = JSONObject(), val noticed: JSONObject = JSONObject())
 
     /** settings.json as written by an older Jarvis. Since Mark XCVII it is only a note that the settings are in secrets.enc. */
     fun flat(text: String?): JSONObject = try { text?.let { JSONObject(it) } } catch (e: org.json.JSONException) { null } ?: JSONObject()
@@ -68,6 +68,7 @@ object SyncVault {
                 path == listOf("plugin_config", "manners", "address_as") -> (v as? String)?.takeIf { it.isNotBlank() }?.let { f.name = it }
                 path == listOf("plugin_config", "conversation", "home_city") -> (v as? String)?.takeIf { it.isNotBlank() }?.let { f.city = it }
                 path == listOf("plugin_config", "daily_briefing", "city") && f.city.isEmpty() -> f.city = (v as? String).orEmpty()
+                path.size == 3 && path.take(2) == listOf("plugin_config", "noticed_private") -> f.noticed.put(path[2], v)
                 path.size == 4 && path.take(3) == listOf("plugin_config", "aircon", "codes") -> putCode(f.ir, "ac", path[3], v)
                 path.size == 5 && path.take(3) == listOf("plugin_config", "ir_remote", "devices") -> putCode(f.ir, path[3], path[4], v)
             }

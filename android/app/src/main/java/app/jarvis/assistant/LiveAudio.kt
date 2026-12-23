@@ -91,7 +91,7 @@ object LiveAudio {
 
     fun start(context: Context) {
         val app = context.applicationContext
-        if (wanted) return
+        if (wanted || Lecture.active) return                      // a lecture is being recorded: nobody talks to Jarvis now
         if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         if (!Prefs(app).usable) return
         ctx = app
