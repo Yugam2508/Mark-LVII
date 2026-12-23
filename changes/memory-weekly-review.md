@@ -1,0 +1,3 @@
+- Once a week, at a quiet moment, Jarvis offers to go through the few facts that contradict each other, look out of date or are saved twice. Nothing changes without your answer
+- Say "let's go through my memory" at any time, or answer them under WORTH A LOOK at the top of the MEMORY panel
+- Switch it off under PLUGIN SETTINGS, LONG-TERM MEMORY
