@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OLD = "955829762321028c3f3e7ac2a34d9073699aa6b0"
 PHRASE = "correct horse battery staple"
-KEY = "AIzaFAKE-old-laptop-key-0123456789abcdef"
+KEY = "AIza" + "FAKE-old-laptop-key-0123456789abcdef"   # in two parts, or the Android build takes it for a real key
 ENV = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONUTF8": "1", "JARVIS_SYNC_NO_THREAD": "1"}
 failed: list[str] = []
 

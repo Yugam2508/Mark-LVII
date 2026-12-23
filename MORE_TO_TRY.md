@@ -48,6 +48,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
+- [ ] Locked phone, by voice: "Hey Jarvis, set a timer for five minutes" works; "what's on my calendar?" gets "Unlock your phone
+      first", and is answered after the unlock. Try it with the PC linked and without.
+- [ ] PROTOCOLS → Personal requests by voice while locked → My voice: read the three sentences, lock the phone, ask for your
+      calendar, then have someone else ask. If it turns you away often, teach it again where you usually use it.
 - [ ] A watch, if you have one: the Ask box there still takes any command while the phone is locked.
 - [ ] Notifications without the PC: "What did I miss?" after a missed call, a WhatsApp message and a one-time code (the code is
       only counted), then "Reply to <name> that I'm testing": the question names the right chat, and it arrives after your yes only.
