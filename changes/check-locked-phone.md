@@ -1,1 +1,0 @@
-- "Check yourself" on the phone also says who may ask for personal things while it is locked, and has you try it
