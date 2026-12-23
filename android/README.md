@@ -13,7 +13,7 @@ Four screens on a rail at the bottom, in angled glass panels over a gridded back
   power overlay is this screen without the rail.
 - **COMMS**: the whole conversation and every card the PC showed, newest at the bottom. Long-press to copy.
 - **SYSTEMS**: the PC's CPU, memory and power gauges and CPU history, the phone ↔ Tailscale ↔ PC link with
-  packets moving while it's up, this phone's state, the home hub slot (waiting for the Raspberry Pi), and a
+  packets moving while it's up, this phone's state, the home hub slot, and a
   live event log.
 - **PROTOCOLS**: every permission as a clearance (green, or amber with AUTHORISE), the voice switches, *System
   update*, and *Forget this PC* (press and hold).

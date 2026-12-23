@@ -158,6 +158,20 @@ Checked with a temporary memory and scripted conversations only, never with a re
   routine is not run, and the home page offers it.
 - [ ] Set "AC off in 10 minutes", unplug the hub for 30, plug it in and sign in. The AC goes off once the phone links.
 
+## The hub on a Raspberry Pi (once you have one)
+
+Tried on a Linux test machine and with emulated ARM only. HUB.md has the one line that installs it.
+
+- [ ] The installer runs through on real Raspberry Pi OS, with the GitHub code typed in on the phone, and ends with "This is the hub."
+- [ ] The desktop's routines are on the Pi's home page, and `hub status` on the desktop names the Pi.
+- [ ] The phone, linked to the desktop before, says the home moved and is linked to the Pi without pairing.
+- [ ] "Hey Jarvis" on the phone still answers, and "AC to 24" on the laptop makes the AC beep.
+- [ ] A routine timed two minutes ahead, with the desktop on too: it runs once.
+- [ ] Pull the Pi's plug and put it back. The home page is there within about two minutes with nobody touching it, and shows the right time.
+- [ ] The same with the router unplugged for five minutes: a routine doesn't run at a wrong time.
+- [ ] After a week: the home page has no note about too little power, and the card or SSD has space left.
+- [ ] Say "this PC is my hub" on the desktop: everything is back there, and the phone follows.
+
 ## The MEMORY panel
 
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.

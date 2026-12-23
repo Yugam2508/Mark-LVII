@@ -173,13 +173,13 @@ def take(anyway: bool = False, tries: int = 3, pause: float = 2.0) -> tuple[bool
         hub_role.set_hub(True)
         return True, "This is the hub now. There was no other one to take the home over from."
     name = old.get("name") or "the old hub"
-    got, why = None, ""
+    got, why, unsure = None, "", False
     for n in range(tries):
         try:
             got = link.ask("hand_home", timeout=20, record=hub_role.describe())
             break
         except link.Unsure as e:                       # it may have handed over: asking again gives the same parcel
-            why = str(e)
+            why, unsure = str(e), True
             time.sleep(pause)
         except link.Unavailable as e:
             why = str(e)
@@ -187,6 +187,9 @@ def take(anyway: bool = False, tries: int = 3, pause: float = 2.0) -> tuple[bool
     if got is None and not anyway:
         if "doesn't know that request" in why:
             why = f"Jarvis on it is older than here. Update {name} first"
+        if unsure:
+            return False, (f"{why}. {name} may have stopped running the home already, with everything packed for this "
+                           "computer. Nothing is lost: do this again when it answers.")
         return False, f"{name} didn't hand the home over: {why}. Nothing was changed. Is it on, with Jarvis running?"
     if got is not None:
         _unpack(got.get("home") or {})
