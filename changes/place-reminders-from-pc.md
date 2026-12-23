@@ -1,0 +1,2 @@
+- "Remind me to buy milk when I leave work" works when you say it to your PC too: it is set once, on your phone, and Jarvis tells you it is
+- Places you save from the PC ("this is home", "remember where I parked") now stay on your phone. Jarvis offers once to move the ones saved earlier out of the synced memory; or say "move my saved places to my phone"

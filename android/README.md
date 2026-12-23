@@ -140,7 +140,9 @@ What to know:
   the house…", or just "when I leave" for where you are now. Say "this is home" or "this is work" once when you are there; a reminder
   asked for earlier waits for that. The first one asks for the location, *all the time*. Android's own geofencing does the watching,
   so it costs little battery, and it can be a few minutes late. Places stay on this phone: not in Jarvis's memory, on the PC or in
-  the sync. The rules are in `Places.kt`.
+  the sync. The rules are in `Places.kt`. Said to a linked PC, the reminder is set here too, once, and the PC keeps no copy
+  (`PlaceActions.kt`, `plugins/_phone_places.py`). Places that older versions kept in the synced memory are offered to you once,
+  to move onto the phone only; "move my saved places to my phone" on the PC does the same.
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.
