@@ -138,7 +138,8 @@ def user_typed(text: str) -> None:
 def words_since(moment: float) -> str:
     """What the user themselves last said or typed, if that was after `moment` (time.monotonic())."""
     with _lock:
-        return _s.words if _s.words_at > moment else ""
+        # Not ">": Windows' clock moves in steps of 16 ms, so both can carry the same time.
+        return _s.words if _s.words_at >= moment else ""
 
 
 def turn_ended() -> None:
