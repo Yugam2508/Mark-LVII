@@ -32,6 +32,16 @@ def test_the_changelog_is_in_order():
     assert marks == sorted(marks, reverse=True), "a Mark is out of order"
 
 
+def test_no_key_in_the_code():
+    """The phone build refuses anything shaped like a Google key, but only runs when android/ changes. Write a made-up
+    key in two pieces."""
+    if not (changes.ROOT / ".git").exists():
+        return
+    found = subprocess.run(["git", "grep", "-nIlE", r"AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_-]{40,}"],
+                           cwd=changes.ROOT, capture_output=True, text=True).stdout.split()
+    assert not found, f"looks like a key: {found}"
+
+
 def test_the_waiting_files_say_something():
     for p in changes.waiting():
         assert changes.items(p.read_text(encoding="utf-8")), f"{p.name} is empty"
