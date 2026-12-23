@@ -96,10 +96,11 @@ def main() -> int:
     git(lap, "reset", "--quiet", "--hard", OLD)
     print("the old laptop", flush=True)
     py(lap, MAKE)
-    code, out = run(sys.executable, "jarvis_sync.py", "connect", hub, "--folder", data, "--passphrase", PHRASE,
+    code, out = run(sys.executable, "jarvis_sync.py", "connect", hub.as_posix(), "--folder", data, "--passphrase", PHRASE,
                     "--allow-public", cwd=lap)
-    check("Mark 62 syncs, with its memory readable in the repository", code == 0
-          and "Lakeside" in git(hub, "show", "jarvis-data:long_term.json"), out)
+    if code:
+        raise SystemExit(f"Mark 62 could not sync: {out}")
+    check("Mark 62 syncs, with its memory readable in the repository", "Lakeside" in git(hub, "show", "jarvis-data:long_term.json"))
     with open(lap / "main.py", "a", encoding="utf-8") as f:
         f.write("# an edit of mine\n")
     (lap / "core" / "update_guard.py").write_text("mine = True\n")      # the new version has this file too
@@ -176,7 +177,7 @@ def main() -> int:
     print("a new PC joins it", flush=True)
     pc = root / "new pc"
     run("git", "clone", "--quiet", hub, pc, must=True)
-    code, out = run(sys.executable, "jarvis_sync.py", "connect", hub, "--folder", root / "PC Data",
+    code, out = run(sys.executable, "jarvis_sync.py", "connect", hub.as_posix(), "--folder", root / "PC Data",
                     "--passphrase", PHRASE, "--allow-public", cwd=pc)
     got = py(pc, "import json\nfrom memory import config_manager as c, memory_manager as m\n"
                  "print(json.dumps(m.load_memory()), c.get_gemini_key())")
