@@ -49,7 +49,7 @@ import sys
 import time
 from typing import Any, AsyncIterator, Optional
 
-from . import schema
+from . import schema, tool_choice
 from .base import DEFAULT_CAPS, FunctionCall, Msg, ServerContent
 
 # How much conversation to carry. Gemini Live compresses its own context with a
@@ -115,19 +115,27 @@ class PipelineEngine:
 
     def __init__(self, llm, stt=None, tts=None, *, config=None,
                  log=None, history_chars: int = _DEFAULT_HISTORY_CHARS,
-                 backup=None):
+                 backup=None, find_backup=None, small_config=None):
         self._llm = llm
         # A second model that answers when the first one cannot — Ollama not
         # running, a model that was never pulled, a cloud key out of quota. It
         # is only ever used for a turn that failed BEFORE a word was said, so
         # nobody hears half an answer from one model and the rest from another.
         self._backup = backup if backup is not llm else None
+        # Asked once for a model nobody configured, when the main one fails and
+        # there is no backup: () -> a model or None (core/offline.local_llm).
+        self._find_backup = find_backup
+        # (caps) -> the session config for a small model. A local backup behind a
+        # hosted model cannot hold the instructions written for that one.
+        self._small_config = small_config
         self._primary_rest_until = 0.0
         self._on_backup = False
         # Models that answered "does not support tools" — they are given the
         # tools as text instead, for the rest of the session.
         self._prompt_only: set[int] = set()
         self._prep: dict[int, dict] = {}
+        self._pickers: dict[int, tool_choice.Picker] = {}
+        self._small_parts: dict[int, tuple] = {}
         self._active = llm
         self._stt = stt
         self._tts = tts
@@ -216,17 +224,20 @@ class PipelineEngine:
         self.turn_speaker: Optional[dict] = None
 
     # ── configuration ────────────────────────────────────────────────────────
-    def _read_config(self, config) -> None:
-        si = getattr(config, "system_instruction", None)
-        if si:
-            self._system = si if isinstance(si, str) else str(si)
-
+    @staticmethod
+    def _parts_of(config) -> tuple[str, list]:
+        """(system prompt, tool declarations) out of the config main.py built."""
+        si = getattr(config, "system_instruction", None) or ""
         decls: list = []
         for group in (getattr(config, "tools", None) or []):
             fd = (group.get("function_declarations") if isinstance(group, dict)
                   else getattr(group, "function_declarations", None))
             if fd:
                 decls.extend(fd)
+        return si if isinstance(si, str) else str(si), decls
+
+    def _read_config(self, config) -> None:
+        self._system, decls = self._parts_of(config)
         self._all_decls = decls
         self._base_system = self._system
 
@@ -236,7 +247,10 @@ class PipelineEngine:
         self._tools = prep["tools"]
 
         kept, total = len(self._declarations), len(decls)
-        if kept < total:
+        if prep.get("picker") and kept < total:
+            self._log(f"SYS: {_name_of(self._llm)} gets the tools each request needs, "
+                      f"{kept} of {total} at a time.")
+        elif kept < total:
             self._log(f"SYS: {kept} of {total} tools declared "
                       f"({schema.payload_size(self._declarations):,} chars) — "
                       f"this model's budget.")
@@ -252,12 +266,28 @@ class PipelineEngine:
         if key in self._prep:
             return self._prep[key]
         caps = getattr(llm, "caps", {}) or {}
-        decls = schema.budget(
-            getattr(self, "_all_decls", []),
+        system, all_decls = getattr(self, "_base_system", self._system), getattr(self, "_all_decls", [])
+        if caps.get("small") and self._small_config is not None \
+                and not (getattr(self._llm, "caps", {}) or {}).get("small"):
+            if key not in self._small_parts:
+                try:
+                    self._small_parts[key] = self._parts_of(self._small_config(caps))
+                except Exception as e:
+                    print(f"[Pipeline] no short instructions for {_name_of(llm)}: {e}")
+                    self._small_parts[key] = (system, all_decls)
+            system, all_decls = self._small_parts[key]
+        # A small model is offered the tools this request needs, not the first
+        # ones that fit (providers/tool_choice.py).
+        picker = self._pickers.get(key)
+        if picker is None and caps.get("small") and caps.get("tools"):
+            picker = self._pickers[key] = tool_choice.Picker(
+                all_decls, caps.get("max_tools"),
+                caps.get("max_tool_chars"))
+        decls = picker.tools() if picker is not None else schema.budget(
+            all_decls,
             max_tools=caps.get("max_tools"),
             max_chars=caps.get("max_tool_chars"),
         )
-        system = getattr(self, "_base_system", self._system)
         fmt = caps.get("tool_format")
         if key in self._prompt_only and caps.get("tools"):
             fmt = "prompt"
@@ -273,12 +303,31 @@ class PipelineEngine:
         else:
             tools = schema.convert(decls, fmt)
         out = {"system": system, "tools": tools, "declarations": decls,
-               "format": fmt,
+               "format": fmt, "picker": picker,
                # A model put in prompt mode by us, not by its declaration, still
                # speaks a chat API that may refuse tool-role messages.
                "flatten": fmt == "prompt" and caps.get("tool_format") != "prompt"}
         self._prep[key] = out
         return out
+
+    def _choose_tools(self, llm) -> None:
+        """Offer this model what the user's latest words need."""
+        picker = self._prepare(llm).get("picker")
+        if picker is None:
+            return
+        asked = next((m["content"] for m in reversed(self._history)
+                      if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
+        # The app's own notes ("[SYSTEM_ALERT] …") are not requests.
+        if not asked or asked.startswith("[") and not asked.startswith("[GUEST]"):
+            return
+        if picker.for_request(asked[:600]):
+            self._new_tools(llm)
+
+    def _new_tools(self, llm) -> None:
+        self._prep.pop(id(llm), None)
+        prep = self._prepare(llm)
+        if llm is self._llm:
+            self._declarations, self._tools = prep["declarations"], prep["tools"]
 
     def _pick_llm(self):
         """The main model, unless it failed moments ago and a backup exists."""
@@ -304,12 +353,30 @@ class PipelineEngine:
         prep = self._prepare(llm if llm is not None else self._llm)
         system = prep["system"]
         msgs = [{"role": "system", "content": system}] if system else []
-        body = self._trimmed()
+        body = _lighter(self._trimmed(self._room(llm)), bool(prep.get("picker")),
+                        (getattr(llm if llm is not None else self._llm, "caps", {}) or {}).get("vision", True))
         if prep.get("flatten"):
             body = _flatten_tools(body)
         return msgs + body
 
-    def _trimmed(self) -> list[dict]:
+    def _room(self, llm=None) -> int:
+        """Characters of conversation this model has room for beside its instructions.
+
+        Only a model with a known window is held to it: past the end, a local
+        server drops the oldest text without a word."""
+        llm = llm if llm is not None else self._llm
+        ctx = (getattr(llm, "caps", {}) or {}).get("context")
+        if not ctx:
+            return self._history_chars
+        prep = self._prepare(llm)
+        used = len(prep["system"] or "")
+        if prep["tools"]:
+            used += len(json.dumps(prep["tools"], ensure_ascii=False))
+        # About 3.3 characters a token for English and JSON mixed, and 1,200
+        # tokens left for the answer.
+        return max(3000, min(self._history_chars, int((ctx - 1200) * 3.3) - used))
+
+    def _trimmed(self, room: int = 0) -> list[dict]:
         """The tail of the conversation that fits the budget.
 
         Trimmed from the front, and never through the middle of an exchange: a
@@ -317,15 +384,26 @@ class PipelineEngine:
         servers reject outright, and a model that keeps the result without the
         request reads it as something the user said.
         """
+        room = room or self._history_chars
         total, cut = 0, 0
-        for i in range(len(self._history) - 1, -1, -1):
-            total += len(json.dumps(self._history[i], ensure_ascii=False))
-            if total > self._history_chars:
+        last = len(self._history) - 1
+        for i in range(last, -1, -1):
+            total += _weight(self._history[i])
+            if total > room and i < last:       # the newest message always goes
                 cut = i + 1
                 break
-        while cut < len(self._history) and self._history[cut].get("role") == "tool":
+        while cut < last and self._history[cut].get("role") == "tool":
             cut += 1
         return self._history[cut:]
+
+    def _forget_old(self) -> None:
+        """Drop what no longer fits for good, well below the limit for a local model:
+        cutting a little every turn would make it read the conversation afresh every turn."""
+        room = self._room()
+        kept = self._trimmed(room)
+        if len(kept) < len(self._history) and room < self._history_chars:
+            kept = self._trimmed(int(room * 0.6))
+        self._history = kept
 
     # ── the four methods main.py calls ───────────────────────────────────────
     async def send_realtime_input(self, *, audio) -> None:
@@ -516,7 +594,7 @@ class PipelineEngine:
         # is actually recognised, in `flush_microphone`.
         # What no longer fits is never sent again; keeping it grew without end (screenshots
         # included) on a PC that stays on for weeks.
-        self._history = self._trimmed()
+        self._forget_old()
         self._history.append({"role": "user", "content": content})
         if not turn_complete:
             return              # context for the next answer, not a request for one
@@ -595,9 +673,17 @@ class PipelineEngine:
         # Both ends, concurrently: the speech model and the voice each have a
         # one-off cost, and they do not need each other.
         jobs = []
-        for part in (self._stt, self._tts, self._llm):
+        for part in (self._stt, self._tts):
             warm = getattr(part, "warmup", None)
             if warm is not None:
+                jobs.append(warm(self._log))
+        warm = getattr(self._llm, "warmup", None)
+        if warm is not None:
+            prep = self._prepare(self._llm)
+            if prep["picker"] is not None:      # let it read its instructions now, not on the first question
+                jobs.append(warm(self._log, [{"role": "system", "content": prep["system"]}]
+                                 if prep["system"] else None, prep["tools"]))
+            else:
                 jobs.append(warm(self._log))
         if jobs:
             await asyncio.gather(*jobs, return_exceptions=True)
@@ -718,6 +804,16 @@ class PipelineEngine:
                     self._log(f"SYS: {_name_of(llm)} has no tool support — "
                               f"giving it the tools as text instead.")
                     continue
+                if self._backup is None and self._find_backup is not None and llm is self._llm:
+                    look, self._find_backup = self._find_backup, None
+                    try:
+                        found = await asyncio.to_thread(look)
+                    except Exception as err:
+                        print(f"[Pipeline] no backup found: {type(err).__name__}: {err}")
+                        found = None
+                    if found is not None and (getattr(found, "base", 0), found.model) != (
+                            getattr(llm, "base", 1), getattr(llm, "model", "")):
+                        self._backup = found
                 other = self._backup if llm is self._llm else None
                 if other is not None and id(other) not in tried:
                     self._report("the language model", llm, e)
@@ -735,6 +831,30 @@ class PipelineEngine:
                 await self._fail(llm, e)
                 return
 
+    def _checked(self, llm, call, picker, declared) -> tuple[FunctionCall, str]:
+        """The call as it should have been written, or what to tell the model instead
+        of running it (providers/tool_choice.py)."""
+        decls = picker.by_name if picker is not None else {
+            _decl_name(d): d for d in declared}
+        if picker is not None and call.name.strip().lower() == tool_choice.MORE:
+            need = str((call.args or {}).get("need") or next(iter((call.args or {}).values()), ""))
+            found = [n for _s, n in picker.rank(need) if n not in picker.names()][:4]
+            if not found:
+                return call, "Nothing else fits that. Answer without a tool, or say you can't do it."
+            picker.want(found)
+            self._new_tools(llm)
+            got = [n for n in found if n in picker.names()]
+            return call, f"You now also have: {', '.join(got)}. Call the one that fits, if any does."
+        if picker is None and call.name not in decls:
+            return call, ""                 # not ours to judge: main.py answers it
+        name, args, problem = tool_choice.repair(call.name, call.args, decls)
+        if problem:
+            self._log(f"SYS: {_name_of(llm)} asked for {call.name} wrongly - asking it to try again.")
+        if picker is not None and name in picker.by_name and name not in picker.names():
+            picker.want([name])
+            self._new_tools(llm)
+        return FunctionCall(id=call.id, name=name, args=args), problem
+
     async def _fail(self, llm, e: Exception) -> None:
         # A failed generation must still end the turn. Without this the UI
         # sits in THINKING for ever and the stall watchdog reconnects an
@@ -745,6 +865,8 @@ class PipelineEngine:
 
     async def _generate_with(self, llm) -> None:
         self._active = llm
+        if self._rounds == 0:
+            self._choose_tools(llm)
         prep = self._prepare(llm)
         said: list[str] = []
         calls: list[FunctionCall] = []
@@ -818,10 +940,14 @@ class PipelineEngine:
             text = " ".join(said)
 
             known = {n for n in (_decl_name(d) for d in prep["declarations"]) if n}
+            picker = prep["picker"]
+            if picker is not None:
+                known |= set(picker.by_name)    # offered or not, it is a real tool
 
             # A prompt-mode model answers with JSON instead of a tool-call field.
             if not calls and prep["format"] == "prompt":
-                parsed = _parse_prompt_call(text, known)
+                parsed = _parse_prompt_call(
+                    text or (toolish.held if toolish is not None else ""), known)
                 if parsed:
                     calls, text = [parsed], ""
 
@@ -849,10 +975,14 @@ class PipelineEngine:
                 # returned the first time. It never reaches main.py, so the
                 # application is never launched twice — which is the difference
                 # between a wasted round trip and four copies of WhatsApp.
-                fresh, repeats = [], []
+                fresh, repeats, answered = [], [], []
                 for c in calls:
-                    if _signature(c) in self._done_calls:
+                    c, problem = self._checked(llm, c, picker, prep["declarations"])
+                    if problem:
+                        answered.append((c, problem))
+                    elif _signature(c) in self._done_calls:
                         repeats.append(c)
+                        answered.append((c, self._done_calls[_signature(c)]))
                     else:
                         fresh.append(c)
 
@@ -860,15 +990,15 @@ class PipelineEngine:
                     names = ", ".join(sorted({c.name for c in repeats}))
                     self._log(f"SYS: {names} was already done this turn - "
                               f"reusing the result instead of running it again.")
-                    for c in repeats:
-                        self._history.append({
-                            "role": "assistant", "content": None,
-                            "tool_calls": [{"id": c.id, "type": "function",
-                                            "function": {"name": c.name,
-                                                         "arguments": json.dumps(c.args)}}]})
-                        self._history.append({
-                            "role": "tool", "tool_call_id": c.id, "name": c.name,
-                            "content": self._done_calls[_signature(c)]})
+                for c, result in answered:
+                    self._history.append({
+                        "role": "assistant", "content": None,
+                        "tool_calls": [{"id": c.id, "type": "function",
+                                        "function": {"name": c.name,
+                                                     "arguments": json.dumps(c.args)}}]})
+                    self._history.append({
+                        "role": "tool", "tool_call_id": c.id, "name": c.name,
+                        "content": result})
 
                 if self._rounds > _MAX_TOOL_ROUNDS:
                     # Wandering rather than converging. Stop asking for tools
@@ -1780,7 +1910,10 @@ class _ToolTextFilter:
         "<|tool_call|>": "<|/tool_call|>",
         "<|python_tag|>": None,
         "[TOOL_CALLS]": None,
+        '{"tool":': None,       # after a sentence: "One moment. {"tool": …"
+        '{"name":': None,
     }
+    _KEEP = ("<function=", '{"tool":', '{"name":')     # part of the call itself
     _HOLD = max(len(t) for t in _TAGS)
 
     def __init__(self) -> None:
@@ -1831,8 +1964,8 @@ class _ToolTextFilter:
             out.append(self._buf[:idx])
             self._buf = self._buf[idx + len(tag):]
             self._inside, self._close = True, self._TAGS[tag]
-            if tag == "<function=":
-                self.held += tag        # the name follows it, and is needed
+            if tag in self._KEEP:
+                self.held += tag
         keep = self._HOLD - 1
         if len(self._buf) > keep:
             out.append(self._buf[:-keep])
@@ -1862,14 +1995,11 @@ def _salvage_calls(text: str, known: set[str]) -> list[FunctionCall]:
     dec = json.JSONDecoder()
 
     def add(name, args) -> None:
-        name = str(name or "").strip()
-        if name not in known:
+        name = tool_choice._same(str(name or "").strip(), known)
+        if name is None:
             return
         if isinstance(args, str):
-            try:
-                args = json.loads(args)
-            except Exception:
-                args = {}
+            args = tool_choice.lenient_json(args)
         if not isinstance(args, dict):
             args = {}
         calls.append(FunctionCall(id=f"call_{name}_{len(calls)}",
@@ -1889,13 +2019,10 @@ def _salvage_calls(text: str, known: set[str]) -> list[FunctionCall]:
                 obj.get("args") if "args" in obj else fn.get("arguments", {}))
         add(name, args)
 
-    # llama's other form: <function=open_app>{"app_name": "chrome"}
-    for m in re.finditer(r"<function=([\w.\-]+)>\s*", text):
-        try:
-            args, _ = dec.raw_decode(text, m.end())
-        except Exception:
-            args = {}
-        add(m.group(1), args)
+    # <function=open_app>{"app_name": "chrome"} from llama, and qwen's
+    # <function=open_app><parameter=app_name>chrome</parameter></function>
+    for name, args in tool_choice.xml_calls(text):
+        add(name, args)
     if calls:
         return calls
 
@@ -1911,7 +2038,43 @@ def _salvage_calls(text: str, known: set[str]) -> list[FunctionCall]:
             i = end
         else:
             i += 1
+    if not calls and "{" in text:           # nearly JSON
+        take(tool_choice.lenient_json(text))
     return calls
+
+
+def _weight(message: dict) -> int:
+    """Characters a message costs. A picture is a few hundred tokens to the model, not
+    the hundreds of kilobytes it is on the wire."""
+    content = message.get("content")
+    if isinstance(content, list):
+        return sum(1500 if p.get("type") == "image_url" else len(str(p.get("text") or ""))
+                   for p in content if isinstance(p, dict))
+    return len(json.dumps(message, ensure_ascii=False))
+
+
+_LONG_RESULT = 6000
+
+
+def _lighter(history: list[dict], small: bool, sees: bool = True) -> list[dict]:
+    """Only the newest picture is sent again, and none to a small model without eyes; and a small model gets the start of a long
+    tool result rather than losing the conversation to it."""
+    out, seen = [], small and not sees
+    for m in reversed(history):
+        content = m.get("content")
+        if isinstance(content, list) and any(p.get("type") == "image_url" for p in content):
+            if seen:
+                texts = [p for p in content if p.get("type") != "image_url"]
+                m = {**m, "content": " ".join([str(p.get("text") or "") for p in texts]
+                                              + ["[a picture that is no longer shown]"]).strip()}
+            seen = True
+        elif small and m.get("role") == "tool" and len(content or "") > _LONG_RESULT:
+            cut = content[:_LONG_RESULT].rsplit(" ", 1)[0] + "\n[the rest was too long to show]"
+            if "<<<UNTRUSTED" in cut and "<<<END UNTRUSTED>>>" not in cut:
+                cut += "\n<<<END UNTRUSTED>>>"
+            m = {**m, "content": cut}
+        out.append(m)
+    return out[::-1]
 
 
 def _flatten_tools(history: list[dict]) -> list[dict]:
@@ -1953,18 +2116,8 @@ def _parse_prompt_call(text: str, known: set[str]) -> Optional[FunctionCall]:
     """
     if not text or "{" not in text:
         return None
-    chunk = text[text.find("{"):text.rfind("}") + 1]
-    try:
-        obj = json.loads(chunk)
-    except Exception:
-        return None
-    if not isinstance(obj, dict):
-        return None
-    name = str(obj.get("tool") or obj.get("name") or "").strip()
-    if name not in known:
-        return None
-    args = obj.get("args") if isinstance(obj.get("args"), dict) else {}
-    return FunctionCall(id=f"call_{name}", name=name, args=args)
+    calls = _salvage_calls(text, known)
+    return calls[0] if calls else None
 
 
 def _make(cfg: dict) -> PipelineEngine:

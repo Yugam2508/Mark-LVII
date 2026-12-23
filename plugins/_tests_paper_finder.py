@@ -13,7 +13,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from plugins import _scholar as sch, _life_store as store  # noqa: E402
+from plugins import _paper_notes, _scholar as sch, _life_store as store  # noqa: E402
 from plugins import paper_finder as pf, reference_check as rc, arxiv_watch  # noqa: E402
 from core import gemini  # noqa: E402
 
@@ -289,6 +289,151 @@ def test_retraction_action_and_missing_doi():
     assert "notices=0" in rc.run({"action": "retraction", "id": "10.1000/paywalled"})
     r = rc.check_one(rc.parse_ref("Nobody, N. (2020). Ghost paper. https://doi.org/10.9999/nope"))
     assert r["verdict"] == "not found" and "DOI" in r["why"], r
+
+
+# ── acting on a paper by voice ───────────────────────────────────────────────
+
+def fresh():
+    """An empty reading list, library and Papers folder, and the brief's two papers just shown."""
+    import shutil
+    from memory import memory_manager
+    from plugins import reading_list as rl
+    shutil.rmtree(TMP / "Papers", ignore_errors=True)
+    store.save(pf.FILE, json.loads(json.dumps(pf.EMPTY)))
+    rl._tasks = lambda: None
+    rl._md_path = lambda: TMP / "JARVIS Reading List.md"
+    rl._md_path().unlink(missing_ok=True)
+    memory_manager.save_fact = lambda cat, key, value, source="": FACTS.append((cat, key, value))
+    FACTS.clear()
+    fetched.clear()
+    pf._fetch_later = lambda papers, collection: fetched.extend(p["title"] for p in papers)
+    gemini.as_json = lambda *a, **k: {"gist": "Roughness is a mirage.", "method": "Simulation."}
+    arxiv_watch.set_shown([axv("2612.00001", "Rough volatility revisited"),
+                           {**axv("2612.00002", "Deep hedging with frictions"), "why": "You trade with costs."}], "research brief")
+    return rl
+
+
+FACTS: list = []
+fetched: list = []
+
+
+def axv(pid, title):
+    return {"id": pid, "title": title, "authors": ["Ada Lovelace"], "summary": "An abstract.",
+            "published": "2026-12-20T00:00:00Z", "category": "q-fin.PR", "url": f"https://arxiv.org/abs/{pid}"}
+
+
+def library():
+    return store.load(pf.FILE, pf.EMPTY)["papers"]
+
+
+def test_spoken_references():
+    for said, want in {"it": "it", "": "it", "That paper.": "it", "the second one": "2", "second": "2", "2nd": "2",
+                       "number two": "2", "no. 2": "2", "#2": "2", "paper 3": "3", "the third paper": "3", 2: "2",
+                       "the last one": "last", "the second one on my reading list": "2", "one": "1",
+                       "deep hedging": "", "the kernel paper": "", "2401.01234": "", "1,3": "", "top 5": ""}.items():
+        assert pf.spoken_ref(said) == want, (said, pf.spoken_ref(said))
+    data = {"last": [{"title": x} for x in "abc"], "papers": {}, "current": None}
+    assert [p["title"] for p in pf.pick(data, "first two")] == ["a", "b"]
+    assert pf.pick(data, "it") == [] and pf.pick(data, "the ninth") == [] and pf.pick(data, "0") == []
+
+
+def test_brief_to_read():
+    """The whole conversation: save, summarise, list, read, and the note where the other tools look."""
+    rl = fresh()
+    r = pf.run({"action": "save", "id": "the second one"})
+    assert "status=done" in r and "on_reading_list=true" in r and "Deep hedging" in r, r
+    assert fetched == ["Deep hedging with frictions"]
+    assert "https://arxiv.org/abs/2612.00002" in rl._md_path().read_text()
+    pf.run({"action": "save", "id": "it"})
+    assert len(rl.items()) == 1, "saved twice, listed once"
+    assert _paper_notes.handled_ids() == {"2612.00002"}
+
+    r = arxiv_watch.run({"action": "summarize", "id": "it"})           # the other tool, the same paper
+    assert "mirage" in r and "note_kept=true" in r, r
+    [note] = (TMP / "Papers").rglob("* — note.md")
+    text = note.read_text()
+    assert "You trade with costs." in text and "abstract only" in text and "https://arxiv.org/abs/2612.00002" in text
+    gemini.as_json = lambda *a, **k: 1 / 0
+    assert "mirage" in pf.run({"action": "summarize", "id": "it"}), "the second time comes from the note"
+
+    rl.add("Dune", kind="read")
+    r = rl.run({"action": "list"})
+    assert "count=2" in r and "Dune" in r, r
+    assert "isn't a paper" in pf.run({"action": "summarize", "id": "2"})
+    r = rl.run({"action": "done", "number": 1, "note": "The friction model is the useful bit"})
+    assert "status=done" in r and "off_the_reading_list=1" in r and "their_note_kept=true" in r, r
+    assert [e["title"] for e in rl.items()] == ["Dune"]
+    [rec] = library().values()
+    assert rec["status"] == "read" and rec["read_on"]
+    text = note.read_text()
+    assert "friction model" in text and "mirage" in text and len(list((TMP / "Papers").rglob("* — note.md"))) == 1
+    assert FACTS and FACTS[-1][0] == "notes" and "friction model" in FACTS[-1][2]
+    [(paper, body)] = pf.notes_from_review(note.parent)
+    assert paper["title"] == "Deep hedging with frictions" and paper["year"] == 2026 and "friction model" in body
+    assert "papers=1" in pf.run({"action": "library", "status": "read"})
+    r = rl.run({"action": "done", "query": "dune"})
+    assert "status=done" in r and rl.items() == []
+    assert "Deep hedging" in arxiv_watch.run({"action": "saved"})
+
+
+def test_read_without_saving():
+    rl = fresh()
+    rl.run({"action": "done", "query": "it"})
+    assert not library(), "two papers on screen: which one is asked, not guessed"
+    pf.run({"action": "summarize", "id": "1"})
+    r = rl.run({"action": "done", "query": "it"})
+    assert "marked" in r and "off_the_reading_list=0" in r, r
+    assert [x["status"] for x in library().values()] == ["read"] and not FACTS
+    rl.add("Dune", kind="watch")
+    rl.run({"action": "list", "kind": "watch"})
+    assert "Dune" in rl.run({"action": "done", "number": 1, "kind": "watch"}) and rl.items() == []
+
+
+def test_model_down_keeps_no_poor_summary():
+    fresh()
+    gemini.as_json = lambda *a, **k: None
+    r = pf.run({"action": "summarize", "id": "1"})
+    assert "note_kept=false" in r and not list((TMP / "Papers").rglob("* — note.md")), r
+
+
+def test_full_read_keeps_own_words():
+    from plugins import lit_review as lr
+    fresh()
+    lr.papers_root = pf.papers_root
+    pf.run({"action": "summarize", "id": "1"})
+    pf.run({"action": "note", "id": "it", "note": "compare with ours"})
+    assert lr._resolve_ref("the first one", None) == "2612.00001"
+    lr.download = lambda p, folder: folder / "x.pdf"
+    lr.pdf_text = lambda path: "Full text " * 500
+    lr._model = lambda prompt, timeout_ms=0: "### In one sentence\nH is 0.1.\n### Method\nAll of it."
+    lr._notify = lambda *a, **k: None
+    arxiv_watch.fetch = lambda q, n=1, by_id="": [axv(by_id, "Rough volatility revisited")]
+    lr.read_job("2612.00001")
+    [note] = (TMP / "Papers").rglob("* — note.md")
+    text = note.read_text()
+    assert "H is 0.1" in text and "compare with ours" in text and "mirage" not in text and "full text" in text, text
+    assert "H is 0.1" in pf.run({"action": "summarize", "id": "it"}), "the abstract never replaces the full read"
+    lr._state["corpus"] = []                                             # after a restart
+    r = lr.run({"action": "ask", "question": "what did the rough volatility paper find?"})
+    assert "from_earlier_notes=true" in r and "status=done" in r, r
+    pf.get_one({**_paper_notes.record({"arxiv": "2612.00001"})}, "Library")
+    assert len(library()) == 1 and "compare with ours" in note.read_text()
+
+
+def test_same_paper_two_ids():
+    """Saved from arXiv, found again by a search that also knows its DOI: still one record."""
+    fresh()
+    pf.run({"action": "save", "id": "1"})
+    _paper_notes.remember({"title": "Rough Volatility, revisited", "doi": "10.1/rv", "arxiv": "2612.00001"})
+    [rec] = library().values()
+    assert rec["status"] == "to read"
+
+
+def test_two_papers_one_fallback_key():
+    fresh()
+    for t in ("Volatility is rough", "Volatility is smooth"):
+        _paper_notes.put_summary({"title": t, "authors": ["Ann Bee"], "year": 2026, "url": "u"}, "Sum of " + t)
+    assert len(list((TMP / "Papers").rglob("* — note.md"))) == 2
 
 
 def test_run_never_raises():

@@ -2,13 +2,14 @@
 plugins/offline_mode.py — how ready is Jarvis for an internet outage?
 
     "What works if the internet goes down?" / "are you offline?"   action=status
-    "Get ready to work offline"                                    action=prepare
+    "Get ready to work offline" / "set up a local model"           action=prepare
     "Practise being offline" / "go offline"                        action=rehearse
     "Go back online" / "stop the offline test"                     action=resume
 
 Jarvis switches by itself when the connection drops and comes back (core/offline.py,
 main.py). This tool is for looking at that before it is needed: `prepare` downloads
-the speech recognition model so talking keeps working, and `rehearse` runs the real
+the speech recognition model so talking keeps working, and a language model that suits
+this PC (core/local_setup.py) so it is more than commands; `rehearse` runs the real
 offline engine while the internet is still there.
 """
 from __future__ import annotations
@@ -25,9 +26,11 @@ _busy = threading.Event()
 PLUGIN = {
     "name": "offline_mode",
     "description": (
-        "What Jarvis can still do without internet. status: is it offline now, and what would think, hear and "
-        "speak in an outage, with what is missing; prepare: download the speech recognition model so voice works "
-        "offline (background, about 500 MB); rehearse: practise an outage now, using only this computer; resume: "
+        "What Jarvis can still do without internet or when Gemini's quota is used up. status: is it offline now, "
+        "and what would think, hear and speak in an outage, with what is missing and which local AI model suits "
+        "this PC; prepare: get this PC ready, also for 'set up a local model': downloads speech recognition "
+        "(about 500 MB) and, after the user confirms on screen, installs Ollama and the model that fits this PC "
+        "(several GB, in the background); rehearse: practise an outage now, using only this computer; resume: "
         "end the rehearsal. The switch in a real outage is automatic. To diagnose the connection use net_watch."
     ),
     "parameters": {
@@ -36,14 +39,14 @@ PLUGIN = {
         "required": ["action"],
     },
     "tier": "core",
-    "brief": "Offline readiness: status, prepare, rehearse an outage, resume.",
+    "brief": "Working offline: status, prepare (download speech and a local model), rehearse an outage, resume.",
 }
 
 PLUGIN_SETTINGS = {
     "namespace": "offline",
     "title": "OFFLINE",
     "fields": [
-        {"key": "enabled", "label": "Keep working on this computer when the internet is down",
+        {"key": "enabled", "label": "Keep working when the internet or the Gemini quota is gone",
          "type": "toggle", "default": True},
     ],
 }
@@ -53,7 +56,11 @@ def missing(plan) -> list[str]:
     """What would make an outage less limiting, as things the user can do."""
     out = []
     if not plan.has_model:
-        out.append("to hold a real conversation offline: install Ollama and pull a model (LOCAL_MODELS.md)")
+        from core import local_setup
+        best = local_setup.choose(local_setup.known_hardware())
+        out.append(f"to hold a real conversation offline: say 'get ready to work offline' to install {best.model} "
+                   f"({best.download_gb:g} GB; it {best.why})" if best else
+                   "a real conversation offline needs more memory than this PC has, so basic commands only")
     if plan.stt is None:
         out.append("to be heard offline: "
                    + ("say 'get ready to work offline' to download speech recognition"
@@ -97,42 +104,79 @@ def _status(player) -> str:
                         missing=" | ".join(todo) or "nothing")
 
 
-def _download(player) -> None:
-    from core import addons
+def _get_whisper() -> tuple[bool, str]:
     try:
         from faster_whisper.utils import download_model
-        t0 = time.time()
         download_model(WHISPER_MODEL)
         from core import offline
-        ok = offline._whisper_cached(WHISPER_MODEL)
-        text = (f"Speech recognition is downloaded ({time.time() - t0:.0f} s). Voice now works without internet."
-                if ok else "The download finished but the model can't be found. Try again.")
-        addons.notify("Offline", text, "Tell the user in one short sentence: " + text,
-                      kind="info" if ok else "warning", asked=True)
+        if offline._whisper_cached(WHISPER_MODEL):
+            return True, "speech recognition is downloaded, so voice works without internet"
+        return False, "the speech recognition download finished but the model can't be found"
     except Exception as e:
-        text = f"The speech recognition download failed: {str(e)[:150]}"
-        addons.notify("Offline", text, "Tell the user in one short sentence: " + text, kind="warning",
-                      asked=True)
+        return False, f"the speech recognition download failed: {str(e)[:150]}"
+
+
+def _work(player, whisper: bool, model: bool) -> None:
+    """The downloads, one after the other, then one message about how it went."""
+    from core import addons
+    results = []
+    try:
+        if whisper:
+            _show(player, "OFFLINE", "Downloading speech recognition, about 500 MB")
+            results.append(_get_whisper())
+        if model:
+            from core import local_setup
+            last = [0.0, ""]
+
+            def progress(text: str) -> None:
+                step = text.partition(":")[0]
+                if step != last[1] or time.monotonic() - last[0] > 5:      # a card, not a flicker
+                    last[:] = [time.monotonic(), step]
+                    _show(player, "LOCAL MODEL", text)
+            results.append(local_setup.set_up(progress))
+    except Exception as e:
+        results.append((False, f"getting ready stopped: {str(e)[:150]}"))
     finally:
         _busy.clear()
+    text = " ".join(t[:1].upper() + t[1:].rstrip(".") + "." for _ok, t in results)
+    _show(player, "OFFLINE", text)
+    addons.notify("Offline", text, "Tell the user in one or two short sentences: " + text,
+                  kind="info" if all(ok for ok, _t in results) else "warning", asked=True)
+
+
+def _begin(player, whisper: bool, model: bool) -> None:
+    _busy.set()
+    threading.Thread(target=_work, args=(player, whisper, model), daemon=True, name="offline-prepare").start()
 
 
 def _prepare(player) -> str:
-    from core import offline
-    if find_spec("faster_whisper") is None:
-        return outcome.failed("offline_prepare", "the faster-whisper package is not installed; "
-                              "run 'pip install faster-whisper' in the Jarvis folder and restart Jarvis")
-    plan = offline.make_plan()
-    if plan.stt is not None:
-        return outcome.done("offline_prepare", hearing=plan.stt_label, note="already downloaded",
-                            missing=" | ".join(missing(plan)) or "nothing")
-    if offline.is_down():
-        return outcome.failed("offline_prepare", "there is no internet to download it with")
+    from core import confirm, local_setup, offline
     if _busy.is_set():
         return outcome.started("offline_prepare", note="already downloading")
-    _busy.set()
-    threading.Thread(target=_download, args=(player,), daemon=True, name="offline-prepare").start()
-    return outcome.started("offline_prepare", downloading=f"Whisper {WHISPER_MODEL}, about 500 MB")
+    plan = offline.make_plan()
+    can_hear = find_spec("faster_whisper") is not None
+    whisper = plan.stt is None and can_hear
+    best = None if plan.has_model else local_setup.choose(local_setup.hardware())
+    if not whisper and best is None:
+        return outcome.done("offline_prepare", thinking=plan.llm_label, hearing=plan.stt_label or "typing only",
+                            note="nothing left to download", missing=" | ".join(missing(plan)) or "nothing")
+    if offline.is_down():
+        return outcome.failed("offline_prepare", "there is no internet to download it with")
+    if best is None:
+        _begin(player, whisper, False)
+        return outcome.started("offline_prepare", downloading=f"Whisper {WHISPER_MODEL}, about 500 MB")
+    # Several GB and a new program: the person says yes on the screen, not the model.
+    parts = ([] if local_setup.ollama_path() or local_setup.running() else ["the Ollama app (about 1 GB)"]) \
+        + [f"{best.model}, {best.download_gb:g} GB"] + (["speech recognition, 0.5 GB"] if whisper else [])
+
+    def go() -> str:
+        if _busy.is_set():
+            return "Already downloading."
+        _begin(player, whisper, True)
+        return "Downloading in the background. I'll say when it's ready."
+    return confirm.request("offline_prepare", "Set up a local AI model",
+                           f"Downloads {', '.join(parts)}. {best.model} {best.why}. "
+                           "It answers when the internet or the Gemini quota is gone.", go)
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:

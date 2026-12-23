@@ -236,13 +236,76 @@ class _Groups:
         return dict(self._d)
 
 
-def match(text: str, now: Optional[dt.datetime] = None) -> Optional[Quick]:
-    """What to do for this request, or None: it is the model's."""
-    raw = (text or "").strip()
+# ── the time somewhere else (core/world_time.py; WorldTime.kt on the phone) ───
+
+_PLACE = r"(?P<place>[\w .'-]{2,40}?)"
+_BARE = r"(?!(?:in|to|at|here|my) )"                    # "9am London time", not "9am in London time"
+_WHEN = r"(?P<at>\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)|\d{1,2}:\d{2})"
+_NOW = r"(?: now| right now)?"
+_ASK_TIME = r"(?:what(?:'s| is) the time|what time is it|time)"
+_WORLD: list[tuple[str, str]] = [
+    ("home", rf"{_ASK_TIME}{_NOW} (?:at|back) home{_NOW}"),
+    ("in", rf"{_ASK_TIME}{_NOW} in {_PLACE}{_NOW}"),
+    ("diff", rf"(?:what(?:'s| is) )?(?:the )?time difference (?:with|to|from|between here and|between us and) {_PLACE}"),
+    ("diff", rf"how (?:far|many hours) (?:ahead|behind) is {_PLACE}"),
+    ("there", rf"(?:what(?:'s| is)|what time is|convert) {_WHEN} {_BARE}{_PLACE} time"
+              r"(?: (?:here|in my time|for me|my time|to my time|to local time|local time|to here))?"),
+    ("there", rf"convert {_WHEN}(?: in)? {_PLACE}(?: time)? to (?:my time|my local time|local time|local|here)"),
+    ("here", rf"(?:what(?:'s| is)|what time is|convert) {_WHEN} (?:here |my time |in my time )?(?:in|to) {_PLACE}(?: time)?"),
+    ("set", rf"(?:my )?home (?:is|is in|city is|time zone is|timezone is) {_PLACE}"),
+    ("set", rf"set (?:my )?home(?: city| time zone| timezone)? (?:to|as) {_PLACE}"),
+    ("now", rf"{_ASK_TIME}{_NOW}"),
+]
+WORLD = [(kind, re.compile(p, re.I)) for kind, p in _WORLD]
+_UNSET = object()
+
+
+def _world(t: str, now: dt.datetime, here, home) -> Optional[Quick]:
+    from core import world_time as wt
+    for kind, rx in WORLD:
+        m = rx.fullmatch(t)
+        if not m:
+            continue
+        if home is _UNSET:
+            home = wt.home()
+        if kind == "now":
+            return Quick(say=wt.now_with_home(now, here, home)) if home is not None else None
+        if kind == "home":
+            return Quick(say=wt.at_home(now, here, home))
+        place = wt.find(m["place"])
+        if place is None:
+            continue
+        if kind == "set":
+            return Quick("world_clock", {"action": "home", "place": m["place"].strip()}, f"Home is {place.name} now.")
+        if kind == "in":
+            return Quick(say=wt.time_in(place, now, here))
+        if kind == "diff":
+            return Quick(say=wt.diff_sentence(place, now, here))
+        local = now.astimezone(here).replace(tzinfo=None) if now.tzinfo else now
+        if kind == "here":
+            when = ob.clock(m["at"], local)
+            return Quick(say=wt.here_to_there(when, place, here)) if when else None
+        there = (now if now.tzinfo else now.replace(tzinfo=here)).astimezone(place.tz()).replace(tzinfo=None)
+        when = ob.clock(m["at"], there)
+        return Quick(say=wt.there_to_here(when, place, here)) if when else None
+    return None
+
+
+def match(text: str, now: Optional[dt.datetime] = None, here=None, home=_UNSET) -> Optional[Quick]:
+    """What to do for this request, or None: it is the model's.
+
+    `here` is this device's time zone (default: the clock's own) and `home` a world_time.Place or None
+    (default: the saved home); both only matter for questions about the time."""
+    raw = (text or "").strip().replace("\u2019", "'")
     if not raw or len(raw) > 200 or raw.startswith("["):    # "[…]": a message from the app, or a guest
         return None
     t = ob.clean(raw)
     now = now or dt.datetime.now()
+    if here is None:
+        here = (now if now.tzinfo else now.astimezone()).tzinfo
+    got = _world(t, now, here, home)
+    if got:
+        return got
     for rx, fn in RULES:
         m = rx.fullmatch(t)
         if m:

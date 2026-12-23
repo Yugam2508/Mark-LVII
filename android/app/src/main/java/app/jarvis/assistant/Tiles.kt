@@ -12,8 +12,8 @@ abstract class HudTile : TileService() {
     override fun onStartListening() { refresh() }
     protected abstract fun refresh()
 
-    /** Runs a command, after an unlock when the phone is locked and "Private lock screen" is on. */
-    protected fun act(run: () -> Unit) { if (isLocked && Prefs(this).privateLock) unlockAndRun(run) else run() }
+    /** Runs [action], after an unlock when a locked phone may not do it ([Locked]). */
+    protected fun act(action: String, run: () -> Unit) { if (isLocked && Locked.blocks(this, action)) unlockAndRun(run) else run() }
 
     protected fun open(p: android.app.PendingIntent, i: android.content.Intent) {
         if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(p)
@@ -32,7 +32,7 @@ abstract class HudTile : TileService() {
 /** Starts a 60-minute focus session on the PC (phone Do Not Disturb, strict minimise; see focus_guard). */
 class FocusTile : HudTile() {
     private var said = ""
-    override fun onClick() = act { said = Quick.run(this, "Start a 60 minute focus session", "Focus 60"); refresh() }
+    override fun onClick() = "Start a 60 minute focus session".let { act(it) { said = Quick.run(this, it, "Focus 60"); refresh() } }
     override fun onStopListening() { said = "" }           // next time the panel opens it says how things are
     override fun refresh() {
         val focusing = Telemetry.pc?.missions.orEmpty().any { it.contains("focus", ignoreCase = true) }
@@ -42,7 +42,7 @@ class FocusTile : HudTile() {
 
 /** The AC through the phone's IR blaster (plugins/aircon.py on the PC holds the codes). */
 class AcTile : HudTile() {
-    override fun onClick() = act { Quick.run(this, "local:ac", "AC"); refresh() }
+    override fun onClick() = act("local:ac") { Quick.run(this, "local:ac", "AC"); refresh() }
     override fun refresh() {
         val on = Prefs(this).acOn
         show("AC", on, if (on) "On · tap for off" else "Off · tap for on")
@@ -51,7 +51,7 @@ class AcTile : HudTile() {
 
 /** Desk mic: the phone listens, the PC's speakers answer. */
 class DeskMicTile : HudTile() {
-    override fun onClick() = act { Quick.run(this, "local:deskmic", "Desk mic"); refresh() }
+    override fun onClick() = act("local:deskmic") { Quick.run(this, "local:deskmic", "Desk mic"); refresh() }
     override fun refresh() {
         val on = Prefs(this).pcSpeakers
         show("Desk mic", on, if (on) "PC speakers answer" else "Phone answers")

@@ -66,6 +66,11 @@ over, instead of leaving it to a fixed pause:
 Switch the first two off under gear, PLUGIN SETTINGS, MANNERS. "Test my voice setup" shows how long his
 first word has been taking.
 
+The phone app does the same when it answers without the PC, with nothing to install: it goes by how
+loud you are and by the words Gemini writes down. A finished sentence is passed on about 0.7 s after you
+stop, an unfinished one after 2.4 s, and one with no words yet after 1.4 s. Speaking over him pauses him;
+a cough lets him go on from the same place.
+
 ## 3. Troubleshooting
 
 **He is slow to answer.**

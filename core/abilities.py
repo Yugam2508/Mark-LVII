@@ -27,7 +27,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("evening review", "night_review"),
     ]),
     ("EVERYDAY", [
-        ("what's the weather this weekend?", "weather_report"), ("remind me at 6 to…", "reminder"),
+        ("what's the weather this weekend?", "weather_report"),
+        ("what time is it in London?", "world_clock"), ("convert 9am IST to my time", "world_clock"), ("remind me at 6 to…", "reminder"),
         ("set a timer for 10 minutes", "reminder"), ("search the web for…", "web_search"),
         ("open Spotify", "open_app"), ("volume to 40", "computer_settings"),
         ("find flights to…", "flight_finder"), ("play … on YouTube", "youtube_video"),
@@ -58,6 +59,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("any emails that need a reply?", "gmail_control"), ("sort out the email from…", "gmail_control"), ("who hasn't answered me?", "gmail_control"),
         ("tell me if Sarah hasn't replied by Friday", "gmail_control"), ("draft a reply saying…", "gmail_control writer"),
         ("when am I free tomorrow?", "calendar_control"), ("brief me on my next meeting", "meeting_brief"),
+        ("put the action items on my list", "meeting_brief"),
         ("add … to my list", "todo_list"), ("add this to my Jarvis ideas page", "notion"),
         ("find … in my Drive", "google_drive"), ("what do my notes say about…", "knowledge_base"),
         ("write a cover letter for…", "writer"),
@@ -128,7 +130,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ("RESEARCH & PAPERS", [
         ("do a literature review on…", "lit_review"), ("find papers on…", "paper_finder"), ("what's my research brief?", "arxiv_watch"),
         ("when's the next CPI?", "markets"), ("remind me before the next jobs report", "deadline_radar"),
-        ("who cites number 2?", "paper_finder"), ("watch arXiv for…", "arxiv_watch"),
+        ("who cites number 2?", "paper_finder"), ("save the second one", "paper_finder"),
+        ("which papers have I read?", "reading_list"), ("watch arXiv for…", "arxiv_watch"),
         ("check the references in my draft", "reference_check"), ("cite it in APA", "citations"),
         ("log a run: …", "lab_notebook"), ("check my LaTeX paper", "latex_doctor"),
         ("how is my thesis word count going?", "writing_progress"), ("what deadlines are coming up?", "deadline_radar"),
@@ -159,13 +162,13 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("LOOKING BACK & MARKETS", [
         ("how did my week go?", "weekly_review"), ("my year in review", "weekly_review"),
-        ("what happened on this day?", "on_this_day"), ("how are the markets?", "markets"),
+        ("what happened on this day?", "on_this_day"), ("how are the markets?", "markets"), ("price a one-year S&P put 5% out", "markets"),
         ("~tell me if the VIX goes above 25", "markets"),
     ]),
     ("JARVIS ITSELF", [
         ("what's new?", "about_jarvis"), ("update yourself", "updater"), ("roll back the update", "updater"),
-        ("run a self-check", "self_check"), ("back up Jarvis", "backup"), ("sync now", "device_sync"),
-        ("this PC is my hub", "hub"), ("can you work offline?", "offline_mode"),
+        ("check yourself", "self_check"), ("back up Jarvis", "backup"), ("sync now", "device_sync"),
+        ("this PC is my hub", "hub"), ("can you work offline?", "offline_mode"), ("get ready to work offline", "offline_mode"),
         ("which commands run instantly?", "quick_commands"),
     ]),
 ]

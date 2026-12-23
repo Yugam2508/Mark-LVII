@@ -272,7 +272,7 @@ def build(now: dt.datetime | None = None) -> dict:
         brief = {"date": today, "built": now.isoformat(timespec="seconds"), "tries": int(old.get("tries") or 0) + 1,
                  "headline": _headline(urgent, econ_loud, loud, picks, got["data"]), "missing": sorted(set(missing)), "flags": flags, "releases": told,
                  "sections": [{"title": t, "lines": ls} for t, ls in sections if ls],
-                 "papers": [{k: p.get(k) for k in ("id", "title", "authors", "summary", "published", "category", "url")}
+                 "papers": [{k: p.get(k) for k in ("id", "title", "authors", "summary", "published", "category", "url", "why")}
                             for p in picks]}
         with store.lock():
             data = _load()
@@ -311,7 +311,17 @@ def headline() -> str:
     return (get() or {}).get("headline", "")
 
 
+def _shown(brief: dict, current: dict | None = None) -> None:
+    """From here on "the second one" is this brief's second paper."""
+    if brief["papers"]:
+        from plugins import arxiv_watch
+        arxiv_watch.set_shown(brief["papers"], f"research brief {brief['date']}", current)
+
+
 def mark_told() -> None:
+    brief = get()
+    if brief and brief["papers"] and brief["papers"][0]["title"] in brief["headline"]:
+        _shown(brief, brief["papers"][0])       # they just heard its title: "save it" means that one
     with store.lock():
         data = _load()
         data["told"] = dt.date.today().isoformat()
@@ -322,16 +332,14 @@ def mark_told() -> None:
 
 def _answer(brief: dict) -> str:
     from core import addons
-    from plugins import arxiv_watch
-    if brief["papers"]:
-        arxiv_watch.set_shown(brief["papers"])
     addons.show(f"RESEARCH BRIEF · {brief['date']}", text(brief))
     if brief["date"] == dt.date.today().isoformat():
         mark_told()
+    _shown(brief)
     return outcome.done("research_brief", date=brief["date"], unreachable=", ".join(brief["missing"]) or None,
                         note="it is on screen. Say the two or three things that matter most, a deadline first, in three "
                              "sentences. Don't invent a reason for a market move, and give no buy or sell advice. "
-                             "arxiv_watch can summarise or save a paper by its number") \
+                             "paper_finder can summarise or save a paper by its number, and mark it as read") \
         + "\n" + outcome.untrusted("research", text(brief))
 
 
