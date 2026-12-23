@@ -111,7 +111,7 @@ nvidia-ml-py                 # system_monitor + the HUD's GPU meter (NVIDIA); pr
 #   pip install mediapipe    # pushup_counter: elbow-angle rep detection
 #   pip install fastembed    # long-term memory: search by meaning, on the CPU
 #                            #   (~70 MB model fetched once). Without it, memory
-#                            #   search uses Ollama's nomic-embed-text if running,
+#                            #   search uses Ollama's embeddinggemma if running,
 #                            #   else a built-in word matcher (memory/semantic.py)
 
 # ── Optional: running the assistant on your own models ───────────────────────

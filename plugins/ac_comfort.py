@@ -50,7 +50,7 @@ import uuid
 from pathlib import Path
 
 from core import addons, outcome
-from core.home import ac_state
+from core.home import ac_state, phone_clock
 from memory.config_manager import get_plugin_setting
 
 NAMESPACE = "ac_comfort"
@@ -254,9 +254,9 @@ def send(command: str) -> str:
     return aircon.send(command)
 
 
-def _later(command: str, at: dt.datetime) -> None:
+def _later(command: str, at: dt.datetime, due: str) -> None:
     from plugins import aircon
-    aircon.later(command, at)
+    aircon.later(command, at, due)
 
 
 def _overlooked(plans: list[dict], looked: dt.datetime, now: dt.datetime) -> list[tuple[dict, dt.datetime]]:
@@ -347,18 +347,26 @@ def tick(now: dt.datetime | None = None) -> list[str]:
         _notify("AC hold ended", "Stopped holding the room temperature")
 
     for p, t in due:
+        this_one = phone_clock.due_key("plan", p["id"], t)
+        if phone_clock.ran(this_one):
+            did.append(f"{p['command']}: the phone did it")
+            continue
         if now - t > LATE_LIMIT:
             did.append(f"{p['command']}: missed")
-            _later(p["command"], t)               # sends a late "off" when it still matters, reports the rest
+            _later(p["command"], t, this_one)     # sends a late "off" when it still matters, reports the rest
             continue
         ok, why = _condition_ok(p)
         if not ok:
             did.append(f"{p['command']}: {why}")
             continue
-        r = send(p["command"])
+        with phone_clock.during(this_one):
+            r = send(p["command"])
+        if phone_clock.ran(this_one):
+            did.append(f"{p['command']}: the phone did it")
+            continue
         if _bad(r) and now - t <= LATE_LIMIT:
             did.append(f"{p['command']}: trying again")
-            _later(p["command"], t)
+            _later(p["command"], t, this_one)
             continue
         did.append(f"{p['command']}: sent")
         label = p["command"].replace("temp_", "").replace("_", " ")

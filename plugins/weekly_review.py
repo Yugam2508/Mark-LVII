@@ -15,6 +15,8 @@ It reads what the other plugins already keep, so there is nothing new to fill in
   * the journal (night_review) — evening reviews this week, average mood, the
     "tomorrow" focus lines you set
   * study (study_timer) — minutes per subject
+  * research (_research_week) — papers read and what you said about them, lab runs, words
+    written, new papers citing yours, and deadlines within two weeks
   * next week — trips starting within two weeks, life-profile goals due within
     two weeks, and how many calendar events are on the next seven days
 
@@ -35,7 +37,7 @@ import time
 from pathlib import Path
 
 from core import outcome
-from plugins import _life_store as store
+from plugins import _life_store as store, _research_week
 
 NAMESPACE = "weekly_review"
 FILE = "Weekly Reviews.md"
@@ -201,6 +203,8 @@ def gather(today: dt.date | None = None) -> dict:
             "focus": _safe(_focus),
             "journal": _safe(_journal, today),
             "study": _safe(_study, today),
+            "research": _safe(_research_week.week, today) or [],
+            "deadlines": _safe(_research_week.deadlines, today) or [],
             "trips": _safe(_trips, today) or [],
             "goals": _safe(_goals) or [],
             "calendar": _safe(_calendar_count)}
@@ -244,6 +248,10 @@ def render(g: dict) -> str:
         out.append("• " + ", ".join(f"{k} {_fmt_min(v)}" for k, v in s.items())
                    + f" · total {_fmt_min(sum(s.values()))}")
 
+    if g.get("research"):
+        out.append("\nRESEARCH")
+        out += [f"• {x}" for x in g["research"]]
+
     j = g.get("journal")
     if j:
         out.append("\nJOURNAL")
@@ -255,6 +263,7 @@ def render(g: dict) -> str:
             out.append(f"• Focus {line}")
 
     ahead = []
+    ahead += [f"• Deadline: {x}" for x in g.get("deadlines") or []]
     ahead += [f"• Trip: {t}" for t in g.get("trips") or []]
     ahead += [f"• Goal: {x}" for x in (g.get("goals") or [])[:4]]
     if g.get("calendar"):
@@ -264,7 +273,7 @@ def render(g: dict) -> str:
         out += ahead
 
     if len(out) == 1:
-        out.append("\nNothing logged this week yet — practice, focus, study or evening reviews will show up here.")
+        out.append("\nNothing logged this week yet — practice, focus, study, research or evening reviews will show up here.")
     return "\n".join(out)
 
 
@@ -287,6 +296,10 @@ def facts(g: dict) -> dict:
     s = g.get("study")
     if s:
         out["study"] = ", ".join(f"{k} {_fmt_min(v)}" for k, v in s.items())
+    if g.get("research"):
+        out["research"] = outcome.untrusted("research", "\n".join(g["research"]))
+    if g.get("deadlines"):
+        out["deadlines_14_days"] = outcome.untrusted("deadlines", "; ".join(g["deadlines"]))
     j = g.get("journal")
     if j:
         out["evening_reviews"] = j["count"]
@@ -337,8 +350,8 @@ PLUGIN = {
     "description": (
         "Review of the user's week, month or year, and what their good days have in common (sleep, mood, training, "
         "focus). The week covers practice and training vs last week and weekly targets, focus sessions "
-        "and distractions, evening journal mood, study minutes per subject, and what's coming next week "
-        "(trips, goals, calendar). Use for 'weekly review', 'how did my week go?', 'week in review', "
+        "and distractions, evening journal mood, study minutes per subject, research (papers read, lab runs, words written), and what's coming next week "
+        "(deadlines, trips, goals, calendar). Use for 'weekly review', 'how did my week go?', 'how was my research week?', 'week in review', "
         "'save this week's review'. With period it does the same for a month or a year ('how was my month?', "
         "'my year in review'). action=patterns finds what goes together across sleep, mood, training, focus, "
         "habits and screen time ('what do my good days have in common?', 'does sleep affect my work?'). For a single activity's progress use practice_log; for tonight's "

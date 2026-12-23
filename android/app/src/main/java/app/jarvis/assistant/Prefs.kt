@@ -67,7 +67,15 @@ class Prefs(context: Context) {
     /** What the AC was last told (the IR blaster can't read it back): for the AC tile and widget button. */
     var acOn: Boolean
         get() = sp.getBoolean("acOn", false)
-        set(v) = sp.edit().putBoolean("acOn", v).apply()
+        set(v) = sp.edit().putBoolean("acOn", v).putLong("acAt", System.currentTimeMillis()).apply()
+
+    /** When this phone last sent the AC something (epoch ms); 0 = never, so [acOn] means nothing yet. */
+    val acAt: Long get() = sp.getLong("acAt", 0L)
+
+    /** Run the home routines' phone steps here at their times while no PC is on ([Routines]). */
+    var phoneRoutines: Boolean
+        get() = sp.getBoolean("phoneRoutines", true)
+        set(v) = sp.edit().putBoolean("phoneRoutines", v).apply()
 
     /** Where the weather is for when the phone doesn't know where it is; from the PC's settings. */
     var homeCity: String

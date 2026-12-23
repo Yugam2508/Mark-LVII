@@ -291,17 +291,10 @@ def google_problem() -> str | None:
         from plugins import _google_auth as gauth
     except Exception:
         return "Meeting briefs need the Google plugins, which are not available."
-    if not gauth.libraries_installed():
-        return ("Meeting briefs need Google Calendar, and the Google libraries are not installed "
-                "(pip install google-api-python-client google-auth-oauthlib).")
-    if not gauth.TOKEN_FILE.is_file():
-        return "Meeting briefs need Google Calendar, and Google is not connected (⚙ → PLUGIN SETTINGS → GOOGLE)."
     try:
-        if not gauth.has_access("calendar"):
-            return "Meeting briefs need Google Calendar, and the saved Google sign-in does not include it — reconnect Google."
+        return gauth.problem("calendar") or None
     except Exception as e:
         return f"Meeting briefs could not check the Google sign-in: {str(e)[:120]}"
-    return None
 
 
 def _calendar():
@@ -363,12 +356,11 @@ def _recent_email(people: list[dict], query: str = "") -> list[dict]:
 
 def _notes(ev: dict, people: list[dict]) -> list[dict]:
     from plugins import knowledge_base as kb
-    if not kb._stats.get("n"):
-        try:
-            if kb._folder().is_dir():
-                kb._ensure_fresh()
-        except Exception:
-            return []
+    try:
+        if kb._folder().is_dir():
+            kb._ensure_fresh()
+    except Exception:
+        return []
     query = " ".join([str(ev.get("summary") or "")] + [p["name"] for p in people[:4]])
     hits = kb.search(query, k=3) if query.strip() else []
     return [{"file": name, "text": re.sub(r"\s+", " ", passage)[:220]} for _s, name, passage in hits]

@@ -17,8 +17,9 @@ import java.time.LocalDateTime
 
 /**
  * Arms the automation triggers ([Triggers]) with Android: an alarm for each time rule (exact when the phone
- * allows it, else within a few minutes) and a proximity alert for each place rule (the phone's own location
- * service, no Google Play needed). Both are lost on a restart or an update, so [BootReceiver] re-arms them.
+ * allows it, else within a few minutes) and a proximity alert for each place rule (the phone's own geofencing, no
+ * Google Play needed: Android looks less often the farther away you are, and the app needn't be running for it).
+ * Both are lost on a restart or an update, so [BootReceiver] re-arms them.
  */
 object TriggerEngine {
     private const val ACTION_FIRE = "app.jarvis.assistant.TRIGGER"
@@ -28,9 +29,10 @@ object TriggerEngine {
 
     fun save(c: Context, rules: List<Triggers.Rule>) {
         val old = all(c)
-        old.forEach { disarm(c, it) }
+        // Only what changed: watching a place anew makes Android report "entering" for one you are standing in.
+        (old - rules.toSet()).forEach { r -> disarm(c, r); if (rules.none { it.id == r.id }) PlaceStore.drop(c, r.id) }
         Prefs(c).triggers = rules
-        armAll(c)
+        (rules - old.toSet()).forEach { if (it.enabled) arm(c, it) else disarm(c, it) }
     }
 
     /** Adds a rule from what was typed in "When" and "Do"; returns it, or a reason it couldn't. */
@@ -42,30 +44,78 @@ object TriggerEngine {
         val rule = when (w) {
             is Triggers.When.Time -> Triggers.Rule(id, Triggers.TIME, action, w.hour, w.minute, w.days)
             is Triggers.When.Place -> {
-                // a place is remembered by name: the first rule for it pins it to where the phone is now
-                val (lat, lon) = spot(c, w.place) ?: (here(c) ?: return null to
-                    "The phone has no location right now. Allow Location for Jarvis and stand at ${w.place} to set it.")
+                val reminder = action.startsWith(Triggers.REMIND) || action.startsWith(Triggers.REMIND_EACH)
+                // a place is remembered by name: the first command for it pins it to where the phone is now. A reminder
+                // waits for the name instead, because it is mostly asked for somewhere else.
+                val known = if (w.place == "here") null else spot(c, w.place)
+                val (lat, lon) = known ?: if (reminder && w.place != "here") 0.0 to 0.0 else {
+                    if (!PlaceStore.precise(c)) return null to "I need the precise location for that. ${PlaceAccess.ask(c)} Then say it again."
+                    val l = PlaceStore.now(c)?.takeIf { PlaceStore.good(it) } ?: return null to "The phone has no exact position right now. Is Location switched on? Try again by a window or outside."
+                    if (w.place != "here") PlaceStore.save(c, w.place, l.latitude, l.longitude)
+                    l.latitude to l.longitude
+                }
                 Triggers.Rule(id, if (w.arrive) Triggers.ARRIVE else Triggers.LEAVE, action, place = w.place, lat = lat, lon = lon)
             }
         }
+        if (rule.isPlace && rule.placed) PlaceStore.setInside(c, id, insideNow(rule, PlaceStore.now(c, 4_000)))
         save(c, all(c) + rule)
         val warn = if (rule.isPlace && !backgroundLocation(c)) " Allow location \"all the time\" (PROTOCOLS) so it works with the screen off." else ""
         return rule to "Armed: ${Triggers.describe(rule)} → ${Triggers.describeAction(rule.action)}.$warn"
     }
 
-    /** Where a named place is: from a rule that uses it, or remembered with "remember this place as…". */
-    fun spot(c: Context, place: String): Pair<Double, Double>? = all(c).firstOrNull { it.isPlace && it.place.equals(place, ignoreCase = true) }?.let { it.lat to it.lon }
+    /** Where a named place is: saved with "this is home", or from a rule that uses it. Older versions kept it in Jarvis's memory. */
+    fun spot(c: Context, place: String): Pair<Double, Double>? = PlaceStore.get(c, place)?.let { it.lat to it.lon }
+        ?: all(c).firstOrNull { it.isPlace && it.placed && Places.key(it.place) == Places.key(place) }?.let { it.lat to it.lon }
         ?: PhoneMemory.use(c) { b -> b.all().firstOrNull { it.key == "place_" + place.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_') } }?.let { Triggers.position(it.value) }
 
-    /** "When I get home, remind me to…": only for a place Jarvis knows, because it would otherwise mean here. */
-    fun remindAt(c: Context, whenText: String, what: String): PhoneActions.Result {
+    /** "When I get home, remind me to…". One for a place without a position is kept until you name the place on the spot. */
+    fun remindAt(c: Context, whenText: String, what: String, each: Boolean = false): PhoneActions.Result {
         val w = Triggers.parseWhen(whenText) as? Triggers.When.Place ?: return PhoneActions.Result(false, "Say it as “arrive home” or “leave work”")
-        if (spot(c, w.place) == null) return PhoneActions.Result(false, "I don't know where ${w.place} is yet. When the user is there, they can say: remember this place as ${w.place}.")
-        val (rule, said) = add(c, whenText, Triggers.REMIND + what)
+        val action = (if (each) Triggers.REMIND_EACH else Triggers.REMIND) + what
+        // Asked twice, by you or by a PC that didn't hear the answer: it is still one reminder.
+        reminders(c).firstOrNull { w.place != "here" && it.enabled && it.kind == (if (w.arrive) Triggers.ARRIVE else Triggers.LEAVE) && Places.key(it.place) == Places.key(w.place) && it.action.equals(action, true) }
+            ?.let { return PhoneActions.Result(true, "That reminder is set already: ${Places.line(it)}.", JSONObject().put("id", it.id).put("again", true)) }
+        val (rule, said) = add(c, whenText, action)
         if (rule == null) return PhoneActions.Result(false, said)
-        return PhoneActions.Result(true, "Set for ${if (w.arrive) "arriving at" else "leaving"} ${w.place}: $what." +
-            if (backgroundLocation(c)) "" else " It needs Location \"all the time\" (PROTOCOLS) to work with the screen off.")
+        val out = StringBuilder("I'll remind you ${if (each) "each time" else "when"} you ")
+            .append(if (!w.arrive) "leave ${Places.where(w.place)}" else if (w.place == "home") "get home" else "get to ${w.place}").append(": $what.")
+        if (!rule.placed) out.append(" I don't know where ${w.place} is yet, so when you're there, say “this is ${w.place}”.".let { if (Places.rule("this is ${w.place}") == null) it.replace("this is", "remember this place as") else it })
+        else if (w.arrive && PlaceStore.inside(c, rule.id) == true) out.append(" You're there now, so it counts from the next time.")
+        if (PlaceAccess.needed(c)) out.append(" It needs Location, all the time. ${PlaceAccess.ask(c)}")
+        return PhoneActions.Result(true, out.toString(), JSONObject().put("id", rule.id))
     }
+
+    /** [name] was pinned to a position: every rule for it moves along. [there]: the phone is in it now. Returns how many reminders had been waiting for it. */
+    fun placed(c: Context, name: String, lat: Double, lon: Double, there: Boolean?): Int {
+        val rules = all(c)
+        val mine = rules.filter { it.isPlace && Places.key(it.place) == Places.key(name) }
+        mine.forEach { PlaceStore.setInside(c, it.id, there) }
+        save(c, rules.map { if (it in mine) it.copy(lat = lat, lon = lon) else it })
+        return mine.count { !it.placed }
+    }
+
+    private fun insideNow(r: Triggers.Rule, l: android.location.Location?): Boolean? =
+        if (l == null || System.currentTimeMillis() - l.time > 5 * 60_000L) null else Places.inside(Places.metres(l.latitude, l.longitude, r.lat, r.lon), l.accuracy, r.radius)
+
+    /**
+     * Watches every place again after a restart, an update or a new permission, and catches up on what was crossed
+     * meanwhile: a reminder for leaving comes late rather than never. Not for the main thread.
+     */
+    fun resync(c: Context) {
+        val rules = all(c).filter { it.isPlace && it.enabled && it.placed }
+        if (rules.isEmpty()) return
+        val l = PlaceStore.now(c, 6_000)
+        rules.forEach { r ->
+            if (PlaceStore.inside(c, r.id) == true && insideNow(r, l) == false) {
+                PlaceStore.setInside(c, r.id, false)
+                if (r.kind == Triggers.LEAVE && Places.isReminder(r)) remind(c, r)
+            }
+        }
+        all(c).forEach { r -> if (r.isPlace && r.enabled) arm(c, r) }
+    }
+
+    /** The reminders at a place, for "my reminders". */
+    fun reminders(c: Context): List<Triggers.Rule> = all(c).filter { Places.isReminder(it) }
 
     fun remove(c: Context, id: String): Boolean {
         val rules = all(c)
@@ -76,7 +126,8 @@ object TriggerEngine {
 
     fun setEnabled(c: Context, id: String, on: Boolean) = save(c, all(c).map { if (it.id == id) it.copy(enabled = on) else it })
 
-    fun armAll(c: Context) = all(c).forEach { if (it.enabled) arm(c, it) else disarm(c, it) }
+    /** [places] false leaves the places to [resync], which first looks where the phone is. */
+    fun armAll(c: Context, places: Boolean = true) = all(c).filter { places || !it.isPlace }.forEach { if (it.enabled) arm(c, it) else disarm(c, it) }
 
     private fun pending(c: Context, r: Triggers.Rule, mutable: Boolean): PendingIntent =
         PendingIntent.getBroadcast(c, 6000 + (r.id.hashCode() and 0xFFFF), Intent(c, TriggerReceiver::class.java)
@@ -96,7 +147,9 @@ object TriggerEngine {
             }
         } else {
             if (c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+            if (!r.placed) return
             val lm = c.getSystemService(LocationManager::class.java) ?: return
+            PlaceStore.watching(c, r.id)
             try {
                 // the system adds "entering" to the intent, so this one has to be mutable
                 lm.addProximityAlert(r.lat, r.lon, r.radius, -1, pending(c, r, true))
@@ -119,17 +172,20 @@ object TriggerEngine {
         val now = System.currentTimeMillis()
         if (r.isPlace) {
             val entering = intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, true)
-            if (entering != (r.kind == Triggers.ARRIVE)) return
+            val x = Places.crossing(r.kind == Triggers.ARRIVE, entering, PlaceStore.inside(c, r.id), now - PlaceStore.watchedSince(c, r.id))
+            PlaceStore.setInside(c, r.id, x.inside)
+            if (!x.fires) return
             if (now - Prefs(c).lastFired(r.id) < Triggers.PLACE_COOLDOWN_MS) return
         } else arm(c, r)                                   // the next one
         Prefs(c).setFired(r.id, now)
-        if (r.action.startsWith(Triggers.REMIND)) {
-            remove(c, r.id)
-            Reminders.show(c, Reminders.Item(r.id.hashCode() and 0xFFF or 0x4000, r.action.removePrefix(Triggers.REMIND), LocalDateTime.now()), late = false)
-            return
-        }
+        if (Places.isReminder(r)) { remind(c, r); return }
         val said = Quick.run(c, r.action, "trigger")
         note(c, r, said)
+    }
+
+    private fun remind(c: Context, r: Triggers.Rule) {
+        if (r.action.startsWith(Triggers.REMIND)) remove(c, r.id)
+        Reminders.show(c, Reminders.Item(r.id.hashCode() and 0xFFF or 0x4000, Places.what(r).orEmpty(), LocalDateTime.now()), late = false)
     }
 
     private fun note(c: Context, r: Triggers.Rule, said: String) {
@@ -165,7 +221,7 @@ object TriggerEngine {
     fun pcList(c: Context): PhoneActions.Result {
         val rules = all(c)
         return PhoneActions.Result(true, if (rules.isEmpty()) "No phone triggers yet" else
-            rules.joinToString("; ") { "${it.id}: ${Triggers.describe(it).lowercase()} → ${Triggers.describeAction(it.action)}${if (it.enabled) "" else " (off)"}" },
+            rules.joinToString("; ") { "${it.id}: ${Triggers.describe(it).lowercase()}${if (it.isPlace && !it.placed) " (place not known yet)" else ""} → ${Triggers.describeAction(it.action)}${if (it.enabled) "" else " (off)"}" },
             JSONObject().put("triggers", Triggers.listJson(rules)))
     }
 

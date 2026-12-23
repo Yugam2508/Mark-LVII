@@ -18,7 +18,7 @@ _tmp = Path(tempfile.mkdtemp())
 store.folder = lambda: _tmp
 
 from core import screen_time                       # noqa: E402
-from plugins import _life_stats as ls              # noqa: E402
+from plugins import _life_stats as ls, _research_week as _rw   # noqa: E402
 from plugins import focus_guard, money_tracker, study_timer, weekly_review as wr   # noqa: E402
 
 screen_time.DIR = _tmp / "screen"
@@ -133,6 +133,50 @@ def test_tool():
     check("saved once per period", text.count("## December 2026") == 1 and text.count("## 2026") == 1, text)
     ls.review = real
     check("the week still works", "status=done" in run())
+
+
+def test_research():
+    """TODAY is Tuesday 22 Dec 2026, so the week began on the 21st."""
+    from plugins import _paper_notes as pn, deadline_radar, paper_finder as pf
+    pf.papers_root = lambda: _tmp / "Papers"
+    pn._to_memory = lambda *a: None
+    check("nothing kept, nothing said", _rw.week(TODAY) == [], _rw.week(TODAY))
+    note = _tmp / "Papers" / "Library" / "a — note.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("## [a] Rough volatility\n\n### Summary\n- 2026-12-21: not theirs\n\n### My notes\n\n- 2026-12-14: too early\n"
+                    "- 2026-12-21: the data was thin\n", encoding="utf-8")
+    store.save(pf.FILE, {**pf.EMPTY, "papers": {
+        "a": {"title": "Rough volatility", "status": "read", "read_on": "2026-12-21", "added": "2026-12-10", "note": "Library/a — note.md"},
+        "b": {"title": "Deep hedging", "status": "read", "read_on": "2026-12-22", "added": "2026-12-22"},
+        "c": {"title": "Old one", "status": "read", "read_on": "2026-12-16", "added": "2026-12-01"},
+        "d": {"title": "Next", "status": "to read", "added": "2026-12-22"}, "e": {"title": "Later", "status": "to read", "added": "2026-11-02"},
+        "f": {"title": "Only seen", "added": "2026-12-22"}}})
+    store.save("Lab Notebook.json", {"current": "", "experiments": [
+        {"name": "pendulum", "created": "2026-12-01T10:00:00", "entries": [
+            {"kind": "run", "run": 1, "time": "2026-12-20T23:59:00", "results": {"period": 9.0}, "note": ""},
+            {"kind": "run", "run": 2, "time": "2026-12-21T00:01:00", "results": {"period": 1.41}, "units": {"period": "s"}, "note": ""},
+            {"kind": "note", "time": "2026-12-22T09:00:00", "note": "the string slipped"}]},
+        {"name": "idle", "created": "2026-12-01T10:00:00", "entries": []}]})
+    store.save("Writing.json", {"projects": [
+        {"name": "thesis", "start_words": 1000, "history": {"2026-12-10": 1200, "2026-12-15": 2000, "2026-12-21": 2100, "2026-12-22": 2600}},
+        {"name": "essay", "start_words": 500, "history": {"2026-12-22": 450}}, {"name": "quiet", "history": {"2026-12-10": 900}}]})
+    text = "\n".join(_rw.week(TODAY))
+    for name, want in {"papers read, against last week": "Read 2 papers (before: 1)", "the user's own words": 'Rough volatility: you said "the data was thin"',
+                       "one without a note": "Deep hedging: no note of yours yet", "saved": "Saved 1 to read; 2 waiting in all",
+                       "lab": "pendulum: 1 run and 1 note, the last one period=1.41 s. Last note: the string slipped",
+                       "words since Sunday": "thesis: 600 words written (before: +800)", "words cut": "essay: 50 words fewer"}.items():
+        check(name, want in text, text)
+    check("only this week", not any(w in text for w in ("not theirs", "too early", "Old one", "Only seen", "quiet", "idle")), text)
+    deadline_radar.add("ICML abstract", "2026-12-28 12:00", now=dt.datetime(2026, 12, 22, 9).astimezone())
+    deadline_radar.add("Far away", "2027-03-01", now=dt.datetime(2026, 12, 22, 9).astimezone())
+    g = wr.gather(TODAY)
+    text, facts = wr.render(g), wr.facts(g)
+    check("in the weekly review", "\nRESEARCH\n• Read 2 papers" in text and "• Deadline: ICML abstract" in text and "Far away" not in text, text)
+    check("titles count as outside text", "UNTRUSTED" in facts["research"] and "UNTRUSTED" in facts["deadlines_14_days"], facts)
+    month = ls.render(ls.review("month", TODAY))
+    check("in the month", "RESEARCH\n• Read 3 papers" in month and "pendulum: 2 runs" in month and "thesis: 1,600 words written" in month, month)
+    store.path(pf.FILE).write_text("{broken", encoding="utf-8")
+    check("one broken source leaves the rest", any("pendulum" in x for x in _rw.week(TODAY)))
 
 
 def test_new_years_eve():

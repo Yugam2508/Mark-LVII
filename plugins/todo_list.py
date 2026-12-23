@@ -136,7 +136,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         svc = gauth.service("tasks", "v1")
         if svc is None:
-            return outcome.failed("todo", gauth.SETUP_STEPS)
+            return outcome.failed("todo", gauth.why("tasks"))
 
         if action == "add":
             title = (parameters.get("title") or "").strip()
@@ -184,4 +184,4 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
         return outcome.failed("todo", f"unknown action {action}")
     except Exception as e:  # HttpError, network, a revoked token — never raise
-        return outcome.failed(f"todo_{action}", f"Google Tasks error: {e}")
+        return outcome.failed(f"todo_{action}", str(gauth.explain(e, "tasks")))

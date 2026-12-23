@@ -35,7 +35,8 @@ class PC:
         self.memory = self.base / "memory" / "long_term.json"
         self.config = self.base / "config" / "api_keys.json"
         self.config.write_text(json.dumps({"plugin_config": {"device_sync": {
-            "enabled": True, "method": "folder", "folder": str(shared), "passphrase": passphrase}}}))
+            "enabled": True, "method": "folder", "folder": str(shared), "passphrase": passphrase},
+            "backup": {"folder": str(self.base / "backups")}}}))
 
     @contextmanager
     def on(self):
@@ -209,6 +210,17 @@ def test_git_history_names_nobody():
                     assert jarvis_sync.scrub_history(yes=True) == 1       # its next round would undo it
                 with mock.patch.object(gitsync.DataRepo, "remote_commits", lambda self: 7):
                     assert jarvis_sync.scrub_history(yes=True) == 1       # never "Done" on a kept history
+                    assert len(list((a.base / "backups").glob("jarvis-history-*.enc"))) == 1
+                before = gitsync._run(["rev-list", "--all"], remote).stdout
+                from memory import backups
+                with mock.patch.object(backups.vault, "open_", side_effect=backups.vault.WrongPassphrase):
+                    a.sync()
+                    assert jarvis_sync.scrub_history(yes=True) == 1       # a backup that doesn't open: stop
+                with mock.patch.object(gitsync.DataRepo, "unbundle", lambda *_: ("0" * 40, 1)):
+                    assert jarvis_sync.scrub_history(yes=True) == 1       # nor one with another history in it
+                with mock.patch.object(backups, "folder", side_effect=OSError("disk full")):
+                    assert jarvis_sync.scrub_history(yes=True) == 1
+                assert gitsync._run(["rev-list", "--all"], remote).stdout == before
                 assert jarvis_sync.scrub_history(yes=True) == 0
             assert gitsync._run(["rev-list", "--count", "data"], remote).stdout.strip() == "1"
             log = gitsync._run(["log", "--all", "-p", "--format=%an %ae %cn %ce %B"], remote).stdout

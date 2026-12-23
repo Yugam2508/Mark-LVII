@@ -87,6 +87,12 @@ didn't and it goes into the next Mark.
 - [ ] "What did Mum text me?" and "did anyone call?".
 - [ ] Accessibility control: "read my screen", "scroll down", "tap Send", "type hello", "go back", "go home", screenshot, lock. Risky taps (pay, delete, send) must ask first.
 - [ ] Remember and find places ("this is my gym", "navigate to my gym").
+- [ ] Reminders at a place, with the PC off: "remind me to buy milk when I leave work" asks for the location the first time; say "this is
+      work" there, and it comes within a few minutes of leaving, with the screen off. "When I get home, tell me to call Mum" said at
+      home stays quiet until the next time you come home. Battery after a day with two of them set.
+- [ ] The same said to the PC with the phone linked: it lands on the phone once, and Jarvis says so. With the phone off, it says it isn't set.
+- [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
+      `memory/places.json` is empty on both PCs after a sync.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
@@ -124,6 +130,11 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - [ ] "Practise being offline", then "open notepad", "add milk to my shopping list", "what's 12 plus 30": each answered within a few seconds on the desktop.
 - [ ] Turn the Wi-Fi off in the middle of a talk and on again: one sentence when it switches, and back to the usual voice at a pause.
 - [ ] When the Gemini voice runs out of quota (nothing to do but notice): Jarvis says it is using a backup, keeps answering, and returns by itself.
+- [ ] "Search my <Uni> folder too", then ask something that stands in one of its PDFs: the answer names the file and page. "Open that" shows the PDF at that page (in Edge).
+- [ ] Ask the same thing in other words after "get ready to work offline", and once with the Wi-Fi off.
+- [ ] Put a scanned PDF and a photo of your own handwriting in the knowledge folder, wait a few minutes, and ask about each. Jarvis should name the page and say the text was recognised. How well does it read your handwriting?
+- [ ] While it reads scans (Task Manager: a second python with low priority), games and the voice should not stutter.
+- [ ] In a OneDrive folder, files with the cloud icon still have it after "search that folder too": nothing was downloaded.
 
 ## 9. Installing, updating and first run
 

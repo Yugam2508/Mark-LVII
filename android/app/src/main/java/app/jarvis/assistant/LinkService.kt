@@ -83,6 +83,7 @@ class LinkService : Service() {
         } catch (e: Exception) { }
         PhoneVitals.StepWatch.start(this)   // keeps today's step tally right across midnight
         PhoneVitals.ChargeWatch.start(this) // "tell me when the phone is at 80%"
+        try { Routines.arm(this) } catch (e: Exception) { }
         HomeWatch.start(this)          // home Wi-Fi joined / left -> home routines on the PC
         handler.postDelayed(updateTick, 60 * 1000L)
     }

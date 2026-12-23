@@ -34,6 +34,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
     private val update = HudPanel(activity)
     private var allClearances = false
     private val automation = HudPanel(activity, Hud.AMBER)
+    private val routines = RoutinesPanel(activity)
     private val ruleList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val autoHead = Hud.label(activity, "", Hud.AMBER_DIM, 8f)
     private val whenField = HudField(activity, "When · 07:30 · weekdays 7am · arrive home")
@@ -56,6 +57,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         col.addView(display, lp(10))
         buildAutomation(lp)
         col.addView(automation, lp(10))
+        col.addView(routines, lp(10))
 
         update.addView(hrow(activity, Hud.label(activity, "System update"), spacer(activity), Hud.label(activity, "${Mark.short} · build ${Mark.build}", Hud.FAINT, 8f)))
         update.addView(updateLine, lp(6))
@@ -237,6 +239,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             prefs.privateLock = it; LinkService.refresh(activity, force = true); refresh() }
         if (prefs.privateLock) lockedVoice()
         refreshRules()
+        routines.refresh()
 
         onUpdate(Updater.state)
         shell?.setSubtitle("System integrity ${granted * 100 / rows.size}% · ${rows.size - granted} clearance${if (rows.size - granted == 1) "" else "s"} pending")

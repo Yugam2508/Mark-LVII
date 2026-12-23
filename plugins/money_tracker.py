@@ -78,6 +78,8 @@ def budgets() -> dict[str, float]:
 def _sheets():
     from plugins import _google_auth as gauth
     if not gauth.libraries_installed() or not gauth.has_access("sheets"):
+        if get_plugin_setting(NAMESPACE, "sheet_id", ""):       # the spending is in the sheet: don't start a second list
+            raise RuntimeError(gauth.why("sheets"))
         return None
     return gauth.service("sheets", "v4")
 

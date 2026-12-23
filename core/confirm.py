@@ -64,9 +64,16 @@ class _Pending:
     editing:    bool = False
     # Speech this soon after the banner went up was said before it could be read.
     grace:      float = 0.6
+    turn:       int = 0
+    followed:   bool = False     # came up by itself after another one was answered
 
 
 _pending: Optional[_Pending] = None
+# "Message Asha and Ben" makes two questions out of one request: the second waits here for the first.
+_next: list = []
+_turn = 0                    # counts the user's requests
+_turn_over = True            # Jarvis has answered since: the next speech is a new request
+CLICK_GRACE_S = 0.5          # a click this soon after a banner came up by itself was meant for the one before
 _lock = threading.Lock()
 
 # ── Answering by voice ────────────────────────────────────────────────────────
@@ -139,13 +146,29 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
     editable = [dict(f) for f in fields] if (fields and run_edited) else None
     _heard.clear()
     with _lock:
-        # One banner taking another's place: a "yes" on its way was meant for the first one.
-        replaced = (_pending is not None and _pending.title != title
-                    and time.monotonic() - _pending.at < TIMEOUT_SECONDS)
-        _pending = _Pending(key=key, title=title, detail=detail,
-                            run=run, at=time.monotonic(),
-                            fields=editable, run_edited=run_edited if editable else None,
-                            grace=2.5 if replaced else 0.6)
+        now = _pending
+        if now is not None and not now.editing and time.monotonic() - now.at >= TIMEOUT_SECONDS:
+            now = None
+        dropped = []
+        if now is None:
+            dropped, _next[:] = _next[:], []         # nobody answered the one before these
+        p = _Pending(key=key, title=title, detail=detail,
+                     run=run, at=time.monotonic(),
+                     fields=editable, run_edited=run_edited if editable else None,
+                     # One banner taking another's place: a "yes" on its way was meant for the first one.
+                     grace=2.5 if now is not None and now.title != title else 0.6, turn=_turn)
+        first = now.title if now is not None and _waits(p, now) else ""
+        if not first:
+            _pending = p
+    for q in dropped:
+        _log(f"SYS: Confirmation expired — {q.title}")
+    if first:
+        _log(f"SYS: Next to confirm — {title}")
+        return (
+            f"[CONFIRMATION_PENDING] '{first}' is on screen and must be answered first; {title} comes up by itself "
+            f"right after that. Say ONE short sentence in the user's own language naming both and asking for the "
+            f"first. Do not call this again, do not claim it is done, and do not answer for them."
+        )
 
     try:
         _show_cb(title, detail)
@@ -163,6 +186,23 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
         f"them to confirm it {how} before you do it. Do not claim it is done, and do "
         f"not answer for them."
     )
+
+
+def _waits(p: _Pending, now: _Pending) -> bool:
+    """Put `p` in the queue, or in the place of the one there that it repeats or corrects. False when it
+    belongs on screen instead of `now`: the same action again, or the user has asked for something else since."""
+    def same(q: _Pending) -> bool:
+        return (q.key == p.key and (q.detail == p.detail or q.turn != p.turn)) or (q.title == p.title and q.turn != p.turn)
+    if now.key == p.key and same(now) or now.editing and p.title == now.title:
+        return False
+    for i, q in enumerate(_next):
+        if same(q):
+            _next[i] = p
+            return True
+    if now.turn != p.turn and not now.editing:
+        return False
+    _next.append(p)
+    return True
 
 
 def voice_enabled() -> bool:
@@ -186,6 +226,21 @@ def verdict(text: str) -> Optional[bool]:
     if _YES.search(t) or _SHORT_YES.match(t):
         return True
     return None
+
+
+def user_spoke(new: bool = False) -> None:
+    """The user said something. `new`: certainly another request (typed), not the rest of the last one."""
+    global _turn, _turn_over
+    with _lock:
+        if new or _turn_over:
+            _turn += 1
+        _turn_over = False
+
+
+def turn_ended() -> None:
+    global _turn_over
+    with _lock:
+        _turn_over = True
 
 
 def hear(piece: str) -> Optional[bool]:
@@ -287,7 +342,14 @@ def resolve(accepted: bool, values: Optional[dict] = None, only: Optional[_Pendi
     with _lock:
         if only is not None and _pending is not only:
             return
-        p, _pending = _pending, None
+        p = _pending
+        stray = (only is None and p is not None and p.followed and not p.editing
+                 and time.monotonic() - p.at < CLICK_GRACE_S)
+        after = None
+        if not stray:
+            after = _pending = _next.pop(0) if _next else None
+        if after is not None:
+            after.at, after.grace, after.followed, after.turn = time.monotonic(), 2.5, True, _turn
 
     if _hide_cb:
         try:
@@ -297,13 +359,22 @@ def resolve(accepted: bool, values: Optional[dict] = None, only: Optional[_Pendi
 
     if p is None:
         return
+    if stray or after is not None:
+        try:
+            _show_cb((after or p).title, (after or p).detail)
+        except Exception as e:
+            _log(f"ERR: Could not ask for confirmation: {e}")
+    if stray:
+        return
 
     if not p.editing and time.monotonic() - p.at > TIMEOUT_SECONDS:
         _log(f"SYS: Confirmation expired — {p.title}")
+        _ask_next(after)
         return
 
     if not accepted:
         _log(f"SYS: Cancelled — {p.title}")
+        _ask_next(after)
         return
 
     edited = None
@@ -330,13 +401,24 @@ def resolve(accepted: bool, values: Optional[dict] = None, only: Optional[_Pendi
             _log(f"ERR: {p.title} failed — {e}")
             if op is not None:
                 op.finish(ok=False, detail=str(e)[:80])
-        _report(p.title, result)
+        _report(p.title, result, after.title if after is not None else "")
 
     threading.Thread(target=_worker, daemon=True,
                      name=f"confirm-{p.key}").start()
 
 
-def _report(title: str, result: str) -> None:
+def _ask_next(p: Optional[_Pending]) -> None:
+    if p is None:
+        return
+    try:
+        from core import addons
+        addons.say(f"The next thing to confirm is on screen now: '{p.title}'. Ask the user in ONE short "
+                   "sentence whether to do it, and do not answer for them.")
+    except Exception:
+        pass
+
+
+def _report(title: str, result: str, after: str = "") -> None:
     """Tell the assistant how a confirmed action ended, so it can say so out loud.
 
     It used to go to the log only: the model never learned whether the message
@@ -347,7 +429,8 @@ def _report(title: str, result: str) -> None:
         addons.say(
             f"The action the user just confirmed ('{title}') has finished. In ONE short sentence, "
             "tell them what happened, truthfully and only from this result (if it failed or is "
-            "unverified, say so plainly): " + str(result)[:1500])
+            "unverified, say so plainly): " + str(result)[:1500]
+            + (f"\nThen ask about the next one, which is on screen now: '{after}'." if after else ""))
     except Exception:
         pass
 

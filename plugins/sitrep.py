@@ -103,10 +103,14 @@ def src_errands() -> list[tuple[int, str, str]]:
 
 def src_inbox() -> list[tuple[int, str, str]]:
     from plugins import _google_auth as gauth
-    if gauth.load_credentials() is None:
-        return []
     from plugins import daily_briefing
-    n, who = daily_briefing.important_mail()
+    said = gauth.trouble("calendar", "gmail")
+    if said:
+        return [(2, "GOOGLE", said[0])]
+    try:
+        n, who = daily_briefing.important_mail()
+    except Exception as e:
+        return [(2, "GOOGLE", str(gauth.explain(e, "gmail")))]
     if not n:
         return []
     return [(2 if n >= 3 else 1, "INBOX", f"{n} important unread" + (f" — {who[0]}" if who else ""))]

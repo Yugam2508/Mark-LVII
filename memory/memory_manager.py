@@ -244,10 +244,21 @@ def _trim_to_limit(memory: dict) -> dict:
             pass
     return memory
 
+# Set by plugins/backup.py: called with (what is on disk, what is about to replace it).
+_before_save = None
+
+
+def set_before_save(fn) -> None:
+    global _before_save
+    _before_save = fn
+
+
 def save_memory(memory: dict) -> None:
     if not isinstance(memory, dict):
         return
     memory = _trim_to_limit(memory)
+    if _before_save is not None:
+        _before_save(load_memory(), memory)
     with _lock:
         _write_file(memory)
 

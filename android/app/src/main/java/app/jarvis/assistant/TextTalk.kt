@@ -21,23 +21,23 @@ object TextTalk {
     /** Swapped by tests. */
     var urlFor: (String) -> String = Gemini::textUrl
 
-    @Volatile private var seenAt = 0L
+    @Volatile private var seen = 0
 
-    /** Answers what the user said (at [saidAt]), using tools as needed. The answer is published, not returned. */
-    fun answer(c: Context, saidAt: Long): Unit = answer(c, saidAt, retry = true)
+    /** Answers the user's message number [n], using tools as needed. The answer is published, not returned. */
+    fun answer(c: Context, n: Int): Unit = answer(c, n, retry = true)
 
-    private fun answer(c: Context, saidAt: Long, retry: Boolean) {
-        if (saidAt < seenAt) return                    // two messages in a row: the first answer covered both
-        val began = System.currentTimeMillis()
+    private fun answer(c: Context, n: Int, retry: Boolean) {
+        if (n <= seen) return                          // two messages in a row: the first answer covered both
+        val last = Solo.asked.get()
         val key = SecretStore(c).get(SecretStore.GEMINI)
         PhoneMemory.refreshIfStale(c)
         try {
             val lines = Solo.lines(24).map { it.first to it.second.take(1500) }
             val text = converse(key, Solo.instructions(c, spoken = false), Gemini.contents(lines), PhoneTools.declarations) { PhoneTools.run(c, it.name, it.args) }
-            seenAt = began
+            seen = last
             Solo.said("jarvis", text)
         } catch (e: Failed) {
-            if (retry && e.why == Gemini.Trouble.KEY && PhoneMemory.newerKey(c)) return answer(c, saidAt, retry = false)
+            if (retry && e.why == Gemini.Trouble.KEY && PhoneMemory.newerKey(c)) return answer(c, n, retry = false)
             Solo.said("jarvis", e.message.orEmpty())
         } catch (e: Exception) {
             Solo.said("jarvis", Gemini.say(Gemini.Trouble.OTHER))       // an answer that makes no sense must not end the app

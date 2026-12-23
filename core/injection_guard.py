@@ -130,12 +130,14 @@ def user_typed(text: str) -> None:
     with _lock:
         _s.words, _s.words_done = str(text or "").lower(), True
         _clear()
+    confirm.user_spoke(new=True)
 
 
 def turn_ended() -> None:
     with _lock:
         _s.turn_ended = True
         _s.words_done = True
+    confirm.turn_ended()
 
 
 def answered() -> None:
@@ -164,6 +166,7 @@ def user_said(piece: str, jarvis_speaking: bool = False) -> None:
         _s.words_done = False
         if _s.source and (_s.turn_ended or now - _s.at > SPEECH_SETTLE_S):
             _clear()
+    confirm.user_spoke()
 
 
 # ── tools that read outside text without marking it ──────────────────────────
@@ -304,6 +307,7 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "device_link": _in("send"),
     "personality": _in("adjust"),
     "long_term_memory": _in("forget", "review_answer"),
+    "knowledge_base": _in("add_folder"),
     "mission_control": _in("launch", "add_objective"),
     # An email must not switch off what guards the user, the home or this PC.
     "proactive_alerts": _in("mute", "turn_off"),
