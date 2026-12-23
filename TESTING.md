@@ -272,7 +272,12 @@ Phone unlocked, Accessibility on, "Open apps and sites when asked" on, and signe
 
 ## 7m. Email and calendar assistant
 
-Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
+Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE; ADDONS.md section 2).
+
+- [ ] First sign-in on each PC: the panel says "Connected as … ✓". Note whether Google offered **Personal** at Audience.
+- [ ] Remove Jarvis at <https://myaccount.google.com/connections>, wait an hour, ask "any new email?" → one sentence that Google
+      signed him out and an offer to sign in, never "no new email". Say yes → the browser opens → email works again.
+- [ ] Wi-Fi off, "any new email?" → he can't reach Google. He doesn't say you're signed out.
 
 - [ ] "Sort my inbox" / "what needs a reply?" → an INBOX panel grouped Needs your reply /
       Important / FYI / Newsletters, and a one-sentence summary of who is waiting on you.

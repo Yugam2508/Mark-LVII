@@ -62,7 +62,8 @@ PLUGIN = {
         "calendar events, to-dos, errands, reminders and a reply draft, after one yes: "
         "prefer it to adding them yourself; waiting lists emails the user sent that nobody "
         "answered; watch tells them if one is still unanswered on a day; archive takes "
-        "messages out of the inbox (unarchive undoes it). Not for WhatsApp or Telegram — use send_message for those. "
+        "messages out of the inbox (unarchive undoes it); sign_in opens the browser for 'sign in to Google "
+        "(again)', also for calendar, to-dos and Drive. Not for WhatsApp or Telegram — use send_message for those. "
         "Refer to messages by their number in the last list you read out."
     ),
     "parameters": {
@@ -71,8 +72,9 @@ PLUGIN = {
             "action": {
                 "type": "STRING",
                 "enum": ["list", "read", "send", "draft", "reply", "mark_read",
-                         "triage", "summarize", "draft_reply", "handle", "waiting", "watch", "archive", "unarchive"],
+                         "triage", "summarize", "draft_reply", "handle", "waiting", "watch", "archive", "unarchive", "sign_in"],
             },
+            "feature": {"type": "STRING", "description": "For sign_in: a permission to add: email, calendar, to-do, drive or docs"},
             "query": {
                 "type": "STRING",
                 "description": "For list: Gmail search. Default is unread mail in the inbox. "
@@ -104,7 +106,7 @@ PLUGIN = {
         "required": ["action"],
     },
     "tier": "core",
-    "brief": "Gmail: list/read/reply/send/draft/mark_read/triage/summarize/draft_reply/handle/waiting/watch/archive.",
+    "brief": "Gmail: list/read/reply/send/draft/mark_read/triage/summarize/draft_reply/handle/waiting/watch/archive/sign_in to Google.",
 }
 
 _last: list[dict] = []          # messages from the last list, for "read the second one"
@@ -224,7 +226,7 @@ def _needs_confirm() -> bool:
 def _send_now(raw: str, thread_id: str | None, label: str) -> str:
     svc = gauth.service("gmail", "v1")
     if svc is None:
-        return gauth.SETUP_STEPS
+        return gauth.why("gmail")
     body = {"raw": raw}
     if thread_id:
         body["threadId"] = thread_id
@@ -262,7 +264,7 @@ def save_draft(to: str, subject: str, body: str, draft_id: str | None = None,
     `reply_to` carries In-Reply-To/References so the draft stays in its thread."""
     svc = gauth.service("gmail", "v1")
     if svc is None:
-        return False, "Google is not connected", None
+        return False, gauth.why("gmail"), None
     message = {"raw": _raw(build(to, subject, body, reply_to))}
     if thread_id:
         message["threadId"] = thread_id
@@ -278,7 +280,7 @@ def send_draft(draft_id: str) -> str:
     """Send a saved draft (it leaves Drafts and appears in Sent)."""
     svc = gauth.service("gmail", "v1")
     if svc is None:
-        return outcome.failed("gmail_send", gauth.SETUP_STEPS)
+        return outcome.failed("gmail_send", gauth.why("gmail"))
     sent = svc.users().drafts().send(userId="me", body={"id": draft_id}).execute()
     if not sent.get("id"):
         return outcome.unverified("gmail_send", "Gmail did not return a message id")
@@ -556,7 +558,7 @@ def _start_draft(target: dict, intent: str, player) -> None:
 def _draft_reply_now(target: dict, intent: str, player) -> str:
     svc = gauth.service("gmail", "v1")
     if svc is None:
-        return outcome.failed("gmail_draft_reply", gauth.SETUP_STEPS)
+        return outcome.failed("gmail_draft_reply", gauth.why("gmail"))
     thread_text, _ = _thread_text(svc, target.get("thread_id") or target["id"], limit=5000)
     m = svc.users().messages().get(userId="me", id=target["id"], format="metadata",
                                    metadataHeaders=["From", "To", "Reply-To", "Subject",
@@ -730,7 +732,7 @@ def _handle_now(target: dict, want: set[str], intent: str, player) -> str:
     from plugins import _mail_actions as ma
     svc = gauth.service("gmail", "v1")
     if svc is None:
-        return "Tell the user this: " + gauth.SETUP_STEPS
+        return "Tell the user this: " + gauth.why("gmail")
     thread, h = _thread_text(svc, target.get("thread_id") or target["id"])
     attached = ma.invites(svc, svc.users().messages().get(userId="me", id=target["id"], format="full").execute())
     got = ma.read(thread, h.get("date", ""), attached, files=_files(svc, target.get("thread_id") or target["id"]))
@@ -834,6 +836,8 @@ _ACTIONS = {"list": _list, "read": _read, "send": _send, "draft": _draft,
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(parameters.get("action") or "list").lower()
+    if action == "sign_in":
+        return gauth.sign_in(str(parameters.get("feature") or ""))
     handler = _ACTIONS.get(action)
     if handler is None:
         return outcome.failed("gmail", f"unknown action {action}")
@@ -843,7 +847,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         svc = gauth.service("gmail", "v1")
         if svc is None:
-            return outcome.failed("gmail", gauth.SETUP_STEPS)
+            return outcome.failed("gmail", gauth.why("gmail"))
         return handler(svc, parameters, player)
     except Exception as e:  # HttpError, network, a revoked token — never raise
-        return outcome.failed(f"gmail_{action}", f"Gmail error: {e}")
+        return outcome.failed(f"gmail_{action}", str(gauth.explain(e, "gmail")))
