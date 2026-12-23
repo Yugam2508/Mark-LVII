@@ -59,7 +59,8 @@ def _weak_section(about: str = "") -> Section | None:
         topics = [t for t in topics if sections._has(f"{t['topic']} {Path(t['file']).stem}", sections._terms(about))]
     found = []
     for t in topics[:WEAK_TOPICS]:
-        section, _ = sections.find(t["topic"], Path(t["file"]).stem)
+        # "Problems": worked through from a photo (problem_coach) before there were notes on it
+        section, _ = sections.find(t["topic"], "" if t["file"] == "Problems" else Path(t["file"]).stem)
         if section:
             found.append((t["topic"], section))
     if not found:
@@ -373,7 +374,7 @@ PLUGIN = {
         "answer is also how you change a mark, or mark a '[study question #id]' from a quiz on screen. skip, stop, screen (the "
         "rest on screen instead). plan: subject, when; puts the sessions on a card and books them after the user's yes; call it "
         "again to re-plan, with missed for sessions that didn't happen. cancel_plan. overview: where they stand and what to do "
-        "next. For their flashcard decks use flashcards; for a timed study session use study_timer."
+        "next. For a problem to solve use problem_coach; for their flashcard decks use flashcards; for a timed study session use study_timer."
     ),
     "parameters": {
         "type": "OBJECT",

@@ -1698,6 +1698,8 @@ class _Judge:
         """(as sum_up, remark, the pair of sides that fails)"""
         if tree[0] == "and":
             joined = self.sum_up(np.min([self.rel_status(p, reading) for p in tree[1] if p[2]] or [np.zeros(len(self.group))], axis=0))
+            if any(not p[2] for p in tree[1]):                              # "x = 2, 3" is never about both at once
+                joined = ("no", "")
             first = tree[1][0]
             lone = first[2] == ("=",) and all(p[2] in ((), ("=",)) for p in tree[1])
             if joined[0] == "no" and lone and all(not p[2] or p[1][0] == first[1][0] for p in tree[1]):       # "x = 2, 3"
@@ -2401,9 +2403,21 @@ class Checker:
                         s = np.array([q.astype(int) for q in at({**fixed, x: pts})[:2]])
                         c = max(int(np.argmax(np.any(s != left[:, None], axis=0))), 1)
                         lo, hi = pts[c - 1], pts[c]
-                    ends.append((float(f"{(lo + hi) / 2:.9g}"), at is problem_at))
-            marks = sorted({e for e, _p in ends})
-            own_ends = {e for e, p in ends if p}
+                    ends.append(((lo + hi) / 2, at is problem_at))
+            # One end point is found a hair to the left or right, depending on the sign and on which side is calculated.
+            groups: list[list] = []
+            for e, own in sorted(ends):
+                if groups and e - groups[-1][-1][0] <= 1e-7 * max(abs(e), f):
+                    groups[-1].append((e, own))
+                else:
+                    groups.append([(e, own)])
+            marks, own_ends = [], set()
+            for g in groups:
+                middle = sum(e for e, _own in g) / len(g)
+                neat = float(f"{middle:.6g}")
+                marks.append(neat if abs(neat - middle) <= 1e-7 * max(abs(middle), f) else middle)
+                if any(own for _e, own in g):
+                    own_ends.add(marks[-1])
             pts = np.array(marks or [0.0])
             between = np.concatenate([[pts[0] - f, pts[0] - 1000 * f], (pts[1:] + pts[:-1]) / 2, [pts[-1] + f, pts[-1] + 1000 * f]])
             points, is_end = np.concatenate([pts, between]), np.r_[np.ones(len(pts), bool), np.zeros(len(between), bool)]
