@@ -44,7 +44,8 @@ def src_leave() -> list[tuple[int, str, str]]:
     p = travel_advisor.next_leave(hours=6)
     if not p:
         return []
-    mins = int((p["leave_at"] - _now()).total_seconds() // 60)
+    # The travel times carry a time zone and _now() doesn't; subtracting the two raises.
+    mins = int((p["leave_at"].timestamp() - _now().timestamp()) // 60)
     when = "now" if mins <= 0 else f"in {mins} min" if mins < 90 else f"at {p['leave_at']:%H:%M}"
     lvl = 3 if mins <= 15 else 2 if mins <= 60 else 1
     rain = f" · {p['rain']}" if p.get("rain") else ""
@@ -87,7 +88,10 @@ def src_deadlines() -> list[tuple[int, str, str]]:
     for r in dr.upcoming(days=3)[:3]:
         left = dr._due(r) - now
         h = left.total_seconds() / 3600
-        out.append((3 if h <= 24 else 2, "DEADLINE", f"{r['title']} — {dr.left_text(left)} left"))
+        if h < 0:                                   # passed: worth a line, no longer an alarm
+            out.append((2, "DEADLINE", f"{r['title']} — was due {dr.left_text(left)}"))
+        else:
+            out.append((3 if h <= 24 else 2, "DEADLINE", f"{r['title']} — {dr.left_text(left)} left"))
     return out
 
 
