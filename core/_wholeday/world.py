@@ -617,6 +617,15 @@ class World:
             time.sleep(nap)
             nap = min(nap * 1.5, 0.05)
 
+    def live_until(self, probe, what: str, minutes: float = 10) -> None:
+        """Live on in small steps until this happens. For what takes both kinds of time: a slow
+        machine is still at the real part when the simulated minutes it should need are over."""
+        end = self.now() + timedelta(minutes=minutes)
+        while not probe() and self.now() < end:
+            self.step(5)
+            time.sleep(0.1)
+        self.eventually(probe, what)
+
     def settle(self, seconds: float = PATIENCE) -> None:
         """Let answers that are under way finish."""
         self.eventually(lambda: not any(

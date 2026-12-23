@@ -101,7 +101,7 @@ def day_always_on(w: World) -> None:
     hub = w.pc("aftershock", hub=True, sync=False)
     hub.start()
     w.minutes(3)
-    w.eventually(lambda: hub.said("Greet the user") and hub.said("headlines"), "the opening briefing")
+    w.live_until(lambda: hub.said("Greet the user") and hub.said("headlines"), "the opening briefing")
     assert len(hub.said("Greet the user")) == len(hub.said("headlines")) == 1, hub.spoken
     assert "remind you" in hub.ask("remind me at 18:00 to call Mum")
     hub.ask("every weekday at 08:30 say time for the stand-up")
@@ -110,7 +110,7 @@ def day_always_on(w: World) -> None:
     assert near(hub.reminded("time for the stand-up"), 8, 30), hub.spoken
     assert "I heard" in hub.ask("how is the weather over there", spoken=True)
     w.until(18, 10)
-    w.eventually(lambda: hub.reminded("call Mum"), "the reminder of 18:00")
+    w.live_until(lambda: hub.reminded("call Mum"), "the reminder of 18:00")
     assert near(hub.reminded("call Mum"), 18, 0), hub.spoken[-5:]
     checkins = hub.said("PROACTIVE_CHECK")
     assert 1 <= len(checkins) <= 8, f"{len(checkins)} check-ins to an empty room: {checkins}"
@@ -200,7 +200,8 @@ def day_outage(w: World) -> None:
     assert near(pc.reminded("take the bread out"), 13, 30), pc.shown[-8:]
     assert "13:4" in pc.ask("what time is it") or "1:4" in pc.shown[-1][2], pc.shown[-1]
     pc.internet(True)
-    w.minutes(5)
+    w.live_until(lambda: pc.said("black holes"), "the question to be brought up again")
+    w.minutes(3)
     assert pc.saw("internet is back") and len(pc.said("black holes")) == 1, pc.shown[-8:]
     assert "I heard" in pc.ask("so, how are you")
 
@@ -295,7 +296,7 @@ def day_quota(w: World) -> None:
     w.minutes(15)
     pc.ask("and now")                           # the stand-in may fail this; the voice then answers it
     w.minutes(2)
-    w.eventually(lambda: [s for _, s in pc.spoken if "I heard" in s and "and now" in s],
+    w.live_until(lambda: [s for _, s in pc.spoken if "I heard" in s and "and now" in s],
                  "the voice to answer what the stand-in could not")
     assert "I heard" in pc.ask("still there"), pc.shown[-5:]
     w.minutes(5)

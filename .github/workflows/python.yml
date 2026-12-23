@@ -21,13 +21,18 @@ concurrency:
 
 jobs:
   checks:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        # The simulated days start dozens of processes, which takes minutes on Windows: beside
+        # the other checks they'd make both slow, so there they get a machine of their own.
+        include:
+          - {name: windows-latest, os: windows-latest, args: "--jobs 4 --no-days"}
+          - {name: windows-latest whole days, os: windows-latest, args: "--suites-only wholeday"}
+          - {name: ubuntu-latest, os: ubuntu-latest, args: "--jobs 4"}
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
@@ -57,9 +62,9 @@ jobs:
 
       - name: Run checks (Windows)
         if: runner.os == 'Windows'
-        run: python run_tests.py --jobs 4
+        run: python run_tests.py ${{ matrix.args }}
 
       - name: Run checks (Linux)
         if: runner.os == 'Linux'
         # pyautogui reads $DISPLAY on import; a virtual screen keeps that import honest.
-        run: xvfb-run -a python run_tests.py --jobs 4
+        run: xvfb-run -a python run_tests.py ${{ matrix.args }}
