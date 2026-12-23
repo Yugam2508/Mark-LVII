@@ -1784,8 +1784,9 @@ class DashboardServer:
                             try:
                                 from core import confirm as _confirm
                                 # Answer only the confirmation the phone was shown, if it's still the one waiting.
-                                if _confirm.pending_title() and _confirm.pending_title() == str(data.get("title") or ""):
-                                    await asyncio.to_thread(_confirm.resolve, bool(data.get("accepted")))
+                                detail = data.get("detail")
+                                await asyncio.to_thread(_confirm.answer_shown, str(data.get("title") or ""),
+                                                        None if detail is None else str(detail), bool(data.get("accepted")))
                             except Exception as e:
                                 print(f"[Dashboard] confirm from phone: {e}")
                     elif data.get("type") in ("share", "phone_event"):

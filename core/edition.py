@@ -27,12 +27,33 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 177                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 181                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXXI", "date": "2026-12-24", "items": [
+        "A trigger on your phone (\"when I leave work, text Mum\") no longer pushes away a question your PC is asking you, and your spoken yes never counts for the trigger's question: that one waits its turn and needs a press",
+        "A trigger waits until Jarvis has finished answering you, and what it does no longer counts as one of your own habits",
+        "Pressing yes on the phone counts only for the message you were shown, also when two have the same title",
+    ]},
+    {"version": "CLXXX", "date": "2026-12-24", "items": [
+        "**On the move.** Say \"driving mode\", \"I'm going for a run\" or \"on the move\" and the phone goes hands-free: messages from people are read out over quieter music, answers get shorter, and four very large buttons fill the screen.",
+        "\"What did they say?\" repeats the last message, \"reply that I'm on my way\" answers it after your yes, and \"when should I leave?\" works out the trip to your next event. It also tells you ten minutes before you have to go.",
+        "It offers itself with one quiet notification when headphones or your car connect away from Wi-Fi. You can choose \"always\" or \"not with this\" for each one. It ends when they disconnect, or after four hours.",
+        "It keeps quiet during calls, while you or Jarvis are talking, and in Do Not Disturb. Without headphones it only says who wrote, not what.",
+        "Your voice stops a read-out at once when you wear headphones. It goes on reading with the phone locked in your pocket. Starting it, hearing a message again and replying by voice follow your setting for a locked phone, so choose \"My voice\" in PROTOCOLS to do all of it hands-free.",
+        "**Quick notes on the phone.** \"Take a note: …\" keeps your exact words, and they reach the notes on your PC by themselves.",
+    ]},
+    {"version": "CLXXIX", "date": "2026-12-24", "items": [
+        "\"Clear my afternoon\" and \"I'm on a call, give me some minutes\" work right away, also with the small offline model. Clearing still shows you what would move and asks first",
+    ]},
+    {"version": "CLXXVIII", "date": "2026-12-24", "items": [
+        "The phone app notices by itself what you ask it for at the same time again and again, and offers once to do it for you. The offer lists exactly what it would do; nothing happens without your yes",
+        "Ask the phone \"what have you noticed about me?\", or say \"stop noticing\". Its notes stay on the phone, and yours on the PC stay on the PC",
+        "Something you were offered or turned down on one device isn't offered again on another. Only that much is shared, encrypted",
+    ]},
     {"version": "CLXXVII", "date": "2026-12-24", "items": [
         "\"Take notes of this lecture\" works on the phone alone, without the PC: it records with the screen off, then writes a summary, key points, formulas and to-dos",
         "A red line in the notifications, on the lock screen and in the app shows that the phone is recording, with a STOP button",

@@ -80,6 +80,7 @@ class NotifyService : NotificationListenerService() {
             recent.add(entry)
             while (recent.size > 60) recent.removeAt(0)
         }
+        if (news) GoMode.onNote(this, entry.note())
         if (news && hidden == null) Hub.sendRaw(JSONObject().put("type", "notification").put("key", entry.key).put("pkg", entry.pkg)
             .put("app", entry.app).put("title", entry.title).put("text", entry.text)
             .put("category", entry.category).put("can_reply", reply != null).toString())

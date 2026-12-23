@@ -321,6 +321,8 @@ def spoken(result: str) -> str:
         return f"I asked for it, but couldn't confirm it worked: {facts.get('reason', '')}.".replace(": .", ".")
     if body.strip():
         return body.strip()[:MAX_SPOKEN]
+    if facts.get("action") == "calendar_change" and facts.get("moved") == "0" and not body.strip():
+        return "There's nothing there to move."
     if facts.get("action") == "home_run" and facts.get("name"):
         bad = facts.get("did_not_work")
         return f"The {facts['name']} routine is done" + (f", except {bad}." if bad else ".")

@@ -100,8 +100,15 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Leaving work with the phone in a pocket: how many minutes later does the reminder come, with and without Wi-Fi at work?
 - [ ] Two texts in one request ("text Asha and Ben that I'm late"), answered from the lock screen: the second question comes up after the first.
 - [ ] A time or place trigger that sends a text, going off while Jarvis is asking you something: yours is asked first, and a "yes" never sends the trigger's.
+- [ ] The same with your PC linked, sitting at the PC: the trigger's question comes up after yours and only a press answers it.
 - [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
       `memory/places.json` is empty on both PCs after a sync.
+- [ ] On the move, with headphones and the PC off: "I'm going for a walk" opens four big buttons. A WhatsApp message is read out over
+      quieter music, "what did they say?" repeats it, "reply that I'm on my way" asks and sends after a yes, "take a note: …" keeps it.
+      On the loudspeaker only the sender's name is said. During a phone or WhatsApp call it stays quiet until the call ends.
+      An event with an address in the next four hours: "when should I leave?", and it speaks up ten minutes before. Taking the
+      headphones out ends it after a minute.
+- [ ] Off Wi-Fi, connect headphones or the car: one quiet offer, no sound. "Always with …" starts it by itself next time.
 - [ ] A goodnight routine three minutes ahead, every PC off and the phone locked: it runs on the phone at that minute.
 - [ ] Start the PC afterwards: its history shows the routine, and nothing runs a second time.
 - [ ] The same with the PC on: the phone does nothing.
