@@ -39,7 +39,11 @@ didn't and it goes into the next Mark.
 - [ ] Battery alerts on the laptop at 20% and 10%.
 - [ ] PC care: wifi, updates, recycle bin, speed test, startup apps, battery, IP, power plan, eject.
 - [ ] Protocols, "what's running?" and "stop everything", display control (brightness, night light, screens).
-- [ ] Backups: "back up Jarvis", then check `OneDrive\JARVIS Backups`. Restore asks first. Check it sits well beside device sync.
+- [ ] Backups: "back up Jarvis", then check `OneDrive\JARVIS Backups` for a new `.enc` file. "Do my backups work?" says how many open.
+  Two minutes after the update the older `.zip` ones have become `.enc` too.
+- [ ] Tell him a made-up fact, back up, change it, then "put my memory back to how it was today". The card lists what would change; press yes.
+  With sync on, the other PC follows. "Put it back to before that" undoes it.
+- [ ] `python jarvis_sync.py scrub-history` first prints two files it kept and checked. `python jarvis_sync.py open-backup <history file> <new folder>` opens it.
 - [ ] Tray: the Quick menu, the Ctrl+Alt+S and Ctrl+Alt+M summon keys, the wake word toggle.
 - [ ] Interface: boot sequence, globe, readouts (CPU / MEM / NET / GPU / PHN), beams to cards, tilt with the mouse.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.

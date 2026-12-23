@@ -194,7 +194,7 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
 - [ ] "Are there app updates?" → a list. "Update all my apps" → confirm → when it finishes Jarvis says how it went.
 - [ ] "How full is the Recycle Bin?" → "empty it" → confirm. "Run a speed test" → it answers ~15 s later.
 - [ ] "How's my battery health?" (laptop) → percent, health and cycles. "What's my IP?" → local, Tailscale, public.
-- [ ] "Back up Jarvis" → a zip in OneDrive\JARVIS Backups. Open it: memory and conversations inside, keys blanked.
+- [ ] "Back up Jarvis" → a file in OneDrive\JARVIS Backups: encrypted (`.enc`) when a sync passphrase is set, otherwise a readable zip with keys blanked.
 - [ ] Phone: tap ⋮ (top right) → Permissions & setup. Fix every ✗ you want; the battery line matters on OnePlus.
 - [ ] Phone: in Chrome, Share → "Jarvis (to my PC)" → the page opens on the PC and the link is on the clipboard.
 - [ ] "What did <someone> text me?" → reads the texts from them.

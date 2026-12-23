@@ -23,6 +23,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 BRANCH = "main"
@@ -42,6 +43,7 @@ this repository **private**.
 | `secrets.enc` | settings, API keys and tokens, encrypted with your sync passphrase |
 | `settings.json` | the settings in plain text, only when no passphrase is set |
 | `files/` | places, protocols and other small memory files (`.enc` with a passphrase) |
+| `repaired.json` | a random number, changed when a damaged file here was mended from one of the computers |
 | `handoff_*.json` | each computer's last few turns, so the other can carry on (encrypted with a passphrase) |
 
 This can be its own repository, or a `jarvis-data` branch of a private code repository.
@@ -222,6 +224,38 @@ class DataRepo:
         _run(["push", "--quiet", f"--force-with-lease=refs/heads/{self.branch}:{lease}",
               "origin", f"HEAD:refs/heads/{self.branch}"], self.folder, interactive=interactive)
         _run(["fetch", "--quiet", "origin"], self.folder, interactive=interactive, check=False)
+
+    def tip(self) -> str:
+        """The newest commit on the remote, asked now."""
+        out = _run(["ls-remote", "--heads", "origin", self.branch], self.folder, want_output=True).stdout.split()
+        return out[0] if out else ""
+
+    def bundle(self) -> tuple[bytes, str, int]:
+        """The whole history of the data branch as one file: (bytes, newest commit, how many commits)."""
+        ref = f"origin/{self.branch}"
+        _run(["fetch", "--quiet", "origin"], self.folder)
+        if _run(["rev-parse", "--is-shallow-repository"], self.folder).stdout.strip() == "true":
+            raise GitError("this copy doesn't have the whole history")
+        with tempfile.TemporaryDirectory() as d:
+            _run(["bundle", "create", "--quiet", str(Path(d) / "b"), f"refs/remotes/{ref}"], self.folder)
+            data = (Path(d) / "b").read_bytes()
+        return data, _run(["rev-parse", ref], self.folder).stdout.strip(), \
+            int(_run(["rev-list", "--count", ref], self.folder).stdout.strip())
+
+    @staticmethod
+    def unbundle(data: bytes, folder: Path) -> tuple[str, int]:
+        """Unpack bundle() into a new repository at `folder`, every object checked: (newest commit, commits)."""
+        folder.mkdir(parents=True, exist_ok=True)
+        _run(["init", "--quiet"], folder)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "b").write_bytes(data)
+            b = str(Path(d) / "b")
+            ref = _run(["bundle", "list-heads", b], folder).stdout.split()[1]
+            _run(["fetch", "--quiet", b, f"+{ref}:refs/heads/history"], folder)
+        _run(["fsck", "--full", "--no-dangling"], folder)
+        _run(["checkout", "--quiet", "history"], folder)
+        return _run(["rev-parse", "history"], folder).stdout.strip(), \
+            int(_run(["rev-list", "--count", "history"], folder).stdout.strip())
 
     def readable_history(self, names=("long_term.json", "settings.json")) -> bool:
         """Does the history of the data branch, as last fetched, still hold a plain-text copy of one
