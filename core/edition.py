@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 170                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 171                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXXI", "date": "2026-12-23", "items": [
+        "The hub can run on a Raspberry Pi without a screen: home page, routines, AC plans, presence, reminders and sync. One line installs it, it starts at boot, restarts itself and updates itself at night",
+        "The home moves from one hub to another in one step (\"this PC is my hub\", or `take-over` on the Pi). The old hub stops first, so nothing runs twice, and linked phones follow without pairing again",
+        "The home page says plainly what a hub without a screen can't do. While the phone is linked to one, the phone answers by itself",
+        "Reminders set on any of your PCs also reach the phone through the hub, so they ring when that PC is off",
+    ]},
     {"version": "CLXX", "date": "2026-12-23", "items": [
         "\"Help me with this problem\": from the screen, a photo from your phone or a page of your files, Jarvis works through a physics, maths or options problem with you, with hints before answers",
         "Every step you say is checked by calculation, and \"check my working\" on a photo of your page names the exact line where a mistake crept in",
