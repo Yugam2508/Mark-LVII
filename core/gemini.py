@@ -998,7 +998,7 @@ def as_json(contents, tier: str = FAST, config=None,
         return default
     value = parse_json(raw, default=_MISSING)
     if value is _MISSING:
-        print(f"[Gemini] reply was not JSON: {raw[:160]!r}")
+        print(f"[Gemini] reply was not JSON ({len(raw)} characters)")      # its text can quote the user's files
         return default
     return value
 

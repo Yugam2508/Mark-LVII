@@ -27,12 +27,26 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 160                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 162                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXII", "date": "2026-12-23", "items": [
+        "\"Ask Claude Code to fix the failing test in my QuantJulia folder\" now works start to finish: I read the task back and wait for your yes, it works on a new git branch in a folder you've allowed, and I run the project's tests before and after.",
+        "When it's done I say what changed and whether the tests pass, and put the diff on screen. \"Keep it\" commits it on that branch; \"undo that\" puts back exactly what it changed and leaves your own unsaved work alone.",
+        "In a project, Claude Code can only read and edit files in that one folder. It can't push, merge, delete or run commands. The \"ask me to confirm\" switch is gone, because every change now needs your yes.",
+        "I say so and don't start if Claude Code isn't installed, isn't signed in, or would charge an API key. If your plan runs out half-way and paid usage would begin, I stop it.",
+        "Fixed: a Claude Code job that hung without printing anything was never stopped by its time limit, and one whose answer mentioned \"/login\" or \"usage limit\" was reported as failed.",
+    ]},
+    {"version": "CLXI", "date": "2026-12-23", "items": [
+        "\"Quiz me on chapter 3\": questions out loud from your own notes, marked against the page they came from",
+        "Topics that went badly in a quiz come back a few days later, and the morning briefing names them",
+        "\"Plan my revision for the exam on the 12th\" fits sessions around your calendar and books them after one yes",
+        "\"What should I study now?\" puts your weak topics, flashcards, exams and study time together",
+        "Flashcards no longer count \"minus 5\" as right for \"5\", or \"not diffraction\" as right for \"diffraction\"",
+    ]},
     {"version": "CLX", "date": "2026-12-23", "items": [
         "UNTESTED.md is now eight steps, about fifteen minutes in all, with the most important first",
         "\"Check yourself\" on the phone also looks at what Jarvis remembers there, whether notifications really arrive, and \"Hey Jarvis\" on a locked phone",
