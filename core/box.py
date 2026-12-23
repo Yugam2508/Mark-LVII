@@ -44,6 +44,8 @@ LIMITS = (
     "The AC and remotes still go out through your phone, so it has to be in the room.",
     "While your phone is linked to this hub, a PC can't read its messages, make calls with it or swap files with it.",
 )
+ROUTINE = "run the home routine "
+CLOCK_SECONDS = 180.0
 UPDATE_HOUR = 4
 ALIVE_SECONDS = 60.0
 running = False                 # this process is the box (core/hub_role.is_box)
@@ -124,6 +126,8 @@ class Box:
             from core import outcome
             return Q.answer(q, result) or outcome.unwrap(result)[:300]
         name = text.strip()
+        if name.lower().startswith(ROUTINE):            # what the phone sends for "goodnight" (Routines.kt)
+            name = name[len(ROUTINE):].split(" (asked")[0].strip()
         from core.home import service, store
         k = store.find(name, store.load())
         if k or store.from_template(name):
@@ -167,6 +171,17 @@ class Box:
             if changed:
                 self.stop(0, restart=True)
 
+    async def _right_time(self) -> None:
+        """A Raspberry Pi has no battery for its clock: after a power cut it shows an old time until the internet
+        tells it the right one. Nothing timed starts before that, or before three minutes without an answer."""
+        end = time.monotonic() + CLOCK_SECONDS
+        while time.monotonic() < end and not self.stopped.is_set():
+            if await asyncio.to_thread(clock_set):
+                return
+            await asyncio.sleep(3)
+        if not self.stopped.is_set():
+            print("[Box] the clock was not set from the internet; going on with the time it shows", flush=True)
+
     def stop(self, code: int = 0, restart: bool = False) -> None:
         from core import watchdog
         if restart:
@@ -184,19 +199,22 @@ class Box:
                 self._loop.add_signal_handler(s, self.stop)
             except NotImplementedError:             # Windows, in tests
                 pass
+        name_it()
         self._dashboard = DashboardServer()
         addons.bind(player=self.ui, assistant=self)
         confirm.bind(show=self.ui.show_confirm, hide=self.ui.hide_confirm, log=self.ui.write_log)
+        page = asyncio.create_task(self._dashboard.serve())
+        tasks = [page, asyncio.create_task(self._alive())]
+        notify("READY=1")
+        print(f"[Box] the home page is at {self._dashboard.get_url()}/home", flush=True)
+        await self._right_time()
         for name in (*OTHERS, *TOOLS):              # loading them starts their clocks: routines, timers, sync
             try:
                 importlib.import_module(f"plugins.{name}")
             except Exception as e:
                 print(f"[Box] {name} is not available: {type(e).__name__}: {e}", flush=True)
         hub_role.start(self._dashboard.get_url)
-        tasks = [asyncio.create_task(t) for t in
-                 (self._dashboard.serve(), self._commands(), self._alive(), self._nightly())]
-        notify("READY=1")
-        print(f"[Box] the home page is at {self._dashboard.get_url()}/home", flush=True)
+        tasks += [asyncio.create_task(t) for t in (self._commands(), self._nightly())]
         await self.stopped.wait()
         notify("STOPPING=1")
         for t in tasks:
@@ -215,6 +233,28 @@ def notify(state: str) -> None:
             s.sendto(state.encode(), "\0" + where[1:] if where.startswith("@") else where)
     except OSError as e:
         print(f"[Box] systemd: {e}", flush=True)
+
+
+def clock_set() -> bool:
+    """False only when the system says the clock isn't right yet."""
+    try:
+        r = subprocess.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"], capture_output=True, text=True,
+                           timeout=10)
+        return r.returncode != 0 or r.stdout.strip() != "no"
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
+def name_it() -> None:
+    """The first time: what your other computers call this one, and nothing here for them to open or lock."""
+    from memory.config_manager import get_plugin_setting, save_plugin_config
+    if get_plugin_setting("phone_link", "device_name", ""):
+        return
+    try:
+        pi = "raspberry" in Path("/proc/device-tree/model").read_text(errors="replace").lower()
+    except OSError:
+        pi = False
+    save_plugin_config("phone_link", {"device_name": "pi hub" if pi else "home hub", "accept_remote": False})
 
 
 # ── updates ──────────────────────────────────────────────────────────────────
@@ -291,55 +331,91 @@ def join(passphrase: str = "") -> int:
     return 0 if ok else 1
 
 
-def take_over(anyway: bool = False) -> int:
-    os.environ["JARVIS_SYNC_NO_THREAD"] = "1"
-    global running
-    running = True                                  # so that the record says what kind of hub this is
-    from core import hub_role
+def _move(anyway: bool) -> tuple[bool, str]:
     from core.home import move
     from plugins import device_sync
     ok, text = move.take(anyway)
-    print(text)
     if ok and device_sync._folder() is not None:    # the other computers hear about it
-        print("Device sync: " + device_sync.sync_once())
+        text += "\nDevice sync: " + str(device_sync.sync_once())
+    return ok, text
+
+
+def take_over(anyway: bool = False) -> int:
+    from core import single
+    if single.running():                            # the service does it: two copies must not write the same files
+        d = _ask({"do": "take-over", "anyway": anyway}, 150)
+        ok, text = (d["ok"], d["text"]) if d else (False, "The hub doesn't answer.")
+    else:
+        os.environ["JARVIS_SYNC_NO_THREAD"] = "1"
+        global running
+        running = True                              # so that the record says what kind of hub this is
+        name_it()
+        ok, text = _move(anyway)
+    print(text)
     if not ok:
-        print("Turn it on and try again, or add --anyway to start without it.")
-    elif hub_role.other():
-        return 1
+        print("Turn that computer on and try again, or add --anyway to start without it.")
     return 0 if ok else 1
 
 
-def pair() -> int:
-    """The running service answers, because only it can accept the key."""
-    import json
-    p = REPO / "config" / "box_pair.json"
-    p.unlink(missing_ok=True)
-    ask = p.with_name("box_pair.ask")
-    ask.touch()
-    for _ in range(30):
-        time.sleep(0.5)
-        if p.exists():
-            d = json.loads(p.read_text(encoding="utf-8"))
-            p.unlink(missing_ok=True)
-            print(f"On the phone: PROTOCOLS, Pair.  Address: {d['address']}   Key: {d['key']}   (good for 10 minutes)")
-            print(f"In a browser: {d['address']}/auto-login?key={d['key']}&next=home")
-            return 0
-    ask.unlink(missing_ok=True)
-    print("The hub isn't running. Start it with: sudo systemctl start jarvis-hub")
-    return 1
+# ── asking the running service ───────────────────────────────────────────────
+# `pair` and `take-over` are typed in a terminal, but only the service can do them. The question is a file only this
+# user can write (config/ holds the keys too).
+
+def _file(end: str) -> Path:
+    return REPO / "config" / f"box.{end}"
 
 
-def _pairing(box: Box) -> None:
+def _put(p: Path, d: dict) -> None:
     import json
-    ask = REPO / "config" / "box_pair.ask"
+    tmp = p.with_name(p.name + ".tmp")
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    tmp.replace(p)
+
+
+def _ask(d: dict, seconds: float) -> dict | None:
+    import json
+    _file("answer").unlink(missing_ok=True)
+    _put(_file("ask"), d)
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        time.sleep(0.3)
+        if _file("answer").exists():
+            got = json.loads(_file("answer").read_text(encoding="utf-8"))
+            _file("answer").unlink(missing_ok=True)
+            return got
+    _file("ask").unlink(missing_ok=True)
+    return None
+
+
+def _answers(box: Box) -> None:
+    import json
+    _file("ask").unlink(missing_ok=True)            # one from before a restart: whoever asked has gone
     while True:
-        time.sleep(1)
-        if ask.exists() and box._dashboard is not None:
-            ask.unlink(missing_ok=True)
-            p = REPO / "config" / "box_pair.json"
-            with open(os.open(p.with_suffix(".tmp"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-                json.dump({"address": box._dashboard.get_url(), "key": box._dashboard.new_key()}, f)
-            p.with_suffix(".tmp").replace(p)
+        time.sleep(0.5)
+        if box._dashboard is None or not _file("ask").exists():
+            continue
+        try:
+            d = json.loads(_file("ask").read_text(encoding="utf-8"))
+            _file("ask").unlink(missing_ok=True)
+            if d.get("do") == "take-over":
+                ok, text = _move(bool(d.get("anyway")))
+                _put(_file("answer"), {"ok": ok, "text": text})
+            else:
+                _put(_file("answer"), {"address": box._dashboard.get_url(), "key": box._dashboard.new_key()})
+        except Exception as e:
+            print(f"[Box] {type(e).__name__}: {e}", flush=True)
+            _put(_file("answer"), {"ok": False, "text": f"That didn't work: {e}", "address": "", "key": ""})
+
+
+def pair() -> int:
+    d = _ask({"do": "pair"}, 15)
+    if not d or not d.get("key"):
+        print("The hub isn't running. Start it with: sudo systemctl start jarvis-hub")
+        return 1
+    print(f"On the phone: PROTOCOLS, Pair.  Address: {d['address']}   Key: {d['key']}   (good for 10 minutes)")
+    print(f"In a browser: {d['address']}/auto-login?key={d['key']}&next=home")
+    return 0
 
 
 def status() -> int:
@@ -361,8 +437,12 @@ def serve() -> int:
         return 1
     running = True
     watchdog.started()
+    watchdog.listen_for_second_copy(lambda: None)
+    import logging
+    logging.getLogger("uvicorn.error").addFilter(lambda r: not (r.exc_info and isinstance(r.exc_info[1], asyncio.CancelledError)
+                                                                or "CancelledError" in r.getMessage()))
     box = Box()
-    threading.Thread(target=_pairing, args=(box,), name="box-pair", daemon=True).start()
+    threading.Thread(target=_answers, args=(box,), name="box-ask", daemon=True).start()
     code = asyncio.run(box.run())
     watchdog.note_exit()
     return code

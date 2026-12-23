@@ -128,7 +128,9 @@ def _unpack(home: dict) -> None:
     from core.home import ac_state, phone_clock, service, store
     from plugins import ac_comfort, aircon
     with service.tick_lock, aircon._lock, ac_comfort._lock, store._lock:
-        routines = {**store.load(), **(home.get("routines") or {})}
+        # What is here "from the hub" is only a copy. The hub's own list says which of those still exist.
+        mine = {k: r for k, r in store.load().items() if not r.get("from_hub")}
+        routines = {**mine, **(home.get("routines") or {})}
         store.save({k: {x: v for x, v in r.items() if x != "from_hub"} for k, r in routines.items()})
         old, new = ac_comfort.load(), home.get("comfort") or {}
         ids = {p.get("id") for p in new.get("plans") or []}
@@ -157,6 +159,13 @@ def _unpack(home: dict) -> None:
                 json.dump({**devices, **_devices()}, f)
 
 
+def _keep_copies() -> None:
+    """No parcel: the copies here are all there is, so they become this computer's own."""
+    from core.home import store
+    with store._lock:
+        store.save({k: {x: v for x, v in r.items() if x != "from_hub"} for k, r in store.load().items()})
+
+
 def take(anyway: bool = False, tries: int = 3, pause: float = 2.0) -> tuple[bool, str]:
     from core.home import link
     old = hub_role.other()
@@ -181,6 +190,8 @@ def take(anyway: bool = False, tries: int = 3, pause: float = 2.0) -> tuple[bool
         return False, f"{name} didn't hand the home over: {why}. Nothing was changed."
     if got is not None:
         _unpack(got.get("home") or {})
+    else:
+        _keep_copies()
     hub_role.set_hub(True)
     if got is None:
         return True, (f"This is the hub now. {name} didn't answer, so its routines come over when it is next on; "

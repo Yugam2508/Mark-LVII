@@ -246,6 +246,10 @@ def background_here(default: bool) -> bool:
 def _loop(url_fn) -> None:
     from core import hub_care
     time.sleep(15)                 # Tailscale and the network come up after sign-in
+    try:
+        settle()                   # another computer may have become the hub while this one was off
+    except Exception as e:
+        print(f"[Hub] {e}")
     if is_hub():
         try:
             hub_care.look_back()   # how long was it away, and what does that leave to do
