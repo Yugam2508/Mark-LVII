@@ -84,6 +84,17 @@ def test_encrypted_and_opened_again():
         assert len(bk.backups()) == 1
 
 
+def test_the_google_sign_in_and_prices_from_email_stay_on_this_pc():
+    with one() as pc:
+        facts(sister="Mina")
+        assert mm.MEMORY_PATH.is_relative_to(pc.base) and cm.CONFIG_DIR.is_relative_to(pc.base)
+        private = {"config/token_google.json", "memory/bills.json", "memory/deliveries.json"}
+        for name in private:
+            (pc.base / name).write_text('{"x": 1}', encoding="utf-8")
+        got = set(bk.contents(bk.read(bk.make())))
+        assert "memory/long_term.json" in got and not got & private, got
+
+
 def test_readable_ones_hide_the_passphrase_and_are_sealed_later():
     with one("") as pc:
         facts(sister="Mina")
