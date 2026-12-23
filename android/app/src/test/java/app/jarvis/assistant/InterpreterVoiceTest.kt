@@ -128,8 +128,9 @@ class InterpreterVoiceTest {
     private fun setups() = got.filter { "\"setup\"" in it }.map { JSONObject(it).getJSONObject("setup") }
     private fun sound() = says("""{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AAAA"}}]}}}""")
     private val queued get() = read<Collection<ByteArray>>(LiveAudio, "playQueue").size
-    private val before = said()
-    private fun new() = said().drop(before.size)
+    private val before = Hub.recent(60)
+    /** Written since this test began. By identity: the list is cut at 60, so counting would miss lines. */
+    private fun new() = Hub.recent(60).filter { l -> before.none { it === l } }.map { "${it.speaker}: ${it.text}" }
 
     private fun interpreting() {
         gemini(); assertTrue(Interpreter.start(c, "English", "Mandarin").ok)
