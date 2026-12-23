@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 175                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 176                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXVI", "date": "2026-12-24", "items": [
+        "\"Goodnight\" always runs your goodnight routine, on the PC and on the phone, also when Jarvis answers with the small offline model. It used to be possible for Jarvis to take it as \"close yourself\"",
+        "Jarvis closes by itself only when you say so (\"shut yourself down\", \"goodbye\"). If it only thinks you are finished, it asks first",
+        "Switching a PC off after a game download, or your other PC from this one, also waits for your yes unless you asked for it yourself",
+    ]},
     {"version": "CLXXV", "date": "2026-12-24", "items": [
         "The big screen: say \"show me the big screen\" (or Ctrl+Shift+B) and Jarvis fills a monitor with a living core that listens, thinks and speaks with you. With two monitors it takes the one you're not using, or the one you name",
         "Panels for today, home, running tasks, research and music slide in beside it when Jarvis talks about them or something happens, and leave again. \"Show my tasks on the big screen\" keeps one up; click a panel to send it away",

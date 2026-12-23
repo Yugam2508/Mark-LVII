@@ -319,6 +319,9 @@ def spoken(result: str) -> str:
         return f"I asked for it, but couldn't confirm it worked: {facts.get('reason', '')}.".replace(": .", ".")
     if body.strip():
         return body.strip()[:MAX_SPOKEN]
+    if facts.get("action") == "home_run" and facts.get("name"):
+        bad = facts.get("did_not_work")
+        return f"The {facts['name']} routine is done" + (f", except {bad}." if bad else ".")
     rest = [f"{k.replace('_', ' ')} {v}" for k, v in facts.items() if k not in _QUIET_FACTS]
     return "Done. " + ", ".join(rest[:6]) + "." if rest else "Done."
 
