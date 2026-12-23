@@ -53,6 +53,9 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Say a wrong step on purpose ("v squared equals g h"): he says it isn't right without giving the correction, and names the
       slip the second time. A right step written another way must never be called wrong; note it down word for word if it is.
 - [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
+- [ ] The same with a cross product or a matrix problem from your notes: columns, arrows and hats are read right from the photo, and
+      the matrices on the screen look like the ones in a book. Then say "tau equals r cross F".
+- [ ] "Help me prove that ..." → he says at the start that he can only comment on a proof, and never calls it correct.
 
 ## Phone (OnePlus 13), after installing the app
 

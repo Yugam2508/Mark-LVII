@@ -5,6 +5,9 @@ plugins/_formula.py — draws lines of working the way a textbook prints them.
     plain(tree)     "v² = u² + 2as"                          one line for the panel and the phone
     spoken(tree)    "v squared equals u squared plus two a s"
 
+Vectors and matrices are calls too: vec(a, b, c), mat(row(a, b), row(c, d)), dot, cross, norm, det, inv, transpose, tr, eye,
+angle, and arrow(x), hat(x) for a symbol with an arrow or a hat over its letter.
+
 The trees come from plugins/_mathline.py and have no brackets, so what needs brackets is worked out here. All three
 functions first turn the tree into a flatter one (_norm), in which a sum is one node with all its terms and a product
 one node with all its factors: that is how a formula is read, and it keeps long lines from recursing deeply.
@@ -20,6 +23,7 @@ import re
 import tempfile
 import threading
 import time
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,6 +37,7 @@ OUT, SS = 2, 2                          # the picture has twice the logical size
 K = OUT * SS
 W_MIN, W_MAX, H_MAX = 620, 960, 900     # logical size; taller than H_MAX and the oldest rows are left out
 EM = 31                                 # size of the formulas
+TALL = 420                              # a line higher than this (a big matrix) is set smaller
 KEEP_FILES = 6
 MAX_ROWS = 60
 
@@ -41,9 +46,10 @@ _lock = threading.Lock()                # FreeType faces are shared between call
 LETTERS = {name: ch for ch, name in GREEK.items()} | {"hbar": "ħ", "ell": "ℓ", "inf": "∞"}
 RELS = {"=": "=", "<": "<", ">": ">", "<=": "≤", ">=": "≥", "≈": "≈", "!=": "≠"}
 TRIG = {"sin", "cos", "tan", "sec", "csc", "cot", "sinh", "cosh", "tanh"}
-OPEN = TRIG | {"asin", "acos", "atan", "asinh", "acosh", "atanh", "ln", "log", "log2"}      # need no brackets round something simple
+OPEN = TRIG | {"asin", "acos", "atan", "asinh", "acosh", "atanh", "ln", "log", "log2", "det", "tr"}      # need no brackets round something simple
 SHOWN = {"asin": "arcsin", "acos": "arccos", "atan": "arctan", "asinh": "arsinh", "acosh": "arcosh", "atanh": "artanh", "sign": "sgn",
-         "var": "Var", "sd": "SD", "normcdf": "Φ", "normpdf": "φ", "norminv": "Φ⁻¹", "atan2": "atan2", "perm": "P", "comb": "C"}
+         "var": "Var", "sd": "SD", "normcdf": "Φ", "normpdf": "φ", "norminv": "Φ⁻¹", "atan2": "atan2", "perm": "P", "comb": "C",
+         "hat": "unit"}
 UNITS = {"ohm": "Ω", "deg": "°", "degC": "°C", "degF": "°F", "angstrom": "Å", "um": "µm", "us": "µs", "uA": "µA", "uC": "µC", "uF": "µF",
          "uV": "µV", "uN": "µN", "uJ": "µJ", "uW": "µW", "ug": "µg", "uL": "µL", "uT": "µT", "uH": "µH", "kohm": "kΩ", "Mohm": "MΩ", "mohm": "mΩ"}
 
@@ -61,7 +67,10 @@ def _norm(node):
     if kind in ("rel", "or", "and"):
         return (kind, tuple(_norm(n) for n in node[1])) + node[2:]
     if kind == "call":
-        return ("call", node[1], tuple(_norm(n) for n in node[2]))
+        args = tuple(_norm(n) for n in node[2])
+        if node[1] in ("arrow", "hat") and args[0][:2] == ("call", "arrow"):    # a hat instead of the arrow, not both
+            args = args[0][2]
+        return args[0] if node[1] == "arrow" and args[0][0] != "sym" else ("call", node[1], args)
     if kind in ("neg", "fact"):
         return (kind, _norm(node[1]))
     if kind == "^":
@@ -111,7 +120,44 @@ def _low(node) -> bool:
     return node[0] in ("sum", "neg", "pm")
 
 
+def _is(node, *names) -> bool:
+    return node[0] == "call" and node[1] in names
+
+
+def _array(node) -> bool:
+    """A column or a matrix, with or without a unit: brings its own brackets."""
+    return _is(node[1] if node[0] == "unit" else node, "vec", "mat", "row")
+
+
+def _ends_array(node) -> bool:
+    """Said aloud, it ends with a list of entries."""
+    while node[0] in ("neg", "sum", "prod") or _is(node, "norm", "det", "tr", "hat", "dot", "cross") and node[2]:
+        node = {"neg": node[1], "sum": node[1][-1][-1], "prod": node[1][-1], "call": node[-1][-1]}[node[0]]
+    return _is(node, "vec", "mat", "row")
+
+
+def _mid(node) -> bool:
+    """a · b and a × b: fine as a term of a sum, need brackets anywhere else."""
+    return _is(node, "dot", "cross")
+
+
+def _letter(node) -> tuple[str, str] | None:
+    """(name, what is drawn over it) of a symbol, a vector symbol or a unit vector."""
+    if _is(node, "arrow", "hat") and node[2][0][0] == "sym":
+        return node[2][0][1], node[1]
+    return (node[1], "") if node[0] == "sym" else None
+
+
+def _rows(args) -> list[tuple]:
+    """The rows of a matrix, all made equally long; None stands for an entry that is missing."""
+    rows = [r[2] if _is(r, "row") else (r,) for r in args]
+    n = max(map(len, rows), default=0)
+    return [tuple(r) + (None,) * (n - len(r)) for r in rows]
+
+
 def _numeric(node) -> bool:
+    if _is(node, "vec", "mat", "row", "eye"):
+        return False
     if node[0] in ("num", "sym"):
         return node[0] == "num" or node[1] in ("pi", "inf")
     if node[0] == "sum":
@@ -124,7 +170,7 @@ def _numeric(node) -> bool:
 def _atom(node) -> bool:
     """Can carry a power without brackets."""
     return node[0] == "sym" or node[0] == "num" and not _is_sci(node) or node[0] == "call" and node[1] not in OPEN | {
-        "sqrt", "cbrt", "exp", "diff", "int", "sum", "prod"}
+        "sqrt", "cbrt", "exp", "diff", "int", "sum", "prod", "dot", "cross", "inv", "transpose"} or _is(node, "det") and _is(node[2][0], "mat")
 
 
 def _func_power(node) -> bool:
@@ -134,7 +180,7 @@ def _func_power(node) -> bool:
 
 
 def _open(node) -> bool:
-    return node[0] == "call" and node[1] in OPEN or _func_power(node)
+    return node[0] == "call" and node[1] in OPEN and not _array(node[2][0]) or _func_power(node)
 
 
 def _bare(arg) -> bool:
@@ -144,13 +190,15 @@ def _bare(arg) -> bool:
                    for n in arg[1]) and len(arg[1]) <= 4 and not any(n[0] == "num" for n in arg[1][1:])
     if arg[0] == "unit":
         return arg[1][0] == "num" and arg[2] in ("deg", "°")
+    if _letter(arg) or _is(arg, "eye") or _is(arg, "inv", "transpose") and _letter(arg[2][0]):
+        return True
     return arg[0] == "sym" or arg[0] == "num" and not _is_sci(arg) or arg[0] == "^" and arg[1][0] == "sym" and arg[2][0] in ("num", "sym")
 
 
 def _factor_brackets(factors, i, slashed: bool) -> bool:
     """Does factor i of a product need brackets? slashed: fractions are written a/b here, not stacked."""
     f = factors[i]
-    if _low(f):
+    if _low(f) or _mid(f):
         return True
     value = f[1] if f[0] == "unit" else f
     if _is_sci(value):                                                      # (6.6 × 10⁻³⁴ J s)(3.0 × 10⁸ m/s)
@@ -160,7 +208,21 @@ def _factor_brackets(factors, i, slashed: bool) -> bool:
     return f[0] == "call" and f[1] in ("sum", "prod", "int") and i < len(factors) - 1
 
 
+def _side_brackets(node, slashed: bool) -> bool:
+    """Does one side of a · b or a × b need brackets? Also when it would show a sign of its own, as in 2 kg · a."""
+    if node[0] == "prod":
+        br = [_factor_brackets(node[1], i, slashed) for i in range(len(node[1]))]
+        return any(_link(*node[1][i:i + 2], *br[i:i + 2]) in ("×", "·") for i in range(len(br) - 1))
+    return _low(node) or _mid(node) or _is(node, "int", "sum", "prod") or node[0] == "/" and slashed or node[0] == "unit" and not _array(node)
+
+
+def _unit_brackets(value) -> bool:
+    return value[0] in ("sum", "prod", "/", "neg", "pm", "unit") or _mid(value)
+
+
 def _starts_bracket(node) -> bool:
+    if _is(node, "inv", "transpose"):
+        return not _atom(node[2][0])
     return node[0] == "^" and not _atom(node[1]) and not _func_power(node) or node[0] == "unit" and node[1][0] in ("sum", "prod")
 
 
@@ -173,13 +235,17 @@ def _starts_digit(node) -> bool:
 def _link(a, b, a_br: bool, b_br: bool) -> str:
     """What stands between two factors: "×", "·", " " or nothing. Numbers must not run into each other or into a unit."""
     b_br = b_br or _starts_bracket(b)
+    if _array(b):                                                           # 3 kg [1 2 3]: a dot or a cross would mean something else
+        return " "
     if _numeric(a) and _numeric(b):
         if b_br and (a_br or a[0] in ("num", "/", "sym")):
             return ""
         return " " if a[0] != "unit" and not b_br and not _starts_digit(b) else "×"
     if a[0] == "unit" and not a_br or not b_br and _starts_digit(b):
         return "·"
-    single = all(n[0] == "num" or n[0] == "sym" and len(_split(n[1])[0]) == 1 or n[0] == "^" and _atom(n[1]) and n[1][0] != "call" for n in (a, b))
+    a, b = (n[2][0] if _is(n, "inv", "transpose") else n for n in (a, b))
+    single = all(n[0] == "num" or (x := _letter(n)) and len(_split(x[0])[0]) == 1
+                 or n[0] == "^" and _atom(n[1]) and (n[1][0] != "call" or _letter(n[1])) for n in (a, b))
     return "" if single or b_br or a_br else " "
 
 
@@ -279,7 +345,7 @@ def _runs(s: str, style: str):
     """Pieces of the text that one font can draw."""
     out: list[list] = []
     for ch in s:
-        face = out[-1][1] if ch in " \u0301" and out else _pick(style, ch)
+        face = out[-1][1] if ch in " \u0301\u0302" and out else _pick(style, ch)
         if out and out[-1][1] == face:
             out[-1][0] += ch
         else:
@@ -291,11 +357,12 @@ def _runs(s: str, style: str):
 
 class Box:
     """w wide, h above the line, d below it. ops: ("t", x, y, text, font), ("p", points); y grows downwards, 0 is the line.
-    lean: how far a slanted letter sticks out at the top right, so that a power doesn't touch it."""
-    __slots__ = ("w", "h", "d", "ops", "lean")
+    lean: how far a slanted letter sticks out at the top right, so that a power doesn't touch it. over: how high an arrow or
+    a hat over a letter reaches, if there is one: brackets need not grow for it."""
+    __slots__ = ("w", "h", "d", "ops", "lean", "over")
 
     def __init__(self, w=0.0, h=0.0, d=0.0, ops=(), lean=0.0):
-        self.w, self.h, self.d, self.ops, self.lean = w, h, d, list(ops), lean
+        self.w, self.h, self.d, self.ops, self.lean, self.over = w, h, d, list(ops), lean, 0.0
 
     def moved(self, dx, dy):
         for o in self.ops:
@@ -305,6 +372,7 @@ class Box:
         self.ops.extend(other.moved(x, y))
         self.h, self.d = max(self.h, other.h - y), max(self.d, other.d + y)
         self.w = max(self.w, x + other.w)
+        self.over = max(self.over, other.over - y if other.over else 0.0)
         return self
 
 
@@ -353,7 +421,11 @@ def _wrap_in(box: Box, em: float, left="(", right=")") -> Box:
     """Brackets as tall as what they hold."""
     ax = _axis(em)
     half = max(box.h - ax, box.d + ax)
-    if left == "(" and half <= 0.70 * em:
+    accent = box.over >= box.h - 0.01 * em and box.h <= 1.2 * em and box.d <= 0.32 * em      # only an arrow makes it tall
+    if left == "|" and accent:                                              # |a| |b| with arrows: bars of one height, not far below the line
+        bar = Box(0.17 * em, 1.02 * em, 0.24 * em, [_rule(0.06 * em, -1.02 * em, 0.115 * em, 0.24 * em)])
+        return _row([bar, 0.03 * em, box, 0.02 * em + box.lean * 0.6, bar])
+    if left == "(" and (half <= 0.70 * em or accent):
         return _row([_text("(", em), 0.02 * em, box, box.lean * 0.7, _text(")", em)])
     half = max(half, 0.5 * em) + (0.05 if left == "(" else 0.09) * em
     top, bottom = -ax - half, -ax + half
@@ -452,11 +524,39 @@ class _Style:
         return _Style(self.em if not self.deep else max(0.80 * self.em, 0.55 * self.full), self.full, self.small, self.deep + 1)
 
 
-def _sym(name: str, s: _Style, sup: Box | None = None) -> Box:
+def _over(ch: str, em: float, style: str, over: str) -> Box:
+    """A letter with an arrow or a hat over it, drawn as shapes."""
+    if ch in "ij" and _pick("it", dotless := "ıȷ"["ij".index(ch)]) == _pick("it", ch):
+        ch = dotless
+    box = _text(ch, em, style)
+    f = box.ops[0][4]
+    x0, _y0, x1, _y1 = f.getbbox(ch, anchor="ls")
+    mid = (x0 + x1) / 2 + (0.07 * em if style == "it" else 0)               # the top of a slanted letter is further right
+    if over == "arrow":
+        half, y = max(0.21 * em, 0.42 * (x1 - x0)), -box.h - 0.15 * em
+        t, a, b = 0.024 * em, mid - half, mid + half
+        pts = [(a, y - t), (b - 0.09 * em, y - t), (b - 0.17 * em, y - 0.095 * em), (b - 0.13 * em, y - 0.115 * em), (b, y),
+               (b - 0.13 * em, y + 0.115 * em), (b - 0.17 * em, y + 0.095 * em), (b - 0.09 * em, y + t), (a, y + t)]
+    else:
+        half, y = 0.17 * em, -box.h - 0.08 * em
+        a, b = mid - half, mid + half
+        pts = [(a, y - 0.02 * em), (mid - 0.03 * em, y - 0.17 * em), (mid + 0.03 * em, y - 0.17 * em), (b, y - 0.02 * em), (b - 0.035 * em, y + 0.01 * em),
+               (mid, y - 0.12 * em), (a + 0.035 * em, y + 0.01 * em)]
+    left = max(0.0, 0.03 * em - a)                                                   # wider than a thin letter: keep clear of the neighbours
+    out = Box(left).put(box, left)
+    out.ops.append(("p", [(x + left, v) for x, v in pts]))
+    out.h, out.lean = -min(v for _x, v in pts), max(box.lean, b - box.w + 0.04 * em)
+    out.over = out.h
+    return out
+
+
+def _sym(name: str, s: _Style, sup: Box | None = None, over: str = "") -> Box:
     head, sub, primes = _split(name)
     upright = head in "∞ħ" and head != "ħ" or head[0] in "ΓΔΘΛΞΠΣΦΨΩ"
     if len(head) > 1 and upright:
-        base = _row([_text(head[0], s.em), _text(head[1:], s.em, "it")])
+        base = _row([_text(head[0], s.em), _over(head[1:], s.em, "it", over) if over else _text(head[1:], s.em, "it")])
+    elif over:
+        base = _over(head, s.em, "rm" if upright else "it", over)
     else:
         base = _text(head, s.em, "rm" if upright else "it")
     if primes:
@@ -506,6 +606,57 @@ def _terms(node, s: _Style) -> list[Box]:
     return out
 
 
+def _commas(args, s: _Style) -> Box:
+    """(a, b, c); a very long one on several lines."""
+    lines: list[Box] = [Box()]
+    for i, a in enumerate(args):
+        b = _box(a, s)
+        if lines[-1].w and lines[-1].w + b.w > 22 * s.em:
+            lines.append(Box())
+        lines[-1] = _row([lines[-1], 0.2 * s.em if lines[-1].w else 0, b, _text(",", s.em) if i < len(args) - 1 else 0])
+    return _wrap_in(lines[0] if len(lines) == 1 else _grid([[b] for b in lines], s.em, "l"), s.em)
+
+
+def _grid(cells: list[list[Box]], em: float, align: str) -> Box:
+    """Rows and columns, centred on the axis; every row is as far from the next as the tallest pair needs. align: l, c or r for each column."""
+    if not cells or not cells[0]:
+        return Box(0.3 * em, 0.6 * em)
+    hs, ds = [max(0.66 * em, *(b.h for b in r)) for r in cells], [max(0.02 * em, *(b.d for b in r)) for r in cells]
+    step = max((d + h for d, h in zip(ds, hs[1:])), default=0) + 0.42 * em
+    step = max(step, 1.16 * em)
+    y = -_axis(em) + (hs[0] - ds[-1] - step * (len(cells) - 1)) / 2
+    out, x = Box(), 0.0
+    for j, how in enumerate(align):
+        wide = max(r[j].w + r[j].lean for r in cells)
+        for i, r in enumerate(cells):
+            room = wide - r[j].w - (r[j].lean if how != "l" else 0)
+            out.put(r[j], x + room * {"l": 0, "c": 0.5, "r": 1}[how], y + i * step)
+        x += wide + 0.62 * em
+    out.w = x - 0.62 * em
+    return out
+
+
+def _array_box(name: str, args, s: _Style, left="[", right="]") -> Box:
+    """A column vector (as a row where there is no room for one) or a matrix."""
+    em = s.em
+    if name == "row" or name == "vec" and (s.small or s.deep or len(args) > 6):
+        return _commas(args, s)
+    cell = _Style(em, s.full, s.small, max(1, s.deep))                      # fractions inside are set a little smaller
+    rows = _rows(args)
+    boxes = [[_box(n, cell) if n else Box() for n in r] for r in rows]
+
+    def figures(n) -> int:
+        n = n[1] if n and n[0] == "neg" else n
+        return len(n[1].partition(".")[2]) if n and n[0] == "num" and not _is_sci(n) else -1
+    # numbers with equally many decimals stand under each other digit by digit
+    align = ["r" if len(d := {figures(n) for n in c}) == 1 and -1 not in d else "c" for c in zip(*rows)]
+    grid = _grid(boxes, em, "".join(align))
+    pad = 0.12 * em
+    out = Box(grid.w + 2 * pad).put(grid, pad)
+    out.h, out.d = out.h + 0.05 * em, out.d + 0.05 * em
+    return _wrap_in(out, em, left, right)
+
+
 def _product(node, s: _Style) -> Box:
     f, parts = node[1], []
     br = [_factor_brackets(f, i, s.small) for i in range(len(f))]
@@ -516,7 +667,7 @@ def _product(node, s: _Style) -> Box:
                 gap = (0.09 if s.small else 0.19) * s.em
                 parts += [gap, _text(link, s.em), gap]
             else:
-                parts.append((0.17 if link else 0.055) * s.em + (parts[-1].lean * 0.6 if isinstance(parts[-1], Box) else 0))
+                parts.append((0.17 if link else 0.055) * s.em + (parts[-1].lean * (1 if parts[-1].over else 0.6) if isinstance(parts[-1], Box) else 0))
         closed = i < len(f) - 1 and not _open(f[i + 1])                     # sin(x) y, but sin x cos x
         parts.append(_wrap_in(_box(n, s), s.em) if br[i] else _box(n, s, closed))
     return _row(parts)
@@ -537,16 +688,12 @@ def _func(name: str, arg, s: _Style, closed: bool, sup: Box | None = None) -> Bo
             arg = arg[0]
     head = _scripts(base, s.em, sup, sub) if sup or sub else base
     if isinstance(arg[0], tuple):
-        inner: list = []
-        for a in arg:
-            inner += [_text(",", s.em), 0.2 * s.em] if inner else []
-            inner.append(_box(a, s))
-        return _row([head, 0.02 * s.em, _wrap_in(_row(inner), s.em)])
+        return _row([head, 0.02 * s.em, _commas(arg, s)])
     if name in OPEN and _bare(arg) and not closed:
         return _row([head, 0.17 * s.em, _box(arg, s)])
     if name in OPEN and arg[0] == "call" and arg[1] == "abs" and not closed:
         return _row([head, 0.10 * s.em, _box(arg, s)])
-    return _row([head, 0.03 * s.em, _brackets(arg, s)])
+    return _row([head, (0.12 if _array(arg) else 0.03) * s.em, _brackets(arg, s, not _is(arg, "vec", "mat"))])
 
 
 def _big_sign(ch: str, height: float, em: float) -> Box:
@@ -566,11 +713,11 @@ def _calculus(name: str, args, s: _Style) -> Box:
         order = args[2] if len(args) == 3 else None
         n = None if order in (None, ("num", "1")) else _box(order, small)
         f = s.inside_fraction()
-        whole = args[0][0] == "sym"                                         # dy/dx, else d/dx in front
+        whole = _letter(args[0])                                            # dy/dx, else d/dx in front
         n_f = _box(order, f.script()) if n else None
         top = _scripts(_text("d", f.em), f.em, n_f) if n else _text("d", f.em)
         if whole:
-            top = _row([top, 0.03 * em, _sym(args[0][1], f)])
+            top = _row([top, 0.03 * em, _box(args[0], f)])
         bottom = _row([_text("d", f.em), 0.03 * em, _sym(args[1][1], f, n_f)])
         frac = _fraction(top, bottom, em)
         return frac if whole else _row([frac, 0.05 * em, _brackets(args[0], s)])
@@ -601,7 +748,7 @@ def _box(node, s: _Style, closed: bool = False) -> Box:
     if kind == "sym":
         return _sym(node[1], s)
     if kind == "unit":
-        inner = _brackets(node[1], s, node[1][0] in ("sum", "prod", "/", "neg", "pm", "unit"))
+        inner = _brackets(node[1], s, _unit_brackets(node[1]))
         tight = _unit_parts(node[2])[:1] in ([("°", "")], [("%", "")])
         return _row([inner, 0 if tight else 0.20 * em + inner.lean, _unit_box(node[2], em)])
     if kind == "sum":
@@ -613,24 +760,68 @@ def _box(node, s: _Style, closed: bool = False) -> Box:
     if kind == "/":
         if s.small:
             a, b = node[1], node[2]
-            return _row([_brackets(a, s, _low(a) or a[0] == "/"), 0.04 * em, _text("/", em), 0.04 * em,
-                         _brackets(b, s, _low(b) or b[0] in ("prod", "/", "unit") or _is_sci(b))])
+            return _row([_brackets(a, s, _low(a) or _mid(a) or a[0] == "/"), 0.04 * em, _text("/", em), 0.04 * em,
+                         _brackets(b, s, _low(b) or _mid(b) or b[0] in ("prod", "/", "unit") or _is_sci(b))])
         f = s.inside_fraction()
         return _fraction(_box(node[1], f), _box(node[2], f), em)
     if kind == "^":
         if _func_power(node):
             return _func(node[1][1], node[1][2], s, closed, _box(node[2], s.script()))
         sup = _box(node[2], s.script())
-        if node[1][0] == "sym":
-            return _sym(node[1][1], s, sup)
-        base = _brackets(node[1], s, not _atom(node[1]))
-        return _scripts(base, em, sup, tall=True)
+        return _power(node[1], sup, s)
     if kind == "fact":
         return _row([_brackets(node[1], s, node[1][0] not in ("num", "sym") or _is_sci(node[1])), 0.02 * em, _text("!", em)])
     return _call(node[1], node[2], s, closed)
 
 
+def _power(base, sup: Box, s: _Style) -> Box:
+    if x := _letter(base):
+        return _sym(x[0], s, sup, x[1])
+    if _is(base, "eye"):
+        return _eye(base[2], s, sup)
+    return _scripts(_brackets(base, s, not _atom(base)), s.em, sup, tall=True)
+
+
+def _eye(args, s: _Style, sup: Box | None = None) -> Box:
+    """The identity matrix: a heavy upright I, printed twice with a small shift so that it needs no bold font."""
+    i = _text("I", s.em)
+    heavy = Box().put(i, 0).put(i, 0.022 * s.em).put(i, 0.044 * s.em)
+    n = _box(args[0], s.script()) if args and args[0][0] in ("num", "sym") else None
+    return _scripts(heavy, s.em, sup, n) if n or sup else heavy
+
+
+def _vectors(name: str, args, s: _Style) -> Box | None:
+    em = s.em
+    if name in ("vec", "mat", "row"):
+        return _array_box(name, args, s)
+    if name == "eye":
+        return _eye(args, s)
+    if name in ("arrow", "hat") and args[0][0] == "sym":
+        return _sym(args[0][1], s, None, name)
+    if name in ("dot", "cross"):
+        parts: list = []
+        for i, x in enumerate(args):
+            br = _side_brackets(x, s.small)
+            parts += [parts[-1].lean * 0.6 + (gap := (0.10 if s.small else 0.21) * em), _text("·" if name == "dot" else "×", em), gap] if i else []
+            parts.append(_wrap_in(_box(x, s), em) if br else _box(x, s, True))
+        return _row(parts)
+    if name == "norm":
+        inner = _box(args[0], s)
+        return _wrap_in(_row([0.02 * em, inner, 0.02 * em + inner.lean * 0.5]), em, "|", "|")
+    if name == "det" and _is(args[0], "mat"):
+        return _array_box("mat", args[0][2], s, "|", "|")
+    if name in ("inv", "transpose"):
+        return _power(args[0], _text("−1" if name == "inv" else "T", s.script().em), s)
+    if name == "angle":                                                     # the sign is drawn: few fonts have it
+        t, w, h = 0.055 * em, 0.60 * em, 0.60 * em
+        sign = Box(w, h, 0, [("p", [(0, 0), (w * 0.72, -h), (w * 0.72 + t, -h + t * 0.6), (t * 2, -t), (w, -t), (w, 0)])])
+        return _row([sign, 0.06 * em, _commas(args, s)])
+    return None
+
+
 def _call(name: str, args, s: _Style, closed: bool) -> Box:
+    if (b := _vectors(name, args, s)) is not None:
+        return b
     em, a = s.em, args[0]
     if name == "sqrt":
         return _root(_box(a, s), em)
@@ -652,11 +843,7 @@ def _call(name: str, args, s: _Style, closed: bool) -> Box:
         return _wrap_in(pair, em)
     if name in ("bs_call", "bs_put"):
         head = _scripts(_text("C" if name == "bs_call" else "P", em, "it"), em, None, _text("BS", s.script().em))
-        inner: list = []
-        for x in args:
-            inner += [_text(",", em), 0.2 * em] if inner else []
-            inner.append(_box(x, s))
-        return _row([head, 0.02 * em, _wrap_in(_row(inner), em)])
+        return _row([head, 0.02 * em, _commas(args, s)])
     return _func(name, args if len(args) > 1 else a, s, closed)
 
 
@@ -724,9 +911,10 @@ def _fit(tree, column: float, width: float, em: float) -> tuple[list[Box], float
     """A little smaller before it is broken, broken before it gets small."""
     for scale, wrap in ((1, False), (0.9, False), (1, True), (0.88, True), (0.75, True), (0.62, True), (0.5, True)):
         got = _Formula(tree, em * scale).lines(min(column, width * 0.4), width, wrap)
-        if got[1] <= width:
+        tall = max(b.h + b.d for b in got[0])
+        if got[1] <= width and tall <= TALL * K:
             return got
-    small = max(0.12, 0.5 * width / got[1])                                 # one enormous fraction
+    small = max(0.12, 0.5 * min(1, width / got[1], TALL * K / tall))        # one enormous fraction or matrix
     return _Formula(tree, em * small).lines(0.0, width, True)
 
 
@@ -843,7 +1031,7 @@ class _Item:
             for b in _paragraph(words, 14.5 * k, width, 2) if words else []:
                 add(b, 0, 4 * k, DIM, 11 * k, 3 * k)
             for i, b in enumerate(_fit(tree, column, width, EM * k)[0]):
-                line = add(b, 0, 9 * k, INK, 0.72 * EM * k, 0.24 * EM * k)
+                line = add(b, 0, (9 if b.h < 1.6 * EM * k else 16) * k, INK, 0.72 * EM * k, 0.24 * EM * k)
                 if not i:
                     first = line - _axis(EM * k)
         else:
@@ -1016,8 +1204,10 @@ def _raised(s: str) -> str:
     return "".join(_SUP[c] for c in s) if s and all(c in _SUP for c in s) else "^" + (s if len(s) == 1 else f"({s})")
 
 
-def _name(name: str) -> str:
+def _name(name: str, hat: bool = False) -> str:
     head, sub, primes = _split(name)
+    if hat:
+        head = unicodedata.normalize("NFC", head + "\u0302")                # î is one letter, k̂ is two
     low = "" if not sub else "".join(_SUB[c] for c in sub) if all(c in _SUB for c in sub) else "_" + sub
     return head + low + primes
 
@@ -1034,7 +1224,7 @@ def _p(node, closed: bool = False) -> str:
         return _name(node[1])
     if kind == "unit":
         unit = "".join(n + (_raised(p) if p else "") for n, p in _unit_parts(node[2]))
-        return br(node[1], node[1][0] in ("sum", "prod", "/", "neg", "pm", "unit")) + ("" if unit in ("°", "%") else " ") + unit
+        return br(node[1], _unit_brackets(node[1])) + ("" if unit in ("°", "%") else " ") + unit
     if kind == "sum":
         return "".join((f" {s.replace('-', '−')} " if s else "") + br(t, bool(s) and _low(t)) for s, t in node[1])
     if kind in ("neg", "pm"):
@@ -1055,12 +1245,12 @@ def _p(node, closed: bool = False) -> str:
     if kind == "/":
         a, b = node[1], node[2]
         lone = a[0] == "sym" or a[0] == "num"
-        return (br(a, _low(a) or a[0] == "/") + "/" + br(b, _low(b) or b[0] in ("prod", "/") or _is_sci(b)
+        return (br(a, _low(a) or _mid(a) or a[0] == "/") + "/" + br(b, _low(b) or _mid(b) or b[0] in ("prod", "/") or _is_sci(b)
                 or b[0] == "unit" and not lone or b[0] == "unit" and "/" in b[2]))
     if kind == "^":
         if _func_power(node):
             return _pf(node[1][1], node[1][2][0], closed, _raised(node[2][1]))
-        return br(node[1], not _atom(node[1])) + _raised(_p(node[2]))
+        return br(node[1], not _atom(node[1]) or _is(node[1], "det")) + _raised(_p(node[2]))
     if kind == "fact":
         return br(node[1], node[1][0] not in ("num", "sym") or _is_sci(node[1])) + "!"
     if kind in ("or", "and"):
@@ -1068,7 +1258,23 @@ def _p(node, closed: bool = False) -> str:
     if kind == "rel":
         return _p(node[1][0]) + "".join(f" {RELS[r]} {_p(e)}" for r, e in zip(node[2], node[1][1:]))
     name, args = node[1], node[2]
+    if name in ("vec", "row"):
+        return f"({', '.join(_p(x) for x in args)})"
+    if name == "mat":
+        return f"[{'; '.join(', '.join(_p(x) for x in r if x) for r in _rows(args))}]"
+    if name == "eye":
+        return _name("I_" + args[0][1]) if args and args[0][0] in ("num", "sym") else "I"
+    if name in ("dot", "cross"):
+        return (" · " if name == "dot" else " × ").join(br(x) if _side_brackets(x, True) else _p(x, not i) for i, x in enumerate(args))
     a = args[0]
+    if x := _letter(node):
+        return _name(x[0], x[1] == "hat")
+    if name in ("inv", "transpose"):
+        return br(a, not _atom(a) or _is(a, "det")) + ("⁻¹" if name == "inv" else "ᵀ")
+    if name == "norm":
+        return f"|{_p(a)}|"
+    if name == "angle":
+        return f"∠({', '.join(_p(x) for x in args)})"
     if name in ("sqrt", "cbrt"):
         return ("√" if name == "sqrt" else "∛") + br(a, not (a[0] == "sym" or a[0] == "num" and not _is_sci(a)))
     if name == "exp":
@@ -1078,7 +1284,7 @@ def _p(node, closed: bool = False) -> str:
         return l + _p(a) + r
     if name == "diff":
         n = "" if len(args) < 3 or args[2] == ("num", "1") else _raised(_p(args[2]))
-        if a[0] == "sym":
+        if _letter(a):
             return f"d{n}{_p(a)}/d{_p(args[1])}{n}"
         return f"d{n}/d{_p(args[1])}{n} ({_p(a)})"
     if name in ("int", "sum", "prod"):
@@ -1103,7 +1309,7 @@ def _p(node, closed: bool = False) -> str:
 
 def _pf(name: str, arg, closed: bool, sup: str = "") -> str:
     head = ("log₂" if name == "log2" else SHOWN.get(name, name)) + sup
-    return f"{head} {_p(arg)}" if name in OPEN and _bare(arg) and not closed else f"{head}({_p(arg)})"
+    return f"{head} {_p(arg)}" if name in OPEN and _bare(arg) and not closed else head + (_p(arg) if _is(arg, "vec", "mat") else f"({_p(arg)})")
 
 
 def plain(tree) -> str:
@@ -1207,6 +1413,14 @@ class _Voice:
     def held(self, n, yes: bool = True) -> str:
         return f"open bracket {self.say(n)} close bracket" if yes else self.say(n)
 
+    def join(self, parts) -> str:
+        """(word before it, node, in brackets?): after the last entry of a vector comes a pause."""
+        out, pause = "", ""
+        for word, n, br in parts:
+            out += pause * bool(out) + word + self.held(n, br)
+            pause = "," if not br and _ends_array(n) else ""
+        return out
+
     def of(self, words: str, n) -> str:
         """"the square root of x plus one" says nothing about where the root ends, so a longer one gets its end said."""
         return f"{words} of {self.held(n, n[0] in ('sum', 'pm'))}"
@@ -1219,26 +1433,27 @@ class _Voice:
             return self.name(node[1])
         if kind == "unit":
             v = node[1]
-            return self.held(v, v[0] in ("sum", "prod", "/", "neg", "pm")) + " " + _say_unit(node[2], v == ("num", "1"))
+            return self.held(v, _unit_brackets(v)) + " " + _say_unit(node[2], v == ("num", "1"))
         if kind == "sum":
             words = {"": "", "+": " plus ", "-": " minus ", "±": " plus or minus "}
-            return "".join(words[s] + self.held(t, bool(s) and _low(t)) for s, t in node[1])
+            return self.join((words[s], t, bool(s) and _low(t)) for s, t in node[1])
         if kind in ("neg", "pm"):
             return ("minus " if kind == "neg" else "plus or minus ") + self.held(node[1], _low(node[1]))
         if kind == "prod":
-            f, out = node[1], ""
+            f, parts = node[1], []
             for i, n in enumerate(f):
-                b = _low(n)
+                b, was, word = _low(n) or _mid(n), i and (_low(f[i - 1]) or _mid(f[i - 1])), ""
                 if i:
-                    link = _link(f[i - 1], n, _low(f[i - 1]), b)
-                    out += " times " if link in ("×", "·") or b or _low(f[i - 1]) or _open(n) and _numeric(n) or _starts_bracket(n) else " "
-                out += self.held(n, b)
-            return out
+                    times = (_link(f[i - 1], n, was, b) in ("×", "·") or b or was or _open(n) and _numeric(n) or _starts_bracket(n)
+                             or _array(n) or _ends_array(f[i - 1]) or _is(n, "det", "tr", "norm", "eye", "angle", "inv", "transpose"))
+                    word = " times " if times else " "
+                parts.append((word, n, b))
+            return self.join(parts)
         if kind == "/":
             a, b = node[1], node[2]
             if a[0] == b[0] == "num" and b[1] in _PARTS and a[1].isdigit() and 0 < int(a[1]) < int(b[1]):
                 return f"{self.number(a[1])} {_PARTS[b[1]][a[1] != '1']}"
-            if a[0] == "sum" or a[0] == "/":                                # a plus b, all over c
+            if a[0] in ("sum", "/") or _mid(a):                              # a plus b, all over c
                 return f"{self.say(a)}, all over {self.held(b, b[0] in ('sum', '/', 'neg'))}"
             return f"{self.say(a)} over {self.held(b, b[0] in ('sum', '/', 'neg'))}"
         if kind == "^":
@@ -1254,10 +1469,35 @@ class _Voice:
         if kind in ("or", "and"):
             return f" {kind} ".join(self.say(n) for n in node[1])
         if kind == "rel":
-            return self.say(node[1][0]) + "".join(f" {_REL_SAID[r]} {self.say(e)}" for r, e in zip(node[2], node[1][1:]))
+            return self.join((f" {_REL_SAID[r]} " if r else "", e, False) for r, e in zip(("", *node[2]), node[1]))
         return self.call(node[1], node[2])
 
+    def vectors(self, name: str, args) -> str | None:
+        if name in ("vec", "row"):
+            return "the vector " + ", ".join(self.say(x) for x in args) if args else "the empty vector"
+        if name == "mat":
+            rows = [", ".join(self.say(x) for x in r if x) for r in _rows(args)]
+            return f"the matrix with row{'s' * (len(rows) > 1)} {', and '.join(rows)}" if any(rows) else "the empty matrix"
+        if name == "eye":
+            return "the identity matrix"
+        if name in ("dot", "cross"):
+            return self.join((f" {name} " if i else "", x, _side_brackets(x, False)) for i, x in enumerate(args))
+        if name == "arrow":
+            return self.say(args[0])
+        if name == "hat":
+            return self.say(args[0]) + " hat" if args[0][0] == "sym" else self.of("the unit vector", args[0]).replace(" of ", " along ", 1)
+        if name in ("inv", "transpose"):
+            a = args[0]
+            return self.held(a, not (_atom(a) or _is(a, "inv", "transpose"))) + "," * (_atom(a) and _ends_array(a)) + (" inverse" if name == "inv" else " transposed")
+        if name in ("norm", "det", "tr"):
+            return self.of({"norm": "the length", "det": "the determinant", "tr": "the trace"}[name], args[0])
+        if name == "angle":
+            return "the angle between " + " and ".join(self.say(x) for x in args)
+        return None
+
     def call(self, name: str, args) -> str:
+        if (said := self.vectors(name, args)) is not None:
+            return said
         a = args[0]
         if name in ("sqrt", "cbrt"):
             return self.of("the square root" if name == "sqrt" else "the cube root", a)
