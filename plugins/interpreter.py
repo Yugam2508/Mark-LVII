@@ -1,36 +1,32 @@
 """
-plugins/interpreter.py — "Jarvis, interpret between English and Spanish."
+plugins/interpreter.py — "Jarvis, interpret between me and her in Mandarin."
 
-Jarvis becomes a live interpreter: whatever is said in one language it says in the other, straight away,
-nothing added, for everyone in the room (not only the user) — until "stop interpreting". The state shows on
-screen. Works on the phone too, which is the point when you're abroad.
+Everything said in one language is said in the other, out loud and on screen, both ways, until "stop". This only
+switches it on and off. While it is on the conversation runs in a session of its own, without tools, memory or
+anything about the user (core/interpreting.py, main.py), so the other person's words can only be translated.
 """
 from __future__ import annotations
 
-from core import outcome
-
-_state = {"on": False, "a": "", "b": ""}
+from core import interpreting, outcome
 
 
 def active() -> bool:
-    return bool(_state["on"])
+    return interpreting.active()
 
 
 PLUGIN = {
     "name": "interpreter",
     "description": (
-        "Live interpreter mode between two languages (start with language_a and language_b; stop). While on, "
-        "translate EVERYTHING you hear — from anyone in the room, not only the user — into the other language, "
-        "immediately, nothing added, no commentary, in a natural voice; ignore the usual rule about staying quiet "
-        "when the user talks to someone else. Use for 'interpret for me', 'translate between English and Hindi', "
-        "'be my translator'; stop for 'stop interpreting' / 'that's enough translating'."
+        "Live interpreter between the user and somebody who speaks another language: both ways, out loud, until the "
+        "user says stop. Use for 'interpret for me', 'interpret between me and her in Mandarin', 'be my translator'. "
+        "Not for translating one sentence or a text: do that yourself. If you don't know the other person's language, ask."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING", "enum": ["start", "stop", "status"]},
-            "language_a": {"type": "STRING", "description": "Usually the user's language, e.g. English"},
-            "language_b": {"type": "STRING", "description": "The other person's language, e.g. Spanish"},
+            "language_a": {"type": "STRING", "description": "The user's own language; English if not said"},
+            "language_b": {"type": "STRING", "description": "The other person's language, e.g. Mandarin"},
         },
         "required": ["action"],
     },
@@ -39,26 +35,24 @@ PLUGIN = {
 }
 
 
+def _offline() -> bool:
+    from core import addons
+    return getattr(addons.assistant(), "_offline_plan", None) is not None
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(parameters.get("action") or "status")
     if action == "start":
-        a = str(parameters.get("language_a") or "English").strip()
-        b = str(parameters.get("language_b") or "").strip()
-        if not b:
-            return outcome.ask("interpreter", "Which language should I interpret to and from?")
-        _state.update(on=True, a=a, b=b)
-        try:
-            if player:
-                player.show_content("INTERPRETER", f"{a.upper()}  ⇄  {b.upper()}\nSay \"stop interpreting\" to end.")
-        except Exception:
-            pass
+        a = interpreting.language(parameters.get("language_a") or "English")
+        b = interpreting.language(parameters.get("language_b") or "")
+        if not b or a == b:
+            return outcome.ask("interpreter", "Which language does the other person speak?")
+        if _offline():
+            return outcome.failed("interpreter_start", "interpreting needs the internet and Gemini, and neither answers right now")
+        interpreting.start(a, b)
         return outcome.done("interpreter_start", between=f"{a} and {b}",
-                            note=f"from now on: everything you hear in {a}, say in {b}; everything in {b}, say in "
-                                 f"{a}; only the translation, immediately, from anyone speaking; first say in both "
-                                 "languages, in a few words, that you're ready to interpret")
+                            note="say nothing now: the interpreter introduces itself to both people in a moment")
     if action == "stop":
-        was = f"{_state['a']} and {_state['b']}" if _state["on"] else ""
-        _state.update(on=False)
-        return outcome.done("interpreter_stop", was=was or None,
-                            note="interpreting is over: answer normally again, in the user's language")
-    return outcome.done("interpreter_status", on=_state["on"], between=f"{_state['a']} and {_state['b']}" if _state["on"] else None)
+        return outcome.done("interpreter_stop", was_on=interpreting.stop(), note="answer normally again")
+    on = interpreting.active()
+    return outcome.done("interpreter_status", on=on, between=" and ".join(interpreting.pair()) if on else None)

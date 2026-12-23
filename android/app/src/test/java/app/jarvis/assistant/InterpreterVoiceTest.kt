@@ -184,6 +184,13 @@ class InterpreterVoiceTest {
         assertTrue("H7" in setups()[2].toString()); assertFalse("H7" in setups()[1].toString()); assertTrue(setups()[2].has("tools"))
     }
 
+    @Test fun stopSaidOverATranslationEndsIt() {
+        interpreting()
+        hears("How much is this?"); says("""{"serverContent":{"outputTranscription":{"text":"这个多少钱？"}}}"""); hears(" Stop.")
+        until("may be over") { read<Boolean>(InterpreterVoice, "ending") }
+        idle(1000); until("stopped") { !Interpreter.active }
+    }
+
     @Test fun aSentenceThatOnlyBeginsWithStopIsTranslated() {
         interpreting()
         hears("Stop"); until("stop heard") { read<Boolean>(InterpreterVoice, "ending") }

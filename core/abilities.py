@@ -39,7 +39,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("be briefer", "manners"), ("~call me Yugam", "manners"), ("learn my voice", "voice_profile"),
         ("set up my voice", "voice_setup"), ("how is the wake word doing?", "wake_word_settings"),
         ("I'm on a call", "conversation stay_silent"), ("where were we on my laptop?", "conversation"),
-        ("be more sarcastic", "personality"), ("interpret between English and Hindi", "interpreter"),
+        ("be more sarcastic", "personality"), ("interpret between me and her in Mandarin", "interpreter"),
         ("take dictation", "dictation"),
     ]),
     ("REMEMBER", [

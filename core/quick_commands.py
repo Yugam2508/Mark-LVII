@@ -306,6 +306,11 @@ def match(text: str, now: Optional[dt.datetime] = None, here=None, home=_UNSET) 
     got = _world(t, now, here, home)
     if got:
         return got
+    from core import interpreting
+    pair = interpreting.asks(t)
+    if pair:
+        return Quick("interpreter", {"action": "start", "language_a": pair[0], "language_b": pair[1]},
+                     f"Interpreting between {pair[0]} and {pair[1]}.", True)
     for rx, fn in RULES:
         m = rx.fullmatch(t)
         if m:
@@ -339,12 +344,8 @@ def allowed() -> bool:
             return False
     except Exception:
         return False
-    import sys
-    interpreter = sys.modules.get("plugins.interpreter")
-    try:
-        return not (interpreter is not None and interpreter.active())
-    except Exception:
-        return False
+    from core import interpreting
+    return not interpreting.active()
 
 
 def answer(q: Quick, result: str) -> Optional[str]:

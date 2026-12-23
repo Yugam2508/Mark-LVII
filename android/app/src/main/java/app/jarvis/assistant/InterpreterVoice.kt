@@ -31,6 +31,7 @@ object InterpreterVoice : LiveTalk.Events {
     private val kept = ArrayDeque<ByteArray>()
     private var tail = 0
     private val said = StringBuilder(); private val spoke = StringBuilder()
+    private var over = ""                       // said since the translation began: may be "stop" on its own
     private val late = ArrayList<ByteArray>()   // spoken after what may have been "stop"
     @Volatile private var ending = false
     @Volatile private var dropAudio = false
@@ -43,7 +44,7 @@ object InterpreterVoice : LiveTalk.Events {
         if (talk != null) return                                    // the microphone was only away for a moment
         ctx = c; heardAt = System.currentTimeMillis()
         turns = TurnTaking(always = !Prefs(c).saveData)
-        kept.clear(); tail = 0; said.clear(); spoke.clear(); late.clear(); ending = false; dropAudio = false; answering = false
+        kept.clear(); tail = 0; said.clear(); spoke.clear(); over = ""; late.clear(); ending = false; dropAudio = false; answering = false
         val a = Interpreter.a; val b = Interpreter.b
         talk = LiveTalk(Hub.client, SecretStore(c).get(SecretStore.GEMINI), Prefs(c).voice, JSONArray(), { InterpreterRules.instructions(a, b) }, null, this, SoloVoice.liveUrl,
             wait = { ms, go -> main.postDelayed({ Solo.background(go) }, ms) }, resting = resting).also { it.open(); it.text(InterpreterRules.opening(a, b)) }
@@ -104,8 +105,12 @@ object InterpreterVoice : LiveTalk.Events {
 
     private fun show() { val (s, t) = synchronized(this) { said.toString() to spoke.toString() }; Interpreter.saying(s, t) }
 
-    private fun lineDone() {
-        val (s, t) = synchronized(this) { (said.toString() to spoke.toString()).also { said.clear(); spoke.clear() } }
+    /** [cut]: spoken over, so the words that did it begin the next line. */
+    private fun lineDone(cut: Boolean = false) {
+        val (s, t) = synchronized(this) {
+            val next = if (cut) over else ""
+            (said.toString().removeSuffix(next) to spoke.toString()).also { said.clear(); said.append(next); spoke.clear(); over = "" }
+        }
         Interpreter.add(s, t)
     }
 
@@ -118,13 +123,13 @@ object InterpreterVoice : LiveTalk.Events {
             }
             is Gemini.Live.Heard -> {
                 heardAt = System.currentTimeMillis()
-                val all = synchronized(this) { said.append(e.text).toString() }
+                val all = synchronized(this) { over = if (spoke.isEmpty()) "" else over + e.text; said.append(e.text).toString() }
                 if (synchronized(turns) { turns.heard(e.text).also { if (it) turns.dropped() } }) { LiveAudio.hush(); dropAudio = answering }
                 judge(all)
                 show()
             }
             is Gemini.Live.Spoke -> { synchronized(this) { spoke.append(e.text) }; if (!ending) show() }
-            is Gemini.Live.Interrupted -> { synchronized(turns) { turns.dropped() }; LiveAudio.hush(); synchronized(this) { late.clear() }; dropAudio = false; answering = false; if (!ending) lineDone() }
+            is Gemini.Live.Interrupted -> { synchronized(turns) { turns.dropped() }; LiveAudio.hush(); synchronized(this) { late.clear() }; dropAudio = false; answering = false; if (!ending) lineDone(cut = true) }
             is Gemini.Live.TurnDone -> { synchronized(turns) { turns.answered() }; dropAudio = false; answering = false; if (!ending) lineDone() }
             // There are no tools here. Should a call ever come, nothing hears it.
             else -> Unit
@@ -134,7 +139,7 @@ object InterpreterVoice : LiveTalk.Events {
     /** "Stop" counts once nothing has followed it: until then its translation is kept back, not spoken. */
     private fun judge(all: String) {
         main.removeCallbacksAndMessages(JUDGE)
-        if (InterpreterRules.ends(all)) {
+        if (InterpreterRules.ends(all) || InterpreterRules.ends(over)) {
             ending = true
             main.postAtTime({ if (ending) Interpreter.stop() }, JUDGE, SystemClock.uptimeMillis() + SETTLE_MS)
         } else if (ending) synchronized(this) { ending = false; late.forEach { LiveAudio.play(it) }; late.clear() }
