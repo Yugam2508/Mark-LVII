@@ -474,7 +474,8 @@ def _mirror_to_cloud(message: str, target_dt: datetime) -> str:
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "reminder",
-    "description": "Sets a timed reminder using Task Scheduler.",
+    "description": "Sets a timed reminder using Task Scheduler. For arriving at or leaving a place (\"when I leave work\", "
+                   "\"when I get home\") use phone_control with remind_at_place instead, never both.",
     "parameters": {
         "type": "OBJECT",
         "properties": {

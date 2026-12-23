@@ -142,7 +142,7 @@ object PhoneTools {
             "show_memory" -> of(PhoneActions.showMemory(c, a.optString("search")))
             "forget" -> PhoneMemory.forget(c, a.optString("what")).let { l -> if (l.isEmpty()) failed("Nothing in memory matches that") else done("Forgot: " + l.joinToString(", ")) }
             "remember_place" -> place(c, a.optString("name"))
-            "find_place" -> of(PlaceStore.find(c, a.optString("name"), a.optBoolean("directions")))
+            "find_place" -> offering(c, PlaceStore.find(c, a.optString("name"), a.optBoolean("directions")))
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
             "carry_on_at_pc" -> if (Hub.connected) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
@@ -229,7 +229,7 @@ object PhoneTools {
         val what = a.optString("what").trim().ifEmpty { return failed("Remind them of what?") }
         if (c.getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == false)
             return failed("Reminders are notifications, and those are off for Jarvis. Allow Notifications: app menu, PROTOCOLS.")
-        if (a.optString("place").isNotBlank()) return of(TriggerEngine.remindAt(c, a.optString("place"), what, each = a.optString("repeat").let { it.isNotBlank() && it != "none" }))
+        if (a.optString("place").isNotBlank()) return offering(c, TriggerEngine.remindAt(c, a.optString("place"), what, each = a.optString("repeat").let { it.isNotBlank() && it != "none" }))
         val now = LocalDateTime.now()
         val time = Days.time(a.optString("time")) ?: return failed("What time? Give it as HH:mm")
         val day = Days.parse(a.optString("date"), now.toLocalDate()) ?: return failed("Give the date as yyyy-MM-dd")
@@ -355,7 +355,10 @@ object PhoneTools {
         return done("Saved $button for the $dev")
     }
 
-    private fun place(c: Context, name: String): JSONObject = of(PlaceStore.remember(c, name))
+    private fun place(c: Context, name: String): JSONObject = offering(c, PlaceStore.remember(c, name))
+
+    /** After something about a place was done: offers to take older places out of the synced memory, once. */
+    private fun offering(c: Context, r: PhoneActions.Result): JSONObject = if (r.ok) done(r.text + PlaceActions.offer(c)) else failed(r.text)
 
     /** Those with a time and those at a place, by their words ("the milk one", "the one for work") or a number. */
     private fun removeReminder(c: Context, words: String): JSONObject {
