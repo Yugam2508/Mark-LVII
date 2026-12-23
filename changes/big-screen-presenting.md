@@ -1,5 +1,0 @@
-- "Brief me on the big screen": Jarvis talks you through your day, the research brief, a mission or the situation, with one full-size picture for each part that comes up as he gets to it
-- "Show me ..." puts a map with the route, a chart, a page of a paper or a photo up full size
-- "Stop", "go on", "go back" and "tell me more about that" work at any moment, and so do the arrow keys
-- Names, subjects, message text and amounts of money stay off the big screen unless you ask for them there
-- The words on the big screen now appear as Jarvis says them, not before
