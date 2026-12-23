@@ -1,0 +1,345 @@
+package app.jarvis.assistant
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Bundle
+import android.os.Looper
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okio.ByteString.Companion.encodeUtf8
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowSpeechRecognizer
+import java.time.Duration
+import java.util.concurrent.LinkedBlockingQueue
+
+/**
+ * Whole spoken conversations on the phone alone: the real [SoloVoice], [LiveTalk] and tools, with a pretend Gemini, a
+ * pretend Android recogniser and a pretend phone around them. Time only passes when a test says so ([quiet], [speak]).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], manifest = Config.NONE, instrumentedPackages = ["app.jarvis.assistant"])
+class SoloVoiceTest {
+    private val c: Context get() = RuntimeEnvironment.getApplication()
+    private val server = MockWebServer()
+    private val got = LinkedBlockingQueue<String>()                     // everything Gemini was sent
+    @Volatile private var line: WebSocket? = null
+
+    // ── the pretend phone ────────────────────────────────────────────────────
+
+    private fun field(o: Any, name: String) = o.javaClass.getDeclaredField(name).apply { isAccessible = true }
+    private fun <T> read(o: Any, name: String): T { @Suppress("UNCHECKED_CAST") return field(o, name).get(o) as T }
+
+    @Before fun phone() {
+        idle(1_800_000_000_000L - System.currentTimeMillis())
+        SoloVoice.liveUrl = server.url("/live").toString()
+        c.getSharedPreferences("vault", Context.MODE_PRIVATE).edit().putString(SecretStore.GEMINI, "x").commit()
+        @Suppress("UNCHECKED_CAST") (SecretStore::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(null) as MutableMap<String, String>)[SecretStore.GEMINI] = "k-test"
+        field(WakeFiles, "fetching").set(null, true)                    // no downloads in a test
+        network(true); recogniser(true)
+        assertTrue(Solo.active(c)); assertTrue(Solo.online(c))
+        SoloVoice.begin(c)
+    }
+
+    @After fun tidy() {
+        SoloVoice.sleep(); SoloVoice.end(); Announcer.stop(); LiveAudio.hush()
+        Solo.approvals.take()
+        (QuickEar::class.java.getDeclaredField("broken")).apply { isAccessible = true }.set(null, false)
+        field(SoloVoice, "told").set(null, null); field(SoloVoice, "handle").set(null, null)
+        read<MutableMap<String, Long>>(SoloVoice, "resting").clear()
+        try { server.shutdown() } catch (e: Exception) { }
+    }
+
+    private fun network(up: Boolean) {
+        val cm = c.getSystemService(ConnectivityManager::class.java)
+        shadowOf(cm).setDefaultNetworkActive(up)
+        if (!up) return
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+    }
+
+    private fun recogniser(there: Boolean) = ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(there)
+
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    /** Until [ok], giving the other threads real time but the phone none. */
+    private fun until(what: String, ok: () -> Boolean) {
+        val end = System.nanoTime(); var n = 0
+        while (!ok()) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+            if (++n > 800) throw AssertionError("never happened: $what\nsaid: ${said()}\nsent: $got (${end})")
+        }
+    }
+
+    private fun speak(frames: Int = 25, playing: Boolean = false) = repeat(frames) { SoloVoice.onFrame(ByteArray(1280) { 40 }, 0.2f, playing); idle(40) }
+    private fun quiet(frames: Int = 30) = repeat(frames) { SoloVoice.onFrame(ByteArray(1280), 0.001f, false); idle(40) }
+
+    private fun recognised(text: String) {
+        val r = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        r.triggerOnResults(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) })
+    }
+
+    private fun said(): List<String> = Hub.recent(60).map { "${it.speaker}: ${it.text}" }
+    private fun aloud(): String? {
+        val tts = read<TextToSpeech?>(Announcer, "tts") ?: return null
+        if (!read<Boolean>(Announcer, "ready")) shadowOf(tts).onInitListener.onInit(TextToSpeech.SUCCESS)
+        return shadowOf(tts).lastSpokenText
+    }
+
+    /** Back to waiting, with everything said about it. */
+    private fun over() = !SoloVoice.talking && !LiveAudio.awake
+
+    // ── the pretend Gemini ───────────────────────────────────────────────────
+
+    private fun gemini(script: (WebSocket, JSONObject) -> Unit = { _, _ -> }) = server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) { line = webSocket }
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            got.add(text)
+            val m = JSONObject(text)
+            if (m.has("setup")) webSocket.send("""{"setupComplete":{}}""".encodeUtf8())
+            script(webSocket, m)
+        }
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, null) }
+    }))
+    private fun says(s: String) { line!!.send(s.encodeUtf8()) }
+    private fun hears(s: String) = says("""{"serverContent":{"inputTranscription":{"text":"$s"}}}""")
+    private fun answers(s: String) { says("""{"serverContent":{"outputTranscription":{"text":"$s"}}}"""); says("""{"serverContent":{"turnComplete":true}}""") }
+    private fun sent(s: String) = got.any { s in it }
+
+    // ── conversations ────────────────────────────────────────────────────────
+
+    @Test fun aQuestionGoesToGeminiAndTheAnswerIsWrittenDown() {
+        gemini(); recogniser(false)
+        SoloVoice.wake(); until("setup") { sent("setup") }
+        speak(); quiet(); until("sound") { sent("realtimeInput") }
+        hears("what is a photon"); answers("A quantum of light.")
+        until("answer") { "jarvis: A quantum of light." in said() }
+        assertTrue("user: what is a photon" in said())
+    }
+
+    @Test fun aClearCommandNeverReachesGemini() {
+        gemini()
+        SoloVoice.wake(); speak(); quiet(); recognised("set the volume to 40 percent")
+        until("done") { over() }
+        assertEquals("user: Set the volume to 40 percent", said().dropLast(1).last())
+        assertFalse(sent("realtimeInput")); assertFalse(LiveAudio.awake)
+    }
+
+    @Test fun aQuestionAfterTheWakePhraseIsHandedOverWhole() {
+        gemini()
+        SoloVoice.wake(); speak(); quiet(); recognised("what is a photon")
+        until("sound") { got.count { "audio/pcm" in it } >= 25 }
+        assertTrue(SoloVoice.talking)
+        hears("what is a photon"); answers("A quantum of light."); until("answer") { "jarvis: A quantum of light." in said() }
+    }
+
+    @Test fun withoutANetworkACommandStillRuns() {
+        network(false)
+        SoloVoice.wake(); assertTrue(SoloVoice.talking)
+        speak(); quiet(); recognised("set the volume to 40 percent")
+        until("done") { over() }
+        assertEquals("user: Set the volume to 40 percent", said().dropLast(1).last())
+        assertFalse(said().last(), "Gemini" in said().last()); assertEquals(0, server.requestCount); assertFalse(LiveAudio.awake)
+    }
+
+    @Test fun withoutANetworkAQuestionIsToldWhyAloud() {
+        network(false)
+        SoloVoice.wake(); speak(); quiet(); recognised("what is a photon")
+        until("why") { over() }
+        assertEquals("jarvis: " + Gemini.say(Gemini.Trouble.OFFLINE), said().last())
+        assertEquals(Gemini.say(Gemini.Trouble.OFFLINE), aloud()); assertFalse(LiveAudio.awake)
+    }
+
+    @Test fun withoutANetworkOrRecogniserItSaysSoAtOnce() {
+        network(false); recogniser(false)
+        SoloVoice.wake()
+        assertEquals("jarvis: " + Gemini.say(Gemini.Trouble.OFFLINE), said().last()); assertFalse(SoloVoice.talking); assertFalse(LiveAudio.awake)
+    }
+
+    @Test fun aRefusedKeyIsSaidOnceAndItGoesBackToWaiting() {
+        recogniser(false); val before = said().size
+        server.enqueue(MockResponse().setResponseCode(400).setBody("API key not valid. Please pass a valid API key."))
+        SoloVoice.wake(); until("refused") { over() }
+        assertEquals(listOf("jarvis: " + Gemini.say(Gemini.Trouble.KEY)), said().drop(before)); assertFalse(LiveAudio.awake)
+    }
+
+    @Test fun aCommandStillRunsWhenTheQuotaIsGone() {
+        repeat(Gemini.LIVE_MODELS.size) { server.enqueue(MockResponse().setResponseCode(429).setBody("RESOURCE_EXHAUSTED")) }
+        SoloVoice.wake(); until("all refused") { read<Any?>(SoloVoice, "pendingTrouble") != null }
+        speak(); quiet(); recognised("set the volume to 40 percent"); until("done") { over() }
+        assertFalse(said().last(), "quota" in said().last())
+    }
+
+    // ── a question that waits for a yes ──────────────────────────────────────
+
+    private var ran = 0
+    private fun asking(title: String = "Text Sam") {
+        gemini(); recogniser(false); SoloVoice.wake(); until("setup") { sent("setup") }
+        Solo.ask(title, "I'm late") { ran++; PhoneActions.Result(true, "Sent to Sam") }
+        idle(100)
+    }
+
+    @Test fun yesSendsItAndJarvisIsTold() {
+        asking(); hears("yes, send it"); until("heard") { "yes, send it" in read<StringBuilder>(SoloVoice, "heard").toString() }
+        assertEquals(0, ran); until("ran") { idle(100); ran == 1 && sent("Sent to Sam") }
+    }
+
+    @Test fun aChangedMindDoesNotSendIt() {
+        asking(); hears("yes send it"); hears(" no wait, to Mum instead")
+        until("heard") { "Mum" in read<StringBuilder>(SoloVoice, "heard").toString() }
+        until("cancelled") { idle(100); sent("cancelled") }; assertEquals(0, ran)
+    }
+
+    @Test fun aQuestionNobodyAnswersIsTakenAwayAndTheTalkEnds() {
+        asking()
+        quiet(2000)                                                     // 80 s
+        assertTrue(SoloVoice.talking)
+        quiet(400)
+        assertTrue(said().any { "I had no answer, so I didn't do this: Text Sam." in it }); assertEquals(0, ran)
+        quiet(600); assertFalse(SoloVoice.talking)
+    }
+
+    // ── a talk that is cut off, ends, or is picked up again ──────────────────
+
+    private val handleSent = """{"sessionResumptionUpdate":{"newHandle":"H7","resumable":true}}"""
+
+    @Test fun aDroppedLineIsPickedUpWhereItWas() {
+        gemini { ws, m -> if (m.has("setup")) ws.send(handleSent.encodeUtf8()) }; gemini(); recogniser(false)
+        SoloVoice.wake(); until("handle") { read<String?>(SoloVoice, "handle") == "H7" }
+        line!!.close(1001, null); until("again") { got.count { "\"setup\"" in it } == 2 || run { idle(1000); false } }
+        assertTrue(got.last { "\"setup\"" in it }.contains("H7")); assertTrue(SoloVoice.talking)
+        answers("Back."); until("answer") { "jarvis: Back." in said() }
+    }
+
+    @Test fun aLineThatStaysDownIsToldAndLeavesNothingHanging() {
+        gemini(); recogniser(false)
+        SoloVoice.wake(); until("setup") { sent("setup") }
+        hears("what is"); until("heard") { read<StringBuilder>(SoloVoice, "heard").isNotEmpty() }
+        server.shutdown()
+        until("given up") { idle(1000); over() }
+        assertTrue(said().toString(), "user: what is" in said()); assertEquals("jarvis: " + Gemini.say(Gemini.Trouble.OFFLINE), said().last())
+        assertFalse(LiveAudio.awake); assertFalse(SoloVoice.tell("x"))
+    }
+
+    @Test fun silenceEndsItAndTheNextTalkCarriesOnForHalfAnHour() {
+        repeat(3) { gemini { ws, m -> if (m.has("setup")) ws.send(handleSent.encodeUtf8()) } }; recogniser(false)
+        SoloVoice.wake(); until("handle") { read<String?>(SoloVoice, "handle") == "H7" }
+        quiet(600); assertFalse(SoloVoice.talking)
+        SoloVoice.wake(); until("second") { got.count { "\"setup\"" in it } == 2 }; assertTrue(got.last { "\"setup\"" in it }.contains("H7"))
+        quiet(600); assertFalse(SoloVoice.talking); idle(31 * 60_000L)
+        SoloVoice.wake(); until("third") { got.count { "\"setup\"" in it } == 3 }; assertFalse(got.last { "\"setup\"" in it }.contains("H7"))
+    }
+
+    @Test fun aSentenceSpokenWhileTheLineIsComingUpArrives() {
+        gemini { ws, m -> if (m.has("setup")) Thread.sleep(300) }; recogniser(false)
+        SoloVoice.wake(); speak(20); quiet(40)
+        until("sound") { got.count { "audio/pcm" in it } >= 20 }; until("end") { sent("audioStreamEnd") || sent("activityEnd") }
+    }
+
+    @Test fun aToolThatRunsIsAnsweredAndKeepsTheTalkOpen() {
+        gemini(); recogniser(false)
+        SoloVoice.wake(); until("setup") { sent("setup") }
+        says("""{"toolCall":{"functionCalls":[{"id":"c1","name":"volume","args":{"level":40}}]}}""")
+        until("result") { sent("functionResponses") && sent("c1") }; assertTrue(SoloVoice.talking)
+    }
+
+    @Test fun anAnswerIsSilentAfterStop() {
+        gemini(); recogniser(false)
+        SoloVoice.wake(); until("setup") { sent("setup") }
+        hears("stop"); until("stop") { read<Boolean>(SoloVoice, "noReply") }
+        says("""{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AAAA"}}]}}}"""); answers("Of course, stopping.")
+        until("over") { !read<Boolean>(SoloVoice, "noReply") }; assertFalse(LiveAudio.playing)
+    }
+
+    // ── awkward moments ──────────────────────────────────────────────────────
+
+    @Test fun aCommandThatFailsHereIsHandedToGemini() {
+        gemini()
+        SoloVoice.wake(); speak(); quiet(); recognised("open Zzyzx")                 // no such app
+        until("sound") { got.count { "audio/pcm" in it } >= 25 }; assertTrue(SoloVoice.talking)
+        assertFalse(said().toString(), said().any { "Zzyzx" in it })
+    }
+
+    @Test fun aRecogniserThatNeverAnswersLosesNothing() {
+        gemini()
+        SoloVoice.wake(); speak(); quiet(60)
+        until("sound") { got.count { "audio/pcm" in it } >= 25 }
+        hears("hello"); answers("Hi."); until("answer") { "jarvis: Hi." in said() }
+    }
+
+    @Test fun aRecogniserThatGivesUpLosesNothing() {
+        gemini()
+        SoloVoice.wake(); speak(10)
+        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnError(SpeechRecognizer.ERROR_CLIENT)
+        speak(15); quiet(); until("sound") { got.count { "audio/pcm" in it } >= 25 }
+    }
+
+    @Test fun theWakePhraseTwiceIsOneTalk() {
+        gemini()
+        SoloVoice.wake(); speak(5); SoloVoice.wake(); speak(); quiet(); recognised("set the volume to 40 percent")
+        until("done") { over() }; assertEquals(1, server.requestCount)
+        assertEquals(1, said().takeLast(2).count { it.startsWith("user: Set the volume") })
+    }
+
+    @Test fun textTypedDuringATalkJoinsIt() {
+        gemini()
+        SoloVoice.wake(); speak(5)
+        Solo.send(c, "and in German please"); until("typed") { sent("and in German please") }
+        assertTrue(SoloVoice.talking); assertTrue(got.indexOfFirst { "audio/pcm" in it } < got.indexOfFirst { "German" in it })
+    }
+
+    @Test fun aCallWithoutANetworkCanBeConfirmedBySpeaking() {
+        network(false)
+        Solo.ask("Call Mum", "") { ran++; PhoneActions.Result(true, "Calling Mum") }; idle(100)
+        SoloVoice.wake(); assertTrue(SoloVoice.talking)
+        speak(); quiet(); recognised("yes"); until("called") { ran == 1 && over() }
+        until("told") { "jarvis: Calling Mum" in said() }
+    }
+
+    @Test fun aNoWithoutANetworkCancels() {
+        network(false)
+        Solo.ask("Call Mum", "") { ran++; PhoneActions.Result(true, "Calling Mum") }; idle(100)
+        SoloVoice.wake(); speak(); quiet(); recognised("no, call Dad instead"); until("cancelled") { over() && "jarvis: Cancelled: Call Mum" in said() }
+        assertEquals(0, ran)
+    }
+
+    @Test fun thePcComingBackWaitsForTheTalkToEnd() {
+        gemini(); recogniser(false)
+        field(LiveAudio, "ctx").set(null, c); field(LiveAudio, "wanted").set(null, true); field(LiveAudio, "solo").set(null, true)
+        try {
+            SoloVoice.wake(); until("setup") { sent("setup") }
+            Prefs(c).baseUrl = server.url("/pc").toString(); Prefs(c).deviceToken = "d-test"
+            server.enqueue(MockResponse().setBody("""{"ok":true,"token":"t-test"}""")); gemini()              // the PC lets the phone in
+            field(Hub, "connected").set(null, true); LiveAudio.routeCheck(); idle(100)
+            assertTrue(SoloVoice.talking); assertTrue(LiveAudio.solo)
+            quiet(600); assertFalse(SoloVoice.talking); until("back on the PC") { server.requestCount == 3 }; assertFalse(LiveAudio.solo)
+        } finally { field(Hub, "connected").set(null, false); LiveAudio.stop(); idle(100) }
+    }
+
+    @Test fun aSecondTalkRightAfterTheFirstStartsClean() {
+        gemini(); gemini(); recogniser(false)
+        SoloVoice.wake(); until("setup") { sent("setup") }; hears("one"); until("heard") { read<StringBuilder>(SoloVoice, "heard").isNotEmpty() }
+        SoloVoice.sleep(); SoloVoice.wake(); until("second") { got.count { "\"setup\"" in it } == 2 }
+        hears("two"); answers("Two."); until("answer") { "jarvis: Two." in said() }
+        assertEquals(listOf("user: one", "user: two", "jarvis: Two."), said().takeLast(3))
+    }
+}

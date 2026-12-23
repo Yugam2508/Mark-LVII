@@ -27,12 +27,55 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 140                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 148                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXLVIII", "date": "2026-12-23", "items": [
+        "\"Look for subscriptions in my email\": Jarvis lists subscriptions, free trials and unpaid bills from your receipts on one card, and keeps them only after your yes. He never pays or cancels anything",
+        "\"What am I subscribed to and what does it cost?\" gives the total a month and a year",
+        "A warning before a free trial ends or a subscription renews. One look a day for new ones is off until you switch it on in PLUGIN SETTINGS",
+    ]},
+    {"version": "CXLVII", "date": "2026-12-23", "items": [
+        "Ask about your own notes, PDFs, Word files and slides, and Jarvis names the file and the page, slide or heading it found the answer in. \"Open that\" shows the PDF at that page",
+        "\"Search my Uni folder too\" adds a folder, \"stop searching it\" takes it out. Folders with thousands of files are fine",
+        "\"Get ready to work offline\" now also downloads a small model that finds things by meaning, so \"can I keep a cat?\" finds \"animals are not permitted\", also without internet",
+        "What Jarvis reads out of your files stays on that PC: it is left out of the sync, the backup, and what it remembers about a conversation",
+    ]},
+    {"version": "CXLVI", "date": "2026-12-23", "items": [
+        "On the phone without the PC: \"remind me to buy milk when I leave work\" and \"when I get home, tell me to call Mum\"",
+        "Say \"this is home\" or \"this is work\" once when you're there; places are saved on the phone only, and Location is asked for when you first need it",
+        "A reminder for getting home no longer goes off at once when you're already home, and \"my reminders\" lists the ones tied to a place",
+    ]},
+    {"version": "CXLV", "date": "2026-12-23", "items": [
+        "\"How did my week go?\" has a Research part: papers read and what you said about them, lab runs, words written, and new papers citing yours. The month and year have it too",
+        "Deadlines within two weeks are listed under next week",
+    ]},
+    {"version": "CXLIV", "date": "2026-12-23", "items": [
+        "On the phone without internet, you can now say \"Hey Jarvis, yes\" to a waiting call. Before, only the button worked",
+    ]},
+    {"version": "CXLIII", "date": "2026-12-23", "items": [
+        "Once a week, at a quiet moment, Jarvis offers to go through the few facts that contradict each other, look out of date or are saved twice. Nothing changes without your answer",
+        "Say \"let's go through my memory\" at any time, or answer them under WORTH A LOOK at the top of the MEMORY panel",
+        "Switch it off under PLUGIN SETTINGS, LONG-TERM MEMORY",
+    ]},
+    {"version": "CXLII", "date": "2026-12-23", "items": [
+        "Ask \"how would buying the S&P when the VIX is above 30 have done?\" for a quick backtest: levels, one-day moves or moving averages, for a set time or while it lasts",
+        "It includes costs, acts a day after the signal, compares with just holding and with luck, and says when there are too few cases to mean anything",
+        "\"What about above 40?\" or \"and for gold?\" changes only that part of the last one. For research, never a recommendation",
+    ]},
+    {"version": "CXLI", "date": "2026-12-23", "items": [
+        "One line in PowerShell now installs, updates or repairs Jarvis, however old the copy is. It asks everything at the start, keeps your settings, sets code you changed aside instead of stopping, and syncs at the end",
+        "A new PC needs only your sync passphrase: press BRING EVERYTHING OVER on the first screen and memory, settings and keys arrive, the Gemini key included",
+        "F1 now lists every ability, over 200 things to say in 20 topics, and searches them. Ask \"what can you do with my papers?\" for one topic",
+        "The setup checklist has buttons that fix things, shows the version, and says when readable old copies of your memory are still on GitHub",
+        "A wrong sync passphrase is asked for again. It used to be saved, and Jarvis then said it was connected",
+        "A mistyped Gemini key is caught on the first screen, with the reason",
+        "python setup.py and jarvis_sync.py always use Jarvis's own Python, so packages no longer land in the wrong one",
+        "Faster spoken replies work without a separate step: setup now installs faster-whisper, and carries on with a note if that fails",
+    ]},
     {"version": "CXL", "date": "2026-12-23", "items": [
         "\"I'm sick today\", \"clear my afternoon\" or \"push everything after 3 by an hour\": one card shows every change to your calendar before you say yes, and \"undo\" puts it all back",
         "Meetings with other people stay, and Jarvis drafts a note asking them for another time. It doesn't say why, and goes out only when you press SEND",
@@ -1060,6 +1103,27 @@ def unseen() -> bool:
         return str(get_plugin_setting("edition", "last_seen", "") or "") != VERSION
     except Exception:
         return False
+
+
+def never_seen() -> bool:
+    try:
+        from memory.config_manager import get_plugin_setting
+        return not get_plugin_setting("edition", "last_seen", "")
+    except Exception:
+        return False
+
+
+def marks_since_seen() -> int:
+    """How many CHANGELOG entries are newer than the last one looked at on this computer."""
+    try:
+        from memory.config_manager import get_plugin_setting
+        last = str(get_plugin_setting("edition", "last_seen", "") or "")
+    except Exception:
+        return 0
+    for i, e in enumerate(CHANGELOG):
+        if e["version"] == last:
+            return i
+    return len(CHANGELOG) if last else 0
 
 
 def mark_seen() -> None:

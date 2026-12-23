@@ -151,6 +151,12 @@ def _at_reminder(m, now):
     return _reminder(when, (m.groupdict().get("msg") or "").strip() or "Alarm")
 
 
+def _in_files(m, now):
+    where = (m["f"] or m["g"] or "").lower()
+    named = "" if where in ("notes", "files", "documents", "papers") else where
+    return "knowledge_base", {"action": "ask", "question": m["q"], **({"file": named} if named else {})}
+
+
 def _sum(m, now):
     e = m["e"].strip()
     if not re.search(r"\d", e):
@@ -246,6 +252,8 @@ _RULES: list[tuple[str, Callable]] = [
     (r"(?:what(?:'s| is) on|show(?: me)?|read) (?:the|my) (?:shopping|grocery) list",
      lambda m, now: ("shopping_list", {"action": "show"})),
     # looking things up on this PC
+    (r"(?:what (?:do|does|did) (?:my|the) (?P<f>.{2,60}?) say (?:about|on)|(?:search|look in|check) my "
+     r"(?P<g>notes|files|documents|papers) for) (?P<q>.{2,})", _in_files),
     (r"(?:find|where(?:'s| is)) (?:my |the |a )?(?P<q>.+?) (?:file|folder|document|pdf)",
      lambda m, now: ("file_finder", {"action": "find", "query": m["q"]})),
     (r"(?:what(?:'s| is) the )?weather(?: like)?(?: (?P<w>today|tomorrow|now|this week))?|will it rain(?: today)?",
@@ -289,6 +297,10 @@ def spoken(result: str) -> str:
     except Exception:
         raw = str(result or "")
     raw = raw.strip()
+    if "action=knowledge_ask " in str(result) and raw.startswith("[1] "):   # the best passage and where it stands
+        source, _, text = raw.split("\n\n[2] ")[0][4:].partition("\n")
+        said = f"{source} says: {' '.join(text.split())}"
+        return said if len(said) <= MAX_SPOKEN else said[:MAX_SPOKEN].rsplit(" ", 1)[0] + " …"
     if "[CONFIRMATION_PENDING]" in raw:
         return "Please confirm it on the screen."
     if not raw.startswith("status="):

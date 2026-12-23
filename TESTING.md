@@ -370,6 +370,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       "notes of F# major" includes E#; "chords of I-V-vi-IV in D" → D A Bm G.
 - [ ] "How did my week go?" → WEEK IN REVIEW with practice vs last week, focus, journal and next week;
       "save this week's review" writes JARVIS Life/Weekly Reviews.md. On Sunday after 19:00 it comes up once by itself.
+- [ ] After reading a paper, logging a lab run or writing: "how was my research week?" has a Research part with what you said about
+      each paper, and the month and year have one too.
 
 ## 7n. Research tools and meeting briefs (Mark LXXII)
 
@@ -407,6 +409,10 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       "is my laptop still under warranty?"; "what do my subscriptions cost?"; "what's expiring soon?".
 - [ ] After a few weeks of journal/practice entries: "what was I doing a month ago?"; "compare this month with
       last year". Nothing breaks when there's no data yet.
+
+- [ ] "Look for subscriptions in my email" → one card with prices and dates and nothing saved before "confirm"; then
+      "what am I subscribed to and what does it cost?". "Undo" removes them. A price that is wrong: tell Claude the
+      kind of email it came from (not the amounts).
 
 ## 7q. Goals, sleep, gear wear, lent and owed (Mark LXXVII)
 
@@ -476,6 +482,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
 - [ ] "Price a one-year S&P put 5% out", "what are the Greeks?", "and the call?" Then with a real quote: "Apple at the
       money call, three months, trades at 12: what's the implied vol?" The screen lists every input and where it came from.
+- [ ] "How would buying the S&P when the VIX is above 30 have done?", then "what about above 40?" and "and holding for three
+      months each time?" It says how it did against just holding, whether luck does as well, and what was assumed.
 - [ ] "How does realised volatility compare with the VIX?" also says how the VIX did against what followed over the year.
 - [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
 - [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are

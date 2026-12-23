@@ -64,6 +64,8 @@ _HINTS = [(re.compile(p, re.I), n) for p, n in (
     (r"\b(?:lights?|lamps?|smart plug|socket)\b", "home_assistant"),
     (r"\bwhere (?:did i|have i) (?:put|leave|left|keep)", "where_is"),
     (r"\b(?:find|where(?:'s| is| are)|locate)\b.*\b(?:files?|folder|pdf|docx?|document|spreadsheet)\b", "file_finder"),
+    (r"\b(?:in|do|does|did|search|check) my\b.*\b(?:notes|files|documents|papers|pdfs)\b|\bwhat (?:do|does|did) my\b.*\bsay\b",
+     "knowledge_base"),
     (r"\b(?:summari[sz]e|read|translate|extract)\b.*\b(?:files?|pdf|docx?|document|spreadsheet)\b", "file_processor"),
     (r"\b(?:play|pause|skip|next|previous|resume)\b.*\b(?:song|music|track|video)\b", "media_sessions"),
     (r"\b(?:stop|start) listening\b|\bspeak (?:slower|faster|louder)", "voice_control"),

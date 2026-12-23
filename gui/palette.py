@@ -9,7 +9,7 @@ do, one keystroke away.
 Three kinds of entry, all searched together as you type:
     ACTION  a button somewhere in the window (open Memory, toggle the wake word,
             update Jarvis…) — Enter does it;
-    SAY     a phrase from the capability list in plugins/about_jarvis.py — Enter
+    SAY     a phrase from the list in core/abilities.py — Enter
             sends it to Jarvis as if typed. Phrases with a blank ("text Aarav…")
             go into the command box instead, so the blank can be filled in;
     ASK     whatever was typed, sent as a question, when nothing else fits.
@@ -55,26 +55,7 @@ class Entry:
             self.key = f"{self.kind}:{self.title}"
 
 
-# ── capability phrases ───────────────────────────────────────────────────────
-
-def phrases_from_capabilities(text: str) -> list[tuple[str, str]]:
-    """(category, phrase) for every quoted phrase in about_jarvis.CAPABILITIES."""
-    out: list[tuple[str, str]] = []
-    cat = ""
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        m = re.match(r"^([A-Z][A-Z &]+?)\s{2,}(.*)$", line)
-        if m:
-            cat, rest = m.group(1).strip(), m.group(2)
-        else:
-            rest = line
-        for q in re.findall(r'"([^"]+)"', rest):
-            q = q.strip()
-            if q and (cat, q) not in out:
-                out.append((cat, q))
-    return out
-
+# ── phrases ──────────────────────────────────────────────────────────────────
 
 def needs_filling(phrase: str) -> bool:
     """A phrase with a blank in it: goes to the command box, not straight to Jarvis."""
@@ -383,8 +364,11 @@ class ChecklistOverlay(QWidget):
     _W = 600
     _MARK = {"ok": ("✓", "GREEN"), "todo": ("–", "ACC"), "problem": ("✕", "MUTED_C")}
 
-    def __init__(self, results, summary: str, parent=None):
+    def __init__(self, results, summary: str, parent=None, actions=None):
+        """actions: {check name: (button label, function)} for the ones the window can fix itself;
+        a third item keeps the written advice beside the button."""
         super().__init__(parent)
+        actions = actions or {}
         from PyQt6.QtWidgets import QPushButton
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setObjectName("ChecklistOverlay")
@@ -412,7 +396,22 @@ class ChecklistOverlay(QWidget):
             row.setWordWrap(True)
             row.setFont(hud_font(9))
             row.setStyleSheet("background: transparent; margin-top: 4px;")
-            lay.addWidget(row)
+            line = QHBoxLayout()
+            line.addWidget(row, 1)
+            if status != "ok" and name in actions:
+                label, fn, *keep = actions[name]
+                b = QPushButton(label)
+                b.setFixedHeight(24)
+                b.setFont(hud_font(8, QFont.Weight.Bold))
+                b.setCursor(Qt.CursorShape.PointingHandCursor)
+                b.setStyleSheet(f"QPushButton {{ background: transparent; color: {C.PRI}; padding: 0 10px;"
+                                f" border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}"
+                                f"QPushButton:hover {{ color: {C.WHITE}; border-color: {C.PRI}; }}")
+                b.clicked.connect(lambda _=False, f=fn: (self.close(), f()))
+                line.addWidget(b)
+                if not keep:
+                    fix = ""                    # the button is the whole fix
+            lay.addLayout(line)
             if fix and status != "ok":
                 f = QLabel("→ " + fix)
                 f.setWordWrap(True)
