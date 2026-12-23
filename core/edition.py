@@ -27,12 +27,16 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 154                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 155                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLV", "date": "2026-12-23", "items": [
+        "\"Remind me to buy milk when I leave work\" works when you say it to your PC too: it is set once, on your phone, and Jarvis tells you it is",
+        "Places you save from the PC (\"this is home\", \"remember where I parked\") now stay on your phone. Jarvis offers once to move the ones saved earlier out of the synced memory; or say \"move my saved places to my phone\"",
+    ]},
     {"version": "CLIV", "date": "2026-12-23", "items": [
         "Jarvis reads scanned PDFs and photos of notes in your folders, on the PC itself, free and without internet. It does this slowly in the background, and not on battery",
         "When an answer comes from a scan or photo, Jarvis says the text was recognised, because it can have mistakes",
