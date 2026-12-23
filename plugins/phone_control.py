@@ -80,8 +80,7 @@ PLUGIN = {
         "one. places_to_phone keeps saved places on the phone only. notification_digest: its notifications. "
         "To work the app open on it: screen_read, tap, scroll, type_text (into the box in focus), nav; read, "
         "act, read again. triggers / trigger_add / trigger_remove: automations the phone runs itself, at a "
-        "time or a place (pinned where the phone is when added). on_the_move + move (+ how): driving mode, 'I'm "
-         "going for a run'; it reads messages out there and says when to leave. Not for WhatsApp or email. For music by name"
+        "time or a place (pinned where the phone is when added). Not for WhatsApp or email. For music by name"
         " use spotify_control with the phone as the device."),
     "parameters": {
         "type": "OBJECT",
@@ -93,10 +92,7 @@ PLUGIN = {
                                                     "remember_place", "find_place", "notification_digest",
                                                     "triggers", "trigger_add", "trigger_remove",
                                                     "remind_at_place", "place_reminders", "place_reminder_remove",
-                                                    "places_to_phone", "on_the_move"]},
-            "move": {"type": "STRING", "enum": ["start", "stop", "status", "read", "leave"],
-                     "description": "For on_the_move. read: the last message again; leave: when to leave"},
-            "how": {"type": "STRING", "enum": ["walk", "run", "cycle", "drive"], "description": "For on_the_move start"},
+                                                    "places_to_phone"]},
             "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home'. "
                                                               "For remind_at_place also 'leave here'"},
             "each_time": {"type": "BOOLEAN", "description": "For remind_at_place: every time, not once"},
@@ -178,7 +174,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                   "screenshot": (), "lock": (), "screen_read": (), "scroll": ("direction",),
                   "type_text": ("text",), "nav": ("nav_to",), "ringer": ("mode",),
                   "notification_digest": ("clear",), "triggers": (),
-                  "on_the_move": ("move", "how"),
                   "trigger_add": ("trigger_when", "trigger_do"), "trigger_remove": ("trigger_id",)}
         if action == "tap":
             return _tap(str(parameters.get("button") or parameters.get("text") or "").strip())
@@ -193,8 +188,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if action.startswith("trigger_"):
                 args = {"when": args.get("trigger_when", ""), "do": args.get("trigger_do", ""),
                         "id": args.get("trigger_id", "")}
-            if action == "on_the_move":
-                args = {"action": args.get("move", "status"), "how": args.get("how", "")}
             if action == "send_to_phone" and not str(args.get("text") or "").strip():
                 try:
                     import pyperclip
@@ -210,8 +203,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             r = phone(action, args)
             if action == "screen_read" and r.get("ok"):
                 return outcome.done("phone_screen_read") + "\n" + outcome.untrusted("phone screen", r.get("text", ""))
-            if action == "on_the_move" and r.get("ok") and args["action"] in ("read", "leave", "status"):
-                return outcome.done("phone_on_the_move") + "\n" + outcome.untrusted("phone", r.get("text", ""))
             if action == "notification_digest" and r.get("ok"):
                 return outcome.done("phone_notification_digest") + "\n" + outcome.untrusted("phone notifications", r.get("text", ""))
             return outcome.done(f"phone_{action}", result=r.get("text", "")) if r.get("ok") else \
