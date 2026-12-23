@@ -64,7 +64,8 @@ object Noticed {
         try {
             if (!Prefs(c).noticing) return
             val step = step(c, tool, a) ?: return
-            if (!use(c, change = true) { it.asked(step, Days.now()) }) return
+            // Under the lock "stop noticing" takes too: nothing is written after it deleted the notes.
+            if (!synchronized(lock) { Prefs(c).noticing && use(c, change = true) { it.asked(step, Days.now()) } }) return
             main.removeCallbacksAndMessages(soon)
             main.postAtTime({ Solo.background { offer(c) } }, soon, android.os.SystemClock.uptimeMillis() + OFFER_AFTER_MS)
         } catch (e: Exception) { }                               // never in the way of the request itself
@@ -107,10 +108,13 @@ object Noticed {
         if (!Prefs(c).noticing) return
         val now = System.currentTimeMillis()
         val done = already(c)
-        val g = use(c) { it.next(Days.now(), now, done) } ?: return
-        if (!show(c, g)) return                                  // nobody could see it: not offered
-        use(c, change = true) { it.settle(g, forget = false); it.lastOffer = now; it.offer = g.offer() }
-        shown = Solo.guard.turn
+        synchronized(lock) {                                     // "stop noticing" comes before all of this or after it
+            if (!Prefs(c).noticing) return
+            val g = use(c) { it.next(Days.now(), now, done) } ?: return
+            if (!show(c, g)) return                              // nobody could see it: not offered
+            use(c, change = true) { it.settle(g, forget = false); it.lastOffer = now; it.offer = g.offer() }
+            shown = Solo.guard.turn
+        }
         Hub.shareMemory()
     }
 
@@ -184,13 +188,11 @@ object Noticed {
     private fun act(c: Context, action: String, a: JSONObject): JSONObject {
         when (action) {
             "on", "off" -> {
-                Prefs(c).noticing = action == "on"
-                if (action == "on") return done("I notice what you ask me for on this phone again. The notes stay here")
-                use(c, change = true) { it.clear() }
-                unshow(c)
+                if (action == "on") { Prefs(c).noticing = true; return done("I notice what you ask me for on this phone again. The notes stay here") }
+                synchronized(lock) { Prefs(c).noticing = false; use(c, change = true) { it.clear() }; unshow(c) }
                 return done("I've stopped noticing on this phone and deleted my notes. Automations you have stay, and your PC has its own switch for this")
             }
-            "forget_all" -> { val n = use(c, change = true) { it.clear() }; unshow(c)
+            "forget_all" -> { val n = synchronized(lock) { use(c, change = true) { it.clear() }.also { unshow(c) } }
                 return done("Forgotten: $n noted ${if (n == 1) "request" else "requests"}." + if (Prefs(c).noticing) " I still notice new ones; say “stop noticing” to end that" else "") }
             "forget" -> {
                 val have = groups(c); val g = pick(a.optString("which"), have).singleOrNull() ?: return which(have)

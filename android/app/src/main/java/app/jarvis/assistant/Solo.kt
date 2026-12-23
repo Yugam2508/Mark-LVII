@@ -23,7 +23,7 @@ object Solo {
     fun ready(c: Context): Boolean { app = c.applicationContext; TravelNote.attach(c); return Prefs(c).hasKey }
 
     /** The phone answers by itself right now. */
-    fun active(c: Context): Boolean = ready(c) && (Prefs(c).phoneOnly || !Hub.connected)
+    fun active(c: Context): Boolean = ready(c) && (Prefs(c).phoneOnly || !Hub.connected || !Prefs(c).hubTalks)
 
     /** Some network with internet is up. Says nothing about Gemini itself being reachable. */
     fun online(c: Context): Boolean = try {
