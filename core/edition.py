@@ -27,12 +27,23 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 176                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 178                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXVIII", "date": "2026-12-24", "items": [
+        "The phone app notices by itself what you ask it for at the same time again and again, and offers once to do it for you. The offer lists exactly what it would do; nothing happens without your yes",
+        "Ask the phone \"what have you noticed about me?\", or say \"stop noticing\". Its notes stay on the phone, and yours on the PC stay on the PC",
+        "Something you were offered or turned down on one device isn't offered again on another. Only that much is shared, encrypted",
+    ]},
+    {"version": "CLXXVII", "date": "2026-12-24", "items": [
+        "\"Take notes of this lecture\" works on the phone alone, without the PC: it records with the screen off, then writes a summary, key points, formulas and to-dos",
+        "A red line in the notifications, on the lock screen and in the app shows that the phone is recording, with a STOP button",
+        "The phone turns the sound into words itself and deletes it; it says so beforehand, or asks you, when Gemini would have to do it",
+        "Notes made on the phone land in \"Lectures and meetings\" on the PC, where search and the study coach find them",
+    ]},
     {"version": "CLXXVI", "date": "2026-12-24", "items": [
         "\"Goodnight\" always runs your goodnight routine, on the PC and on the phone, also when Jarvis answers with the small offline model. It used to be possible for Jarvis to take it as \"close yourself\"",
         "Jarvis closes by itself only when you say so (\"shut yourself down\", \"goodbye\"). If it only thinks you are finished, it asks first",

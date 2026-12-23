@@ -278,6 +278,11 @@
             android:name=".ConfirmReceiver"
             android:exported="false" />
 
+        <!-- STOP on the recording's notification, and what to do with a recording the phone can't write down (Lecture.kt) -->
+        <receiver
+            android:name=".LectureReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />

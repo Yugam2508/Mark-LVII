@@ -48,6 +48,10 @@ object PhoneTools {
         Tool("my_day", "Everything about one day at once: calendar, weather, reminders and shopping. Pick out what matters when you answer.", listOf(s("date", "yyyy-MM-dd, today or tomorrow", false))),
         Tool("shopping", "The user's shopping lists, shared with the PC.", listOf(s("action", "'off' when something was bought or isn't needed", true, "add", "off", "show"), s("items", "The items with amounts, separated by commas; 'all' with off empties the list", false), s("list", "Which list; groceries if not said", false))),
         Tool("look_at_photo", "Look at a photo or screenshot on this phone and answer a question about it: read text, say what it shows, translate a sign.", listOf(s("question", "What to find out from it"), s("kind", "Which pictures", false, "camera", "screenshots", "any"), i("index", "1 for the newest, 2 for the one before", false))),
+        Tool("lecture_notes", "Record a lecture, class, meeting or call around the phone and make notes of it, ONLY when the user asks for it. start stops this conversation until it is over, so say nothing after it. stop ends it and makes the notes. read gives earlier notes.",
+            listOf(s("action", "What to do", true, "start", "stop", "status", "read", "keep_sound", "retry"), s("title", "What it is, only if the user said it, e.g. 'Thermodynamics week 6'; for read: words from the title", false),
+                s("kind", "What is recorded", false, "lecture", "class", "meeting", "call"), b("keep_sound", "For start: true only if the user wants to keep the sound, which is deleted otherwise", false),
+                b("use_gemini", "For retry: true if the user says Gemini may turn the sound into words", false))),
         Tool("interpreter", "Interpret live, both ways and out loud, between the user and someone who speaks another language, until the user says stop. Use it for 'interpret for me' and 'be my translator', not to translate one sentence. If you don't know the other person's language, ask first.",
             listOf(s("action", "What to do", true, "start", "stop"), s("language_a", "The user's own language; English if not said", false), s("language_b", "The other person's language", false))),
         Tool("open_app", "Open an app by name.", listOf(s("name", "The app's name"))),
@@ -72,6 +76,9 @@ object PhoneTools {
         Tool("triggers", "List the automations on this phone.", listOf()),
         Tool("trigger_add", "Run a command by itself at a time, or on arriving at or leaving the place where the phone is now.", listOf(s("when", "'07:30', 'weekdays 7am', 'arrive home', 'leave work'"), s("do", "What to do then, in words"))),
         Tool("trigger_remove", "Remove an automation.", listOf(s("id", "Its id, from triggers"))),
+        Tool("noticed", "What you noticed the user asks for regularly on this phone, and doing it for them by itself. list for 'what have you noticed about me?'. accept ONLY after the user says yes to an offer or picks one from the list: makes an automation that does it. forget one, forget_all, off / on to stop or restart noticing. On a no, do nothing.",
+            listOf(s("action", "What to do", true, "list", "accept", "forget", "forget_all", "on", "off"), s("which", "Its number or words from it, e.g. 'AC'; leave out for the one just offered", false), s("at", "For accept: another time, HH:mm", false),
+                s("days", "For accept: other days: daily, weekdays, weekends, 'mon wed'", false), s("skip", "For accept: steps to leave out, separated by ';'", false))),
         Tool("home_routine", "The user's home routines, such as goodnight, home, leaving and morning. Run one when they say its name or its phrase (\"goodnight\", \"I'm leaving\"): this phone does the AC, remotes, sound and alarm steps, and answers what is left for the PC. Say what was left out, briefly.", listOf(s("action", "run one, or list them all with their times", true, "run", "list"), s("name", "For run: the routine or what the user said", false))),
         Tool("screen_read", "Read what is on the phone's screen now, to operate an app step by step.", listOf()),
         Tool("tap", "Tap something on the screen by its words.", listOf(s("text", "The words on it"))),
@@ -164,7 +171,9 @@ object PhoneTools {
                 if (save != null && !TravelNote.setHome(c, save)) failed("I couldn't save your home time zone") else done(text) }
             "shopping" -> shopping(c, a)
             "look_at_photo" -> look(c, a)
+            "lecture_notes" -> of(Lecture.run(c, a))
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
+            "noticed" -> Noticed.tool(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
             "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
             in names -> of(PhoneActions.run(c, name, a))
@@ -177,7 +186,7 @@ object PhoneTools {
     private fun key(s: String) = s.lowercase().replace(Regex("\\b(my|the)\\b"), "").replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
     /** Puts a question in front of the user and returns at once. */
-    private fun ask(title: String, detail: String, run: () -> PhoneActions.Result): JSONObject {
+    fun ask(title: String, detail: String, run: () -> PhoneActions.Result): JSONObject {
         Solo.ask(title, detail, run)
         if (Solo.automatic) return JSONObject().put("status", "waiting").put("text", "NOT done yet. It waits on the phone's screen for the user to press and hold: $title. Say so in one short sentence.")
         return JSONObject().put("status", "waiting").put("text", "NOT done yet. The user must confirm on the phone or say confirm: $title. Ask them in one short sentence, reading a message back. The app does it when they confirm, and tells you.")
@@ -332,6 +341,12 @@ object PhoneTools {
     /** The saved code [remote] would send for this button, or "". */
     fun buttonCode(c: Context, device: String, button: String): String =
         Prefs(c).irCodes.optJSONObject(device(device))?.let { have -> button(have, key(button))?.let { have.optString(it) } }.orEmpty()
+
+    /** What a press of this remote comes down to, {"device", "button"}. Null for a power button, which could do the opposite. */
+    fun pressed(c: Context, a: JSONObject): JSONObject? {
+        val dev = device(a.optString("device")); val have = Prefs(c).irCodes.optJSONObject(dev) ?: return null
+        return button(have, key(a.optString("button")))?.takeIf { it != "power" }?.let { JSONObject().put("device", dev).put("button", it) }
+    }
 
     /** Is the AC's [button] really one power button, which could just as well do the opposite? */
     fun toggles(c: Context, button: String): Boolean = Prefs(c).irCodes.optJSONObject("ac")?.let { button(it, button) } == "power"

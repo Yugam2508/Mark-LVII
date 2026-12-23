@@ -303,9 +303,11 @@ object CommandRules {
         val t = clean(text.replace('’', '\'')).lowercase()
         InterpreterRules.asks(t)?.let { (a, b) -> return Hit("interpreter", args("action" to "start", "language_a" to a, "language_b" to b), "Interpreting between $a and $b.") }
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
+        NoticedBook.rule(t)?.let { return Hit("noticed", args("action" to it)) }
         Missed.rule(t, asWritten, WHO)?.let { return it }
         Places.rule(asWritten)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
+        LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null
         return when (q.tool) {

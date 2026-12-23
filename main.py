@@ -1404,7 +1404,7 @@ class JarvisLive:
                 try:
                     await session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
-                    if user:
+                    if user and not isinstance(text, patterns.ByItself):
                         self._app_turn_at = 0.0         # typed words, not a turn of the app
                     return True
                 except Exception as e:          # this connection is closing; the next one takes it
@@ -4758,6 +4758,8 @@ class JarvisLive:
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
                     self._last_user_speech = time.monotonic()
+                    if isinstance(text, patterns.ByItself):
+                        self._app_turn_at = time.monotonic()    # an automation of the phone's, not a habit
                     self.ui.write_log(f"[Web]: {text}")
                     try:
                         from core import transcript as _tr
