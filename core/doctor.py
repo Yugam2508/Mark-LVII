@@ -47,6 +47,11 @@ def _config() -> dict:
         return {}
 
 
+def _version():
+    from core import edition
+    return OK, f"Mark {edition.MARK} ({edition.MARK_NUMBER}), {edition.DATE}", ""
+
+
 def _python():
     v = sys.version_info[:2]
     if v < (3, 11):
@@ -192,10 +197,27 @@ def _sync():
                          f"(newest {newest.name})", \
                 'Say "restore Jarvis from the backup" (it asks first; keys and passwords are not in backups)'
         return TODO, "Jarvis doesn't know you yet and no copy from another PC is visible here", \
-            "On the PC that knows you run: python jarvis_sync.py connect <your private data repo>, " \
-            "then the same on this one (needs that PC to be on once)"
+            "Ctrl+K → Bring Jarvis over, with the sync passphrase from your other PC. Never synced that one? " \
+            "Run there first: python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git --allow-public"
     return TODO, "this computer doesn't share memory with your other PC", \
-        "python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git --allow-public"
+        "Ctrl+K → Bring Jarvis over, or: python jarvis_sync.py connect " \
+        "https://github.com/Yugam2508/Mark-LVII.git --allow-public"
+
+
+def _old_copies():
+    """Readable memory left in the history of the data repository, from before it was encrypted."""
+    cfg = _config().get("plugin_config")
+    cfg = (cfg or {}).get("device_sync") if isinstance(cfg, dict) else None
+    if not isinstance(cfg, dict) or not cfg.get("enabled") or not cfg.get("remote") or not cfg.get("passphrase"):
+        return None
+    from core import gitsync
+    folder = Path(os.path.expandvars(str(cfg.get("folder") or Path.home() / "JARVIS Data"))).expanduser()
+    if not (folder / ".git").exists():
+        return None
+    if not gitsync.DataRepo(folder, str(cfg["remote"]), str(cfg.get("branch") or "main")).readable_history():
+        return OK, "nothing readable in the shared history", ""
+    return TODO, "older versions of your memory are still readable in the data repository", \
+        "Close Jarvis on every PC, then run: python jarvis_sync.py scrub-history (it asks first, and can't be undone)"
 
 
 def _hub():
@@ -264,6 +286,7 @@ def _crashes():
 
 
 CHECKS = [
+    ("Version", lambda net: _version()),
     ("Python", lambda net: _python()),
     ("Packages", lambda net: _packages()),
     ("Gemini key", lambda net: _api_key()),
@@ -271,6 +294,7 @@ CHECKS = [
     ("Self-update", lambda net: _git()),
     ("Updates", _updates),
     ("Device sync", lambda net: _sync()),
+    ("Old sync copies", lambda net: _old_copies()),
     ("Always-on hub", lambda net: _hub()),
     ("Web automation", lambda net: _playwright()),
     ("Desktop shortcut", lambda net: _shortcut()),

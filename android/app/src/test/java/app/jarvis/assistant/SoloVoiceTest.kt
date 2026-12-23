@@ -350,7 +350,7 @@ class SoloVoiceTest {
     @Test fun aPhoneThatLocksDuringATalkGoesOnInOneThatKnowsNothing() {
         repeat(2) { gemini { ws, m -> if (m.has("setup")) ws.send(handleSent.encodeUtf8()) } }; recogniser(false)
         SoloVoice.wake(); until("handle") { read<String?>(SoloVoice, "handle") == "H7" }; assertFalse("[LOCKED PHONE]" in setups().last())
-        speak(); quiet(); locked(true)
+        speak(); quiet(75); locked(true)                                // longer than a pause inside a sentence
         speak(); quiet(); until("a new talk") { setups().size == 2 }
         assertTrue("[LOCKED PHONE]" in setups().last()); assertFalse("H7" in setups().last())
     }

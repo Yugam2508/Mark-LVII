@@ -16,6 +16,7 @@ computers within a minute, deletions included.
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 
 from memory import facts, memory_manager as mm, recall
@@ -83,12 +84,13 @@ def origin(cat: str, key: str) -> dict:
     return {"said": mine[-1] if mine else "", "lines": len(hits)}       # newest first: the last is the oldest
 
 
-def forget(cat: str, key: str, conversations: bool = False) -> bool:
+def forget(cat: str, key: str, conversations: bool = False, at: float = 0) -> bool:
     """Forget one fact and its history. With `conversations`, also every line, day digest and session
-    note that repeats it."""
+    note that repeats it. `at` (epoch seconds) is when that was asked, if it was a while ago on a phone
+    out of reach: a fact that has changed since stays."""
     entry = _entry(mm.load_memory(), cat, key)
     value = facts.value_of(entry)
-    if not value:
+    if not value or (at and facts.stamp(entry) > (dt.date.fromtimestamp(at).isoformat(), float(at))):
         return False
     earlier = [(cat, key, r["value"]) for r in facts.was(entry)]
     terms = [f"key:{key.lower()}"] + [f"fact:{key.lower()}={v.lower()}"
@@ -99,13 +101,13 @@ def forget(cat: str, key: str, conversations: bool = False) -> bool:
     recall._erase({"facts": [(cat, key, value)], "earlier": earlier, "words": words,
                    "lines": [(d, l) for d, l in recall._log_lines(3650, cap=10 ** 7)
                              if recall._mentions(l, words)] if words else []},
-                  terms, include_conversations=conversations)
+                  terms, include_conversations=conversations, at=at)
     return True
 
 
-def forget_earlier(cat: str, key: str, value: str) -> None:
+def forget_earlier(cat: str, key: str, value: str, at: float = 0) -> None:
     recall._erase({"facts": [], "earlier": [(cat, key, value)], "words": [], "lines": []},
-                  [f"fact:{key.lower()}={value.lower()}"], include_conversations=False)
+                  [f"fact:{key.lower()}={value.lower()}"], include_conversations=False, at=at)
 
 
 def correct(cat: str, key: str, value: str, was_wrong: bool = False) -> bool:
@@ -122,4 +124,26 @@ def correct(cat: str, key: str, value: str, was_wrong: bool = False) -> bool:
         if was_wrong:
             cat, key = facts.resolve(mm.load_memory(), cat, key)
             forget_earlier(cat, key, old)
+    return True
+
+
+def from_phone(change: dict, at: float = 0) -> bool:
+    """Apply one change made on the phone (core/phone_brain.py). It may come twice, or days late."""
+    cat, key = change["cat"], change["key"]
+    old = str(change.get("old") or "").strip()
+    with mm._rmw_lock:
+        op = change.get("op")
+        value = str(change.get("value") or "").strip()
+        if op == "set" and value:
+            mm.update_memory({cat: {key: {"value": value, "source": "phone", "updated": change.get("updated"), "at": change.get("at")}}})
+        elif op not in ("del", "del_was"):
+            return False
+        memory = mm.load_memory()
+        if key not in (memory.get(cat) or {}):
+            cat, key = facts.resolve(memory, cat, key)             # filed under the name it already had
+        if op == "del" and forget(cat, key, conversations=bool(change.get("lines")), at=at):
+            return True
+        # What the user threw out goes from the history too, also when the fact has moved on since.
+        if old and facts.value_of(_entry(mm.load_memory(), cat, key)) != old:
+            forget_earlier(cat, key, old, at)
     return True

@@ -1,0 +1,59 @@
+# Really installs Jarvis on a Windows machine with install-windows.ps1, then runs the installer again as
+# an update, and the two commands people type by hand. Only when something about installing changed.
+name: Installer check
+
+on:
+  pull_request:
+    paths: ["install-windows.ps1", "hub-setup.ps1", "setup.py", "jarvis_sync.py", "requirements.txt",
+            "core/private_env.py", ".github/workflows/install.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell          # Windows PowerShell 5.1, what people have
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: New PC
+        run: |
+          git switch -c under-test
+          .\install-windows.ps1 -Repo $env:GITHUB_WORKSPACE -Branch under-test -Dir "$env:RUNNER_TEMP\new pc\Jarvis" -Yes
+          $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "J.A.R.V.I.S.lnk"
+          if (-not (Test-Path $lnk)) { throw "no desktop shortcut" }
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+          & "$env:RUNNER_TEMP\new pc\Jarvis\.venv\Scripts\python.exe" -c "import faster_whisper"
+          if ($LASTEXITCODE -ne 0) { throw "faster-whisper is missing" }
+          if ($target -notlike "*new pc\Jarvis\.venv\Scripts\pythonw.exe") { throw "the shortcut starts $target" }
+
+      - name: Update it
+        run: |
+          git -c user.name=ci -c user.email=ci@localhost commit --allow-empty --quiet -m "a newer version"
+          .\install-windows.ps1 -Repo $env:GITHUB_WORKSPACE -Branch under-test -Dir "$env:RUNNER_TEMP\new pc\Jarvis" -Yes
+          $have = git -C "$env:RUNNER_TEMP\new pc\Jarvis" rev-parse HEAD
+          if ($have -ne (git rev-parse HEAD)) { throw "not updated" }
+
+      - name: Commands typed by hand, with another Python first in the path
+        run: |
+          cd "$env:RUNNER_TEMP\new pc\Jarvis"
+          python jarvis_sync.py status
+          if ($LASTEXITCODE -ne 0) { throw "jarvis_sync.py status failed" }
+          $list = python setup.py --check | Out-String        # exits 1 here: there is no Gemini key
+          $list
+          if ($list -notmatch "Packages\s+all installed") { throw "the checklist looked at the wrong Python" }
+          exit 0

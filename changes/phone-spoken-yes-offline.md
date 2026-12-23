@@ -1,1 +1,0 @@
-- On the phone without internet, you can now say "Hey Jarvis, yes" to a waiting call. Before, only the button worked
