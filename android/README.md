@@ -13,7 +13,7 @@ Four screens on a rail at the bottom, in angled glass panels over a gridded back
   power overlay is this screen without the rail.
 - **COMMS**: the whole conversation and every card the PC showed, newest at the bottom. Long-press to copy.
 - **SYSTEMS**: the PC's CPU, memory and power gauges and CPU history, the phone ↔ Tailscale ↔ PC link with
-  packets moving while it's up, this phone's state, the home hub slot (waiting for the Raspberry Pi), and a
+  packets moving while it's up, this phone's state, the home hub slot, and a
   live event log.
 - **PROTOCOLS**: every permission as a clearance (green, or amber with AUTHORISE), the voice switches, *System
   update*, and *Forget this PC* (press and hold).
@@ -181,8 +181,8 @@ PROTOCOLS to show GRANTED.
   1000 others passed and the owner was turned away 1 time in 5 to 1 in 10, so it is a convenience and not a lock: a recording
   or a copy of your voice passes. The profile (512 numbers, encrypted) never leaves the phone, and the 28 MB model is
   fetched when you first teach it. Linked to a PC, the phone tells it that it is locked and the PC refuses (`core/guest_guard.py`);
-  there "My voice" uses the PC's own voice profile, and what the PC's running conversation already knows is only held back
-  by its instructions. `VoiceLock.kt`, `VoicePrint.kt`.
+  there "My voice" uses the PC's own voice profile. What a locked phone hears goes to a separate conversation on the PC that
+  knows nothing personal; the unlock, or something typed, brings yours back where it was. `VoiceLock.kt`, `VoicePrint.kt`.
 - **Text size**: Compact, Standard or Large, in the same panel.
 - **Battery**: animations stop when the screen is off or the app is hidden, the PC sends its status only to a phone somebody
   is looking at, a missing PC is looked for less often (and at once when the screen or the network comes back), and the wake

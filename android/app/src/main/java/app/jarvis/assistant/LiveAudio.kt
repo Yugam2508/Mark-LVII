@@ -56,6 +56,7 @@ object LiveAudio {
     val wakeMode: Boolean get() = ctx?.let { Prefs(it).wakeWord } == true
 
     private var socket: WebSocket? = null
+    private var lockTold = ""; private var lockToldTo: WebSocket? = null
     private var record: AudioRecord? = null
     private var track: AudioTrack? = null
     private var captureThread: Thread? = null
@@ -138,7 +139,8 @@ object LiveAudio {
     private fun connect() {
         val c = ctx ?: return
         if (connecting) return
-        if (Solo.active(c)) { startSolo(c); return }
+        if (Solo.active(c) || Interpreter.active) { startSolo(c); return }
+        if (solo) { solo = false; SoloVoice.end() }                  // the PC came while the microphone was away
         connecting = true
         emit(State.CONNECTING)
         Hub.freshToken(c) { token ->
@@ -217,7 +219,7 @@ object LiveAudio {
         retry = (retry * 2).coerceAtMost(cap)
     }
 
-    private val tryAgain = Runnable { if (wanted && socket == null && !solo) connect() }
+    private val tryAgain = Runnable { if (wanted && socket == null && (!solo || record == null)) connect() }
 
     private fun teardown() {
         socket?.close(1000, "bye"); socket = null
@@ -249,7 +251,7 @@ object LiveAudio {
         emit(State.LISTENING)
         val gate = if (ctx?.let { Prefs(it).saveData } != false) SpeechGate() else null
         captureThread = Thread {
-            var lockAge = 0; var lockTold = ""
+            var lockAge = 0
             val buf = ByteArray(IN_RATE / 1000 * 2 * 40)                // 40 ms frames
             while (wanted && !Thread.currentThread().isInterrupted) {
                 val n = rec.read(buf, 0, buf.size)
@@ -267,10 +269,7 @@ object LiveAudio {
                     // While Jarvis is talking, keep the line open so you can interrupt it.
                     if (gate != null && System.currentTimeMillis() - lastVoiceAt < 400) gate.hold()
                     val out = gate?.feed(frame, level) ?: listOf(frame)
-                    if (out.isNotEmpty() && lockAge++ % 25 == 0) ctx?.let { c ->     // before the words, so the PC knows who may ask
-                        val now = VoiceLock.forPc(c)
-                        if (now != lockTold) { lockTold = now; ws.send("""{"type":"phone_lock","mode":"$now"}""") }
-                    }
+                    if (out.isNotEmpty() && lockAge++ % 25 == 0) tellLock()     // before the words, so the PC knows who may ask
                     for (f in out) ws.send(ByteString.of(*f))
                 }
                 val speaking = System.currentTimeMillis() - lastVoiceAt < 400
@@ -278,6 +277,14 @@ object LiveAudio {
             }
             main.post { if (wanted && record === rec) dropped() }        // the microphone was taken away: get it back
         }.apply { name = "jarvis-capture"; isDaemon = true; start() }
+    }
+
+    /** Tells the PC whether this phone is locked, when that changed. After an unlock it then does what it had to refuse. */
+    @Synchronized fun tellLock() {
+        val c = ctx ?: return; val ws = socket ?: return
+        if (lockToldTo !== ws) { lockToldTo = ws; lockTold = "" }
+        val now = VoiceLock.forPc(c)
+        if (now != lockTold) { lockTold = now; ws.send("""{"type":"phone_lock","mode":"$now"}""") }
     }
 
     // ── PC → speaker ─────────────────────────────────────────────────────────
@@ -355,7 +362,7 @@ object LiveAudio {
 
     /** Tap on the orb: wake Jarvis without saying the phrase. */
     fun wakeNow() { muted = false; wakeUntil = 0L; if (solo) SoloVoice.wake() else socket?.send("""{"type":"wake_now"}""") }
-    fun sleepNow() { if (solo) { flush(); SoloVoice.sleep() } else socket?.send("""{"type":"sleep_now"}""") }
+    fun sleepNow() { if (solo) { flush(); if (!Interpreter.stop()) SoloVoice.sleep() } else socket?.send("""{"type":"sleep_now"}""") }
 
     /** Tap while Jarvis is talking: silence the speaker here at once and tell the PC to stop. */
     fun interruptNow() {

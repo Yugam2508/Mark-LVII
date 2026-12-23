@@ -45,7 +45,7 @@ class LinkService : Service() {
                 Intent.ACTION_SCREEN_OFF -> { showMusic(false); PowerLog.displayOff(c) }
                 Intent.ACTION_POWER_CONNECTED -> PowerLog.ended(c)
                 Intent.ACTION_SCREEN_ON -> { PowerLog.ended(c); showMusic(true); HudWidget.refresh(c); refresh(c); Hub.nudge(c) }
-                Intent.ACTION_USER_PRESENT -> { Hub.nudge(c); SoloVoice.unlocked() }
+                Intent.ACTION_USER_PRESENT -> { Hub.nudge(c); SoloVoice.unlocked(); LiveAudio.tellLock() }
             }
         }
     }
@@ -116,7 +116,7 @@ class LinkService : Service() {
         val listen = when (intent?.action) {
             ACTION_STOP_LISTEN -> false
             ACTION_MUTE -> LiveAudio.running
-            else -> (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true && Prefs(this).openMic) || LiveAudio.running
+            else -> (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true && (Prefs(this).openMic || Interpreter.active)) || LiveAudio.running
         }
         val canMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val micOn = startForegroundCompat(listen && canMic)
