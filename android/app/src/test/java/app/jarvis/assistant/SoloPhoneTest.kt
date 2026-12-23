@@ -92,7 +92,7 @@ class SoloPhoneTest {
     // ── questions that wait for a yes ────────────────────────────────────────
 
     @Test fun twoMessagesInOneRequestAreBothAsked() {
-        gemini(call("text", "who" to "91234567", "message" to "late"), call("text", "who" to "98765432", "message" to "late")); gemini(words("Send both?"))
+        gemini(call("text", "who" to "91234567", "message" to "late"), call("text", "who" to "98765432", "message" to "late")); gemini(call("text", "who" to "98765432", "message" to "late")); gemini(words("Send both?"))
         Solo.send(c, "text 91234567 and 98765432 that I'm late"); heard("Send both?")
         assertEquals("Text 91234567", Solo.approvals.waiting()?.title)
         Solo.send(c, "cancel"); heard("Cancelled: Text 91234567")

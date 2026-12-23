@@ -130,12 +130,14 @@ def user_typed(text: str) -> None:
     with _lock:
         _s.words, _s.words_done = str(text or "").lower(), True
         _clear()
+    confirm.user_spoke(new=True)
 
 
 def turn_ended() -> None:
     with _lock:
         _s.turn_ended = True
         _s.words_done = True
+    confirm.turn_ended()
 
 
 def answered() -> None:
@@ -164,6 +166,7 @@ def user_said(piece: str, jarvis_speaking: bool = False) -> None:
         _s.words_done = False
         if _s.source and (_s.turn_ended or now - _s.at > SPEECH_SETTLE_S):
             _clear()
+    confirm.user_spoke()
 
 
 # ── tools that read outside text without marking it ──────────────────────────
