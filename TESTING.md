@@ -472,6 +472,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
 - [ ] "Price a one-year S&P put 5% out", "what are the Greeks?", "and the call?" Then with a real quote: "Apple at the
       money call, three months, trades at 12: what's the implied vol?" The screen lists every input and where it came from.
+- [ ] "How would buying the S&P when the VIX is above 30 have done?", then "what about above 40?" and "and holding for three
+      months each time?" It says how it did against just holding, whether luck does as well, and what was assumed.
 - [ ] "How does realised volatility compare with the VIX?" also says how the VIX did against what followed over the year.
 - [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
 - [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are
