@@ -82,7 +82,7 @@ def give(d: dict) -> dict:
     if not new:
         return {"refused": "that isn't a computer the home can move to"}
     with service.tick_lock, aircon._lock, ac_comfort._lock, store._lock:         # nothing runs while it is packed
-        home = {"routines": {k: r for k, r in store.load().items() if not r.get("from_hub")},
+        home = {"routines": {k: r for k, r in store.load().items() if not (r.get("from_hub") or r.get("this_pc"))},
                 "comfort": ac_comfort.load(), "timers": aircon._load(), "ac": ac_state.load(),
                 "phone_ran": phone_clock._load(), "seen": hub_care.last_looks(), "devices": _devices(),
                 "reminders": hub_role.reminders()}
@@ -97,7 +97,8 @@ def give(d: dict) -> dict:
         ac_comfort.save({**home["comfort"], "plans": [], "hold": None})
         routines = store.load()
         for r in routines.values():
-            r["from_hub"] = True                       # still runs by name when the new hub is away
+            if not r.get("this_pc"):                   # about this computer's own apps and screen: it stays
+                r["from_hub"] = True                   # still runs by name when the new hub is away
         store.save(routines)
     _tell_phones()
     return {"home": home, "since": new["since"]}

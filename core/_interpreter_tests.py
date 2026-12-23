@@ -111,6 +111,19 @@ def test_notes_and_the_interpreter_take_turns():
         interpreting.stop()
 
 
+def test_reminders_wait_while_nobody_would_hear_them():
+    from core import dictation, presence
+    j = main.JarvisLive.__new__(main.JarvisLive)
+    j.session, j._loop, j._awake, j._is_speaking = object(), object(), True, False
+    with mock.patch.object(presence, "mic_in_use_by", lambda: ""), mock.patch.object(presence, "full_screen", lambda: False), \
+            mock.patch.object(presence, "_speech_idle", lambda: 0.0):
+        assert j._routine_ready() and presence.state()[0] == "free", presence.state()
+        for on in (mock.patch.dict(dictation._state, on=True), mock.patch.dict(interpreting._state, on=True)):
+            with on:
+                assert not j._routine_ready() and presence.state()[0] == "busy"
+        assert j._routine_ready()
+
+
 def test_a_session_without_tools_and_the_old_one_back():
     r = talk([spoke("I'll interpret for you both."), DONE, heard("How much is this?"), spoke("这个多少钱？"), sound(1), DONE,
               msg(session_resumption_update=NS(resumable=True, new_handle="MEANWHILE")), pause(0.3), heard("Stop."), pause(1)])
