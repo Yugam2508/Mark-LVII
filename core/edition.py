@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 174                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 175                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXV", "date": "2026-12-24", "items": [
+        "The big screen: say \"show me the big screen\" (or Ctrl+Shift+B) and Jarvis fills a monitor with a living core that listens, thinks and speaks with you. With two monitors it takes the one you're not using, or the one you name",
+        "Panels for today, home, running tasks, research and music slide in beside it when Jarvis talks about them or something happens, and leave again. \"Show my tasks on the big screen\" keeps one up; click a panel to send it away",
+        "It only opens when you ask, never sits on top of your other windows, slows down when nobody is there, and stands still when Windows' animation effects are off",
+        "The situation report tells you when to leave again, and a deadline that has passed no longer counts as a red alert",
+    ]},
     {"version": "CLXXIV", "date": "2026-12-24", "items": [
         "Phone: an automation that goes off while Jarvis asks you \"send this?\" can no longer take that question's place, so your \"yes\" is never used for a different message. Its own question waits, and needs a press",
         "Phone: when you ask for two messages at once, the second question now stays on the screen and the lock screen instead of disappearing",
