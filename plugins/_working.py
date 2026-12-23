@@ -32,7 +32,7 @@ import numpy as np
 from plugins import _units
 from plugins._mathline import LineError, names as _names, parse
 
-BUILD_SECONDS, CHECK_SECONDS = 1.6, 0.8
+BUILD_SECONDS, CHECK_SECONDS, VARIANT_SECONDS = 1.6, 0.8, 0.25
 MAX_RELATIONS, MAX_SYMBOLS, MAX_EARLIER, MAX_NODES = 30, 60, 40, 6000
 EPS = 3e-9                                 # relative error allowed for each number of a calculation
 CLOSE = 0.003                              # this near counts as rounding along the way, whatever was written
@@ -2463,7 +2463,7 @@ class Checker:
         """The worlds of a slightly different problem; None when it has none."""
         if key not in self._variants:
             try:
-                self._variants[key] = _Truth(self.core, _Clock(0.25), light=True, **changes)
+                self._variants[key] = _Truth(self.core, _Clock(VARIANT_SECONDS), light=True, **changes)
             except _TimeUp:
                 return None
             except (WorkingError, *_SAFE):

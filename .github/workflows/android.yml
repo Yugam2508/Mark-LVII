@@ -19,9 +19,11 @@ on:
 permissions:
   contents: write
 
+# On main a running build always finishes and publishes: with many merges close together each used to cancel the one
+# before, and for hours there was no new version. Of those that wait, GitHub keeps only the newest.
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
