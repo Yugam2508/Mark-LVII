@@ -355,6 +355,7 @@ def tick(now: float | None = None) -> None:
         elif now - _began < PHONE_GRACE and _waits_for_phone(r):
             continue
         else:
+            hub_care.seen("home_routines", now, acting=True)     # "goodnight" may switch this computer off
             run_routine(k, source="time", due=due)
         _next[k] = next_time(r, dt) or 0
 
