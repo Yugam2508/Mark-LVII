@@ -299,6 +299,18 @@ def laptop_main(port: int) -> None:
     one, two = link._post(url, body, 10), link._post(url, body, 10)
     check("a repeated message is done once and answered twice", one[0] == two[0] == 200 and len(sent()) == n + 1,
           (one[0], two[0], len(sent()) - n))
+    import requests
+    real, tries, k = requests.post, [], len(sent())
+
+    def dropped(*a, **kw):                 # the hub did it, but Windows dropped the line before the answer
+        tries.append(real(*a, **kw))
+        if len(tries) == 1:
+            raise requests.ConnectionError("('Connection aborted.', ConnectionAbortedError(10053, 'dropped'))")
+        return tries[-1]
+    requests.post = dropped
+    link.ask("tool", tool="ir_remote", args={"action": "press", "device": "tv", "button": "power"})
+    requests.post = real
+    check("a dropped connection is asked again and done once", len(tries) == 2 and len(sent()) == k + 1, (len(tries), len(sent()) - k))
     late = link.seal("ask", {"op": "snapshot", "nonce": "b" * 32, "at": time.time() - 3600, "from": "laptop"})
     check("an old one is refused", link._post(url, late, 10)[0] == 403)
     check("an answer can't be used as a question", link._post(url, one[1], 10)[0] == 403)
