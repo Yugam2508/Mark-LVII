@@ -76,6 +76,9 @@ object PhoneTools {
         Tool("triggers", "List the automations on this phone.", listOf()),
         Tool("trigger_add", "Run a command by itself at a time, or on arriving at or leaving the place where the phone is now.", listOf(s("when", "'07:30', 'weekdays 7am', 'arrive home', 'leave work'"), s("do", "What to do then, in words"))),
         Tool("trigger_remove", "Remove an automation.", listOf(s("id", "Its id, from triggers"))),
+        Tool("noticed", "What you noticed the user asks for regularly on this phone, and doing it for them by itself. list for 'what have you noticed about me?'. accept ONLY after the user says yes to an offer or picks one from the list: makes an automation that does it. forget one, forget_all, off / on to stop or restart noticing. On a no, do nothing.",
+            listOf(s("action", "What to do", true, "list", "accept", "forget", "forget_all", "on", "off"), s("which", "Its number or words from it, e.g. 'AC'; leave out for the one just offered", false), s("at", "For accept: another time, HH:mm", false),
+                s("days", "For accept: other days: daily, weekdays, weekends, 'mon wed'", false), s("skip", "For accept: steps to leave out, separated by ';'", false))),
         Tool("home_routine", "The user's home routines, such as goodnight, home, leaving and morning. Run one when they say its name or its phrase (\"goodnight\", \"I'm leaving\"): this phone does the AC, remotes, sound and alarm steps, and answers what is left for the PC. Say what was left out, briefly.", listOf(s("action", "run one, or list them all with their times", true, "run", "list"), s("name", "For run: the routine or what the user said", false))),
         Tool("screen_read", "Read what is on the phone's screen now, to operate an app step by step.", listOf()),
         Tool("tap", "Tap something on the screen by its words.", listOf(s("text", "The words on it"))),
@@ -170,6 +173,7 @@ object PhoneTools {
             "look_at_photo" -> look(c, a)
             "lecture_notes" -> of(Lecture.run(c, a))
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
+            "noticed" -> Noticed.tool(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
             "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
             in names -> of(PhoneActions.run(c, name, a))
@@ -182,7 +186,7 @@ object PhoneTools {
     private fun key(s: String) = s.lowercase().replace(Regex("\\b(my|the)\\b"), "").replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
     /** Puts a question in front of the user and returns at once. */
-    private fun ask(title: String, detail: String, run: () -> PhoneActions.Result): JSONObject {
+    fun ask(title: String, detail: String, run: () -> PhoneActions.Result): JSONObject {
         Solo.ask(title, detail, run)
         if (Solo.automatic) return JSONObject().put("status", "waiting").put("text", "NOT done yet. It waits on the phone's screen for the user to press and hold: $title. Say so in one short sentence.")
         return JSONObject().put("status", "waiting").put("text", "NOT done yet. The user must confirm on the phone or say confirm: $title. Ask them in one short sentence, reading a message back. The app does it when they confirm, and tells you.")
@@ -337,6 +341,12 @@ object PhoneTools {
     /** The saved code [remote] would send for this button, or "". */
     fun buttonCode(c: Context, device: String, button: String): String =
         Prefs(c).irCodes.optJSONObject(device(device))?.let { have -> button(have, key(button))?.let { have.optString(it) } }.orEmpty()
+
+    /** What a press of this remote comes down to, {"device", "button"}. Null for a power button, which could do the opposite. */
+    fun pressed(c: Context, a: JSONObject): JSONObject? {
+        val dev = device(a.optString("device")); val have = Prefs(c).irCodes.optJSONObject(dev) ?: return null
+        return button(have, key(a.optString("button")))?.takeIf { it != "power" }?.let { JSONObject().put("device", dev).put("button", it) }
+    }
 
     /** Is the AC's [button] really one power button, which could just as well do the opposite? */
     fun toggles(c: Context, button: String): Boolean = Prefs(c).irCodes.optJSONObject("ac")?.let { button(it, button) } == "power"

@@ -1,0 +1,3 @@
+- The phone app notices by itself what you ask it for at the same time again and again, and offers once to do it for you. The offer lists exactly what it would do; nothing happens without your yes
+- Ask the phone "what have you noticed about me?", or say "stop noticing". Its notes stay on the phone, and yours on the PC stay on the PC
+- Something you were offered or turned down on one device isn't offered again on another. Only that much is shared, encrypted

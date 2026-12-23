@@ -194,7 +194,7 @@ object TriggerEngine {
     private fun run(c: Context, r: Triggers.Rule) {
         Prefs(c).setFired(r.id, System.currentTimeMillis())
         if (Places.isReminder(r)) { remind(c, r); return }
-        val said = Quick.run(c, r.action, "trigger")
+        val said = if (r.action.startsWith(NoticedBook.DO)) Noticed.perform(c, r.action) else Quick.run(c, r.action, Quick.TRIGGER)
         note(c, r, said)
     }
 
