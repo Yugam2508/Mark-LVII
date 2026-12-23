@@ -85,7 +85,7 @@ def leaves(d, path=()):
 
 
 def main() -> int:
-    root = Path(tempfile.mkdtemp(prefix="old laptop "))
+    root = Path(tempfile.mkdtemp(prefix="old laptop ")).resolve()     # C:\\Users\\RUNNER~1 is not what processes show
     hub = root / "Mark-LVII.git"                    # stands in for GitHub; the name makes sync use jarvis-data
     lap, data = root / "jarvis", root / "JARVIS Data"
     run("git", "clone", "--quiet", "--bare", ROOT, hub, must=True)
