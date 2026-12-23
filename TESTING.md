@@ -247,8 +247,8 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
 - [ ] After that, `config\recordings` is empty. With SOUND: KEPT on the bar, the sound file is still there.
 - [ ] Press F4 while it records → the bar says PAUSED, MIC IS OFF.
 - [ ] "What did the lecturer say about <something in it>?" → answered from the notes, with the file's name.
-- [ ] "Interpret between English and Spanish" → say something in English → Jarvis says it in Spanish, and back.
-      "Stop interpreting" → normal again.
+- [ ] "Interpret between me and her in Mandarin" → he introduces himself in both languages, then says everything in the
+      other one. "Stop" → normal again, and "what were we talking about before?" still works. More in MORE_TO_TRY.md.
 - [ ] "Be careful, ask me before you do anything" → "open Spotify" → it asks first. "You can just do things again" → back to normal.
 - [ ] "Remember where I parked" (phone with location on) → saved. Later "where did I park?" → a map link arrives on
       the phone. "Record my screen" → Windows starts recording (say it again to stop).

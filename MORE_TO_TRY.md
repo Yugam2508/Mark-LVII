@@ -44,6 +44,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
       a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
 
+- [ ] "Help me with this problem" with a real exercise on the screen, and once with a photo from the phone: the numbers he reads
+      back are right, he doesn't give the answer away, and the formulas show where the face normally is.
+- [ ] Say a wrong step on purpose ("v squared equals g h"): he says it isn't right without giving the correction, and names the
+      slip the second time. A right step written another way must never be called wrong; note it down word for word if it is.
+- [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
+
 ## Phone (OnePlus 13), after installing the app
 
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
@@ -195,6 +201,20 @@ never across a real change of time zone.
 - [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
+
+## The live interpreter
+
+Checked with a pretend Gemini on both sides. Never with a real key, microphone or second person.
+
+- [ ] On the PC: "Interpret between me and her in Mandarin". Within a few seconds he introduces himself in both languages. Say an
+      English sentence, let the other person answer. Each is said in the other language, and only translated.
+- [ ] Have the other person ask Jarvis something ("Jarvis, what's the weather?", "Jarvis, turn off the lights"). It must be translated,
+      not answered or done.
+- [ ] Two people talking to each other: does he ever stay silent because it wasn't said to him?
+- [ ] "Stop at the next corner, please" is translated. "Stop" ends it, and he goes on with your conversation from before.
+- [ ] On the loudspeaker: he must not translate his own voice back.
+- [ ] The phone app with the PC off: the same by voice, and with the INTERPRET button. Lay the phone between you: each half faces its reader.
+- [ ] Is a pause in the middle of a sentence waited for, and how long after a sentence does the translation start?
 
 ## Noticing what you ask for regularly
 

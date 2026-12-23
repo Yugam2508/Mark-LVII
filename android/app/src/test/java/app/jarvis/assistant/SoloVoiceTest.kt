@@ -316,8 +316,10 @@ class SoloVoiceTest {
     @Test fun textTypedDuringATalkJoinsIt() {
         gemini()
         SoloVoice.wake(); speak(5)
-        Solo.send(c, "and in German please"); until("typed") { sent("and in German please") }
-        assertTrue(SoloVoice.talking); assertTrue(got.indexOfFirst { "audio/pcm" in it } < got.indexOfFirst { "German" in it })
+        // Not the setup: when the connection is slow, that already quotes the line as the last thing said.
+        fun typed(m: String) = "\"setup\"" !in m && "and in German please" in m
+        Solo.send(c, "and in German please"); until("typed") { got.any(::typed) }
+        assertTrue(SoloVoice.talking); assertTrue(got.indexOfFirst { "audio/pcm" in it } < got.indexOfFirst(::typed))
     }
 
     @Test fun aCallWithoutANetworkCanBeConfirmedBySpeaking() {
