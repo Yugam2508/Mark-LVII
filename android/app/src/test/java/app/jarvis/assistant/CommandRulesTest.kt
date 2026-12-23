@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 class CommandRulesTest {
     private val now = LocalDateTime.parse("2026-12-22T14:30:20")
@@ -16,10 +17,12 @@ class CommandRulesTest {
     private fun cases() = JSONObject(File("../../core/quick_commands_cases.json").readText())
 
     @Test fun agreesWithThePcOnEveryCase() {
-        val all = cases(); val at = LocalDateTime.parse(all.getString("now")); val list = all.getJSONArray("cases")
+        val all = cases(); val list = all.getJSONArray("cases")
         assertTrue(list.length() > 60)
         val wrong = (0 until list.length()).map { list.getJSONObject(it) }.mapNotNull { c ->
-            val q = CommandRules.match(c.getString("text"), at)
+            val at = LocalDateTime.parse(c.optString("now", all.getString("now")))
+            val home = c.optString("home").takeIf { it.isNotEmpty() }?.let { WorldTime.find(it)!! }
+            val q = CommandRules.match(c.getString("text"), at, ZoneId.of(c.optString("here", all.getString("here"))), home)
             val tool = if (c.isNull("tool")) null else c.getString("tool")
             val args = c.optJSONObject("args")?.let { o -> o.keys().asSequence().associateWith { k -> o.get(k).toString() } } ?: emptyMap()
             val ok = q?.tool == tool && (q == null || (q.args.mapValues { it.value.toString() } == args && (!c.has("say") || q.say == c.getString("say"))))

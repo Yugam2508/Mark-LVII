@@ -126,6 +126,7 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - Marks LXII to CV were built in other sessions and are not listed here.
 - Economic releases were tried live against FRED for dates and results. Release dates for 2027 are built in from the official schedules (read 22 Dec 2026) and change by themselves only once FRED lists that year. Fed meeting dates are built in up to January 2028.
 - The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
+- New papers citing saved ones: tested with made-up answers. Semantic Scholar could not be reached from here, so its date filter and how often it refuses callers without a key are not known first-hand.
 - Option prices and Greeks agree with published textbook values, and live spot, rate and dividend inputs were fetched. They were never compared with a broker's own quotes, and Gemini filling in the option's details from speech was not tried. There is no free source of option quotes, so an implied volatility needs the option's price from you.
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
@@ -147,3 +148,15 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
 - [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
 - [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.
+
+## World clock and home time while travelling
+
+Checked with the shared rule cases, the phone's rules on a plain JVM and the PC's tests. Never on the real phone, and
+never across a real change of time zone.
+
+- [ ] On the phone with no internet: "what time is it in London?", "what's 3pm in New York?", "convert 9am IST to my time".
+- [ ] "What time is it at home?" says Singapore (the phone takes the zone it's on when the update first runs). "My home is Singapore"
+      on the PC and on the phone answers "Home is Singapore now."
+- [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
+      Singapore: "Back on Singapore time". No second note while you stay in the same zone.
+- [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
