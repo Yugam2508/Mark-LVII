@@ -423,7 +423,8 @@ def test_a_paper_by_name_and_none():
 
 @contextmanager
 def _files(paths, indexed=True):
-    """The real search over an index of `paths`."""
+    """The real search over an index of `paths`, in a user folder of their own: Windows keeps temporary files in AppData, where
+    pictures belong to programs."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         root = Path(td).resolve() / "u"
         root.mkdir()
@@ -433,6 +434,7 @@ def _files(paths, indexed=True):
             p.write_bytes(body)
             os.utime(p, (1_750_000_000 + i * 86400,) * 2)
         with mock.patch.object(ff, "db_path", lambda: Path(td) / "i.db"), mock.patch.object(ff, "roots", lambda: [root]), \
+                mock.patch.object(Path, "home", lambda: root), \
                 mock.patch.object(ff, "protected_reason", lambda p: "that's part of the system" if "sys" in p.parts else ""):
             if indexed:
                 ff.build_index([root])

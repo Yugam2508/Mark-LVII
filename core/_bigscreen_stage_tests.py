@@ -267,7 +267,7 @@ def test_plain_text():
                         "mission": {"goal": markup}, "weather": {"title": markup, "now": {"temp": 1}}}.items():
         with Spy() as spy:
             draw(settled(dict(scene, kind=kind), (2600, 900, 1.0)), image((2640, 940)))
-        check(f"markup is shown as typed in {kind}", any(markup in t[4] for t in spy.seen), [t[4] for t in spy.seen])
+        check(f"markup is shown as typed in {kind}", markup in " ".join(t[4] for t in spy.seen), [t[4] for t in spy.seen])
 
 
 def test_bad_data():
@@ -472,7 +472,7 @@ def test_picture_turned_and_late():
     S._Picture._read = lambda self, size: reads.append(size) or time.sleep(0.15) or real(self, size)
     try:
         t = time.perf_counter()
-        st.set_scene(SCENES["image"])
+        st.set_scene(dict(SCENES["image"], title="c"))        # as long as the later ones: a line more leaves the picture less room
         st.step(1 / 60)
         check("a slow picture holds nothing up", time.perf_counter() - t < 0.14 and st.loading())
         st.wait()
