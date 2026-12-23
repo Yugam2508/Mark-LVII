@@ -466,6 +466,8 @@ def main() -> None:
     presence.idle_seconds, attention._idle = (lambda: 0.0), (lambda: 1e9)
     from plugins import phone_alerts
     phone_alerts.idle_seconds = lambda: 0.0
+    # ... nor what else runs on it, such as the window the tests are started from.
+    presence.full_screen, presence.mic_in_use_by = (lambda: False), (lambda: "")
     offline._behind_proxy = lambda: False       # world.py names a dead one, for what goes past Net
     git = gitsync._run
 
