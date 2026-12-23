@@ -183,6 +183,15 @@ never across a real change of time zone.
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
 
+## Noticing what you ask for regularly
+
+Tested with weeks of made-up requests and the real routine store. Never with a real week of use, Gemini or a microphone.
+
+- [ ] After about a week of saying "AC on" around the same time each night, or opening the same apps each weekday morning: Jarvis
+      offers once to do it for you, with a card of exactly what it would do. "Yes, but at half past ten" makes the routine for 22:30.
+- [ ] "What have you noticed about me?" lists each one with the reason. "Forget the one about the AC" removes it for good.
+- [ ] The next morning the routine opens the apps by itself. "Delete the weekday apps routine" ends it.
+
 ## Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.

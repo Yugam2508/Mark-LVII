@@ -133,7 +133,7 @@ from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
-from core                      import injection_guard, private_talk
+from core                      import injection_guard, patterns, private_talk
 from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
@@ -1719,6 +1719,18 @@ class JarvisLive:
             from core import offline_brain
             offline_brain.note_user(text)
 
+    def _user_asked(self) -> bool:
+        """Is what runs now the user's own request, and not a routine, a reminder or a guest?
+        For core/patterns.py, which must not mistake Jarvis's own work for the user's habits."""
+        spoke = self._last_user_speech
+        if spoke <= getattr(self, "_app_turn_at", 0.0) or time.monotonic() - spoke > 90:
+            return False
+        try:
+            from core import guest_guard
+            return not guest_guard.is_guest()
+        except Exception:
+            return False
+
     async def _run_quick(self, q: quick_commands.Quick) -> tuple[str | None, str]:
         """Run a rule's tool. (the sentence for the user, the raw result); no sentence
         means it did not work and the request belongs to the model."""
@@ -1745,6 +1757,7 @@ class JarvisLive:
             return "On it.", outcome.started(q.tool)
         result = job.result()
         print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
+        self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
         return quick_commands.answer(q, result), str(result)
 
     async def _answer_text(self, text: str) -> None:
@@ -1772,6 +1785,7 @@ class JarvisLive:
         self._note_user(text)
         await session.send_client_content(
             turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+        self._app_turn_at = 0.0
 
     async def _note_quick(self, text: str, said: str) -> None:
         """What a rule did, everywhere a normal answer would show up: the log, the phone, the
@@ -2851,6 +2865,8 @@ class JarvisLive:
             self.speak_error(name, e)
 
         self._show_resting_state()
+        if self._user_asked():
+            self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, name, args, str(result))))
         result = injection_guard.mark_result(name, args, result)
         injection_guard.note(result)
         private_talk.note(result)
@@ -4833,6 +4849,7 @@ class JarvisLive:
                     async def _send_and_arm(*a, **kw):
                         injection_guard.note(str(kw.get("turns") or ""))
                         if kw.get("turn_complete", True):
+                            self._app_turn_at = time.monotonic()    # _answer_text takes it back for typed words
                             self._not_mine_until = 0.0      # what comes next answers this
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
