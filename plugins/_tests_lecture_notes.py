@@ -228,6 +228,11 @@ def test_the_words_can_be_found():
 def test_the_app_sends_the_room_to_the_file_and_not_to_the_voice_model():
     import threading
     from types import SimpleNamespace
+    from unittest import mock
+    try:
+        import sounddevice  # noqa: F401
+    except Exception:                                       # no PortAudio or no sound server (a CI runner)
+        sys.modules["sounddevice"] = mock.MagicMock(PortAudioError=type("PortAudioError", (Exception,), {}))
     import main
     fresh(says=[])
     j = main.JarvisLive.__new__(main.JarvisLive)
