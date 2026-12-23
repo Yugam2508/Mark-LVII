@@ -1,0 +1,2 @@
+- UNTESTED.md is now eight steps, about fifteen minutes in all, with the most important first
+- "Check yourself" on the phone also looks at what Jarvis remembers there, whether notifications really arrive, and "Hey Jarvis" on a locked phone

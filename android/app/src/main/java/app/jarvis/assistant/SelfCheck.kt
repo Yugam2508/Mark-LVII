@@ -137,6 +137,15 @@ object SelfCheck {
             if (p.memorySyncedAt == 0L) CheckRow("Memory in step", CheckRow.LOOK, "never yet", "Link the PC, or give the sync passphrase in PROTOCOLS, Phone brain")
             else CheckRow("Memory in step", if (days < 2) CheckRow.WORKS else CheckRow.LOOK, if (days < 1) "today" else "$days days old")
         }
+        row("What Jarvis remembers") {
+            val (facts, waiting) = PhoneMemory.use(c) { it.all().size to it.outbox.length() }
+            when {
+                facts == 0 -> CheckRow("What Jarvis remembers", CheckRow.LOOK, "nothing on this phone yet", "Link the PC once, or give the sync passphrase in PROTOCOLS, Phone brain")
+                // A linked PC takes them within seconds.
+                waiting > 0 && Hub.connected -> CheckRow("What Jarvis remembers", CheckRow.LOOK, "$facts facts, but $waiting changes are not reaching the PC", "Update Jarvis on the PC")
+                else -> CheckRow("What Jarvis remembers", CheckRow.WORKS, "$facts facts" + if (waiting > 0) ", $waiting changes wait for the PC" else "")
+            }
+        }
         val heard = sound(c, onScreen, ::row, out)
         row("Quick spoken commands") {
             val on = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c)
@@ -144,6 +153,8 @@ object SelfCheck {
         }
         permissions(c).forEach { (name, ok, needed) -> if (!ok) out += if (needed) CheckRow(name, CheckRow.LOOK, "not allowed", "PROTOCOLS, Clearances") else CheckRow(name, CheckRow.SKIPPED, "optional, not allowed") }
         out += CheckRow("Permissions", CheckRow.WORKS, permissions(c).let { l -> "${l.count { it.second }} of ${l.size} given" })
+        // Android sometimes keeps the permission after an update but stops handing the notifications over.
+        if (NotifyService.enabled(c)) row("Reading notifications", NotifyService.instance != null, "allowed, but Android isn't handing them over", "Switch Notification access off and on again")
         if (Agenda.allowed(c)) row("Reading the calendar") { Agenda.read(c, LocalDate.now(), 1); CheckRow("Reading the calendar", CheckRow.WORKS) }
         if (granted(c, Manifest.permission.READ_CONTACTS)) row("Reading the contacts") {
             val r = PhoneActions.run(c, "contacts", JSONObject().put("query", "a"))
@@ -258,6 +269,7 @@ object SelfCheck {
         CheckQuestion("voice", "The phone's own voice", "Did you hear me say “This is Jarvis”?", "nothing heard", "Android settings, Text-to-speech"),
         if (!mayNotify(c)) null else CheckQuestion("note", "Notes on the screen", "Did a test note from Jarvis just drop down?", "it did not show up", "Android settings, Notifications, Jarvis"),
         if (!LiveAudio.running || !Prefs(c).wakeWord) null else CheckQuestion("wake", "Hey Jarvis", "Say “Hey Jarvis”. Did the phone react?", "it did not wake up", "PROTOCOLS, Wake phrase"),
+        if (!LiveAudio.running || !Prefs(c).wakeWord) null else CheckQuestion("locked", "Hey Jarvis on a locked phone", "Lock the phone and ask “Hey Jarvis, what's the time?”. Then unlock it. Did it answer?", "no answer while locked", "Set the battery to unrestricted: PROTOCOLS, Clearances"),
         acButton(c)?.let { CheckQuestion("ac", "AC by infrared", "Point the phone at the AC. May I send it “${it.replace("temp_", "").replace('_', ' ')}” once?", permission = true) },
     )
 
