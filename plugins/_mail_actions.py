@@ -598,7 +598,7 @@ def _make_event(it: dict, about: str) -> tuple[str, list]:
     from plugins import _google_auth as gauth, calendar_control as cal
     svc = gauth.service("calendar", "v3")
     if svc is None:
-        raise RuntimeError("Google is not connected")
+        raise RuntimeError(gauth.why("calendar"))
     mv = it.get("move")
     if mv:
         def keys(t):
@@ -624,7 +624,7 @@ def _make_task(it: dict, about: str) -> tuple[str, list]:
     from plugins import _google_auth as gauth, todo_list
     svc = gauth.service("tasks", "v1")
     if svc is None:
-        raise RuntimeError("Google is not connected")
+        raise RuntimeError(gauth.why("tasks"))
     title = it["title"] + (f" (by {it['at'].strftime('%H:%M')})" if it.get("at") else "")
     body = {"title": title, "notes": about}
     if it["when"]:
@@ -678,8 +678,10 @@ def _remind(it: dict, now: dt.datetime) -> tuple[str, list]:
     return f", reminder {at.strftime('%a %d %b %H:%M')}", undo
 
 
-def apply(items: list[dict], about: str = "", now: dt.datetime | None = None, source: str = "an email") -> tuple[list[str], list[str]]:
-    """Makes every item. (what worked, what didn't), one line each. One failure stops nothing else."""
+def apply(items: list[dict], about: str = "", now: dt.datetime | None = None, source: str = "an email",
+          undo_out: list | None = None) -> tuple[list[str], list[str]]:
+    """Makes every item. (what worked, what didn't), one line each. One failure stops nothing else.
+    `undo_out` receives the functions that take each part away again; without it, "undo" does."""
     now = now or _now()
     ok, bad, undo = [], [], []
     make = {"event": _make_event, "task": _make_task, "errand": _make_errand, "promise": _make_promise}
@@ -698,7 +700,9 @@ def apply(items: list[dict], about: str = "", now: dt.datetime | None = None, so
             except Exception as e:
                 text += f", but the reminder failed ({str(e)[:60]})"
         ok.append(f"{it['title']}: {text}")
-    if undo:
+    if undo_out is not None:
+        undo_out += undo
+    elif undo:
         def back_out() -> str:
             left = 0
             for fn in reversed(undo):

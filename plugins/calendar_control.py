@@ -517,7 +517,7 @@ def _change(svc, p, player) -> str:
     def make(chosen: list[dict], unread: list[str]) -> str:
         s = gauth.service("calendar", "v3")
         if s is None:
-            return gauth.SETUP_STEPS
+            return gauth.why("calendar")
         ok, bad, drafts = cp.apply(s, chosen, alarms, player)
         bad = unread + bad
         text = "\n".join([f"✓ {x}" for x in ok] + [f"✗ NOT DONE {x}" for x in bad])
@@ -631,7 +631,7 @@ def _delete(svc, p, player) -> str:
     def really_delete() -> str:
         s = gauth.service("calendar", "v3")
         if s is None:
-            return gauth.SETUP_STEPS
+            return gauth.why("calendar")
         s.events().delete(calendarId="primary", eventId=target["id"]).execute()
         return f"Deleted '{target['summary']}'."
 
@@ -657,7 +657,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         svc = gauth.service("calendar", "v3")
         if svc is None:
-            return outcome.failed("calendar", gauth.SETUP_STEPS)
+            return outcome.failed("calendar", gauth.why("calendar"))
         return handler(svc, parameters, player)
     except Exception as e:  # HttpError, network, a revoked token — never raise
-        return outcome.failed(f"calendar_{action}", f"Google Calendar error: {e}")
+        return outcome.failed(f"calendar_{action}", str(gauth.explain(e, "calendar")))

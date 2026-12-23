@@ -38,6 +38,8 @@ object Triggers {
         val enabled: Boolean = true,
     ) {
         val isPlace: Boolean get() = kind == ARRIVE || kind == LEAVE
+        /** False for a reminder at a place that hasn't been named on the spot yet ("this is work"). */
+        val placed: Boolean get() = lat != 0.0 || lon != 0.0
     }
 
     /** What the "When" box understood. */
@@ -107,10 +109,13 @@ object Triggers {
     }
 
     /** The action as shown: local actions get a name, commands are quoted. */
-    fun describeAction(action: String): String = LOCAL[action] ?: if (action.startsWith(REMIND)) "Reminder: ${action.removePrefix(REMIND)}" else "“$action”"
+    fun describeAction(action: String): String = LOCAL[action] ?: if (action.startsWith(REMIND)) "Reminder: ${action.removePrefix(REMIND)}"
+        else if (action.startsWith(REMIND_EACH)) "Reminder: ${action.removePrefix(REMIND_EACH)}" else "“$action”"
 
     /** A one-off reminder tied to a place: the words after it are shown, and the rule is gone afterwards. */
     const val REMIND = "remind:"
+    /** The same, but it stays and comes each time. */
+    const val REMIND_EACH = "remind each:"
 
     /** The phone's own actions a trigger (or widget, tile, shortcut) can run without the PC. */
     val LOCAL = linkedMapOf(
@@ -132,7 +137,7 @@ object Triggers {
         val l = t.lowercase().trimEnd('.', '!')
         return when {
             l.startsWith("local:") -> l
-            l.startsWith(REMIND) -> t
+            l.startsWith(REMIND) || l.startsWith(REMIND_EACH) -> t
             l in listOf("digest", "notification digest", "notifications digest", "show digest", "my digest") -> "local:digest"
             l in listOf("dnd on", "do not disturb on", "do not disturb", "dnd") -> "local:dnd_on"
             l in listOf("dnd off", "do not disturb off") -> "local:dnd_off"

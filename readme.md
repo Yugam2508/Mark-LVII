@@ -707,7 +707,7 @@ The part that is easy to get wrong: **a model cannot look something up if it doe
 
 **Facts change, and the memory keeps up.** "I live in Singapore now" replaces `city: Delft` even when the model files it as `lives_in`, and Delft moves into the entry's history, so "where did I live before?" has an answer. When two computers changed the same fact, the newer change counts on both. A fact Jarvis worked out by itself never replaces one you stated that day, and a fact that names a coming date goes to the front of the prompt. Mention somebody by name and what is stored about them reaches the model right then, if the prompt had no room for it. All of it lives in `memory/facts.py`.
 
-⚙ → **🧠 MEMORY** (or "show me what you remember") lists every stored fact with a search. Open one to see where it came from, probably from which sentence, and what it was before. Correct it as changed (the old value becomes history) or as wrong (it goes), or forget it, by the same rules as "forget X". Everything stays in `memory/long_term.json` on your machine.
+⚙ → **🧠 MEMORY** (or "show me what you remember") lists every stored fact with a search. Open one to see where it came from, probably from which sentence, and what it was before. Correct it as changed (the old value becomes history) or as wrong (it goes), or forget it, by the same rules as "forget X". WORTH A LOOK on top holds the few facts that contradict each other, look out of date or are there twice; Jarvis offers to go through them once a week, and nothing changes without your answer. Everything stays in `memory/long_term.json` on your machine.
 
 ### ↩️ Undo — it can take back what it did
 
@@ -942,6 +942,8 @@ Mark LVII/
 ├── memory/
 │   ├── memory_manager.py     # Load/save long_term.json — sessions, monitors, identity
 │   ├── browse.py             # The MEMORY panel: search, origin, correct or forget one fact
+│   ├── review.py             # The weekly tidy-up: contradictions, repeats, facts out of date
+│   ├── backups.py            # Dated encrypted backups that are checked, and going back to a day
 │   ├── facts.py              # Which facts are the same thing, what changed, which is newest
 │   ├── config_manager.py     # api_keys.json access — key, OS, name, voice, colour, toggles
 │   ├── long_term.json        # Persistent store — created on first run

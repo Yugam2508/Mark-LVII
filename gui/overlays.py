@@ -1569,6 +1569,7 @@ class MemoryOverlay(_HudOverlay):
 
     _OW, _LIST_H, _SHOWN = 640, 430, 60
     _origin_sig = pyqtSignal(str, str, object)      # category, key, {"said", "lines"}
+    _todo_sig = pyqtSignal(object)                  # what deserves a look (memory/review.py)
 
     def __init__(self, parent=None, search: str = ""):
         super().__init__(parent)
@@ -1585,6 +1586,8 @@ class MemoryOverlay(_HudOverlay):
         self._mode = ""                             # "", "edit" or "forget" for that fact
         self._origin: dict | None = None
         self._origin_sig.connect(self._on_origin)
+        self._todo: list[dict] = []
+        self._todo_sig.connect(self._on_todo)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 16, 20, 16)
@@ -1617,6 +1620,7 @@ class MemoryOverlay(_HudOverlay):
         lay.addWidget(self._scroll)
         lay.addWidget(self._button("CLOSE", self.hide))
         self._fill()
+        self._look_over()
 
     # ── small parts ──
     @staticmethod
@@ -1684,6 +1688,8 @@ class MemoryOverlay(_HudOverlay):
         col = QVBoxLayout(inner)
         col.setContentsMargins(8, 8, 8, 8)
         col.setSpacing(4)
+        if self._todo and not search and not problem:
+            col.addWidget(self._review_box())
         for r in rows[:self._SHOWN]:
             col.addWidget(self._row(r))
         if len(rows) > self._SHOWN:
@@ -1693,6 +1699,63 @@ class MemoryOverlay(_HudOverlay):
         col.addStretch()
         self._scroll.setWidget(inner)               # the old list is deleted by Qt
         QTimer.singleShot(0, lambda: self._scroll.verticalScrollBar().setValue(at))
+
+    # ── what deserves a look ──
+    def _look_over(self) -> None:
+        """Every fact is compared with the others: beside the window, not in it."""
+        def look():
+            from memory import review
+            try:
+                todo = review.items()
+            except Exception as e:
+                print(f"[Memory] review: {e}")
+                todo = []
+            try:
+                self._todo_sig.emit(todo)
+            except RuntimeError:
+                pass                                # the panel was closed meanwhile
+        threading.Thread(target=look, name="memory-review", daemon=True).start()
+
+    def _on_todo(self, todo: list) -> None:
+        if todo != self._todo:
+            self._todo = todo
+            if self._mode != "edit":                # don't wipe what is being typed
+                self._fill()
+
+    def _review_box(self) -> QWidget:
+        box = QFrame()
+        box.setObjectName("review")
+        box.setStyleSheet(f"QFrame#review {{ border: 1px solid {C.ACC2}; border-radius: 3px; }}")
+        col = QVBoxLayout(box)
+        col.setContentsMargins(8, 6, 8, 8)
+        col.setSpacing(4)
+        col.addWidget(self._label(f"WORTH A LOOK · {len(self._todo)}", 8, C.ACC2, bold=True))
+        for item in self._todo:
+            col.addWidget(self._label(item["question"], 8, C.TEXT_MED))
+            for f in item["facts"]:
+                col.addWidget(self._label(f"{f['title']}: {f['value']}  ({f['updated'] or 'no date'})", 9, C.TEXT))
+            bar = QHBoxLayout()
+            bar.setSpacing(6)
+            for choice, label in item["choices"]:
+                bar.addWidget(self._button(label, lambda i=item["id"], c=choice: self._settle(i, c),
+                                           C.RED if choice == "gone" else C.PRI))
+            bar.addStretch()
+            col.addLayout(bar)
+        return box
+
+    def _settle(self, ident: str, choice: str) -> None:
+        from memory import review
+        try:
+            review.settle(ident, choice)
+        except LookupError:
+            pass                                    # answered elsewhere, or the fact changed: look again
+        except Exception as e:
+            self._count.setText(f"That didn't work, nothing was changed: {str(e)[:120]}")
+            return
+        self._todo = [i for i in self._todo if i["id"] != ident]
+        self._open, self._mode = None, ""
+        self._later(self._fill)
+        self._look_over()
 
     def _row(self, r: dict) -> QWidget:
         ref = (r["category"], r["key"])
@@ -1819,6 +1882,7 @@ class MemoryOverlay(_HudOverlay):
         if what != "forget_earlier":
             self._open = None
         self._later(self._fill)
+        self._look_over()
 
 
 class _ScrollSafeCombo(QComboBox):

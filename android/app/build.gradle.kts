@@ -19,6 +19,8 @@ val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull(
 // Studio keeps using its own debug key (the same key, if you uploaded that one: see README, "Updates").
 val keystorePath: String? = System.getenv("JARVIS_KEYSTORE")?.takeIf { file(it).exists() }
 
+val pretendAndroid: Configuration by configurations.creating { isTransitive = false }
+
 android {
     namespace = "app.jarvis.assistant"
     compileSdk = 35
@@ -63,6 +65,15 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // SoloVoiceTest runs the app's own code on a pretend phone (Robolectric). The Android it needs comes through Gradle,
+    // so that GitHub's cache keeps it, instead of being fetched again for every build.
+    testOptions.unitTests.all {
+        it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED")
+        it.doFirst {
+            (this as Test).systemProperty("robolectric.offline", "true")
+            systemProperty("robolectric.dependency.dir", pretendAndroid.singleFile.parent)
+        }
+    }
 }
 
 dependencies {
@@ -74,4 +85,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("org.robolectric:robolectric:4.13")
+    pretendAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i6")
 }

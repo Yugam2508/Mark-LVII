@@ -68,16 +68,19 @@ object Solo {
 
     // ── typed text and commands ──────────────────────────────────────────────
 
+    /** How many messages were typed: a count, because the phone's clock can be moved back. */
+    val asked = java.util.concurrent.atomic.AtomicInteger()
+
     /** Something typed, or a command from a widget, tile or trigger. Always accepted; the answer arrives as an event. */
     fun send(c: Context, text: String) {
         val ctx = c.applicationContext
         said("user", text)
         guard.userSpoke()
-        val at = System.currentTimeMillis()
+        val n = asked.incrementAndGet()
         if (answerByWords(text)) return
         // Rules have their own line, so "torch on" never waits for an answer that is still being written.
         rules.execute {
-            if (!byRule(ctx, text) && !SoloVoice.say(text)) worker.execute { TextTalk.answer(ctx, at) }
+            if (!byRule(ctx, text) && !SoloVoice.say(text)) worker.execute { TextTalk.answer(ctx, n) }
         }
     }
 
@@ -96,19 +99,23 @@ object Solo {
 
     // ── confirmations ────────────────────────────────────────────────────────
 
-    val guard = Guard()
+    val guard = Guard { approvals.userSpoke() }
     private val clock by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     fun ask(title: String, detail: String, run: () -> PhoneActions.Result) {
-        val p = approvals.ask(title, detail, run)
-        val card = Protocol.Event.Card(title, detail, "confirm")
+        approvals.ask(title, detail, run)?.let { show(it) }
+    }
+
+    private fun show(p: Approvals.Pending) {
+        val title = p.title
+        val card = Protocol.Event.Card(title, p.detail, "confirm")
         ConfirmNote.update(app, card)
         Hub.publish(card)
         // Take the question away when it lapses: a button that no longer does anything looks like one that worked.
         clock.postDelayed({
             if (approvals.expire(p)) {
                 Protocol.Event.Card(title, "", "confirm_done").let { ConfirmNote.update(app, it); Hub.publish(it) }
-                said("jarvis", "I had no answer, so I didn't do this: $title.")
+                said("jarvis", "I had no answer, so I didn't do this: ${(listOf(p) + approvals.dropRest()).joinToString("; ") { it.title }}.")
             }
         }, Approvals.TIMEOUT_MS + 200)
     }
@@ -121,22 +128,26 @@ object Solo {
     }
 
     /** Your own words, typed or as heard: do they answer the question that is waiting? */
-    fun answerByWords(words: String): Boolean {
-        approvals.waiting() ?: return false
+    fun answerByWords(words: String, then: (String) -> Unit = {}): Boolean {
+        val now = approvals.waiting() ?: return false
         val yes = Approvals.verdict(words) ?: return false
+        if (yes && approvals.unread(now)) return true
         val p = approvals.take() ?: return false
-        settle(p, yes)
+        settle(p, yes, then)
         return true
     }
 
-    private fun settle(p: Approvals.Pending, yes: Boolean) {
+    /** [then] gets the result when it was written, not told in a conversation. */
+    private fun settle(p: Approvals.Pending, yes: Boolean, then: (String) -> Unit = {}) {
         val card = Protocol.Event.Card(p.title, "", "confirm_done")
         ConfirmNote.update(app, card); Hub.publish(card)
+        val after = approvals.following()
+        after?.let { show(it) }
         pool.execute {
             val r = if (yes) try { p.run() } catch (e: Exception) { PhoneActions.Result(false, "It failed: ${e.message}") } else null
             val line = when { r == null -> "Cancelled: ${p.title}"; r.ok -> r.text; else -> "${p.title} didn't work. ${r.text}" }
             // In a conversation Jarvis says it; otherwise it is written.
-            if (!SoloVoice.tell("[SYSTEM] The user ${if (yes) "confirmed" else "cancelled"} “${p.title}”. Result: $line. Tell them in a few words.")) said("jarvis", line)
+            if (!SoloVoice.tell("[SYSTEM] The user ${if (yes) "confirmed" else "cancelled"} “${p.title}”. Result: $line. Tell them in a few words." + (after?.let { " Then ask about the next one, which is on screen now: ${it.title}." } ?: ""))) { said("jarvis", line); then(line) }
         }
     }
 
@@ -145,10 +156,10 @@ object Solo {
      * After something like that has been read, actions that go beyond looking need your OK, unless you have just spoken
      * again. Operating an app step by step is approved once per request; risky buttons always ask.
      */
-    class Guard {
+    class Guard(private val onSpoke: () -> Unit = {}) {
         private var tainted = false
         private var handsOk = false
-        @Synchronized fun userSpoke() { tainted = false; handsOk = false }
+        @Synchronized fun userSpoke() { tainted = false; handsOk = false; onSpoke() }
         @Synchronized fun read() { tainted = true }
         @Synchronized fun allowHands() { handsOk = true }
         /** Must [tool] be confirmed now? */

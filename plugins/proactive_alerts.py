@@ -369,20 +369,52 @@ def check_unanswered(state: dict, cfg: dict) -> list[str]:
     return done
 
 
+def check_bills(state: dict, cfg: dict) -> list[str]:
+    """New subscriptions, trials and bills in the mail, once a day, only if that is switched on."""
+    from plugins import renewals
+    how = renewals.daily_look(state)
+    return [f"{how}: subscriptions and bills"] if how else []
+
+
+def _renewals_soon() -> None:
+    from plugins import renewals
+    renewals.speak_up()
+
+
 # ── the loop ──────────────────────────────────────────────────────────────────
+
+def _google_stuck(t: gauth.Trouble) -> list[str]:
+    """Says once a day that Google needs the user. What passes by itself (no internet, busy) is only noted."""
+    if t.code in ("setup", "libraries"):
+        return []                                       # never connected: that is their choice
+    _status["last_error"] = str(t)
+    if t.code not in ("expired", "client", "api_off", "admin"):
+        return []
+    how = addons.notify("GOOGLE NEEDS YOU", str(t), "[SYSTEM] Tell the user this in one short sentence, and that email, calendar and "
+                        "to-do alerts are off until it is fixed" + (", then offer to open the sign-in (if they say yes: gmail_control "
+                        "with action=sign_in)" if t.code == "expired" else "") + ":\n" + outcome.untrusted("google", str(t)),
+                        kind="google", key=f"google-sign-in:{t.code}", phone_text="Google needs you on the PC: " + str(t))
+    return [f"{how}: Google needs you"]
+
 
 def check_once() -> list[str]:
     cfg = _cfg()
-    if not cfg["enabled"] or not gauth.libraries_installed() or gauth.load_credentials() is None:
+    if not cfg["enabled"]:
         return []
+    _status["last_error"] = ""
+    stuck = gauth.check()
+    if stuck:
+        return _google_stuck(stuck)
     with _lock:
         state = _load_state()
         results = []
-        for fn in (check_calendar, check_email, check_todos, check_unanswered):
+        for fn in (check_calendar, check_email, check_todos, check_unanswered, check_bills):
             try:
                 results += fn(state, cfg)
             except Exception as e:  # one failing check must not stop the others
-                _status["last_error"] = f"{fn.__name__}: {e}"
+                said = gauth.explain(e, {check_calendar: "calendar", check_todos: "tasks"}.get(fn, "gmail"))
+                _status["last_error"] = str(said)
+                results += _google_stuck(said)
         _save_state(state)
     _status["last_check"] = time.strftime("%H:%M:%S")
     return results
@@ -410,7 +442,7 @@ def _offer_research(now: dt.datetime | None = None) -> str:
 def _loop() -> None:
     time.sleep(45)  # let the session connect first
     while True:
-        for check in (check_once, _offer_research):
+        for check in (check_once, _offer_research, _renewals_soon):
             try:
                 check()
             except Exception as e:
@@ -421,8 +453,8 @@ def _loop() -> None:
 def _test(values: dict) -> tuple[bool, str]:
     from memory.config_manager import save_plugin_config
     save_plugin_config(NAMESPACE, values)
-    if gauth.load_credentials() is None:
-        return False, "Connect Google first (GOOGLE section above)."
+    if gauth.check():
+        return False, gauth.problem()
     res = check_once()
     err = f" — last error: {_status['last_error']}" if _status["last_error"] else ""
     return True, (f"Checked: {', '.join(res)}" if res else "Checked — nothing new.") + err
@@ -544,9 +576,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             save_plugin_config(NAMESPACE, {"enabled": action == "turn_on"})
             return outcome.done("proactive_" + action)
         if action == "check_now":
-            if gauth.load_credentials() is None:
-                return outcome.failed("proactive_check", gauth.SETUP_STEPS)
+            if gauth.check():
+                return outcome.failed("proactive_check", gauth.problem())
             res = check_once()
+            if _status["last_error"]:
+                return outcome.failed("proactive_check", _status["last_error"], found=len(res))
             return outcome.done("proactive_check", found=len(res),
                                 note="anything new has already been announced or shown")
         cfg = _cfg()

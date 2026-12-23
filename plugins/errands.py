@@ -860,7 +860,7 @@ def _book(p: dict, player) -> str:
     from plugins import _google_auth as gauth, calendar_control as cal
     svc = gauth.service("calendar", "v3") if gauth.libraries_installed() else None
     if svc is None:
-        return outcome.failed("errands book", gauth.SETUP_STEPS)
+        return outcome.failed("errands book", gauth.why("calendar"))
     now = _now()
     start, when = str(p.get("start") or ""), str(p.get("when") or "").strip()
     if not any(e.get("place") for e in open_errands()):
@@ -885,7 +885,7 @@ def _book(p: dict, player) -> str:
         ev = cal.insert_event(svc, f"Errand run ({n} stop{'s' if n != 1 else ''})", begin, False, minutes,
                               description=text + "\n\nPlanned by Jarvis", reminder=15)
     except Exception as e:
-        return outcome.failed("errands book", f"Google Calendar error: {str(e)[:120]}",
+        return outcome.failed("errands book", str(gauth.explain(e, "calendar")),
                               old_booking="already removed" if replaced else None)
     if not ev.get("id"):
         return outcome.unverified("errands book", "Google did not return the new event")

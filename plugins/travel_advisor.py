@@ -557,6 +557,10 @@ def _leave_by(p: dict, player) -> str:
     if not dest:
         evs = _located(now, 24)
         if not evs:
+            from plugins import _google_auth as gauth
+            stuck = gauth.problem("calendar")
+            if stuck:
+                return outcome.failed("leave_by", f"no destination given, and I can't look in the calendar: {stuck}")
             return outcome.failed("leave_by", "no destination given and no upcoming calendar event with a "
                                               "location in the next 24 hours")
         ev = evs[0]

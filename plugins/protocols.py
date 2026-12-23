@@ -128,8 +128,9 @@ def _setup_note(t: dict) -> str:
                     "and link the phone app; until then it won't fire")
         if k in ("event", "email"):
             from plugins import _google_auth as gauth
-            if not gauth.has_access("calendar" if k == "event" else "gmail"):
-                return "Google isn't connected on this PC, so it won't fire until it is"
+            problem = gauth.problem("calendar" if k == "event" else "gmail")
+            if problem:
+                return f"it won't fire until this is fixed: {problem}"
         if k == "battery" and t["device"] == "pc" and T.Probes().battery("pc") is None:
             return "this PC reports no battery, so it won't fire here"
         if k in ("app_open", "app_close"):

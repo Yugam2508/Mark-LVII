@@ -27,12 +27,63 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 142                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 151                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLI", "date": "2026-12-23", "items": [
+        "\"Put my memory back to how it was on Monday\": Jarvis shows what would come back, change or go, and waits for your yes. \"Bring back what I lost\" keeps everything newer. Either can be undone",
+        "Daily backups are encrypted with your sync passphrase and opened again to prove they work. Old ones thin out: two weeks of all, then weekly, then monthly for about half a year. \"Do my backups work?\" checks them",
+        "Fixed: the readable backups in OneDrive held your sync passphrase and phone topics. The older ones are encrypted by themselves after this update",
+        "Fixed: a restored backup was undone by the next sync",
+        "When another device drops or replaces many facts at once, a backup is made first and a card tells you. No backup, no change",
+        "A damaged file in the synced copy is mended from your computers instead of stopping sync for good",
+        "scrub-history first keeps the old history and Jarvis as he is now on your PC, encrypted and checked, and stops if that fails. Afterwards it says what GitHub still keeps, and gives you the text to ask GitHub to clear it",
+        "New PC without a sync copy: python jarvis_sync.py restore --everything",
+        "New: python jarvis_sync.py change-passphrase gives every device a new sync passphrase safely. The other PCs keep everything and ask for the new one. Worth doing once: OneDrive's recycle bin can keep the old readable backups for about 30 days",
+    ]},
+    {"version": "CL", "date": "2026-12-23", "items": [
+        "When Google signs you out, blocks something or can't be reached, Jarvis says so in one sentence instead of going quiet or finding \"no email\", and offers to sign in again",
+        "\"Sign in to Google again\" opens the browser. \"Sign in to Google for Drive\" adds a permission",
+        "Google is asked only for what you switched on. Drive, Docs and Sheets start switched off",
+        "A box left unticked while signing in no longer makes the whole sign-in fail, and an API that is switched off in Google Cloud is named right away",
+        "The setup guide covers Google's new Personal type, which avoids being signed out every 7 days",
+    ]},
+    {"version": "CXLIX", "date": "2026-12-23", "items": [
+        "**Two messages from one request.** Ask the phone to text Asha and Ben and it now asks about each in turn. Before, the second question pushed the first away, so only the last one could be sent.",
+        "A second \"yes\" in the same breath only counts for the question you had seen, not for the next one.",
+        "Typed questions on the phone are still answered after its clock has been moved back.",
+    ]},
+    {"version": "CXLVIII", "date": "2026-12-23", "items": [
+        "\"Look for subscriptions in my email\": Jarvis lists subscriptions, free trials and unpaid bills from your receipts on one card, and keeps them only after your yes. He never pays or cancels anything",
+        "\"What am I subscribed to and what does it cost?\" gives the total a month and a year",
+        "A warning before a free trial ends or a subscription renews. One look a day for new ones is off until you switch it on in PLUGIN SETTINGS",
+    ]},
+    {"version": "CXLVII", "date": "2026-12-23", "items": [
+        "Ask about your own notes, PDFs, Word files and slides, and Jarvis names the file and the page, slide or heading it found the answer in. \"Open that\" shows the PDF at that page",
+        "\"Search my Uni folder too\" adds a folder, \"stop searching it\" takes it out. Folders with thousands of files are fine",
+        "\"Get ready to work offline\" now also downloads a small model that finds things by meaning, so \"can I keep a cat?\" finds \"animals are not permitted\", also without internet",
+        "What Jarvis reads out of your files stays on that PC: it is left out of the sync, the backup, and what it remembers about a conversation",
+    ]},
+    {"version": "CXLVI", "date": "2026-12-23", "items": [
+        "On the phone without the PC: \"remind me to buy milk when I leave work\" and \"when I get home, tell me to call Mum\"",
+        "Say \"this is home\" or \"this is work\" once when you're there; places are saved on the phone only, and Location is asked for when you first need it",
+        "A reminder for getting home no longer goes off at once when you're already home, and \"my reminders\" lists the ones tied to a place",
+    ]},
+    {"version": "CXLV", "date": "2026-12-23", "items": [
+        "\"How did my week go?\" has a Research part: papers read and what you said about them, lab runs, words written, and new papers citing yours. The month and year have it too",
+        "Deadlines within two weeks are listed under next week",
+    ]},
+    {"version": "CXLIV", "date": "2026-12-23", "items": [
+        "On the phone without internet, you can now say \"Hey Jarvis, yes\" to a waiting call. Before, only the button worked",
+    ]},
+    {"version": "CXLIII", "date": "2026-12-23", "items": [
+        "Once a week, at a quiet moment, Jarvis offers to go through the few facts that contradict each other, look out of date or are saved twice. Nothing changes without your answer",
+        "Say \"let's go through my memory\" at any time, or answer them under WORTH A LOOK at the top of the MEMORY panel",
+        "Switch it off under PLUGIN SETTINGS, LONG-TERM MEMORY",
+    ]},
     {"version": "CXLII", "date": "2026-12-23", "items": [
         "Ask \"how would buying the S&P when the VIX is above 30 have done?\" for a quick backtest: levels, one-day moves or moving averages, for a set time or while it lasts",
         "It includes costs, acts a day after the signal, compares with just holding and with luck, and says when there are too few cases to mean anything",
