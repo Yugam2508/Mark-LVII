@@ -9,20 +9,22 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * A confirmation waiting on the PC, as a phone notification with CONFIRM and CANCEL — so a text you asked
- * for from the phone can be approved from the lock screen, without the app open.
+ * A question that waits for a yes, as a phone notification with CONFIRM and CANCEL — so a text you asked for from
+ * the phone can be approved from the lock screen, without the app open. The PC's and the phone's own have one each.
  */
 object ConfirmNote {
-    private const val ID = 77
+    private const val PC = 77
+    private const val PHONE = 79
     private const val CHANNEL = "confirm"
 
     fun update(context: Context?, card: Protocol.Event.Card) {
         val c = context ?: return
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
-        if (card.kind == "confirm_done") { nm.cancel(ID); return }
+        val id = if (card.own) PHONE else PC
+        if (card.kind == "confirm_done") { nm.cancel(id); return }
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Confirmations", NotificationManager.IMPORTANCE_HIGH))
-        fun answer(ok: Boolean, code: Int) = PendingIntent.getBroadcast(c, code,
-            Intent(c, ConfirmReceiver::class.java).putExtra("title", card.title).putExtra("ok", ok).putExtra(Quick.EXTRA_UNLOCKS, android.os.Build.VERSION.SDK_INT >= 31),
+        fun answer(ok: Boolean, code: Int) = PendingIntent.getBroadcast(c, code + if (card.own) 10 else 0,
+            Intent(c, ConfirmReceiver::class.java).putExtra("title", card.title).putExtra("text", card.text).putExtra("own", card.own).putExtra("ok", ok).putExtra(Quick.EXTRA_UNLOCKS, android.os.Build.VERSION.SDK_INT >= 31),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.AMBER)
@@ -33,11 +35,7 @@ object ConfirmNote {
             .addAction(Notification.Action.Builder(null, "CANCEL", answer(false, 81)).build())
             .addAction(Notification.Action.Builder(null, "CONFIRM", answer(true, 82)).locked(c).build())
             .build()
-        try { nm.notify(ID, n) } catch (e: SecurityException) { }
-    }
-
-    fun clear(context: Context) {
-        context.getSystemService(NotificationManager::class.java)?.cancel(ID)
+        try { nm.notify(id, n) } catch (e: SecurityException) { }
     }
 }
 
@@ -48,7 +46,9 @@ class ConfirmReceiver : BroadcastReceiver() {
         if (ok && !intent.getBooleanExtra(Quick.EXTRA_UNLOCKS, false) && Locked.guarded(context)) {      // Android 11 and older
             android.widget.Toast.makeText(context, "Unlock your phone first", android.widget.Toast.LENGTH_SHORT).show(); return
         }
-        Hub.confirm(title, ok)
-        ConfirmNote.clear(context)
+        val card = Protocol.Event.Card(title, intent.getStringExtra("text").orEmpty(), "confirm", intent.getBooleanExtra("own", false))
+        // The second tap of a double tap would land on the question that has just come up in this one's place.
+        if (ok && card.own && Solo.approvals.waiting()?.let { Solo.approvals.unread(it) } == true) return
+        Hub.confirm(card, ok)
     }
 }

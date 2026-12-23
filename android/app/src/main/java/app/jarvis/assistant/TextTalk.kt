@@ -44,6 +44,12 @@ object TextTalk {
         }
     }
 
+    /** A trigger's command, by itself: what was said before has nothing to do with it. Returns the answer. */
+    fun once(c: Context, text: String): String = try {
+        PhoneMemory.refreshIfStale(c)
+        converse(SecretStore(c).get(SecretStore.GEMINI), Solo.instructions(c, spoken = false), Gemini.contents(listOf("user" to text)), PhoneTools.declarations) { PhoneTools.run(c, it.name, it.args) }
+    } catch (e: Failed) { e.message.orEmpty() } catch (e: Exception) { Gemini.say(Gemini.Trouble.OTHER) }
+
     /** The loop: ask, run the tools it calls, hand back the results, until it answers in words. */
     fun converse(key: String, system: String, contents: JSONArray, tools: JSONArray, run: (Gemini.Live.Call) -> JSONObject): String {
         val did = ArrayList<String>()

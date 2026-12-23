@@ -113,7 +113,7 @@ object Noticed {
             val g = use(c) { it.next(Days.now(), now, done) } ?: return
             if (!show(c, g)) return                              // nobody could see it: not offered
             use(c, change = true) { it.settle(g, forget = false); it.lastOffer = now; it.offer = g.offer() }
-            shown = Solo.guard.turn
+            shown = Solo.turn
         }
         Hub.shareMemory()
     }
@@ -206,7 +206,7 @@ object Noticed {
                 if (!Prefs(c).noticing) return done("Noticing is off on this phone, so I have nothing. Say “start noticing” to have it back")
                 val have = groups(c)
                 if (have.isEmpty()) return done("Nothing regular yet. It takes about a week of asking me for the same thing around the same time. Only what you ask me on this phone counts here, and it stays here")
-                shown = Solo.guard.turn
+                shown = Solo.turn
                 return done(have.mapIndexed { n, g -> "${n + 1}. ${g.what}: ${NoticedBook.daysText(g.days)} around ${g.at} (${g.why()})" }.joinToString("\n") +
                     "\nSay “do number 1 for me”, “forget number 1” or “stop noticing”. These notes stay on this phone.")
             }
