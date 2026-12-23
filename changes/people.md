@@ -1,4 +1,0 @@
-- Ask "tell me about Priya before I see her": how you know each other, what you last talked about, what either of you promised or owes, her birthday and your gift ideas, in one answer
-- Jarvis keeps gift ideas for people, with or without a birthday, and won't suggest what you already gave
-- "I called Aarav yesterday", said in passing, counts for someone you wanted to stay in touch with
-- Promises, birthdays, gift ideas, loans and who to keep in touch with move from readable OneDrive files into the encrypted memory once your sync has a passphrase. "Forget everything about ..." now covers them and your meeting notes too
