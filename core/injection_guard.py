@@ -75,6 +75,7 @@ class _State:
         self.text = ""           # the outside text itself, to recognise its own links
         self.words = ""          # what the user last said or typed
         self.words_done = True   # the next piece of speech starts a new sentence
+        self.words_at = 0.0
         self.verdict_at = 0.0
 
 
@@ -129,13 +130,22 @@ def user_typed(text: str) -> None:
     """A typed command, here or on the paired phone: always a new request."""
     with _lock:
         _s.words, _s.words_done = str(text or "").lower(), True
+        _s.words_at = time.monotonic()
         _clear()
+    confirm.user_spoke(new=True)
+
+
+def words_since(moment: float) -> str:
+    """What the user themselves last said or typed, if that was after `moment` (time.monotonic())."""
+    with _lock:
+        return _s.words if _s.words_at > moment else ""
 
 
 def turn_ended() -> None:
     with _lock:
         _s.turn_ended = True
         _s.words_done = True
+    confirm.turn_ended()
 
 
 def answered() -> None:
@@ -162,8 +172,10 @@ def user_said(piece: str, jarvis_speaking: bool = False) -> None:
             return
         _s.words = (piece if _s.words_done else f"{_s.words} {piece}").lower()[-2000:]
         _s.words_done = False
+        _s.words_at = now
         if _s.source and (_s.turn_ended or now - _s.at > SPEECH_SETTLE_S):
             _clear()
+    confirm.user_spoke()
 
 
 # ── tools that read outside text without marking it ──────────────────────────
@@ -273,14 +285,9 @@ def _setting(namespace: str, key: str) -> bool:
 
 
 # Tools whose own confirmation can be switched off count only while it is off. WhatsApp, calls,
-# texts, commands, installs and power always ask by themselves and are not listed at all.
+# texts, commands, installs, Claude Code and power always ask by themselves and are not listed at all.
 def _email(a: dict, act: str) -> bool:
     return act in ("send", "reply") and not _setting("google", "send_requires_confirm")
-
-
-def _claude(a: dict, act: str) -> bool:
-    return (act in ("run", "reply", "approve") and str(a.get("permission") or "") != "plan"
-            and not _setting("claude_code", "confirm_edits"))
 
 
 RISKY: dict[str, Callable[[dict, str], bool]] = {
@@ -291,7 +298,6 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "phone_control": _phone,
     "open_app": lambda a, act: bool(re.search(r"[:/\\]", str(a.get("app_name") or ""))),
     "system_tools": lambda a, act: act == "open_url" and not _plain_address(a.get("url")),
-    "claude_code": _claude,
     "code_helper": lambda a, act: act != "explain",
     "dev_agent": lambda a, act: str(a.get("mode") or "").lower() != "status",
     "file_controller": _in("create_file", "create_folder", "write", "delete", "move", "copy", "rename",
@@ -319,7 +325,7 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
 
 _WORDS = {"send_message": "Send a message", "browser_control": "In the browser",
           "computer_control": "On this PC", "file_controller": "Change files",
-          "background_tasks": "Start a background task", "claude_code": "Give Claude Code a task"}
+          "background_tasks": "Start a background task"}
 
 
 def _describe(name: str, args: dict) -> tuple[str, str]:

@@ -229,7 +229,8 @@ def passages(parts: Iterable[tuple[str, int, str]]) -> Iterator[tuple[str, int, 
     run: list[tuple[str, int, str]] = []
     for part in parts:
         if run and part[0] != run[-1][0] and not (part[1] and part[0].startswith("page ")) \
-                and not part[0].startswith("line "):
+                and not part[0].startswith("line ") \
+                or run and part[1] and not part[2].strip():     # a scan: what is read there later goes in between
             yield from _cut(run)
             run = []
         run.append(part)
@@ -466,9 +467,25 @@ def _keep_scan(c: sqlite3.Connection, fid: int, path: str, page: int, text: str)
         more = c.execute("SELECT 1 FROM scans WHERE file=? LIMIT 1", (fid,)).fetchone()
         c.execute("UPDATE files SET passages=?, error=? WHERE id=?",
                   (n, "" if n else WAITING if more else NO_WORDS, fid))
+        if n and not more and page:
+            _in_order(c, fid)
     _generation += 1
     if not more:
         _fill_vectors()
+
+
+def _in_order(c: sqlite3.Connection, fid: int) -> None:
+    """Number a file's passages anew, by page. The recognised pages came last, with other files' passages in
+    between, and memory/sections.py needs a chapter to be one run of numbers."""
+    old = c.execute("SELECT p.id, p.place, p.page, p.recognised, w.text, w.name FROM passages p JOIN words w "
+                    "ON w.rowid=p.id WHERE p.file=? ORDER BY p.page, p.id", (fid,)).fetchall()
+    for pid, place, page, recognised, text, name in old:
+        new = c.execute("INSERT INTO passages(file,place,page,recognised) VALUES(?,?,?,?)",
+                        (fid, place, page, recognised)).lastrowid
+        c.execute("INSERT INTO words(rowid,text,name) VALUES(?,?,?)", (new, text, name))
+        c.execute("UPDATE vectors SET passage=? WHERE passage=?", (new, pid))
+        c.execute("DELETE FROM words WHERE rowid=?", (pid,))
+        c.execute("DELETE FROM passages WHERE id=?", (pid,))
 
 
 # ── meaning ───────────────────────────────────────────────────────────────────

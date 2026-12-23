@@ -70,6 +70,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("WhatsApp Mum at 6pm: …", "send_later"), ("any messages?", "phone_messages"),
         ("~reply to him: on my way", "phone_messages"), ("find my phone", "phone_control"),
         ("set an alarm for 7 on my phone", "phone_control"), ("flashlight on", "phone_control"),
+        ("remind me to buy milk when I leave work", "phone_control"),
         ("send this to my phone", "phone_alerts"), ("send my last download to my phone", "phone_files"),
         ("open what I just sent", "phone_files"), ("get my last three photos off my phone", "phone_files"), ("how much have I used my phone today?", "phone_vitals"),
         ("is my phone connected?", "hub"), ("carry on on my phone", "conversation"),
@@ -145,6 +146,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("what's in the sky tonight?", "sky_tonight"),
     ]),
     ("STUDY", [
+        ("quiz me on chapter 3 of my notes", "study_coach"), ("plan my revision for the exam on…", "study_coach"),
+        ("what should I study now?", "study_coach"),
         ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),
         ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"),
         ("what grade do I need on the final?", "grade_tracker"), ("mock interview", "mock_interview"),

@@ -427,14 +427,30 @@ def _say(player, instruction: str) -> None:
 TOOL = {
     "name": "video_player",
     "description": (
-        "Puts a VIDEO or a PICTURE on the assistant's own display, where the avatar is, and controls it. Use "
-        "it whenever the user wants to watch or look at something on screen. A file's path must come from the "
-        "tool that produced it; without one, find it with file_controller action='find' first, never invent "
-        "it. Video starts MUTED: unmute only when the user asks to hear it. stop closes a picture too. 'skip "
-        "30 seconds' = forward, seconds=30; 'go to 1:20' = seek_to, position='1:20'. On 'status=opening' say "
-        "in one short sentence that you are putting it on the display, and do not wait or call again. If it "
-        "fails, say why; never open a browser instead unless asked. NOT 'youtube_video': that works in the "
-        "web browser and shows nothing here."),
+        "Puts a VIDEO or a PICTURE on the assistant's own display, where the "
+        "avatar normally is - and closes it, mutes it or unmutes it. Use it "
+        "whenever the user wants to watch or look at something on screen, "
+        "whatever words or language they use for it. "
+        "'source' accepts the full path of a file on this computer, a direct "
+        "video URL, a YouTube link, or a description to search YouTube for. "
+        "For a file, copy its path exactly from the tool that produced it; if "
+        "you do not have the path, find the file with file_controller "
+        "action='find' first - never invent one. Pictures (including one "
+        "generate_image just made) are shown; videos play. "
+        "Set 'source_type' from what the user MEANT: 'file' when it is "
+        "something on their own computer, 'web' when they mean YouTube or "
+        "something online, 'auto' when they did not say. "
+        "Video always starts MUTED - only call action='unmute' when the user "
+        "actually asks to hear it. action='stop' closes a picture as well. "
+        "While a video is on the display: 'forward' / 'back' with seconds "
+        "('skip 30 seconds' -> forward, seconds=30; no amount = 10), 'seek_to' "
+        "with position ('go to 1:20' -> position='1:20'), 'pause', 'resume'. "
+        "When it answers 'status=opening', say in one short sentence that you "
+        "are putting it on the display, and do not wait or call it again. "
+        "If it fails, report why; never open a browser instead unless the user "
+        "asks for that. Do NOT use 'youtube_video' for this: that plugin works "
+        "in the web browser and never shows anything on this display."
+    ),
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
@@ -447,9 +463,10 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": (
-                    "play (default; also shows pictures), stop, mute, unmute, forward / back by seconds, "
-                    "seek_to a position, pause, resume"),
+                "description": ("'play' (default; also shows pictures), 'stop' "
+                                "to close it, 'unmute' to turn the sound on, "
+                                "'mute' to silence it, 'forward' / 'back' by "
+                                "seconds, 'seek_to' a position, 'pause', 'resume'."),
                 "enum": ["play", "stop", "mute", "unmute", "forward", "back",
                          "seek_to", "pause", "resume"],
             },
@@ -464,14 +481,18 @@ TOOL = {
             "source": {
                 "type": "STRING",
                 "description": (
-                    "For play: a file's full path, a direct video URL, a YouTube link, or what to search "
-                    "YouTube for, in the user's own words"),
+                    "For action='play': a file path on this computer, a direct "
+                    "video URL, a YouTube link, or what to search "
+                    "YouTube for. Pass what the user actually named, in their "
+                    "own words."
+                ),
             },
             "source_type": {
                 "type": "STRING",
                 "description": (
-                    "What the user MEANT: 'file' on this computer, 'web' for YouTube or online, 'auto' if "
-                    "they did not say"),
+                    "Where the user means it is: 'file' on this computer, "
+                    "'web' for YouTube or online, 'auto' if they did not say."
+                ),
                 "enum": ["auto", "file", "web"],
             },
         },

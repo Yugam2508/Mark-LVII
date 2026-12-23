@@ -27,12 +27,51 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 154                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 162                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXII", "date": "2026-12-23", "items": [
+        "\"Ask Claude Code to fix the failing test in my QuantJulia folder\" now works start to finish: I read the task back and wait for your yes, it works on a new git branch in a folder you've allowed, and I run the project's tests before and after.",
+        "When it's done I say what changed and whether the tests pass, and put the diff on screen. \"Keep it\" commits it on that branch; \"undo that\" puts back exactly what it changed and leaves your own unsaved work alone.",
+        "In a project, Claude Code can only read and edit files in that one folder. It can't push, merge, delete or run commands. The \"ask me to confirm\" switch is gone, because every change now needs your yes.",
+        "I say so and don't start if Claude Code isn't installed, isn't signed in, or would charge an API key. If your plan runs out half-way and paid usage would begin, I stop it.",
+        "Fixed: a Claude Code job that hung without printing anything was never stopped by its time limit, and one whose answer mentioned \"/login\" or \"usage limit\" was reported as failed.",
+    ]},
+    {"version": "CLXI", "date": "2026-12-23", "items": [
+        "\"Quiz me on chapter 3\": questions out loud from your own notes, marked against the page they came from",
+        "Topics that went badly in a quiz come back a few days later, and the morning briefing names them",
+        "\"Plan my revision for the exam on the 12th\" fits sessions around your calendar and books them after one yes",
+        "\"What should I study now?\" puts your weak topics, flashcards, exams and study time together",
+        "Flashcards no longer count \"minus 5\" as right for \"5\", or \"not diffraction\" as right for \"diffraction\"",
+    ]},
+    {"version": "CLX", "date": "2026-12-23", "items": [
+        "UNTESTED.md is now eight steps, about fifteen minutes in all, with the most important first",
+        "\"Check yourself\" on the phone also looks at what Jarvis remembers there, whether notifications really arrive, and \"Hey Jarvis\" on a locked phone",
+    ]},
+    {"version": "CLIX", "date": "2026-12-23", "items": [
+        "Say \"check yourself\" on the PC, or press Check yourself in the phone app's PROTOCOLS: Jarvis tries his microphone, speakers, key, sync, phone link, permissions, accounts and AC remote by himself, on the PC and the linked phone",
+        "Where he needs you he asks one short question at a time, with buttons or by voice. Nothing goes to the AC without your yes",
+        "At the end you get a plain list of what works and what doesn't, and a report without names, keys or addresses to copy",
+    ]},
+    {"version": "CLVIII", "date": "2026-12-23", "items": [
+        "Backups no longer copy this PC's Google sign-in, or the prices and parcels Jarvis read from your email, to OneDrive",
+    ]},
+    {"version": "CLVII", "date": "2026-12-23", "items": [
+        "The one-line update tries the new version before it finishes. If the packages can't be installed or it doesn't start, your old version comes back by itself, with your own changes where they were",
+        "A file of yours with the same name as a new Jarvis file no longer stops the update. Yours is kept in config/set-aside",
+        "Before an update, your settings and memory are copied to config/before-update, and the copy is removed after a week",
+        "A command one computer passes to the hub is asked again when Windows drops the connection, and still done only once",
+    ]},
+    {"version": "CLVI", "date": "2026-12-23", "items": [
+        "**Two messages from one request, on the PC too.** Ask for messages to Asha and Ben and both are asked about, one after the other. Before, the second question replaced the first without a word. The same goes for calls, deletions and anything else that needs your yes.",
+    ]},
+    {"version": "CLV", "date": "2026-12-23", "items": [
+        "\"Remind me to buy milk when I leave work\" works when you say it to your PC too: it is set once, on your phone, and Jarvis tells you it is",
+        "Places you save from the PC (\"this is home\", \"remember where I parked\") now stay on your phone. Jarvis offers once to move the ones saved earlier out of the synced memory; or say \"move my saved places to my phone\"",
+    ]},
     {"version": "CLIV", "date": "2026-12-23", "items": [
         "Jarvis reads scanned PDFs and photos of notes in your folders, on the PC itself, free and without internet. It does this slowly in the background, and not on battery",
         "When an answer comes from a scan or photo, Jarvis says the text was recognised, because it can have mistakes",

@@ -37,21 +37,25 @@ _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
 PLUGIN = {
     "name": "calendar_control",
     "description": (
-        "The user's Google Calendar: anything about their schedule, meetings, appointments or events. list, "
-        "search, next, create (with an optional reminder), move, delete, free ('when am I free tomorrow', "
-        "'find me an hour this week'). change = a whole stretch of a day at once ('I'm sick today', 'clear my "
-        "afternoon', 'push everything after 3 by an hour', 'I'm running 30 minutes late'): one card, one yes, "
-        "and drafts to the other people. For timed alerts that are not events use `reminder`. Times are the "
-        "user's local time."),
+        "Reads and edits the user's Google Calendar. Use for anything about their "
+        "schedule, meetings, appointments or events: what is on today/tomorrow/this "
+        "week or on a date, finding an event, what is next, adding an event (with an "
+        "optional reminder), moving one to a new time, deleting one, or finding free "
+        "time ('when am I free tomorrow', 'find me an hour this week'). change is for a whole stretch of a day at once: 'I'm "
+        "sick today', 'clear my afternoon', 'push everything after 3 by an hour', 'I'm running 30 minutes late': one card, "
+        "one yes, and drafts to the other people. For timed alerts that are not calendar events use `reminder` "
+        "instead. Dates and times are the user's local time."
+    ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
                 "enum": ["list", "search", "next", "create", "delete", "free", "move", "change"],
-                "description": (
-                    "free = free slots in a range; move = a new start time, same length; change = many events "
-                    "at once"),
+                "description": "list = events in a range; search = find by words; "
+                               "next = the next upcoming event; create; delete; "
+                               "free = free time slots in a range; move = change an "
+                               "event's start time (keeps its length); change = many events at once",
             },
             "range": {
                 "type": "STRING",

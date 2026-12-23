@@ -686,7 +686,29 @@ any time.
 "Start a 25-minute study session on chemistry", "study maths for 50 minutes, one round",
 "how long's left?", "stop studying", "how much did I study this week?". Study mode is on
 during the session. In breaks you get three quick questions from your own notes on that
-subject (knowledge folder) if you want them.
+subject if you want them, starting with topics that went badly. "Start studying" at the time
+of a planned revision session picks its subject.
+
+### The study coach: quizzes from your own notes, and a revision plan
+
+- **"Quiz me on chapter 3"**, "quiz me on diffraction", "pages 10 to 20 of the optics notes",
+  "8 questions on lecture 4". Jarvis finds that part in the files he can search (section 6), asks
+  out loud one question at a time, and marks what you say against the page the question came
+  from. "Skip that one", "put them on screen", "stop the quiz" and "no, I was right" all work.
+- **"Quiz me on what I'm weak at."** A topic that went badly comes back the next day, one that
+  went well after longer and longer breaks. The morning briefing names the ones that are due.
+- **"Plan my revision for the optics exam on the 12th."** Every chapter once, weak topics again
+  a few days later, and a mixed self-test the day before, fitted around your calendar. You see
+  the whole plan on one card, and nothing is booked before your yes. "I didn't do Thursday's,
+  plan it again" and "cancel my revision plan" change only sessions Jarvis booked himself;
+  one you moved by hand stays where you put it.
+- **"What should I study now?"** adds what the other study tools know: flashcards due, coming
+  exams and the mark you need, and your study time.
+
+Questions, answers and passages are never written down. The names of topics, their files and
+dates are kept in `JARVIS Life/` in your knowledge folder. With the Gemini voice on, the
+passages a quiz is made from do go to Gemini. Chapters are found by a heading or a file name such as
+"Chapter 3"; scans count once Jarvis has read them (section 6).
 
 ## 28. Screen helper
 
@@ -831,23 +853,41 @@ confirm anything.
 Jarvis can hand coding jobs to the Claude Code that's signed in on the PC (your Claude
 subscription, no API key) and tell you when they're done.
 
-- **"Ask Claude Code to add dark mode to my portfolio"** — starts a job in that project.
-  By default it **plans first** and changes nothing; Jarvis reads you the gist.
-- **"Go ahead"** — carries out the plan with file edits allowed (you confirm by voice or
-  on screen first).
-- **"Tell Claude to also update the README"** — a follow-up in the same Claude session.
+- **"Ask Claude Code to fix the failing test in my QuantJulia folder"** — Jarvis reads the task,
+  the folder and the test command back and waits for your yes, every time. Then it works on a
+  new git branch (`jarvis/fix-failing-test`).
+- When it's done, Jarvis says what changed and whether the tests pass, and shows the diff. He
+  looks both up himself: he runs the project's tests before and after, and hands a failure back
+  to Claude Code up to twice.
+- **"Show me the diff"**, **"keep it"** (a commit on that branch, nothing else), **"undo that"**
+  (puts back exactly what the job changed and returns to your branch; your own uncommitted
+  changes stay).
+- **"Just plan it"** reads the project and changes nothing. **"Go ahead"** then carries it out,
+  after your yes.
+- **"Tell Claude to also update the README"** — a follow-up on the same branch.
 - **"What's Claude Code doing?"**, **"stop Claude Code"**, **"open Claude Code in my
   thesis folder"** (an interactive window), **"which projects do you know?"**
 
-Projects: folders directly inside `~/Projects`, `~/Code`, `~/source/repos` or
-`~/Documents/GitHub` are found by name. Add others in ⚙ → PLUGIN SETTINGS → **CLAUDE CODE
-CONTROL** (`site=C:\Code\portfolio; jarvis=C:\Users\you\Mark-LVII`), or say "add my
-portfolio project at …".
+What it can't do: Claude Code gets no command line in a project job, only reading and editing
+files in that one folder, so it can't push, merge, delete or run anything. Merging and pushing
+are yours. The project's own tests do run, as they would if you ran them, and they include what
+it just wrote.
 
-Permissions: **plan** (read only), **edits** (edit files; shell commands only from the
-list you allow, e.g. `git status, npm test, pytest`), **full** (anything — off unless you
-switch it on, and always confirmed). Progress shows in the log and as a CLAUDE CODE
-satellite; the result arrives the presence-aware way (spoken, card, or phone).
+Folders: ones directly inside `~/Projects`, `~/Code`, `~/source/repos` or `~/Documents/GitHub`
+are found by name, and the first job in one asks if that folder is allowed. Add others by
+voice ("add my portfolio project at …") or in ⚙ → PLUGIN SETTINGS → **CLAUDE CODE CONTROL**
+(`site=C:\Code\portfolio; thesis=D:\Uni\thesis`). A folder without a git history gets one if you
+agree. The copy of Jarvis that is running only allows plans.
+
+Tests are found for Julia, Python (pytest), npm, Cargo and Go projects. For anything else put
+the command in settings (`thesis=python check.py`).
+
+Money: jobs use your Claude plan. If Claude Code is signed in with an API key instead, Jarvis
+says so and starts nothing; if the plan runs out half-way and paid usage would begin, he stops
+the job. "Allow jobs that cost money" in the settings changes that.
+
+Whole-computer jobs ("clean up my Downloads drive") still plan first, and run commands only if
+you've allowed that and said yes to the plan.
 
 ---
 

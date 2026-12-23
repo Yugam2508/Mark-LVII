@@ -140,7 +140,9 @@ What to know:
   the house…", or just "when I leave" for where you are now. Say "this is home" or "this is work" once when you are there; a reminder
   asked for earlier waits for that. The first one asks for the location, *all the time*. Android's own geofencing does the watching,
   so it costs little battery, and it can be a few minutes late. Places stay on this phone: not in Jarvis's memory, on the PC or in
-  the sync. The rules are in `Places.kt`.
+  the sync. The rules are in `Places.kt`. Said to a linked PC, the reminder is set here too, once, and the PC keeps no copy
+  (`PlaceActions.kt`, `plugins/_phone_places.py`). Places that older versions kept in the synced memory are offered to you once,
+  to move onto the phone only; "move my saved places to my phone" on the PC does the same.
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.
@@ -205,6 +207,14 @@ Follows the phone's own accessibility settings, with nothing to switch on in the
 
 New rows: use `hrow()`, which folds by itself. New drawn views: set a `contentDescription`, or `Access.mute()` if it only
 decorates, and advance their clock with `drift(dt)`.
+
+## Check yourself
+
+PROTOCOLS, **Check yourself** (or say "check yourself" when the phone is on its own). It tries the link, the Gemini key,
+the memory copy, microphone and speaker (a beep it listens for), permissions, calendar, contacts, widgets, the infrared
+sender and updates, then asks a few questions only you can answer. Nothing is sent to the AC without a yes. *Copy the
+report* gives a text without names, keys or addresses. "Check yourself" on the PC includes the phone's list
+(`SelfCheck.kt`, `SelfCheckActivity.kt`, `core/check_yourself.py`).
 
 ## What it does *not* do yet (so you aren't surprised)
 - Built-in codes for specific AC brands (for now you paste your AC's codes once: plugins/aircon.py), and controlling other apps beyond the above.
