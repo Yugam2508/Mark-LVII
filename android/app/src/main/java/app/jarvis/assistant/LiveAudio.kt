@@ -249,6 +249,7 @@ object LiveAudio {
         emit(State.LISTENING)
         val gate = if (ctx?.let { Prefs(it).saveData } != false) SpeechGate() else null
         captureThread = Thread {
+            var lockAge = 0; var lockTold = ""
             val buf = ByteArray(IN_RATE / 1000 * 2 * 40)                // 40 ms frames
             while (wanted && !Thread.currentThread().isInterrupted) {
                 val n = rec.read(buf, 0, buf.size)
@@ -266,6 +267,10 @@ object LiveAudio {
                     // While Jarvis is talking, keep the line open so you can interrupt it.
                     if (gate != null && System.currentTimeMillis() - lastVoiceAt < 400) gate.hold()
                     val out = gate?.feed(frame, level) ?: listOf(frame)
+                    if (out.isNotEmpty() && lockAge++ % 25 == 0) ctx?.let { c ->     // before the words, so the PC knows who may ask
+                        val now = VoiceLock.forPc(c)
+                        if (now != lockTold) { lockTold = now; ws.send("""{"type":"phone_lock","mode":"$now"}""") }
+                    }
                     for (f in out) ws.send(ByteString.of(*f))
                 }
                 val speaking = System.currentTimeMillis() - lastVoiceAt < 400

@@ -398,6 +398,7 @@ class PC:
     def ask(self, text: str, spoken: bool = False) -> str:
         """Say something and wait for the answer that shows up in the log (not something Jarvis
         brought up by himself just then, see Gemini.answer)."""
+        self.world.eventually(self.ready, f"{self.name} to be ready to talk")
         n = len(self.shown)
         (self.speak if spoken else self.type)(text)
 

@@ -134,7 +134,7 @@ from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
-from core                      import injection_guard, private_talk
+from core                      import injection_guard, patterns, private_talk
 from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
@@ -529,7 +529,7 @@ TOOL_DECLARATIONS = [
             "Shuts down the assistant completely. "
             "Call this when the user expresses intent to end the conversation, "
             "close the assistant, say goodbye, or stop Jarvis. "
-            "The user can say this in ANY language."
+            "The user can say this in ANY language. 'Goodnight' alone is home_routines, not this."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -539,15 +539,12 @@ TOOL_DECLARATIONS = [
     {
         "name": "save_memory",
         "description": (
-            "Save an important personal fact about the user to long-term memory. "
-            "Call this silently whenever the user reveals something worth remembering: "
-            "name, age, city, job, preferences, hobbies, relationships, projects, or future plans. "
-            "Do NOT call for: weather, reminders, searches, or one-time commands. "
-            "Do NOT announce that you are saving — just call it silently. "
-            "Values must be in English regardless of the conversation language. "
-            "When a fact changes, save it under the SAME key as the old one; the old value is kept as history. "
-            "Write dates in full (2026-03-14, not 'next Friday')."
-        ),
+            "Save an important personal fact about the user to long-term memory. Call it silently, without "
+            "announcing it, whenever they reveal something worth remembering: name, age, city, job, "
+            "preferences, hobbies, relationships, projects, future plans. NOT for weather, reminders, "
+            "searches or one-time commands. Values in English whatever the conversation language. When a fact "
+            "changes, save it under the SAME key; the old value is kept as history. Write dates in full "
+            "(2026-03-14, not 'next Friday')."),
         "parameters": {
             "type": "OBJECT",
             "properties": {
@@ -1383,6 +1380,8 @@ class JarvisLive:
                 try:
                     await session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+                    if user:
+                        self._app_turn_at = 0.0         # typed words, not a turn of the app
                     return True
                 except Exception as e:          # this connection is closing; the next one takes it
                     why = f"{type(e).__name__}: {e}"
@@ -1792,9 +1791,23 @@ class JarvisLive:
         (core/injection_guard.py), and what the offline command matcher answers."""
         injection_guard.user_typed(text)
         self._user_last_at = time.time()
+        from core import guest_guard
+        guest_guard.note_input("typed")
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)
+
+    def _user_asked(self) -> bool:
+        """Is what runs now the user's own request, and not a routine, a reminder or a guest?
+        For core/patterns.py, which must not mistake Jarvis's own work for the user's habits."""
+        spoke = self._last_user_speech
+        if spoke <= getattr(self, "_app_turn_at", 0.0) or time.monotonic() - spoke > 90:
+            return False
+        try:
+            from core import guest_guard
+            return not guest_guard.is_guest()
+        except Exception:
+            return False
 
     async def _run_quick(self, q: quick_commands.Quick) -> tuple[str | None, str]:
         """Run a rule's tool. (the sentence for the user, the raw result); no sentence
@@ -1822,6 +1835,7 @@ class JarvisLive:
             return "On it.", outcome.started(q.tool)
         result = job.result()
         print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
+        self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
         return quick_commands.answer(q, result), str(result)
 
     async def _answer_text(self, text: str) -> None:
@@ -2930,6 +2944,8 @@ class JarvisLive:
             self.speak_error(name, e)
 
         self._show_resting_state()
+        if self._user_asked():
+            self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, name, args, str(result))))
         result = injection_guard.mark_result(name, args, result)
         injection_guard.note(result)
         private_talk.note(result)
@@ -3436,6 +3452,8 @@ class JarvisLive:
                                 # A spoken "confirm" / "cancel" answers an on-screen
                                 # confirmation. From the microphone transcript only.
                                 try:
+                                    from core import guest_guard
+                                    guest_guard.note_input("spoken")
                                     if confirm_gate.hear(txt) is not None:
                                         injection_guard.answered()
                                 except Exception:
@@ -4431,6 +4449,8 @@ class JarvisLive:
             await asyncio.sleep(watchdog.BEAT_SECONDS)
 
     def _forward_phone_audio(self, data: bytes) -> None:
+        from core import guest_guard
+        guest_guard.note_phone_sound(data)
         self._queue_mic({"data": data, "mime_type": "audio/pcm"})
 
     def _get_phone_wake(self):
@@ -4831,6 +4851,8 @@ class JarvisLive:
         try:
             from dashboard.server import DashboardServer
             self._dashboard = DashboardServer()
+            from core import guest_guard
+            guest_guard.phone_lock = self._dashboard.phone_lock
             self._dashboard.set_connect_callback(self._on_phone_connected)
             try:
                 from core import rain_alert as _ra
@@ -4945,10 +4967,14 @@ class JarvisLive:
                     # the session it belongs to.
                     _orig_send = session.send_client_content
 
+                    from core import guest_guard
+
                     async def _send_and_arm(*a, **kw):
                         injection_guard.note(str(kw.get("turns") or ""))
                         if kw.get("turn_complete", True):
+                            self._app_turn_at = time.monotonic()    # _ask_model takes it back for typed words
                             self._not_mine_until = 0.0      # what comes next answers this
+                            guest_guard.note_input("app")
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
                             self._arm_stall()
