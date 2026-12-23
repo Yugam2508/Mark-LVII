@@ -168,16 +168,6 @@ Checked with a temporary memory and scripted conversations only, never with a re
   routine is not run, and the home page offers it.
 - [ ] Set "AC off in 10 minutes", unplug the hub for 30, plug it in and sign in. The AC goes off once the phone links.
 
-## Home routines on the phone with no PC on
-
-Checked on a pretend phone and PC only. Update the PC and the phone, link them once, then quit Jarvis on every PC.
-
-- [ ] Say "run goodnight at <3 minutes from now>" on the PC first. With the PC off and the phone locked, the phone does its part on time
-      and a notification lists what needs the PC.
-- [ ] Start Jarvis on the PC again: the routine is in its history as done by the phone, and nothing is repeated.
-- [ ] The same with the PC on: the PC runs it, and the phone shows nothing.
-- [ ] Say "goodnight" to the phone with the PC off.
-
 ## The MEMORY panel
 
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
