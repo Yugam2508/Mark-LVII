@@ -155,6 +155,10 @@ What to know:
   becomes words with Android's on-device recognition, piece by piece. A phone without it says so and sends the sound to Gemini after the end; if it breaks
   off half-way, nothing is sent before you say so. The sound is then deleted (say "keep the sound" for a copy in Download/Jarvis), the notes are made with
   your key, and a linked PC files them in *Lectures and meetings* (`POST /api/lecture`). A recording Android cuts short is finished later (`Lecture.kt`).
+- **Quizzes**: "quiz me on my last lecture", or on a chapter the PC carried over ("put chapter 3 on my phone for a quiz", said to the PC), by voice or
+  in *Quizzes from your notes* (`QuizActivity.kt`). The questions are made with your key and checked against the text; questions and answers are never
+  stored, and the text goes over the direct link, not through the sync. Topics and revision dates are the PC's, and marks made here wait until a PC has
+  counted them (`Study.kt`, `StudyRules.kt`, `plugins/_study_phone.py`). The rules both sides follow are tested with `core/study_cases.json`.
 - **Not from here**: PC files and apps, email and focus sessions. Jarvis offers to leave those for the PC.
 
 ## More it can do (asked on the PC or through the phone)

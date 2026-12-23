@@ -150,7 +150,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("STUDY", [
         ("quiz me on chapter 3 of my notes", "study_coach"), ("plan my revision for the exam on…", "study_coach"),
-        ("what should I study now?", "study_coach"), ("help me with this problem", "problem_coach"),
+        ("put chapter 3 on my phone for a quiz", "study_coach"), ("what should I study now?", "study_coach"), ("help me with this problem", "problem_coach"),
         ("check my working in the photo I sent", "problem_coach"), ("where did I go wrong?", "problem_coach"),
         ("give me a problem on something I'm weak at", "problem_coach"),
         ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),

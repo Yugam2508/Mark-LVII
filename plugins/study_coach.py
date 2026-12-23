@@ -7,6 +7,7 @@ plugins/study_coach.py — a study coach that works from your own notes.
     "Skip that one" / "stop the quiz" / "put them on screen"         action=skip / stop / screen
     "Plan my revision for the optics exam on the 12th"               action=plan subject=optics when="the 12th"
     "Cancel my revision plan"                                        action=cancel_plan
+    "Put chapter 3 on my phone"                                      action=to_phone about="chapter 3"
     "What should I study now?" / "how's my studying going?"          action=overview
 
 The questions are asked out loud, one at a time. They come from the passages of your files and every
@@ -15,6 +16,7 @@ answer is marked against the page its question came from. What went badly comes 
     memory/sections.py       finds "chapter 3" in your files
     plugins/_study_quiz.py   writes and marks the questions, and knows which topics are due again
     plugins/_revision.py     fits revision into the calendar, booked after one yes
+    plugins/_study_phone.py  chapters for quizzes on the phone alone, and the marks that come back
 
 The overview adds what the other study tools know: flashcards due, exams and the marks they need
 (grade_tracker, deadline_radar), study time (study_timer) and mock interviews.
@@ -24,13 +26,14 @@ from __future__ import annotations
 import datetime as dt
 import re
 import threading
+import time
 from collections import deque
 from pathlib import Path
 
 from core import addons, outcome, private_talk
 from memory import sections
 from memory.sections import Section
-from plugins import _revision as revision, _study_quiz as sq, _life_store as store
+from plugins import _revision as revision, _study_phone as study_phone, _study_quiz as sq, _life_store as store
 
 WAIT = 4.0                       # seconds the first question may take before "one moment" is said
 # "the weak interaction" is a chapter, not a request for weak topics
@@ -245,6 +248,44 @@ def break_quiz(subject: str) -> bool:
     return sq.screen(sq.Quiz(questions, f"{subject}: break quiz"), addons.player()) > 0
 
 
+# ── on the phone alone ────────────────────────────────────────────────────────
+
+def _part(about: str, file: str) -> tuple[Section | None, list[Section]]:
+    if WEAK.fullmatch(about):
+        return _weak_section(file), []
+    return _find(about, file)
+
+
+def _to_phone(p: dict) -> str:
+    about, file = str(p.get("about") or "").strip(), str(p.get("file") or "").strip()
+    if not about and not file:
+        return outcome.ask("study_to_phone", "Which chapter, topic or file should go to the phone?")
+    _fresh()
+    section, others = _part(about, file)
+    if others:
+        return outcome.ask("study_to_phone", "Which one do you mean?") + "\n" + outcome.untrusted(
+            "files", "\n".join(f"{s.title}, in {Path(s.path).name}" for s in others)) \
+            + "\nThen call again with file set to the one they choose."
+    if section is None:
+        return outcome.failed("study_to_phone", "nothing about that was found in the user's files", still_reading=_reading())
+    how = study_phone.carry(section, about, file)
+    what = "\n" + _private(f"{section.title}, {Path(section.path).name}")
+    if how == "waiting":
+        return outcome.started("study_to_phone", note="the phone isn't linked; it goes by itself when it next is") + what
+    return outcome.done("study_to_phone", note="it is on the phone now: 'quiz me on it' works there with this PC off") + what
+
+
+def on_phone_linked() -> None:
+    """Called by dashboard/server.py. Quizzes asked for while the phone was away are taken along now."""
+    def later():
+        try:
+            time.sleep(3)
+            study_phone.deliver(lambda about, file: _part(about, file)[0])
+        except Exception as e:
+            print(f"[study_coach] to the phone: {type(e).__name__}: {e}")
+    threading.Thread(target=later, name="study_phone", daemon=True).start()
+
+
 # ── the revision plan ─────────────────────────────────────────────────────────
 
 def _list(value) -> list[str]:
@@ -372,14 +413,15 @@ PLUGIN = {
         "quiz: about = the chapter, topic, pages or file as they said it, or 'weak' for topics that went badly; count. It "
         "returns one question at a time: ask it, wait, then answer with said, verdict and id, and it gives the next. "
         "answer is also how you change a mark, or mark a '[study question #id]' from a quiz on screen. skip, stop, screen (the "
-        "rest on screen instead). plan: subject, when; puts the sessions on a card and books them after the user's yes; call it "
+        "rest on screen instead). to_phone: puts a chapter, topic or file (about, file) on the phone, to be quizzed there without "
+        "this PC. plan: subject, when; puts the sessions on a card and books them after the user's yes; call it "
         "again to re-plan, with missed for sessions that didn't happen. cancel_plan. overview: where they stand and what to do "
         "next. For a problem to solve use problem_coach; for their flashcard decks use flashcards; for a timed study session use study_timer."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["quiz", "answer", "skip", "stop", "screen", "plan", "cancel_plan", "overview"]},
+            "action": {"type": "STRING", "enum": ["quiz", "answer", "skip", "stop", "screen", "to_phone", "plan", "cancel_plan", "overview"]},
             "about": {"type": "STRING", "description": "quiz: e.g. 'chapter 3', 'diffraction', 'pages 10 to 20', 'weak'"},
             "file": {"type": "STRING", "description": "quiz/plan: words from the name of the file or folder, if they named one"},
             "count": {"type": "INTEGER", "description": "quiz: how many questions, default 5"},
@@ -414,6 +456,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _stop()
         if action == "screen":
             return _screen(player)
+        if action == "to_phone":
+            return _to_phone(p)
         if action == "plan":
             return _plan(p, player)
         if action == "cancel_plan":

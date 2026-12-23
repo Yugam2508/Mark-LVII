@@ -89,6 +89,9 @@ object TextTalk {
     /** One long piece of work: [body] to the first model that takes it, with minutes to answer. */
     fun work(c: Context, body: String): String = ask(SecretStore(c).get(SecretStore.GEMINI), Gemini.SEARCH_MODELS, body, patient).text
 
+    /** One short piece of work for a quick model. */
+    fun quick(c: Context, body: String): String = ask(SecretStore(c).get(SecretStore.GEMINI), Gemini.TEXT_MODELS, body).text
+
     private val patient by lazy { http.newBuilder().readTimeout(4, TimeUnit.MINUTES).writeTimeout(3, TimeUnit.MINUTES).callTimeout(6, TimeUnit.MINUTES).build() }
 
     /** Down the list of models until one answers; a model that is out of quota or missing rests a while. */
