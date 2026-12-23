@@ -27,6 +27,7 @@ from pathlib import Path
 
 BRANCH = "main"
 TIMEOUT = 60
+SIGN_IN_TIMEOUT = 300        # a first push waits while you sign in to GitHub in the browser
 
 DATA_README = """# Jarvis data
 
@@ -69,6 +70,7 @@ def _run(args: list[str], cwd: Path | None, interactive: bool = False,
     if not interactive:
         env["GIT_TERMINAL_PROMPT"] = "0"     # never hang the background loop on a password prompt
         env.setdefault("GCM_INTERACTIVE", "never")
+    limit = SIGN_IN_TIMEOUT if interactive else TIMEOUT
     kwargs = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -77,11 +79,11 @@ def _run(args: list[str], cwd: Path | None, interactive: bool = False,
         # stdin stays the console, and git's browser sign-in works as usual.
         p = subprocess.run(["git", *args], cwd=str(cwd) if cwd else None, env=env,
                            stdout=None if interactive and not want_output else subprocess.PIPE,
-                           stderr=subprocess.PIPE, text=True, timeout=TIMEOUT, **kwargs)
+                           stderr=subprocess.PIPE, text=True, timeout=limit, **kwargs)
     except FileNotFoundError:
         raise GitError("git is not installed (https://git-scm.com/download/win)")
     except subprocess.TimeoutExpired:
-        raise GitError(f"git {args[0]} took longer than {TIMEOUT}s")
+        raise GitError(f"git {args[0]} took longer than {limit}s")
     if check and p.returncode != 0:
         text = ((p.stderr or "") + (p.stdout or "")).strip()
         lines = [l.strip() for l in text.splitlines() if l.strip()]
@@ -190,9 +192,15 @@ class DataRepo:
         return p.returncode == 0 and p.stdout.strip() not in ("", "0")
 
     def push(self, interactive: bool = False) -> bool:
-        """False when GitHub refused (usually: the other computer pushed first)."""
+        """False when the other computer pushed first. GitError when GitHub won't take it from
+        this computer at all, which trying again can't change."""
         p = _run(["push", "--quiet", "-u", "origin", f"HEAD:refs/heads/{self.branch}"],
                  self.folder, interactive=interactive, check=False)
+        low = (p.stderr or "").lower()
+        if p.returncode != 0 and any(w in low for w in (
+                "authentication", "could not read username", "error: 403", "permission to", "permission denied")):
+            raise GitError("GitHub needs you to sign in on this computer before it can save anything. In "
+                           "PowerShell, in the Jarvis folder, run: python jarvis_sync.py now")
         return p.returncode == 0
 
 
@@ -214,6 +222,25 @@ class DataRepo:
         _run(["push", "--quiet", f"--force-with-lease=refs/heads/{self.branch}:{lease}",
               "origin", f"HEAD:refs/heads/{self.branch}"], self.folder, interactive=interactive)
         _run(["fetch", "--quiet", "origin"], self.folder, interactive=interactive, check=False)
+
+    def readable_history(self, names=("long_term.json", "settings.json")) -> bool:
+        """Does the history of the data branch, as last fetched, still hold a plain-text copy of one
+        of these? With a passphrase set they are stubs now, but older commits keep the real ones."""
+        import json
+        for name in names:
+            p = _run(["log", "--reverse", "--format=%H", f"origin/{self.branch}", "--", name],
+                     self.folder, check=False)
+            first = (p.stdout or "").split()[:1]
+            if not first:
+                continue
+            old = _run(["show", f"{first[0]}:{name}"], self.folder, check=False)
+            try:
+                data = json.loads(old.stdout or "")
+            except ValueError:
+                continue
+            if isinstance(data, dict) and data:
+                return True
+        return False
 
     def remote_commits(self) -> int:
         """How many commits the data branch has on the remote, asked now. 0 when it can't tell."""

@@ -45,7 +45,7 @@ does nothing until you set it up, and any plugin can be switched off in the Plug
 | Interrupt by voice | Talk over JARVIS to stop it | `plugins/voice_interrupt.py` + `main.py` |
 | Smart home | "Turn off the bedroom light", "Movie mode" | `plugins/home_assistant.py` |
 | Device sync | Every PC shares one memory, settings and keys, through git or OneDrive | `plugins/device_sync.py`, `jarvis_sync.py` |
-| Windows installer | One script for every PC (only needed once now) | `install-windows.ps1` |
+| Windows installer | One line that installs, updates or repairs Jarvis on any PC | `install-windows.ps1` |
 
 Settings for all of these are in **⚙ → PLUGIN SETTINGS**, one section each.
 
@@ -60,14 +60,16 @@ Do this on the Aftershock desktop and on the Zephyrus G14. Open **PowerShell** (
 irm https://raw.githubusercontent.com/Yugam2508/Mark-LVII/main/install-windows.ps1 | iex
 ```
 
-The script installs Git and Python 3.12 if they're missing, downloads JARVIS to
-`C:\Users\<you>\Jarvis`, installs everything, puts a **J.A.R.V.I.S.** shortcut on the
-desktop and offers to install Tailscale (say **y**, see section 9).
+It asks its questions first, then runs by itself: Git and Python 3.12 if they're missing, JARVIS in
+`C:\Users\<you>\Jarvis`, a **J.A.R.V.I.S.** shortcut on the desktop, Tailscale if you say **y** (see
+section 9), and `hub-setup.ps1` if this PC stays on all day.
 
-First launch asks for a **free Gemini key** from <https://aistudio.google.com/app/apikey>.
-Use the same key on both PCs.
+**Already using Jarvis on another PC?** Say **y** to that question, or press **BRING EVERYTHING OVER** on
+Jarvis's first screen, and type your sync passphrase. Memory, settings and keys come over, the Gemini key
+included. Otherwise the first screen takes a **free Gemini key** from <https://aistudio.google.com/app/apikey>.
 
-To update later, run the same command again. Your keys, settings and memory are kept.
+**To update or repair, however old the copy is, run the same line again.** Settings, keys and memory are
+kept, code you changed is set aside (`git stash`), and it syncs at the end.
 
 > If Windows asks "Allow access?" for Python on private networks, click **Allow**. The
 > phone dashboard needs it.
@@ -248,10 +250,8 @@ Then, with Jarvis closed, in the Mark LVII folder:
    Pick a sync passphrase when it asks. It encrypts everything on the way to
    GitHub; the passphrase itself never leaves the computer. Git opens a browser window to sign
    in to GitHub the first time.
-2. **On the other PC:** `git clone https://github.com/Yugam2508/Mark-LVII`, run
-   `install-windows.ps1` (or `python setup.py`), then the same
-   `python jarvis_sync.py connect https://github.com/Yugam2508/Mark-LVII.git` with the
-   **same passphrase**. Start Jarvis: it already knows you and has your keys.
+2. **On the other PC:** install Jarvis (section 1), then **BRING EVERYTHING OVER** on its first screen, or
+   Ctrl+K → Bring Jarvis over, with the **same passphrase**. It then knows you and has your keys.
 
 (A separate private repository works the same way: `connect https://github.com/<you>/jarvis-data.git`,
 which uses its `main` branch. `--branch <name>` picks any other.)
@@ -397,6 +397,19 @@ notes of this lecture"), say **"put the action items on my list"**.
 
 When a meeting with other people ends, Jarvis asks once whether anything came out of it, only at a
 quiet moment. Turn that off in **⚙ → PLUGIN SETTINGS → MEETING BRIEFS**.
+
+## 12d. When the day changes
+
+**"I'm sick today"**, **"clear my afternoon"**, **"push everything after 3 by an hour"** or **"move today's
+things to Thursday"**. Jarvis shows one card before anything happens:
+- **your own events** with their new times (a cleared day's go to the next free stretch, near the same
+  time of day), and one-off reminders when you push or move;
+- **meetings with other people** stay where they are, and each gets a **draft** asking for the new time or
+  another one. The drafts open together, don't say why, and go out only when you press **SEND**;
+- **what stays**: flights, exams, classes, appointments and anything somebody else set.
+
+Say **"confirm"**, or press **EDIT** to change a time (empty = stays). **"Undo"** puts the moves back.
+Reminders sent to Telegram by the cloud helper keep their old time there.
 
 ## 13. Proactive alerts
 

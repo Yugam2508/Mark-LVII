@@ -19,7 +19,7 @@ didn't and it goes into the next Mark.
 
 ## 2. PC
 
-- [ ] **Taking turns by voice** (install `faster-whisper` first). The console prints "First word N ms after you stopped". Ask
+- [ ] **Taking turns by voice** (setup installs `faster-whisper`; the first start downloads its small model). The console prints "First word N ms after you stopped". Ask
       "what's the time?" (quick), then "open Spotify and..." with a two-second pause before "...play some jazz" (he must wait).
       Checked so far with synthetic voices and the real recogniser, never with a microphone or a Gemini key.
 - [ ] Talk over a long answer. He goes quiet within about a third of a second and answers all of what you said. With your voiceprint
@@ -91,7 +91,7 @@ didn't and it goes into the next Mark.
 
 ## 5. Mark CVI: a new PC finds your other copies
 
-- [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button shows the setup checklist.
+- [ ] On a PC that doesn't know you yet, Get started opens with "Bring over what Jarvis knows". Its button asks for the sync passphrase.
 - [ ] The checklist's Device sync line names what it can see: a OneDrive `JARVIS Sync` folder, or backups in `OneDrive\JARVIS Backups`, with the step to use them.
 - [ ] After "restore Jarvis from the backup" (or turning Device sync on) and a restart, Jarvis knows you again.
 
@@ -124,6 +124,13 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - [ ] Ask the same thing in other words after "get ready to work offline", and once with the Wi-Fi off.
 - [ ] In a OneDrive folder, files with the cloud icon still have it after "search that folder too": nothing was downloaded.
 
+## 9. Installing, updating and first run
+
+- [ ] Laptop: quit Jarvis and run the one line from ADDONS.md section 1. It ends with "JARVIS is ready" and the newest Mark number, and the last sync line starts with "in sync".
+- [ ] New PC: "BRING EVERYTHING OVER" with the laptop's passphrase. Jarvis starts without asking for a key and knows you.
+- [ ] F1, type "phone": everything it can do with the phone. Ask "what can you do with my papers?".
+- [ ] Ctrl+K → Setup checklist: the buttons do what they say.
+
 ## 4. Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
@@ -134,6 +141,7 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - The research brief was tried with live market prices and made-up papers. arXiv itself and the model's choice of papers were not reachable from here.
 - New papers citing saved ones: tested with made-up answers. Semantic Scholar could not be reached from here, so its date filter and how often it refuses callers without a key are not known first-hand.
 - Option prices and Greeks agree with published textbook values, and live spot, rate and dividend inputs were fetched. They were never compared with a broker's own quotes, and Gemini filling in the option's details from speech was not tried. There is no free source of option quotes, so an implied volatility needs the option's price from you.
+- Backtests were checked against a separate day-by-day calculation and on made-up prices with a known answer, and run on live Yahoo and FRED history. Gemini filling in the rule from speech was not tried.
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see section 5.
 
@@ -162,6 +170,8 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
 - [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
 - [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.
+- [ ] With something to look at (tell him "I like coffee", another day "note that I hate coffee"), MEMORY shows WORTH A LOOK on top. Answer one there and one by
+  voice: "let's go through my memory". He asks one at a time and changes nothing you didn't answer. By itself he offers this at most once a week.
 - [ ] In the phone app, PROTOCOLS > Phone brain > WHAT JARVIS REMEMBERS, with the PC off: correct one fact and forget another. Both say they wait for your PC.
   Start the PC: a minute later its MEMORY panel shows the same, and the phone's note is gone.
 - [ ] Ask Jarvis on the phone "show me what you remember about <name>": the page opens with that search.

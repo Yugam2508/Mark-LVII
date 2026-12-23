@@ -289,6 +289,9 @@ def _erase(found: dict, terms: list[str], include_conversations: bool = True, at
         for cat, key, _val in found["facts"]:
             if isinstance(asked, dict):
                 asked.pop(f"{cat}/{key}", None)
+                review = asked.get("review")       # memory/review.py names them too
+                if isinstance(review, dict) and isinstance(review.get("found"), list):
+                    review["found"] = [f for f in review["found"] if f"{cat}/{key}" not in f.get("refs", [])]
         gone_sessions = [s for s in (memory.get("sessions") or [])
                          if isinstance(s, dict) and _mentions(str(s.get("summary", "")), found["words"])]
         if gone_sessions:

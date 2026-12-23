@@ -127,6 +127,8 @@ def question_of_the_day(today: dt.date | None = None) -> str | None:
         book = memory.setdefault(BOOK, {})
         if any(isinstance(e, dict) and e.get("value") == today.isoformat() for e in book.values()):
             return None
+        if (book.get("review") or {}).get("value") == today.isoformat():
+            return None                               # the weekly review (memory/review.py) was brought up today
         # Two facts that can't both be true come first: the older one is asked about.
         doubts = []
         for a, b in conflicts(memory):

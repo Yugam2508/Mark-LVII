@@ -11,11 +11,18 @@ plugins/long_term_memory.py — ask the memory real questions, and make it forge
                  removes it from facts, session notes, the log and the search cache, and
                  stops automatic learning from picking it up again (memory/recall.py)
     show         "Show me what you remember."  opens the MEMORY panel to search, correct or forget
+    review       "Let's go through my memory."  the few facts that contradict each other, look out of
+                 date or are there twice (memory/review.py). Offered once a week by itself
+    review_answer  the user's answer to one of them; only that changes anything
     status       which search engine is running
 
 The logic lives in memory/recall.py, memory/extract.py and memory/semantic.py.
 """
 from __future__ import annotations
+
+import datetime as dt
+import threading
+import time
 
 from core import outcome
 
@@ -29,18 +36,23 @@ PLUGIN = {
         "learned/picked up about me' (learned); 'forget X', 'delete everything about X', 'never "
         "remember X' (forget: call FIRST without confirm to see what would go, tell the user, and "
         "call again with confirm=true only after they say yes); 'show me what you remember', 'let me correct what "
-        "you know' (show: opens the memory panel on the PC, query = what to search it for); which search engine is used "
+        "you know' (show: opens the memory panel on the PC, query = what to search it for); 'go through / tidy up / review my memory' "
+        "(review: ask about the items ONE at a time, then review_answer with that item's id as query and the "
+        "choice the user made; never answer for them); which search engine is used "
         "(status). Prefer this over saying you don't remember."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING", "enum": ["about", "person", "people", "preferences",
-                                                  "learned", "forget", "show", "status"]},
+                                                  "learned", "forget", "show", "review",
+                                                  "review_answer", "status"]},
             "query": {"type": "STRING",
-                      "description": "about/forget: the topic in a few words. person: the name"},
+                      "description": "about/forget: the topic in a few words. person: the name. review_answer: the item's id"},
             "confirm": {"type": "BOOLEAN",
                         "description": "forget only: true once the user agreed to the preview"},
+            "choice": {"type": "STRING", "enum": ["newer", "older", "merge", "keep", "gone"],
+                       "description": "review_answer only: what the user answered"},
             "keep_conversations": {"type": "BOOLEAN",
                                    "description": "forget only: true to keep the word-for-word "
                                                   "log lines (default removes them too)"},
@@ -60,6 +72,9 @@ PLUGIN_SETTINGS = {
          "type": "toggle", "default": True},
         {"key": "mention_hints", "label": "\"You mentioned…\": give Jarvis what you said on earlier "
                                           "days when it comes up again (quiet, never interrupts)",
+         "type": "toggle", "default": True},
+        {"key": "weekly_review", "label": "Once a week, offer to go through facts that contradict each other or look "
+                                          "out of date (nothing changes without your answer)",
          "type": "toggle", "default": True},
         {"key": "engine", "label": "Search engine: auto, fastembed (pip install fastembed), "
                                    "ollama (with EmbeddingGemma or nomic-embed-text) or builtin",
@@ -171,6 +186,31 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             player.show_memory(q)
             return outcome.done("memory_show", facts=len(browse.rows(q)), search=q or None)
 
+        if action == "review":
+            from memory import review
+            todo = review.items()
+            if not todo:
+                return outcome.done("memory_review", to_look_at=0, note="everything looks fine")
+            body = "\n".join(f"id {i['id']}: {i['question']} "
+                             + " | ".join(f"{f['title']}: {f['value']} ({f['updated'] or 'no date'})" for f in i["facts"])
+                             + f" | choices: {', '.join(c for c, _l in i['choices'])}" for i in todo)
+            return (outcome.done("memory_review", to_look_at=len(todo),
+                                 note="ask about the first in your own words, wait for the answer, call review_answer, "
+                                      "then the next; stop when the user has had enough. newer/older = which one is right, "
+                                      "keep = both right or still true, gone = no longer true")
+                    + "\n" + outcome.untrusted("memory", body))
+
+        if action == "review_answer":
+            from memory import review
+            choice = str(parameters.get("choice") or "").lower()
+            if not q or not choice:
+                return outcome.ask("memory_review_answer", "Which one, and what is right?")
+            try:
+                review.settle(q, choice)
+            except (LookupError, ValueError) as e:
+                return outcome.failed("memory_review_answer", str(e))
+            return outcome.done("memory_review_answer", choice=choice, left=len(review.items()))
+
         if action == "status":
             from memory import extract, semantic
             return outcome.done("memory_status", search_engine=semantic.engine_name(),
@@ -179,3 +219,18 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return outcome.failed("memory", f"unknown action {action}")
     except Exception as e:
         return outcome.failed(f"memory_{action}", str(e)[:160])
+
+
+def _loop() -> None:
+    time.sleep(600)
+    while True:
+        try:
+            if 9 <= dt.datetime.now().hour < 21:
+                from memory import review
+                review.offer()
+        except Exception as e:
+            print(f"[Memory] weekly review: {type(e).__name__}: {e}")
+        time.sleep(2 * 3600)                    # low priority: when there was no good moment, another try
+
+
+threading.Thread(target=_loop, name="memory_review", daemon=True).start()
