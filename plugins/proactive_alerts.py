@@ -376,6 +376,13 @@ def check_bills(state: dict, cfg: dict) -> list[str]:
     return [f"{how}: subscriptions and bills"] if how else []
 
 
+def check_parcels(state: dict, cfg: dict) -> list[str]:
+    """Parcel news in the mail every few hours, only if that is switched on."""
+    from plugins import deliveries
+    how = deliveries.by_myself(state)
+    return [f"{how}: parcels"] if how else []
+
+
 def _renewals_soon() -> None:
     from plugins import renewals
     renewals.speak_up()
@@ -408,7 +415,7 @@ def check_once() -> list[str]:
     with _lock:
         state = _load_state()
         results = []
-        for fn in (check_calendar, check_email, check_todos, check_unanswered, check_bills):
+        for fn in (check_calendar, check_email, check_todos, check_unanswered, check_bills, check_parcels):
             try:
                 results += fn(state, cfg)
             except Exception as e:  # one failing check must not stop the others

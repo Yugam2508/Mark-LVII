@@ -174,8 +174,9 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
 
 ## 7f. Notes, dictation and self-check
 
-- [ ] Say "run a self-check" → a card lists Screenshot / Notes folder / Dictation / Notion / Phone link / API keys
-      with OK or FAIL and the reason. Send me any FAIL lines.
+- [ ] Say "check yourself" → it plays a short sound, and within a minute asks its first question (YES / NO / SKIP on
+  screen, or just say it). At the end: a list, and a report with COPY that has no names, keys or addresses. Say no to
+  the AC question and nothing is sent. "Give me the report" shows it again; "stop the check" ends the questions.
 - [ ] "Take dictation, it's my feature list" → Jarvis says nothing more. Talk for a minute or two. A new file
       appears in the knowledge folder under Dictations, growing as you speak.
 - [ ] "End dictation" → Jarvis says how many words were kept and whether they reached your notes. The notes
@@ -415,6 +416,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] After a few weeks of journal/practice entries: "what was I doing a month ago?"; "compare this month with
       last year". Nothing breaks when there's no data yet.
 
+- [ ] "Where's my parcel?" with a real order on its way → the right shop, day and status, no link. With one to collect: a card,
+      and after "confirm" it is under "my errands"; "undo" removes it.
 - [ ] "Look for subscriptions in my email" → one card with prices and dates and nothing saved before "confirm"; then
       "what am I subscribed to and what does it cost?". "Undo" removes them. A price that is wrong: tell Claude the
       kind of email it came from (not the amounts).

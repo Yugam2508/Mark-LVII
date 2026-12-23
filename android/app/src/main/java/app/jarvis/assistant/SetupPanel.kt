@@ -34,6 +34,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
     private val update = HudPanel(activity)
     private var allClearances = false
     private val automation = HudPanel(activity, Hud.AMBER)
+    private val routines = RoutinesPanel(activity)
     private val ruleList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val autoHead = Hud.label(activity, "", Hud.AMBER_DIM, 8f)
     private val whenField = HudField(activity, "When · 07:30 · weekdays 7am · arrive home")
@@ -56,11 +57,17 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         col.addView(display, lp(10))
         buildAutomation(lp)
         col.addView(automation, lp(10))
+        col.addView(routines, lp(10))
 
         update.addView(hrow(activity, Hud.label(activity, "System update"), spacer(activity), Hud.label(activity, "${Mark.short} · build ${Mark.build}", Hud.FAINT, 8f)))
         update.addView(updateLine, lp(6))
         update.addView(updateBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, 10) })
         col.addView(update, lp(10))
+        val check = HudPanel(activity)
+        check.addView(Hud.label(activity, "Self-check"))
+        check.addView(Hud.text(activity, "Tries what works on this phone, asks you a few short questions, and gives you a list.", 13f, Hud.SOFT), lp(6))
+        check.addView(HudButton(activity, "Check yourself", filled = true).apply { setOnClickListener { SelfCheck.open(activity) } }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Hud.dpi(activity, 10) })
+        col.addView(check, lp(10))
 
         // forgetting the PC is press-and-hold, on hazard stripes
         val sever = Hazard(activity)
@@ -74,7 +81,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         })
         col.addView(sever, lp(14))
         refresh()
-        listOf(brain, clearances, voice, home, display, automation, update, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
+        listOf(brain, clearances, voice, home, display, automation, update, check, sever).forEachIndexed { i, v -> Hud.bootIn(v, 1 + i, dy = Hud.dp(activity, 12f)) }
         booted = true
     }
 
@@ -236,6 +243,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
         toggle("Ask for an unlock", if (prefs.privateLock) "Locked: only timers, sound, torch, lights and AC work" else "Locked: anyone holding the phone can use Jarvis", prefs.privateLock, display) {
             prefs.privateLock = it; LinkService.refresh(activity, force = true); refresh() }
         refreshRules()
+        routines.refresh()
 
         onUpdate(Updater.state)
         shell?.setSubtitle("System integrity ${granted * 100 / rows.size}% · ${rows.size - granted} clearance${if (rows.size - granted == 1) "" else "s"} pending")

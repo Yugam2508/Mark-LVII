@@ -197,7 +197,15 @@ model (0.34 GB) for Ollama. Then it all works without internet, with a local mod
 A big folder is read in the background the first time; you can ask while it does.
 
 Because it's in OneDrive, both PCs see the same files, and you can drop a file in from the
-OneDrive app on your phone. Scanned PDFs without real text can't be read; INDEX NOW lists them.
+OneDrive app on your phone.
+
+**Scanned PDFs and photos of notes** are read too, on your PC, for free and without internet: photograph
+a page, put the picture in the folder, and ask about it. A page takes a few seconds. Jarvis does them one
+at a time in the background, not on battery, and starts with the document you just asked about. Recognised
+text can have mistakes, so Jarvis says when an answer comes from it. Check numbers against the page ("open
+that"). `setup.py` or "get ready to work offline" installs the reader (60 MB). Without it Windows' own is
+used, which reads print but hardly any handwriting. Messy handwriting may not work with either.
+
 Files that look like keys or passwords are never read, and outside the knowledge folder files that
 OneDrive keeps only in the cloud are left there.
 
@@ -437,6 +445,19 @@ He tells you 3 days, 1 day and on the day before a trial ends, the day before a 
 He looks only when you ask. For one look a day, switch it on in **⚙ → PLUGIN SETTINGS → SUBSCRIPTIONS AND BILLS**;
 the warnings can be switched off there too. Prices found in email stay on that PC, so another PC shows the
 subscription without its price until you look there as well.
+
+## 12f. Parcels
+
+**"Where's my parcel?"**, **"is anything arriving today?"** or **"where are my running shoes?"**. Jarvis reads the order and
+shipping emails of the last 30 days and tells you what waits to be collected, what comes when, and what is late. Several
+emails about one order become one line. It is what the emails say, not live tracking.
+
+- Something to collect: he shows a card to put it on your **errands**, with the place, opening hours and last day. Say
+  **"confirm"**; **"undo"** removes it. Then "book my errands" puts the run on your calendar.
+- **"I've got the shoes"** takes them off the list.
+- He looks only when asked. For parcel news by himself, switch it on in **⚙ → PLUGIN SETTINGS → PARCELS**.
+- "Your parcel is held, pay a small fee" is a very common trick. Jarvis marks such an email, never opens or repeats links
+  from delivery emails, and never pays. Pickup codes are not saved; they stay in the email.
 
 ## 13. Proactive alerts
 

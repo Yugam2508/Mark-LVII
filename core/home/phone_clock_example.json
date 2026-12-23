@@ -1,0 +1,123 @@
+{
+ "offset": 28800,
+ "home": [
+  "192.168.1.0/24"
+ ],
+ "items": [
+  {
+   "id": "routine:goodnight",
+   "name": "goodnight",
+   "steps": [
+    {
+     "text": "AC to 26",
+     "do": "ir",
+     "device": "ac",
+     "button": "temp_26",
+     "repeat": 1
+    },
+    {
+     "text": "TV off",
+     "do": "ir",
+     "device": "tv",
+     "button": "power",
+     "repeat": 1
+    },
+    {
+     "text": "wait 10 minutes",
+     "wait": 600
+    },
+    {
+     "text": "phone on do not disturb",
+     "do": "dnd",
+     "args": {
+      "on": true
+     }
+    },
+    {
+     "text": "say good night",
+     "say": "Good night."
+    },
+    {
+     "text": "lock the pc",
+     "pc": true
+    }
+   ],
+   "phrases": [
+    "good night"
+   ],
+   "at": "23:30",
+   "days": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  },
+  {
+   "id": "routine:paused",
+   "name": "paused",
+   "steps": [
+    {
+     "text": "AC off",
+     "do": "ir",
+     "device": "ac",
+     "button": "off",
+     "repeat": 1
+    }
+   ],
+   "phrases": []
+  },
+  {
+   "id": "plan:p1",
+   "name": "AC off",
+   "steps": [
+    {
+     "text": "AC off",
+     "do": "ir",
+     "device": "ac",
+     "button": "off",
+     "repeat": 1
+    }
+   ],
+   "at": "07:00",
+   "days": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "id": "plan:p2",
+   "name": "AC off",
+   "steps": [
+    {
+     "text": "AC off",
+     "do": "ir",
+     "device": "ac",
+     "button": "off",
+     "repeat": 1
+    }
+   ],
+   "once": "2026-12-24T07:00"
+  },
+  {
+   "id": "ac:t1",
+   "name": "AC to 24",
+   "once": "2026-12-23T14:15",
+   "steps": [
+    {
+     "text": "AC to 24",
+     "do": "ir",
+     "device": "ac",
+     "button": "temp_24",
+     "repeat": 1
+    }
+   ]
+  }
+ ]
+}

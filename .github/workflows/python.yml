@@ -60,6 +60,9 @@ jobs:
           python -m uv pip install --system -U pip setuptools wheel
           python -m uv pip install --system -r requirements.txt
 
+      - name: Install the reader for scans, as setup.py does
+        run: python -c "import sys; from core import ocr; sys.exit(ocr.install() or 0)"
+
       - name: Run checks (Windows)
         if: runner.os == 'Windows'
         run: python run_tests.py ${{ matrix.args }}
