@@ -22,6 +22,12 @@ WHEN IT APPLIES
     speaker verdict is "other" (not "owner", and not "unknown": an unsure
     verdict never locks the owner out of their own assistant).
 
+ON A LOCKED PHONE
+    A linked phone says when it is locked (dashboard `phone_lock`), because anyone near it can say
+    "Hey Jarvis". Then every tool but the harmless ones needs an unlock, or, if the owner chose "My voice" on the phone,
+    a voice this PC is SURE is the owner's: here "unknown" is not enough. Timers, sound, lights, the AC
+    and the torch stay open to anyone, the same line the phone draws (Locked.kt, LockRules).
+
 WHAT IS BLOCKED
     Everything that is not listed in OPEN. It used to be the other way round, and dozens of
     tools written later (the journal, file finder, home watch, sleep log) were open to guests
@@ -35,6 +41,8 @@ Standard library only; every failure path means "allow", never a dead tool.
 """
 from __future__ import annotations
 
+import array
+import re
 import threading
 import time
 from typing import Optional
@@ -89,6 +97,93 @@ _turn_lock = threading.Lock()
 _turn: tuple = ("unknown", 0.0)
 _TURN_TTL_S = 90.0     # a tool call follows its turn within this long, however slow the model
 _LIVE_TTL_S = 20.0     # same, for the Gemini Live path (rolling verdict)
+
+
+def phone_lock() -> str:
+    """"unlock", "voice" or "". Replaced by main.py with the dashboard's."""
+    return ""
+
+
+# Anything not named here waits for the unlock, new tools included.
+_OPEN_LOCKED = frozenset({"aircon", "reminder", "web_search", "weather_report", "physics_calc", "chem_calc",
+                          "circuit_calc", "sky_tonight", "stay_silent"})
+_HARMLESS_SETTINGS = re.compile(r"(?:volume|brightness|media)_.+|mute|unmute")
+_LIGHT = re.compile(r"\b(?:lights?|lamps?)$", re.I)
+_HARMLESS_PHONE = frozenset({"flashlight", "timer", "alarm", "media", "volume", "ringer", "dnd", "status",
+                             "answer_call", "decline_call", "now_playing", "lock"})
+
+
+def harmless_locked(name: str, args: Optional[dict]) -> bool:
+    a = args or {}
+    action = str(a.get("action") or "").strip().lower()
+    if name in _OPEN_LOCKED:
+        return True
+    if name == "world_clock":
+        return action != "home"          # that one changes a setting
+    if name == "computer_settings":
+        return bool(_HARMLESS_SETTINGS.fullmatch(action))
+    if name == "home_assistant":
+        return bool(_LIGHT.search(str(a.get("target") or "")))
+    if name == "phone_control":
+        return action in _HARMLESS_PHONE
+    return False
+
+
+# perf_counter, because monotonic stands still for 16 ms at a time on Windows and the order counts.
+_typed_at = _spoken_at = _app_at = -1e9
+_voiced_s = 0.0        # sound from the phone since the last request that wasn't spoken
+_SPOKEN_S = 30.0       # a note the app adds to a spoken request doesn't make it the app's
+_VOICED_S = 0.3        # this much sound may be a request, before any words have come back
+_VOICED_LEVEL = 400    # 16-bit samples; a quiet room stays under it
+
+
+def note_input(kind: str) -> None:
+    """Where the latest request came from: "spoken", "typed", or "app" (a reminder, a briefing, a
+    routine). Only what was said to the phone is held back by its lock."""
+    global _typed_at, _spoken_at, _app_at, _voiced_s
+    now = time.perf_counter()
+    if kind == "spoken":
+        _spoken_at = now
+        return
+    _voiced_s = 0.0
+    if kind == "typed":
+        _typed_at = now
+    else:
+        _app_at = now
+
+
+def note_phone_sound(pcm: bytes) -> None:
+    """16 kHz sound from the phone. A tool call can come before the words, so sound counts too."""
+    global _voiced_s
+    if max(_typed_at, _app_at) < _spoken_at:
+        return
+    a = array.array("h", pcm[:len(pcm) & ~1])
+    if a and sum(abs(x) for x in a[::8]) / len(a[::8]) > _VOICED_LEVEL:
+        _voiced_s += len(a) / 16000
+        if _voiced_s >= _VOICED_S:
+            note_input("spoken")
+
+
+def _said_to_phone() -> bool:
+    if _typed_at > _spoken_at:
+        return False
+    return not (_app_at > _spoken_at and time.perf_counter() - _spoken_at > _SPOKEN_S)
+
+
+def locked_out(label: Optional[str] = None) -> bool:
+    """Whoever speaks does so through a locked phone, and hasn't shown to be the owner."""
+    try:
+        mode = phone_lock()
+    except Exception:
+        return False
+    if not mode or not _said_to_phone():
+        return False
+    return mode != "voice" or (label if label is not None else current_label()) != "owner"
+
+
+LOCKED_TEXT = ("BLOCKED: the phone they are speaking through is locked, and this is personal. NOT done. "
+               "Do not read out or describe anything personal from memory either. "
+               "Say only \"Unlock your phone first.\"")
 
 
 def note_turn(label: Optional[str]) -> None:
@@ -184,9 +279,11 @@ def check(name: str, args: Optional[dict] = None, label: Optional[str] = None) -
     """None = go ahead. Otherwise the text to return to the model as the result."""
     try:
         cfg = _cfg()
+        cat = category(name, cfg)
+        if not harmless_locked(name, args) and locked_out(label):
+            return LOCKED_TEXT
         if not enabled(cfg):
             return None
-        cat = category(name, cfg)
         if cat is None or not is_guest(label):
             return None
         return refusal(name, cat)
