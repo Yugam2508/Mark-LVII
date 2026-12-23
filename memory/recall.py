@@ -255,14 +255,16 @@ def find_to_forget(topic: str) -> dict:
     sessions = [s for s in (memory.get("sessions") or [])
                 if isinstance(s, dict) and _mentions(str(s.get("summary", "")), words)]
     lines = [(d, l) for d, l in _log_lines(3650, cap=10 ** 7) if _mentions(l, words)]
-    return {"facts": found, "earlier": earlier, "sessions": sessions, "lines": lines, "words": words}
+    from memory import people as lists             # promises, birthdays, catch-ups, meeting notes
+    return {"facts": found, "earlier": earlier, "sessions": sessions, "lines": lines, "words": words,
+            "people": lists.matching(words)}
 
 
 def forget(topic: str, include_conversations: bool = True) -> dict:
     """Remove everything about `topic`. Returns counts of what went."""
     found = find_to_forget(topic)
     if not found["words"]:
-        return {"facts": 0, "sessions": 0, "lines": 0}
+        return {"facts": 0, "sessions": 0, "lines": 0, "people": 0}
     gone = found["facts"] + found["earlier"]
     return _erase(found, tombstone_terms(topic, [(k, v) for _c, k, v in gone]), include_conversations)
 
@@ -316,6 +318,10 @@ def _erase(found: dict, terms: list[str], include_conversations: bool = True, at
                 mm.save_memory(memory)
     except Exception as e:
         print(f"[Memory] could not clear episodes/follow-ups: {e}")
+    listed = 0
+    if found.get("people"):
+        from memory import people as lists
+        listed = lists.erase(found["words"])
 
     mm.refresh_backup()                        # the hourly copy beside the file still had it
     redacted = 0
@@ -327,7 +333,8 @@ def _erase(found: dict, terms: list[str], include_conversations: bool = True, at
         semantic.forget_texts(texts)
     except Exception as e:
         print(f"[Memory] could not clear embedding cache: {e}")
-    return {"facts": len(found["facts"]) + len(found["earlier"]), "sessions": len(gone_sessions), "lines": redacted}
+    return {"facts": len(found["facts"]) + len(found["earlier"]), "sessions": len(gone_sessions), "lines": redacted,
+            "people": listed}
 
 
 def _redact_log(words: list[str]) -> int:

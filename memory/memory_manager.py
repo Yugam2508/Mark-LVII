@@ -67,8 +67,9 @@ CORE_BOXES = (
 # automatic learning (memory/extract.py) never quietly learns it again. See forget_about().
 FORGOTTEN = "forgotten"
 # "episodes" (memory/episodes.py), "followups" (memory/mentions.py), "checkup" (memory/checkup.py) are bookkeeping, not facts:
-# they sync like facts but stay out of fact search and the prompt.
-HIDDEN_CATEGORIES = {FORGOTTEN, "episodes", "followups", "checkup"}
+# they sync like facts but stay out of fact search and the prompt. "people" (memory/people.py) holds lists the user
+# made: promises, birthdays, who to keep in touch with.
+HIDDEN_CATEGORIES = {FORGOTTEN, "episodes", "followups", "checkup", "people"}
 
 
 def _empty_memory() -> dict:
@@ -211,7 +212,7 @@ def _drop_order(row: tuple) -> tuple:
     """What goes first when the store is full: bookkeeping (old daily digests first), then what
     Jarvis picked up by himself, then what the user told him, and who they are last of all."""
     cat, _key, entry = row
-    if cat in HIDDEN_CATEGORIES:
+    if cat in HIDDEN_CATEGORIES and cat != "people":
         rank = 0
     elif cat in ("identity", "core_self", "core_user"):
         rank = 3

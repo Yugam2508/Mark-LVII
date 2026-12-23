@@ -477,6 +477,24 @@ def test_typed_words_go_to_the_users_own_talk():
     assert "ASHA" in prompts[2] and "ASHA" not in prompts[3]
 
 
+def test_a_phone_trigger_on_a_locked_phone_is_not_the_users_word():
+    mine, bare, back = Heard(handle("MINE")), Heard(), Heard()
+    seen = []
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        lock[0] = "unlock"
+        j._forward_phone_audio(b"\2\0" * 160)
+        await later(lambda: getattr(bare, "audio", None))
+        j._last_user_speech = time.monotonic() - 60
+        with mock.patch.object(main.injection_guard, "automatic", lambda: seen.append(j._bare)):
+            await j._answer_text("tell me about my sister", auto=True)
+            await later(lambda: "sister" in text_of(back))
+    j, opened, _, ok = locked_phone([mine, bare, back], script, lambda j, o: len(seen) == 2)
+    assert ok, (opened, seen)
+    assert seen == [True, False] and not bare.sent, "said again when it is its turn: somebody spoke at the phone since"
+
+
 def test_a_voice_over_a_personal_answer_stops_it():
     mine, bare = Heard(), Heard()
     loud, echo = b"\0\x20" * 1600, b"\x10\0" * 1600

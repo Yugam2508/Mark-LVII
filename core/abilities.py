@@ -70,7 +70,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("WhatsApp Mum at 6pm: …", "send_later"), ("any messages?", "phone_messages"),
         ("~reply to him: on my way", "phone_messages"), ("find my phone", "phone_control"),
         ("set an alarm for 7 on my phone", "phone_control"), ("flashlight on", "phone_control"),
-        ("remind me to buy milk when I leave work", "phone_control"),
+        ("remind me to buy milk when I leave work", "phone_control"), ("driving mode", "phone_on_the_move"),
         ("send this to my phone", "phone_alerts"), ("send my last download to my phone", "phone_files"),
         ("open what I just sent", "phone_files"), ("get my last three photos off my phone", "phone_files"), ("how much have I used my phone today?", "phone_vitals"),
         ("is my phone connected?", "hub"), ("carry on on my phone", "conversation"),
@@ -167,6 +167,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("~I spent 12 on lunch", "money_tracker"), ("~add milk to the shopping list", "shopping_list"),
         ("plan my meals this week", "meal_planner"), ("what's expiring soon?", "renewals"),
         ("whose birthday is next?", "important_dates"), ("who should I catch up with?", "keep_in_touch"),
+        ("tell me about Priya before I see her", "long_term_memory"), ("~Priya wants a film camera, remember that for a present", "important_dates"),
         ("what trips are coming up?", "trips"), ("save a bit: …", "comedy_notebook"),
     ]),
     ("LOOKING BACK & MARKETS", [

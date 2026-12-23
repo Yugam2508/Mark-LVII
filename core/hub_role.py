@@ -275,6 +275,8 @@ def start(url_fn=None) -> None:
         return
     _started = True
     threading.Thread(target=_loop, args=(url_fn,), name="hub-role", daemon=True).start()
+    from core.home import phone_relay
+    phone_relay.start()
 
 
 def set_hub(on: bool) -> None:

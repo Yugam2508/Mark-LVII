@@ -135,6 +135,14 @@ def user_typed(text: str) -> None:
     confirm.user_spoke(new=True)
 
 
+def automatic() -> None:
+    """A trigger on the phone went off: not the user's words, so what was read before still counts,
+    and what it asks for is not asked by them (core/confirm.py)."""
+    with _lock:
+        _s.words_done = True
+    confirm.automatic()
+
+
 def words_since(moment: float) -> str:
     """What the user themselves last said or typed, if that was after `moment` (time.perf_counter():
     Windows moves time.monotonic() in steps of 16 ms, so before and after could look the same)."""
@@ -312,6 +320,9 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "device_link": _in("send"),
     "personality": _in("adjust"),
     "long_term_memory": _in("forget", "review_answer"),
+    "important_dates": _in("remove"),
+    "keep_in_touch": _in("remove"),
+    "promises": _in("drop"),
     "knowledge_base": _in("add_folder"),
     "lecture_notes": _in("start"),          # nothing Jarvis reads may switch on a recording
     "mission_control": _in("launch", "add_objective"),

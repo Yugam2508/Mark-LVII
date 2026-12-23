@@ -86,7 +86,10 @@ def _move(action: str) -> str:
     info = d.phone_info() if d is not None else None
     name = f"conversation_{action}"
     if not info:
-        return outcome.failed(name, "no phone is linked to this PC right now")
+        from core.home import phone_relay
+        return outcome.failed(name, "the phone is linked to the hub, and a conversation can only move over a link of its "
+                              "own. On the phone, 'Hey Jarvis' starts one there" if phone_relay.phone_info() else
+                              "no phone is linked to this PC right now")
     if "take_over" not in info["abilities"]:
         return outcome.failed(name, "the Jarvis app on the phone is too old for this; let it update first")
     if action == "to_pc":
