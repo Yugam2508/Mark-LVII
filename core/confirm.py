@@ -38,6 +38,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -66,6 +67,7 @@ class _Pending:
     grace:      float = 0.6
     turn:       int = 0
     followed:   bool = False     # came up by itself after another one was answered
+    auto:       bool = False     # a trigger on the phone asked for it, not the user just now
 
 
 _pending: Optional[_Pending] = None
@@ -73,6 +75,11 @@ _pending: Optional[_Pending] = None
 _next: list = []
 _turn = 0                    # counts the user's requests
 _turn_over = True            # Jarvis has answered since: the next speech is a new request
+# A trigger on the phone went off by itself ("when I leave work, text Mum"). What it asks waits behind the user's
+# own questions, and only a press answers it: a "yes" in the room was said to something else.
+_auto = False
+_by = threading.local()
+SHOWN_CHARS = 600            # how much of the detail the phone gets (ui.py, show_confirm)
 CLICK_GRACE_S = 0.5          # a click this soon after a banner came up by itself was meant for the one before
 _lock = threading.Lock()
 
@@ -152,7 +159,8 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
         dropped = []
         if now is None:
             dropped, _next[:] = _next[:], []         # nobody answered the one before these
-        p = _Pending(key=key, title=title, detail=detail,
+        auto = getattr(_by, "auto", None)
+        p = _Pending(key=key, title=title, detail=detail, auto=_auto if auto is None else auto,
                      run=run, at=time.monotonic(),
                      fields=editable, run_edited=run_edited if editable else None,
                      # One banner taking another's place: a "yes" on its way was meant for the first one.
@@ -164,6 +172,13 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
         _log(f"SYS: Confirmation expired — {q.title}")
     if first:
         _log(f"SYS: Next to confirm — {title}")
+        _when_expired(now)
+        if p.auto:
+            return (
+                f"[CONFIRMATION_PENDING] {title} waits until the user has answered '{first}', then comes up by itself. "
+                f"A trigger on the phone asked for it, so only a press on the HUD or the phone answers it. Tell the user "
+                f"that in ONE short sentence. Do not call this again and do not claim it is done."
+            )
         return (
             f"[CONFIRMATION_PENDING] '{first}' is on screen and must be answered first; {title} comes up by itself "
             f"right after that. Say ONE short sentence in the user's own language naming both and asking for the "
@@ -178,7 +193,8 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
         return f"Could not ask for confirmation: {e}. Nothing was done."
 
     _log(f"SYS: Awaiting confirmation — {title}")
-    how = ("on the HUD, or by saying 'confirm' or 'cancel'" if voice_enabled()
+    how = ("with a press on the HUD or the phone (a trigger asked for it, so a spoken yes doesn't count)" if p.auto
+           else "on the HUD, or by saying 'confirm' or 'cancel'" if voice_enabled()
            else "on the HUD")
     return (
         f"[CONFIRMATION_PENDING] I have put a confirmation on screen for: {title}. "
@@ -192,7 +208,20 @@ def _waits(p: _Pending, now: _Pending) -> bool:
     """Put `p` in the queue, or in the place of the one there that it repeats or corrects. False when it
     belongs on screen instead of `now`: the same action again, or the user has asked for something else since."""
     def same(q: _Pending) -> bool:
-        return (q.key == p.key and (q.detail == p.detail or q.turn != p.turn)) or (q.title == p.title and q.turn != p.turn)
+        return q.auto == p.auto and (
+            (q.key == p.key and (q.detail == p.detail or q.turn != p.turn)) or (q.title == p.title and q.turn != p.turn))
+    def twice(q: _Pending) -> bool:
+        return q.key == p.key and q.title == p.title and q.detail == p.detail
+    if p.auto:
+        if twice(now) or any(twice(q) for q in _next):
+            return True                    # it is asked already, by the user or by the same trigger
+        _next.append(p)
+        return True
+    _next[:] = [q for q in _next if not (q.auto and twice(q))]      # the user now asks for it themselves
+    if now.auto and not now.editing:
+        if not twice(now):
+            _next.insert(_first_auto(), now)       # steps back, and comes up again afterwards
+        return False
     if now.key == p.key and same(now) or now.editing and p.title == now.title:
         return False
     for i, q in enumerate(_next):
@@ -201,8 +230,22 @@ def _waits(p: _Pending, now: _Pending) -> bool:
             return True
     if now.turn != p.turn and not now.editing:
         return False
-    _next.append(p)
+    _next.insert(_first_auto(), p)
     return True
+
+
+def _first_auto() -> int:
+    return next((i for i, q in enumerate(_next) if q.auto), len(_next))
+
+
+def _when_expired(p: _Pending) -> None:
+    """Somebody waits behind `p`: they come up when nobody has answered it in time."""
+    def judge() -> None:
+        if not p.editing and time.monotonic() - p.at > TIMEOUT_SECONDS:
+            resolve(False, only=p)
+    t = threading.Timer(max(0.0, p.at + TIMEOUT_SECONDS - time.monotonic()) + 0.5, judge)
+    t.daemon = True
+    t.start()
 
 
 def voice_enabled() -> bool:
@@ -230,11 +273,29 @@ def verdict(text: str) -> Optional[bool]:
 
 def user_spoke(new: bool = False) -> None:
     """The user said something. `new`: certainly another request (typed), not the rest of the last one."""
-    global _turn, _turn_over
+    global _turn, _turn_over, _auto
     with _lock:
         if new or _turn_over:
             _turn += 1
+            _auto = False
         _turn_over = False
+
+
+def automatic() -> None:
+    """What is asked from now until the user next says something comes from a trigger on the phone."""
+    global _turn_over, _auto
+    with _lock:
+        _auto, _turn_over = True, False
+
+
+@contextmanager
+def asked_by(auto: bool):
+    """Who asked for the tool this thread runs, whatever the conversation is about meanwhile."""
+    before, _by.auto = getattr(_by, "auto", None), auto
+    try:
+        yield
+    finally:
+        _by.auto = before
 
 
 def turn_ended() -> None:
@@ -257,7 +318,7 @@ def hear(piece: str) -> Optional[bool]:
         pass
     with _lock:
         p = _pending
-        if p is None or p.editing or time.monotonic() - p.at < p.grace:
+        if p is None or p.auto or p.editing or time.monotonic() - p.at < p.grace:
             return None
         if time.monotonic() - p.at > TIMEOUT_SECONDS:
             return None
@@ -407,13 +468,28 @@ def resolve(accepted: bool, values: Optional[dict] = None, only: Optional[_Pendi
                      name=f"confirm-{p.key}").start()
 
 
+def answer_shown(title: str, detail: Optional[str], accepted: bool) -> bool:
+    """A press on the paired phone. It counts only for the question the phone showed: two texts can share a title.
+    `detail` is what stood under it (cut short), or None from an app that doesn't say."""
+    with _lock:
+        p = _pending
+    if p is None or p.title[:120] != title:
+        return False
+    if detail is not None:
+        if detail.split() != p.detail[:SHOWN_CHARS].split():
+            return False
+    resolve(accepted, only=p)
+    return True
+
+
 def _ask_next(p: Optional[_Pending]) -> None:
     if p is None:
         return
     try:
         from core import addons
         addons.say(f"The next thing to confirm is on screen now: '{p.title}'. Ask the user in ONE short "
-                   "sentence whether to do it, and do not answer for them.")
+                   + ("sentence to press yes or no there (a phone trigger asked, so a spoken answer doesn't count)."
+                      if p.auto else "sentence whether to do it, and do not answer for them."))
     except Exception:
         pass
 

@@ -54,7 +54,7 @@ class ShareActivity : Activity() {
         runOnUiThread {
             if (files.isEmpty()) { bye("That couldn't be read"); return@runOnUiThread }
             val what = if (files.size == 1) files[0].name else "${files.size} files"
-            val up = Hub.pc
+            val up = Hub.files
             if (!up) reach()
             bye(if (up) "Sending $what to your PC" else "$what will go when your PC is reachable")
         }

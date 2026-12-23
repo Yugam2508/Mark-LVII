@@ -1648,19 +1648,19 @@ class DashboardServer:
                         pass
                     return JSONResponse({"error": str(exc)}, status_code=500)
 
+                from core import phone_files
+                passed = await asyncio.to_thread(phone_files.received, dest, size, fid)
                 asyncio.create_task(self.broadcast({
                     "type": "file_received",
                     "name": dest.name,
                     "size": size,
-                    "saved_to": str(self._uploads_dir),
+                    "saved_to": "another PC" if passed else str(self._uploads_dir),
                 }))
-                answer = {"ok": True, "name": dest.name, "size": size}
+                answer = {"ok": True, "name": dest.name, "size": size, **({"passed": passed} if passed else {})}
                 if fid:
                     self._uploaded[fid] = answer
                     while len(self._uploaded) > 200:
                         self._uploaded.pop(next(iter(self._uploaded)))
-                from core import phone_files
-                await asyncio.to_thread(phone_files.received, dest, size)
                 return JSONResponse(answer)
         else:
             @app.post("/api/upload")
@@ -1784,8 +1784,9 @@ class DashboardServer:
                             try:
                                 from core import confirm as _confirm
                                 # Answer only the confirmation the phone was shown, if it's still the one waiting.
-                                if _confirm.pending_title() and _confirm.pending_title() == str(data.get("title") or ""):
-                                    await asyncio.to_thread(_confirm.resolve, bool(data.get("accepted")))
+                                detail = data.get("detail")
+                                await asyncio.to_thread(_confirm.answer_shown, str(data.get("title") or ""),
+                                                        None if detail is None else str(detail), bool(data.get("accepted")))
                             except Exception as e:
                                 print(f"[Dashboard] confirm from phone: {e}")
                     elif data.get("type") in ("share", "phone_event"):
