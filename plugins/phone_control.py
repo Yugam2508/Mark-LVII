@@ -93,7 +93,7 @@ PLUGIN = {
                                                     "triggers", "trigger_add", "trigger_remove",
                                                     "remind_at_place", "place_reminders", "place_reminder_remove",
                                                     "places_to_phone"]},
-            "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home', 'leave work'. "
+            "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home'. "
                                                               "For remind_at_place also 'leave here'"},
             "each_time": {"type": "BOOLEAN", "description": "For remind_at_place: every time, not once"},
             "trigger_do": {"type": "STRING", "description": "For trigger_add: what to do then, in words"},
@@ -113,9 +113,9 @@ PLUGIN = {
             "url": {"type": "STRING", "description": "For open_url: full https:// address"},
             "page": {"type": "STRING", "description": "For settings: bluetooth, wifi, hotspot, mobile data, nfc, sound, "
                                                       "display, location, battery"},
-            "level": {"type": "INTEGER", "description": "For volume: 0-100"},
-            "direction": {"type": "STRING", "description": "For volume/scroll: up or down"},
-            "on": {"type": "BOOLEAN", "description": "For flashlight/dnd"},
+            "level": {"type": "INTEGER", "description": "For volume, 0-100"},
+            "direction": {"type": "STRING", "description": "Up or down"},
+            "on": {"type": "BOOLEAN", "description": "flashlight/dnd"},
             "seconds": {"type": "INTEGER", "description": "For timer"},
             "key": {"type": "STRING", "description": "For media: play, pause, next, previous"},
             "where": {"type": "STRING", "description": "For navigate: destination"},
