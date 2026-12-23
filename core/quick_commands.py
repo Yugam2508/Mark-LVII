@@ -164,6 +164,8 @@ def _answer(fn: Callable) -> Callable:
     return go
 
 
+from core.closing import GOODNIGHT  # noqa: E402
+
 _AC = r"(?:the |my )?(?:ac|a\.c\.|a/c|air ?con|air ?conditioner|air ?conditioning)"
 _ON = r"(?P<on>on|off)"
 _PUT = r"(?:turn|switch|put)"
@@ -210,6 +212,9 @@ _RULES: list[tuple[str, Callable]] = [
      _reminder(ob._at_reminder)),
     # lists
     (r"(?:add|put) (?P<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?", _shopping),
+    # the whole request is goodnight: the user's own routine, whatever is in it (core/closing.py). Not by
+    # the voice rule: it may lock or switch off the PC, and the room may hear "goodnight" meant for someone else.
+    (GOODNIGHT, lambda m, now: Quick("home_routines", {"action": "run", "name": "goodnight"})),
     # Jarvis itself
     (r"(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)",
      lambda m, now: Quick("self_check", {"action": "start"}, "Checking myself. You'll hear a short sound.")),
