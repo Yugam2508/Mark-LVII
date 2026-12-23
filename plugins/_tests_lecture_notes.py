@@ -265,6 +265,91 @@ def test_the_app_sends_the_room_to_the_file_and_not_to_the_voice_model():
     assert not rr.active()
 
 
+class Phone:
+    """An assistant with a linked phone, and what that phone was asked."""
+
+    def __init__(self, abilities=("lecture_notes",), carried=True, ok=True):
+        self.asked, self.carried, self.ok = [], carried, ok
+        self._dashboard = self
+        self.abilities = list(abilities)
+
+    def phone_info(self): return {"name": "phone", "abilities": self.abilities}
+    def _phone_audio_routed(self): return self.carried
+
+    def call_phone_sync(self, action, args, timeout):
+        self.asked.append((action, args))
+        return {"ok": self.ok, "text": "Recording this lecture. Ask the others if they are fine with it."}
+
+
+def with_phone(p, body):
+    old = addons.assistant
+    addons.assistant = lambda: p
+    try:
+        return body()
+    finally:
+        addons.assistant = old
+
+
+def test_through_the_phone_it_records_on_the_phone():
+    fresh()
+    p = Phone()
+    r = with_phone(p, lambda: ln.run({"action": "start", "title": "Lasers", "keep_audio": False}))
+    assert "on the phone" in r and p.asked == [("lecture_notes", {"action": "start", "title": "Lasers", "keep_sound": False})], (r, p.asked)
+    assert not rr.active() and not dictation.active()
+    assert "on the phone" in with_phone(p, lambda: ln.run({"action": "stop"})) and p.asked[-1][1] == {"action": "stop"}
+    assert "status=failed" in with_phone(Phone(ok=False), lambda: ln.run({"action": "start"}))
+    assert "no phone" in with_phone(Phone(abilities=()), lambda: ln.run({"action": "start", "where": "phone"}))
+    # At the desk, with an older phone app, or when the user says "on the PC": here, as before.
+    for q, more in ((Phone(carried=False), {}), (Phone(abilities=()), {}), (Phone(), {"where": "pc"})):
+        r = with_phone(q, lambda: ln.run({"action": "start", **more}))
+        assert "this PC only" in r and not q.asked, r
+        with_phone(q, lambda: ln.run({"action": "stop"}))
+        assert not q.asked
+        wait(lambda: TOLD and not ln._session, "the end")
+        TOLD.clear()
+
+
+def phoned(**more):
+    now = time.time()
+    return {"id": "1", "kind": "lecture", "title": "", "started": now - 1200, "ended": now - 60, "words": SPEECH.strip(), "notes": NOTES, **more}
+
+
+def test_a_lecture_from_the_phone_lands_with_the_others():
+    prompts = fresh(on_now(), answer="")
+    d = phoned()
+    assert ln.from_phone(d)
+    wait(lambda: TOLD, "the message")
+    f = max(dictation.folder(ln.FOLDER).glob("*(phone)*.md"), key=lambda p: p.stat().st_mtime)
+    text = f.read_text(encoding="utf-8")
+    for want in ("# EE3331C Lecture\n", "In your calendar", "## Formulas\n- g = N * sigma", ln.WORDS + "\n\nThe gain of the laser"):
+        assert want in text, (want, text)
+    assert not prompts, "the phone's notes are used as they are"
+    assert "phone" in TOLD[0][0] and TOLD[0][1]["level"] == "low" and not confirm.pending_title() and "offer to put them" in TOLD[0][0]
+    # The answer got lost: the phone sends it again.
+    n = len(list(dictation.folder(ln.FOLDER).glob("*.md")))
+    assert ln.from_phone(d)
+    time.sleep(0.2)
+    assert len(TOLD) == 1 and n == len(list(dictation.folder(ln.FOLDER).glob("*.md")))
+    assert "Lasers need gain" in ln.run({"action": "read", "title": "ee3331c"})
+
+
+def test_a_phone_without_a_key_leaves_the_notes_to_the_pc():
+    prompts = fresh(answer="")
+    ln.from_phone(phoned(title="Optics ../../x", notes="", kind="nonsense", started=time.time() - 5000))
+    wait(lambda: TOLD, "the message")
+    assert "could not" in TOLD[0][0] or "no model" in TOLD[0][0], TOLD
+    (sound, job), = rr.leftovers()
+    assert job["kind"] == "lecture" and dictation.folder(ln.FOLDER) == __import__("pathlib").Path(job["path"]).parent
+    gemini.text = lambda c, **k: prompts.append(c) or NOTES
+    assert ln._make_up_later(asked=False) == 1 and not rr.leftovers() and "FORMULAS (bullets" in prompts[-1]
+    for bad in ({"words": ""}, {"started": 0}, {"started": time.time() + 9e6}):
+        try:
+            ln.from_phone(phoned(**bad))
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+
+
 def test_outside_text_cannot_start_a_recording():
     from core import injection_guard as ig
     assert ig.RISKY["lecture_notes"]({}, "start") and not ig.RISKY["lecture_notes"]({}, "stop")

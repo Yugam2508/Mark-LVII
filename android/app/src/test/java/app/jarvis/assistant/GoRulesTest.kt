@@ -25,6 +25,12 @@ class GoRulesTest {
         assertEquals("leave", hit("when should i leave")); assertEquals("leave", hit("when do i have to go")); assertNull(hit("when should i leave my job"))
     }
 
+    @Test fun aNoteIsNoLecture() {
+        fun tool(s: String) = CommandRules.onPhone(s)?.tool
+        assertEquals("note", tool("Take a note: buy milk")); assertEquals("on_the_move", tool("Driving mode"))
+        listOf("Take notes of this lecture", "Take meeting notes", "Stop taking notes").forEach { assertEquals(it, "lecture_notes", tool(it)) }
+    }
+
     @Test fun cars() {
         listOf("My VW", "Toyota Touch", "CAR MULTIMEDIA", "Uconnect 5").forEach { assertTrue(it, GoRules.isCar(it)) }
         listOf("WF-1000XM5", "Galaxy Buds2 Pro", "headphones", "Oscar's speaker").forEach { assertTrue(it, !GoRules.isCar(it)) }

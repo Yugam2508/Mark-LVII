@@ -229,14 +229,14 @@ object GoMode {
         soon(1500)
     }
 
-    /** Nobody is talking: not you, not Jarvis, not somebody on the phone; and no question is waiting for your yes. */
+    /** Nobody is talking or being recorded: not you, not Jarvis, not somebody on the phone; and no question is waiting for your yes. */
     private fun free(c: Context): Boolean {
         val am = c.getSystemService(AudioManager::class.java)
         val mode = am?.mode ?: AudioManager.MODE_NORMAL
         // While Jarvis listens the phone is in "communication" because of him: then a call shows by its own microphone.
         val calls = am?.activeRecordingConfigurations?.count { it.clientAudioSource == android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION } ?: 0
         val call = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE || (if (LiveAudio.running) calls > 1 else mode == AudioManager.MODE_IN_COMMUNICATION)
-        return !call && !Interpreter.active && !Announcer.talking && !SoloVoice.talking && LiveAudio.state != LiveAudio.State.SPEAKING &&
+        return !call && !Interpreter.active && !Lecture.active && !Announcer.talking && !SoloVoice.talking && LiveAudio.state != LiveAudio.State.SPEAKING &&
             !(LiveAudio.running && !LiveAudio.solo && LiveAudio.wakeMode && LiveAudio.awake) && Hub.questions().isEmpty()
     }
 

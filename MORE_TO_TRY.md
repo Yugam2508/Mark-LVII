@@ -28,6 +28,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] WhatsApp on the PC: "WhatsApp Mum I'm late" (desktop app, else web). It presses Enter only if WhatsApp is in front.
 - [ ] "Take notes" while a lecture video plays: a red RECORDING bar stays on top of every window. "Stop taking notes" ends it, the notes hold a summary, formulas and to-dos, one card offers the to-dos, and `config\recordings` is empty afterwards.
 - [ ] The same with the phone as the microphone, and once from the back of a real room (ask the others first): is the text good enough?
+- [ ] On the phone alone (mobile data, PC unlinked): "take notes" while a lecture video plays for ten minutes, then lock the phone. The red
+      recording line is on the lock screen, "stop taking notes" ends it (or STOP does), and a notification says the notes are ready. Are the words good
+      enough? Then link the PC: the same notes are in *Lectures and meetings*, and "quiz me on them" works.
+- [ ] While the phone records, take a call, and let it run for an hour with the screen off: nothing after the call is missing. How much battery did it use?
 - [ ] Dictation: start, talk, "end dictation". It stops by itself after 4 quiet minutes.
 - [ ] Windows: "switch to Chrome", "snap this left", "move this to my other screen", "show the desktop", "close Notepad", "what windows are open".
 - [ ] Clipboard history ("what did I copy earlier"), "what's my day like" (calendar + to-dos + weather), the interpreter, screen time.
@@ -290,3 +294,4 @@ card or two real monitors.
 - Reading a paper together was tested on papers typeset here in five layouts (one and two columns, with and without headings), with a made-up model. Papers from publishers, downloads from arXiv, Gemini explaining an equation from its picture, and the conversation by voice were not tried. Best first try: "let's read" one from the reading list, then "explain equation 1".
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see "a new PC finds your other copies".
+- "Goodnight" running the routine, and Jarvis asking before it closes by itself, were tested with a scripted model. The real voice was not tried: say "goodnight" with Gemini and once offline.
