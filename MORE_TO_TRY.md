@@ -35,7 +35,6 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Battery alerts on the laptop at 20% and 10%.
 - [ ] PC care: wifi, updates, recycle bin, speed test, startup apps, battery, IP, power plan, eject.
 - [ ] Protocols, "what's running?" and "stop everything", display control (brightness, night light, screens).
-- [ ] Backups: "back up Jarvis", then check `OneDrive\JARVIS Backups`. Restore asks first. Check it sits well beside device sync.
 - [ ] Tray: the Quick menu, the Ctrl+Alt+S and Ctrl+Alt+M summon keys, the wake word toggle.
 - [ ] Interface: boot sequence, globe, readouts (CPU / MEM / NET / GPU / PHN), beams to cards, tilt with the mouse.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
@@ -160,6 +159,17 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] In the phone app, PROTOCOLS > Phone brain > WHAT JARVIS REMEMBERS, with the PC off: correct one fact and forget another. Both say they wait for your PC.
   Start the PC: a minute later its MEMORY panel shows the same, and the phone's note is gone.
 - [ ] Ask Jarvis on the phone "show me what you remember about <name>": the page opens with that search.
+
+## Backups and the sync passphrase
+
+- [ ] "Back up Jarvis", then check `OneDrive\JARVIS Backups` for a new `.enc` file. "Do my backups work?" says how many open.
+  A few minutes after the update the older `.zip` ones have become `.enc` too.
+- [ ] Tell him a made-up fact, back up, change it, then "put my memory back to how it was today". The card lists what would change; press yes.
+  With sync on, the other PC follows. "Put it back to before that" undoes it.
+- [ ] `python jarvis_sync.py change-passphrase` on the laptop (Jarvis closed on every PC). Then on the other PC a card asks for the new one: Ctrl+K,
+  Bring Jarvis over. On the phone: PROTOCOLS > Phone brain. Do this before scrub-history, so nothing left on the branch opens with the old one.
+- [ ] `python jarvis_sync.py scrub-history` prints two files it kept and checked before it asks, and a request for GitHub Support at the end.
+  `python jarvis_sync.py open-backup <history file> <new folder>` opens the old history.
 
 ## World clock and home time while travelling
 
