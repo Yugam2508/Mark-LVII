@@ -7,7 +7,8 @@ plugins/noticed_patterns.py — Jarvis notices what you ask for regularly and of
     "Forget the one about the AC" / "forget all of that"           action=forget / forget_all
     "Stop looking for patterns" / "start again"                    action=off / on
 
-The counting is in core/patterns.py; when to say it is up to core/attention.py. A yes makes an ordinary home
+The phone app does the same for what it is asked while no PC is on (Noticed.kt), and each knows what the other has
+offered. The counting is in core/patterns.py; when to say it is up to core/attention.py. A yes makes an ordinary home
 routine (core/home), so changing, stopping or deleting it works like any other. Steps about this PC (apps, its
 screen, music) make a routine that stays on this PC; the AC, lights and phone go to the hub when there is one.
 """

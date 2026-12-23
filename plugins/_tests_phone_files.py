@@ -120,6 +120,28 @@ def _with_server(body, **assistant):
         asyncio.run(go(root))
 
 
+def test_a_lecture_from_the_phone():
+    from plugins import lecture_notes as ln
+    kept = []
+
+    async def body(_d, port, _root, _a):
+        import requests
+
+        def post(data, token="me"):
+            return requests.post(f"http://127.0.0.1:{port}/api/lecture", data=data, timeout=10, headers={"Authorization": f"Bearer {token}"}).status_code
+        good = json.dumps({"id": "1", "kind": "lecture", "title": "Lasers", "started": time.time() - 900, "ended": time.time(), "words": "gain", "notes": ""})
+        assert await asyncio.to_thread(post, good, "stranger") == 401 and not kept
+        assert await asyncio.to_thread(post, good) == 200 and kept[0]["title"] == "Lasers"
+        for bad in ("nonsense", "[]", "{}", json.dumps({"words": "x", "started": "soon"})):
+            with mock.patch.object(ln, "from_phone", real):
+                assert await asyncio.to_thread(post, bad) == 400, bad
+        with mock.patch.object(ln, "from_phone", mock.Mock(side_effect=OSError("disk full"))):
+            assert await asyncio.to_thread(post, good) == 500, "the phone keeps it then"
+    real = ln.from_phone
+    with mock.patch.object(ln, "from_phone", kept.append):
+        _with_server(body)
+
+
 def test_file_goes_to_the_phone():
     async def body(_d, port, root, _a):
         f = root / "thesis ü.pdf"

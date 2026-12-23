@@ -263,6 +263,18 @@ class SoloVoiceTest {
         until("result") { sent("functionResponses") && sent("c1") }; assertTrue(SoloVoice.talking)
     }
 
+    @Test fun whatIsAskedAloudIsNoted() {
+        val notes = java.io.File(c.filesDir, "noticed.json"); notes.delete()
+        noNotes(); gemini(); recogniser(false); SoloVoice.wake(); until("up") { got.any { "\"setup\"" in it } }
+        hears("make it forty percent"); says("""{"toolCall":{"functionCalls":[{"id":"n1","name":"volume","args":{"level":40}}]}}""")
+        until("noted") { notes.exists() && "phone volume 40" in notes.readText() }
+        assertTrue(SoloVoice.tell("[SYSTEM] Something the app says")); val had = notes.readText()
+        says("""{"toolCall":{"functionCalls":[{"id":"n2","name":"volume","args":{"level":50}}]}}"""); until("answered") { sent("n2") }
+        assertEquals(had, notes.readText())
+    }
+
+    private fun noNotes() = Noticed.javaClass.getDeclaredField("book").apply { isAccessible = true }.set(Noticed, null)
+
     @Test fun anAnswerIsSilentAfterStop() {
         gemini(); recogniser(false)
         SoloVoice.wake(); until("setup") { sent("setup") }

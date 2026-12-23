@@ -218,6 +218,8 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             prefs.quickVoice = it; refresh() }
         if (prefs.hasKey && prefs.paired) toggle("Always answer on this phone", if (prefs.phoneOnly) "The PC is left alone even when it is on" else "The PC answers when it is on", prefs.phoneOnly) {
             prefs.phoneOnly = it; LiveAudio.routeCheck(); LinkService.refresh(activity, force = true); shell?.setLink(Hub.connected); refresh() }
+        if (prefs.hasKey) toggle("Notice what I ask for regularly", if (prefs.noticing) "Offers once to do it by itself · the notes stay on this phone" else "Nothing is noted", prefs.noticing) {
+            Solo.background { Noticed.tool(activity.applicationContext, org.json.JSONObject().put("action", if (it) "on" else "off")); post { refresh() } } }
         toggle("Always listening", "Open mic, also in the background", prefs.openMic) {
             prefs.openMic = it
             if (it) LinkService.start(activity, listen = true) else LiveAudio.stop()

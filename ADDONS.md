@@ -426,6 +426,14 @@ what to look up, tells you the gist and puts the to-dos up as one card.
 - **If something goes wrong** (Jarvis closed, no internet) the recording waits, and the notes are made the
   next time Jarvis runs or when you say **"try the notes again"**.
 - Without `faster-whisper` the live voice listens instead, as before, and Jarvis says so.
+- **With only your phone:** say or type the same to Jarvis on the phone, with the PC off or far away. The phone buzzes
+  twice, shows a red line in its notifications, on the lock screen and in the app, and stops listening for "Hey Jarvis"
+  until you press **STOP** or say "stop taking notes". You can lock it and put it down. When you talk to this PC
+  through your phone, "take notes" records on the phone too; add "on the PC" for the other way round.
+  The phone writes the words down itself (Android 13 or newer). One that can't says so at the start, and then sends the
+  sound to Gemini after you stop; if it fails half-way it asks you first. The sound is deleted once it is written down.
+  The notes come up on the phone, and land in the same folder here as soon as the PC is linked. "Read my lecture notes"
+  shows them again on the phone.
 
 When a meeting with other people ends, Jarvis asks once whether anything came out of it, only at a
 quiet moment. Turn that off in **⚙ → PLUGIN SETTINGS → MEETING BRIEFS**.
