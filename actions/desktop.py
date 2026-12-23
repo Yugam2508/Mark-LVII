@@ -726,23 +726,13 @@ def desktop_control(
 TOOL = {
     "name": "desktop_control",
     "description": (
-        "Controls the DESKTOP itself: the wallpaper, and tidying the files on "
-        "it. Actions: wallpaper (needs 'path') | wallpaper_url (needs 'url') | "
-        "current_wallpaper | organize (needs 'mode': by_type or by_date) | "
-        "clean | list | stats. "
-        "For 'wallpaper', 'path' must be the real path of an existing image: "
-        "copy it exactly from the tool that produced it (generate_image says "
-        "where it saved), and if you do not have it, find the file with "
-        "file_controller action='find' first. The change is reversible, so "
-        "set it without asking first. "
-        "It does ONLY those. For typing, clicking, hotkeys, screenshots or "
-        "closing an application use computer_control; for opening one use "
-        "open_app; for reading, moving or deleting files use file_controller. "
-        "Read the status it returns: 'done' was confirmed, 'unverified' means "
-        "it was requested and could not be checked - say that rather than "
-        "claiming success - and 'ask' means nothing happened and the question "
-        "goes to the user first."
-    ),
+        "The DESKTOP itself: the wallpaper, and tidying the files on it. wallpaper (needs 'path') | "
+        "wallpaper_url (needs 'url') | current_wallpaper | organize (needs 'mode') | clean | list | stats. "
+        "'path' must be a real image: copy it from the tool that produced it (generate_image says where it "
+        "saved), or find it with file_controller action='find' first. It is reversible, so set it without "
+        "asking. For typing, clicking, screenshots or closing an application use computer_control; for files "
+        "use file_controller. Status: 'done' = confirmed; 'unverified' = requested but could not be checked, "
+        "so say that; 'ask' = nothing happened and the question goes to the user first."),
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (

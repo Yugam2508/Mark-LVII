@@ -58,6 +58,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
+- [ ] Locked phone, by voice: "Hey Jarvis, set a timer for five minutes" works; "what's on my calendar?" gets "Unlock your phone
+      first", and is answered after the unlock. Try it with the PC linked and without.
+- [ ] PROTOCOLS → Personal requests by voice while locked → My voice: read the three sentences, lock the phone, ask for your
+      calendar, then have someone else ask. If it turns you away often, teach it again where you usually use it.
 - [ ] A watch, if you have one: the Ask box there still takes any command while the phone is locked.
 - [ ] Notifications without the PC: "What did I miss?" after a missed call, a WhatsApp message and a one-time code (the code is
       only counted), then "Reply to <name> that I'm testing": the question names the right chat, and it arrives after your yes only.
@@ -197,6 +201,15 @@ never across a real change of time zone.
 - [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
+
+## Noticing what you ask for regularly
+
+Tested with weeks of made-up requests and the real routine store. Never with a real week of use, Gemini or a microphone.
+
+- [ ] After about a week of saying "AC on" around the same time each night, or opening the same apps each weekday morning: Jarvis
+      offers once to do it for you, with a card of exactly what it would do. "Yes, but at half past ten" makes the routine for 22:30.
+- [ ] "What have you noticed about me?" lists each one with the reason. "Forget the one about the AC" removes it for good.
+- [ ] The next morning the routine opens the apps by itself. "Delete the weekday apps routine" ends it.
 
 ## Coding work through Claude Code
 

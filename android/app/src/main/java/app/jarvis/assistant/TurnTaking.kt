@@ -73,8 +73,12 @@ class TurnTaking(private val patience: Float = PATIENT, private val always: Bool
         return Step(listOf(frame))
     }
 
+    /** Counts the turns, so that others can tell a new one. */
+    var turn = 0
+        private set
+
     private fun begin() {
-        open = true; voiced = 0; quiet = 0; sinceWords = 0; over = false; heldFrames = 0; gaveUp = false
+        turn++; open = true; voiced = 0; quiet = 0; sinceWords = 0; over = false; heldFrames = 0; gaveUp = false
         gemini.clear(); phone = ""
         gate.hold()
     }
