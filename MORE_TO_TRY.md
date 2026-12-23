@@ -81,6 +81,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] The same said to the PC with the phone linked: it lands on the phone once, and Jarvis says so. With the phone off, it says it isn't set.
 - [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
       `memory/places.json` is empty on both PCs after a sync.
+- [ ] A goodnight routine three minutes ahead, every PC off and the phone locked: it runs on the phone at that minute.
+- [ ] Start the PC afterwards: its history shows the routine, and nothing runs a second time.
+- [ ] The same with the PC on: the phone does nothing.
+- [ ] Say "goodnight" to the phone with the PC off.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
