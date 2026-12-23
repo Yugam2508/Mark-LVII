@@ -239,6 +239,22 @@ def test_routines():
     start("06:00", ago(hours=1))
     check("before the outage: nothing", ran == [] and H.notes() == [])
 
+    # The routine's last step may be switching this computer off, seconds after it was due.
+    fresh()
+    ran.clear()
+    store.save({"movie": {**store.make("movie", "AC to 24; say hi"), "at": "12:00"}})
+    service._next.clear()
+    at = NOW.replace(hour=11, minute=59, second=50).timestamp()
+    service.tick(at)
+    service.tick(at + 20)
+    check("it runs on time", ran == ["movie"], ran)
+    for later in (60, 9 * 3600):
+        H._written.clear()
+        service._next.clear()
+        service._looked = False
+        service.tick(at + 20 + later)
+        check("and after a restart it is neither run again nor called missed", ran == ["movie"] and H.notes() == [], (ran, H.notes()))
+
     class D:
         _phones: dict = {}
 
@@ -305,6 +321,10 @@ def test_hub_gone():
           and [n["id"] for n in H.notes()] == ["hub-gone"], TOLD)
     H.hub_answered(True)
     check("the note goes when it is back", H.notes() == [])
+    misses(6)
+    H._gone.update(ever=False, misses=0, since=0.0, told=False)       # this computer restarts
+    H.hub_answered(True)
+    check("also when this computer restarted in between", H.notes() == [], H.notes())
     TOLD.clear()
     down[0] = True
     misses(6)

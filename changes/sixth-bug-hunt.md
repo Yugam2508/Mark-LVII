@@ -1,0 +1,4 @@
+- "Goodnight" that ends by switching this PC off is no longer reported as missed the next morning, and a timed routine can't run a second time when Jarvis restarts right after it.
+- A subscription you cancelled is no longer offered for tracking when your inbox has a lot of payment emails.
+- "Check yourself" says what is really wrong with Google: no internet, a sign-in that ran out, or a switched-off service. A calendar or email you chose to leave out no longer counts as broken.
+- The note "the hub doesn't answer" goes away when the hub is back, also if the laptop restarted in between.
