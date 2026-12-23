@@ -229,7 +229,7 @@ def day_phone(w: World) -> None:
                          turns=[{"who": "user", "text": "where did I park"}, {"who": "jarvis", "text": "Level 3."}])
     assert got["ack"] == 1 and got["memory"]["notes"]["parking"]["value"] == "level 3", got
     assert pc.memory()["parking"] == "level 3"
-    assert "I heard: good night" in phone.ask("good night")
+    assert "I heard: are you back" in (said := phone.ask("are you back")), said
 
 
 def day_same_fact(w: World) -> None:

@@ -512,7 +512,8 @@ class Phone:
         n = len(self.got)
         self._post("/api/command", {"text": text})
         return self.pc.world.eventually(lambda: next(
-            (m["text"] for m in self.got[n:] if m.get("type") == "log" and m.get("speaker") == "jarvis"),
+            (m["text"] for m in self.got[n:] if m.get("type") == "log" and m.get("speaker") == "jarvis"
+             and not m["text"].startswith("([")),          # something Jarvis brought up himself just then
             None), f"the phone to get an answer to {text!r}")
 
     def exchange(self, changes=(), turns=()) -> dict:
