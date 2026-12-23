@@ -41,6 +41,7 @@ jobs:
         run: |
           ~/jarvis/.venv/bin/python -m core._box_tests
           ~/jarvis/.venv/bin/python -m core.home._move_tests
+          ~/jarvis/.venv/bin/python -m core.home._relay_tests
 
       - name: Take it off again
         run: |

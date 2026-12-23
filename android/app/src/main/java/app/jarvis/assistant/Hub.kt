@@ -55,6 +55,9 @@ object Hub {
     /** Linked to a PC, not to a hub that only looks after the home ([Prefs.hubTalks]). */
     val pc: Boolean get() = connected && prefs?.hubTalks != false
 
+    /** Files can go now: to the PC itself, or through a hub that passes them on. */
+    val files: Boolean get() = connected && prefs?.let { it.hubTalks || it.hubFiles } != false
+
     fun add(l: Listener) { listeners.add(l); l.onConnection(connected, if (connected) "Connected" else "Not connected") }
     fun remove(l: Listener) { listeners.remove(l) }
 
@@ -199,6 +202,7 @@ object Hub {
         o.optJSONObject("hub_moved")?.let { if (followHome(c, it)) return }
         val talks = o.optBoolean("talks", true)
         val p = Prefs(c)
+        if (!talks) { p.hubFiles = o.optBoolean("files", false); if (p.hubFiles) FileDrop.flush(c) }
         if (p.hubTalks == talks) return
         p.hubTalks = talks
         LiveAudio.routeCheck()

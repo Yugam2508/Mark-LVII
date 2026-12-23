@@ -320,6 +320,9 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "device_link": _in("send"),
     "personality": _in("adjust"),
     "long_term_memory": _in("forget", "review_answer"),
+    "important_dates": _in("remove"),
+    "keep_in_touch": _in("remove"),
+    "promises": _in("drop"),
     "knowledge_base": _in("add_folder"),
     "lecture_notes": _in("start"),          # nothing Jarvis reads may switch on a recording
     "mission_control": _in("launch", "add_objective"),
