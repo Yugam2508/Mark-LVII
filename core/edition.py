@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 164                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 165                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXV", "date": "2026-12-23", "items": [
+        "Jarvis notices what you ask for regularly, like the same apps every weekday morning or the AC every night, and offers once to do it for you. It shows exactly what it would do, and after a yes it makes an ordinary routine; \"yes, but at half past ten\" and \"yes, without Slack\" work too",
+        "\"What have you noticed about me?\" lists the patterns with the reason for each. \"Forget the one about the AC\", \"forget all of that\" and \"stop noticing\" do what they say",
+        "It learns only from what you ask Jarvis, never from watching the PC, and what it notes stays on that PC, out of the sync and the backups",
+        "Routines that open apps or lock the screen stay on the PC they were made on, also when another computer is the hub",
+    ]},
     {"version": "CLXIV", "date": "2026-12-23", "items": [
         "\"Take notes of this lecture\" (or meeting) now records on your PC and turns the sound into text there, so the room is no longer sent to Google. A red RECORDING bar with a STOP button stays on top of everything meanwhile",
         "The notes have a summary, key points, formulas, to-dos and things to look up. The to-dos come up as one card, and nothing is added before your yes",
