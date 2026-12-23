@@ -44,7 +44,7 @@ class TogetherTest {
 
     @Before fun phone() {
         idle(java.time.Instant.now().toEpochMilli() - android.os.SystemClock.uptimeMillis())     // java.time goes by the real clock
-        fresh()
+        fresh(); set(Hub, "appContext", c)             // each test has an application of its own, the app only one
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 asked += JSONObject(request.body.readUtf8())
@@ -123,7 +123,7 @@ class TogetherTest {
         gemini(text("98765432", "I'm leaving now")); gemini(words("Waiting for your OK."))
         goesOff("Text 98765432 I'm leaving now"); heard("Waiting for your OK."); idle(60_000)
         ask("91234567", "see you at eight")
-        assertEquals("${nm.allNotifications.map { it.extras }} ${Solo.approvals.waiting()?.title} ${said()}", "Text 91234567", question()); idle(40_000)                 // longer than the trigger's own time was
+        assertEquals("Text 91234567", question()); idle(40_000)                 // longer than the trigger's own time was
         assertEquals("Text 91234567", Solo.approvals.waiting()?.title); assertFalse(said().any { "no answer" in it })
         Solo.send(c, "cancel"); heard("Cancelled: Text 91234567")
         assertEquals("Text 98765432", question()); idle(91_000); heard("I had no answer, so I didn't do this: Text 98765432"); assertEquals(null, question())
