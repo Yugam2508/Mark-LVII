@@ -114,9 +114,36 @@ def full_screen() -> bool:
         pid = ctypes.c_ulong(0)              # JARVIS's own window full screen doesn't silence it
         ctypes.windll.user32.GetWindowThreadProcessId(ctypes.windll.user32.GetForegroundWindow(),
                                                       ctypes.byref(pid))
-        return pid.value != os.getpid()
+        if pid.value == os.getpid():
+            return False
+        # The big screen fills a monitor beside the work, and Windows reports that too. Then only a
+        # full-screen window in front counts.
+        return _fills_its_monitor() if big_screen_up else True
     except Exception:
         return False
+
+
+big_screen_up = False              # set by the window while gui/bigscreen.py is open
+
+
+def _fills_its_monitor() -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT),
+                    ("flags", wintypes.DWORD)]
+    u = ctypes.windll.user32
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [wintypes.HWND, wintypes.DWORD], wintypes.HMONITOR
+    u.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(Info)]
+    u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    hwnd, r, info = u.GetForegroundWindow(), wintypes.RECT(), Info(size=ctypes.sizeof(Info))
+    if not hwnd or not u.GetWindowRect(hwnd, ctypes.byref(r)) \
+            or not u.GetMonitorInfoW(u.MonitorFromWindow(hwnd, 2), ctypes.byref(info)):
+        return False
+    m = info.monitor
+    return r.left <= m.left and r.top <= m.top and r.right >= m.right and r.bottom >= m.bottom
 
 
 def _speech_idle() -> float:

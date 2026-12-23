@@ -33,6 +33,7 @@ object TriggerEngine {
         (old - rules.toSet()).forEach { r -> disarm(c, r); if (rules.none { it.id == r.id }) PlaceStore.drop(c, r.id) }
         Prefs(c).triggers = rules
         (rules - old.toSet()).forEach { if (it.enabled) arm(c, it) else disarm(c, it) }
+        PlaceWatch.look(c)                                 // starts it, if this is the first place
     }
 
     /** Adds a rule from what was typed in "When" and "Do"; returns it, or a reason it couldn't. */
@@ -169,15 +170,29 @@ object TriggerEngine {
         val id = intent.getStringExtra(EXTRA_ID) ?: return
         val r = all(c).firstOrNull { it.id == id } ?: return
         if (!r.enabled) return
+        if (r.isPlace) { crossed(c, r, intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, true)); return }
+        arm(c, r)                                          // the next one
+        run(c, r)
+    }
+
+    /** [PlaceWatch] looked: the phone is in the place of [r], or not. The first look only tells which. */
+    fun seen(c: Context, r: Triggers.Rule, inside: Boolean) {
+        when (PlaceStore.inside(c, r.id)) { null -> PlaceStore.setInside(c, r.id, inside); inside -> Unit; else -> crossed(c, r, inside) }
+    }
+
+    /** Android and [PlaceWatch] may both notice the same crossing: only the first counts. */
+    private fun crossed(c: Context, r: Triggers.Rule, entering: Boolean) {
         val now = System.currentTimeMillis()
-        if (r.isPlace) {
-            val entering = intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, true)
+        val fires = synchronized(this) {
             val x = Places.crossing(r.kind == Triggers.ARRIVE, entering, PlaceStore.inside(c, r.id), now - PlaceStore.watchedSince(c, r.id))
             PlaceStore.setInside(c, r.id, x.inside)
-            if (!x.fires) return
-            if (now - Prefs(c).lastFired(r.id) < Triggers.PLACE_COOLDOWN_MS) return
-        } else arm(c, r)                                   // the next one
-        Prefs(c).setFired(r.id, now)
+            x.fires && now - Prefs(c).lastFired(r.id) >= Triggers.PLACE_COOLDOWN_MS && all(c).any { it.id == r.id }.also { if (it) Prefs(c).setFired(r.id, now) }
+        }
+        if (fires) run(c, r)
+    }
+
+    private fun run(c: Context, r: Triggers.Rule) {
+        Prefs(c).setFired(r.id, System.currentTimeMillis())
         if (Places.isReminder(r)) { remind(c, r); return }
         val said = Quick.run(c, r.action, "trigger")
         note(c, r, said)
@@ -199,7 +214,8 @@ object TriggerEngine {
             .setAutoCancel(true)
             .setTimeoutAfter(10 * 60_000L)
             .build()
-        try { nm.notify(7000 + (r.id.hashCode() and 0xFFF), n) } catch (e: SecurityException) { }
+        // Not among the numbers of the routines.
+        try { nm.notify(60_000 + (r.id.hashCode() and 0xFFF), n) } catch (e: SecurityException) { }
     }
 
     /** The phone's latest known position. */

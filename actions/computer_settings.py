@@ -1027,6 +1027,16 @@ def computer_settings(
     if not action:
         return _suggest(description or raw_action)
 
+    if value is None and action in ("volume_set", "brightness_set"):
+        # The level is sometimes only in the words, or in `times`: "Set volume to 30", times=30.
+        said = re.search(r"\b\d{1,3}\b", description)
+        if said:
+            value = said[0]
+        elif re.search(r"\b(max|maximum|full)\b", description, re.I):
+            value = 100
+        elif (_number(params.get("times")) or 0) > 1:         # 1 only says "once"
+            value = params["times"]
+
     print(f"[Settings] Action: {action}  Value: {value}  OS: {_OS}")
     if player:
         print(f"[Settings] {action}")            # terminal, not the HUD

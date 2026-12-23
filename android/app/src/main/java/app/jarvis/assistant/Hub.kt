@@ -63,7 +63,10 @@ object Hub {
 
     private fun emitConnection(ok: Boolean, detail: String) {
         connected = ok
-        if (!ok) NowPlaying.unlinked()
+        if (!ok) {
+            NowPlaying.unlinked()
+            fromPc?.let { asked(it.copy(kind = "confirm_done")) }        // nothing pressed here would reach it
+        }
         main.post {
             Telemetry.connection(ok, detail); listeners.forEach { it.onConnection(ok, detail) }
             appContext?.let { HudWidget.refresh(it); LinkService.refresh(it) }
@@ -281,7 +284,7 @@ object Hub {
                             val e = Protocol.parseEvent(text) ?: return
                             when (e) {
                                 is Protocol.Event.PhoneAction -> handle(webSocket, e)
-                                is Protocol.Event.Card -> { if (e.kind == "confirm" || e.kind == "confirm_done") ConfirmNote.update(appContext, e); emit(e) }
+                                is Protocol.Event.Card -> if (e.asks) asked(e) else emit(e)
                                 is Protocol.Event.Wake -> { LiveAudio.onWake(e.awake, e.available); emit(e) }
                                 else -> emit(e)
                             }
@@ -371,8 +374,26 @@ object Hub {
     }
 
     /** The answer to a confirmation: the phone's own question, or else the PC's. */
-    fun confirm(title: String, accepted: Boolean) {
-        if (!Solo.answer(title, accepted)) sendRaw(Protocol.confirmBody(title, accepted))
+    fun confirm(card: Protocol.Event.Card, accepted: Boolean) {
+        if (card.own) {
+            // Answered elsewhere or out of time: nothing is left to ask.
+            if (!Solo.answer(card.title, card.text, accepted) && Solo.approvals.waiting() == null) card.copy(kind = "confirm_done").let { ConfirmNote.update(appContext, it); emit(it) }
+            return
+        }
+        // It leaves the screen now; the PC may take a moment to say so.
+        asked(card.copy(kind = "confirm_done"))
+        if (!sendRaw(Protocol.confirmBody(card.title, accepted))) Solo.said("jarvis", "I couldn't reach your PC, so it didn't hear your answer: ${card.title}.")
+    }
+
+    /** The PC's question on this phone, until it is answered. */
+    @Volatile private var fromPc: Protocol.Event.Card? = null
+
+    /** What waits for a yes now, for a screen that was not there when it was asked. */
+    fun questions(): List<Protocol.Event.Card> = listOfNotNull(Solo.approvals.waiting()?.let { Protocol.Event.Card(it.title, it.detail, "confirm", own = true) }, fromPc)
+
+    private fun asked(e: Protocol.Event.Card) {
+        fromPc = e.takeIf { it.kind == "confirm" }
+        ConfirmNote.update(appContext, e); emit(e)
     }
 
     /** Send the PC what the phone learned and what was said here; it answers with its memory ([PhoneMemory.onPc]). */
@@ -414,10 +435,10 @@ object Hub {
      * A command from outside the app (widget, tile, lock screen, trigger, shortcut): sent now, or kept and sent
      * the moment the link is back. Jarvis's answer then shows as a notification ([ReplyNote]). True when sent now.
      */
-    fun command(context: Context, text: String): Boolean {
+    fun command(context: Context, text: String, by: By = By.WORDS): Boolean {
         ReplyNote.expect()
         if (appContext == null) appContext = context.applicationContext
-        if (send(text, pcOnly = false)) return true                   // not for the interpreter to read out
+        if (send(text, pcOnly = false, by = by)) return true          // not for the interpreter to read out
         sendRaw(Protocol.commandBody(text), queue = true)
         try { LinkService.start(context) } catch (e: Exception) { }   // Android may refuse from the background
         connect(context)
@@ -428,14 +449,21 @@ object Hub {
     fun send(text: String): Boolean = Interpreter.typed(text) || send(text, pcOnly = false)
 
     /** A command behind a button: for Jarvis, also while the interpreter is on. */
-    fun press(command: String): Boolean = send(command, pcOnly = false)
+    fun press(command: String): Boolean = send(command, pcOnly = false, by = By.BUTTON)
 
-    private fun send(text: String, pcOnly: Boolean): Boolean {
+    /** Where a command comes from: your own words just now, a button you pressed, or a trigger that went off by itself. */
+    enum class By { WORDS, BUTTON, TRIGGER }
+
+    private fun solo(c: Context, text: String, by: By) = if (by == By.TRIGGER) Solo.automatic(c, text) else Solo.send(c, text, words = by == By.WORDS)
+
+    private fun send(text: String, pcOnly: Boolean, by: By = By.WORDS): Boolean {
         val c = appContext
-        if (!pcOnly && c != null && Solo.active(c)) { Solo.send(c, text); return true }
+        if (!pcOnly && c != null && Solo.active(c)) { solo(c, text, by); return true }
+        // The PC came back while this phone's own question was waiting: that is the one you see, and answer.
+        if (!pcOnly && by == By.WORDS && Solo.answerByWords(text)) return true
         val s = socket ?: return false
         if (!connected || !s.send(Protocol.commandBody(text))) return false
-        if (!pcOnly && c != null && Solo.ready(c)) watch(c, s, text)
+        if (!pcOnly && c != null && Solo.ready(c)) watch(c, s, text, by)
         return true
     }
 
@@ -445,13 +473,13 @@ object Hub {
      * A PC that was switched off a moment ago still looks connected for up to a minute. When it says nothing at all
      * after a command and doesn't answer the door either, the phone takes over and answers instead.
      */
-    private fun watch(c: Context, s: WebSocket, text: String) {
+    private fun watch(c: Context, s: WebSocket, text: String, by: By) {
         val at = System.currentTimeMillis()
         main.postDelayed({
             if (socket === s && heardPcAt < at) freshToken(c) { token ->
                 if (token == null && socket === s && heardPcAt < at) {
                     s.cancel()
-                    Solo.send(c, text)
+                    solo(c, text, by)
                 }
             }
         }, 5000)

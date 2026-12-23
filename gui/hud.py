@@ -115,6 +115,7 @@ class HudCanvas(QWidget):
         # Repaint throttle counter (idle frames drop to ~20 Hz — see _step()).
         self._paint_tick = 0
         self._calm_every = 0.0      # see _calm_interval
+        self.big_screen = ""        # "beside" while gui/bigscreen.py is up, "over" when it covers this window
         self._calm_check = 0.0
         self._last_paint = 0.0
         self._active_at = time.time()
@@ -423,6 +424,8 @@ class HudCanvas(QWidget):
             due = now - self._last_paint >= self._calm_every
         else:
             due = _blinked or self._paint_tick % (2 if active else 3) == 0
+        if self.big_screen:         # the big screen shows the same thing: leave it the drawing time
+            due = now - self._last_paint >= (0.1 if active else 0.5)
         if due:
             self._last_paint = now
             # Nothing is on screen when the window is hidden or minimised, so
@@ -458,9 +461,9 @@ class HudCanvas(QWidget):
     def _on_screen(self) -> bool:
         """True only when this canvas can actually be seen by the user."""
         try:
-            if not self.isVisible():
-                return False
             win = self.window()
+            if not self.isVisible() or (self.big_screen == "over" and not win.isActiveWindow()):
+                return False
             return not (win.isMinimized() or win.isHidden())
         except Exception:
             return True      # never let a visibility check stop the HUD drawing
