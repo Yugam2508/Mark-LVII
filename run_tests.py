@@ -19,7 +19,10 @@ What it checks, in order:
                accepts (types, required fields, array items, enums). One bad
                declaration stops the whole conversation from connecting, so this
                is the check that matters most after a batch of new plugins.
-  4. suites    every self-test file (core/_*_tests.py, plugins/_tests_*.py,
+  4. keys      no tracked file holds anything shaped like a Google key. The phone
+               build refuses to run over one, also a made-up one: write a test
+               key in two pieces.
+  5. suites    every self-test file (core/_*_tests.py, plugins/_tests_*.py,
                providers/_tests*.py, core/home/_tests.py …), each in its own
                process with a time limit.
 
@@ -319,6 +322,22 @@ def check_tools() -> list[str]:
 
 # ── 4. suites ────────────────────────────────────────────────────────────────
 
+def check_keys() -> list[str]:
+    try:
+        r = subprocess.run(["git", "grep", "-nIlE", r"AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_-]{40,}"],
+                           cwd=ROOT, capture_output=True, text=True)
+    except OSError:
+        r = None
+    if r is None or r.returncode > 1:               # 0 found, 1 nothing found, more: not a git checkout
+        _say("SKIP", "keys", "no git here")
+        return []
+    for f in r.stdout.splitlines():
+        _say("FAIL", f, "something shaped like a Google key (a made-up one goes in two pieces)")
+    if not r.stdout:
+        _say("PASS", "no keys in the code")
+    return [f"key in {f}" for f in r.stdout.splitlines()]
+
+
 def suite_modules() -> list[str]:
     found = []
     for p in sorted(_python_files()):
@@ -397,7 +416,7 @@ def main(argv=None) -> int:
     failures: list[str] = []
     steps = []
     if not a.suites_only and not a.filters:
-        steps += [("compile", check_compile), ("imports", check_imports), ("tools", check_tools)]
+        steps += [("compile", check_compile), ("imports", check_imports), ("tools", check_tools), ("keys", check_keys)]
     if not a.quick:
         steps.append(("suites", lambda: run_suites(a.filters, a.jobs)))
     for name, fn in steps:

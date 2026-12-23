@@ -50,7 +50,7 @@ PRIVATE = frozenset({
     "practice_log", "lecture_notes", "reading_list", "screen_time", "clipboard",
     "window_reader", "screen_process", "phone_alerts", "proactive_alerts",
     "home_routines", "device_sync", "backup", "send_later", "reminder",
-    "personality", "study_timer", "sitrep", "holo_display", "personal_knowledge", "meeting_brief",
+    "personality", "study_timer", "study_coach", "sitrep", "holo_display", "personal_knowledge", "meeting_brief",
     "errands", "promises", "lent_owed", "renewals", "deadline_radar", "grade_tracker", "goals",
     "habits", "sleep_log", "decision_journal", "lab_notebook", "comedy_notebook", "on_this_day",
     "keep_in_touch", "last_done", "where_is", "shopping_list", "meal_planner", "watchlist",
