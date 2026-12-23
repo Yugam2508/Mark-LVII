@@ -665,6 +665,11 @@ def computer_control(
                 print(f"[ComputerControl] ⚠️ No '{field}' in memory, using random: {value}")
             return value
 
+        if re.fullmatch(r"(volume|brightness)_(up|down|set)|(un|toggle_)?mute", action):
+            # The neighbouring tool's job, and a small model mixes the two up.
+            from actions.computer_settings import computer_settings
+            return computer_settings({**params, "value": params.get("value", params.get("amount"))}, player=player)
+
         return f"Unknown action: '{action}'"
 
     except Exception as e:
