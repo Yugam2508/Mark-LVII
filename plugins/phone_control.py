@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 
 from core import addons, outcome
+from plugins import _phone_places
 
 _DIGITS = re.compile(r"^[+()\d\s.-]{5,}$")
 
@@ -30,6 +31,9 @@ def _dashboard():
 
 
 def phone(action: str, args: dict | None = None, timeout: float = 25.0) -> dict:
+    from core.home import phone_clock
+    if phone_clock.current():                  # part of a timed routine, which the phone may have run already
+        args = {**(args or {}), "due": phone_clock.current()}
     d = _dashboard()
     if d is None or not getattr(d, "phone_info", lambda: True)():   # no phone here: the hub's phone can do the home things
         from core.home import link
@@ -79,7 +83,11 @@ PLUGIN = {
         "what's on its screen (screen_read), tap a button by its words (tap + button), scroll up/down (scroll + "
         "direction), type into the box in focus (type_text + text), go back / home / recents / notifications "
         "(nav + nav_to); the ringer: normal / vibrate / silent (ringer + mode); remember where something is "
-        "(remember_place + place, e.g. 'car' for 'remember where I parked') and find it again (find_place); the phone's "
+        "(remember_place + place, e.g. 'car' for 'remember where I parked', 'home' for 'this is home') and find it again "
+        "(find_place; navigate with that name opens directions); reminders for arriving at or leaving a place: "
+        "remind_at_place + trigger_when ('leave work', 'arrive home', 'leave here') + message, with each_time for "
+        "'every time', set once on the phone, which needn't know the place yet; list them (place_reminders) or drop one "
+        "(place_reminder_remove + message); places_to_phone moves places saved earlier in synced memory onto the phone only; the phone's "
         "notification digest, folded by app (notification_digest; clear=true starts the next one from now); "
         "automation triggers that run on the phone by themselves — list (triggers), add (trigger_add + trigger_when "
         "such as '07:30', 'weekdays 7am', 'arrive home', 'leave work', and trigger_do: a command for Jarvis like "
@@ -97,8 +105,12 @@ PLUGIN = {
                                                     "send_to_phone", "location", "dnd", "alarm", "screenshot", "lock",
                                                     "screen_read", "tap", "scroll", "type_text", "nav", "ringer",
                                                     "remember_place", "find_place", "notification_digest",
-                                                    "triggers", "trigger_add", "trigger_remove"]},
-            "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home', 'leave work'"},
+                                                    "triggers", "trigger_add", "trigger_remove",
+                                                    "remind_at_place", "place_reminders", "place_reminder_remove",
+                                                    "places_to_phone"]},
+            "trigger_when": {"type": "STRING", "description": "For trigger_add: '07:30', 'weekdays 7am', 'arrive home', 'leave work'. "
+                                                              "For remind_at_place: 'arrive home', 'leave work' or 'leave here'"},
+            "each_time": {"type": "BOOLEAN", "description": "For remind_at_place: every time, not just the next"},
             "trigger_do": {"type": "STRING", "description": "For trigger_add: what Jarvis should do then, in words"},
             "trigger_id": {"type": "STRING", "description": "For trigger_remove: the id from triggers"},
             "clear": {"type": "BOOLEAN", "description": "For notification_digest: start the next digest from now"},
@@ -123,12 +135,13 @@ PLUGIN = {
             "key": {"type": "STRING", "description": "For media: play, pause, next or previous"},
             "where": {"type": "STRING", "description": "For navigate: the destination"},
             "who": {"type": "STRING", "description": "Contact name or phone number"},
-            "message": {"type": "STRING", "description": "For text: the message, in the user's words"},
+            "message": {"type": "STRING", "description": "For text: the message, in the user's words. For remind_at_place: "
+                                                         "what to remind them of. For place_reminder_remove: words from it"},
         },
         "required": ["action"],
     },
     "tier": "extra",
-    "brief": "Phone: call, text, find phone, status, contacts.",
+    "brief": "Phone: call, text, find phone, status, contacts, reminders at a place.",
 }
 
 
@@ -151,45 +164,6 @@ def _tap(button: str) -> str:
         return confirm.request(f"phone_tap:{button[:40]}", f"Tap \"{button}\" on your phone",
                                f"Tap \"{button}\" in the app open on your phone", do_tap)
     return do_tap()
-
-
-_PLACES = None
-
-
-def _places_path():
-    from pathlib import Path
-    return Path(__file__).resolve().parent.parent / "memory" / "places.json"
-
-
-def _place(action: str, name: str) -> str:
-    """'Remember where I parked' (the phone's location now) and 'where did I park?'."""
-    import json
-    import time as _t
-    path = _places_path()
-    try:
-        places = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        places = {}
-    if action == "remember_place":
-        r = phone("location", {})
-        data = r.get("data") or {}
-        if not r.get("ok") or "lat" not in data:
-            return outcome.failed("phone_remember_place", r.get("text") or "the phone has no location right now")
-        places[name] = {"lat": data["lat"], "lon": data["lon"], "accuracy_m": data.get("accuracy_m"),
-                        "map": data.get("map"), "at": _t.time()}
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(places, indent=1), encoding="utf-8")
-        return outcome.done("phone_remember_place", place=name, accuracy_m=round(float(data.get("accuracy_m") or 0)))
-    p = places.get(name) or next((v for k, v in places.items() if name in k or k in name), None)
-    if not p:
-        return outcome.failed("phone_find_place", f"nothing saved as {name}", saved=", ".join(places) or "none")
-    mins = int((_t.time() - p["at"]) / 60)
-    try:
-        phone("send_to_phone", {"text": p["map"], "title": f"Your {name}"})
-    except Exception:
-        pass
-    return outcome.done("phone_find_place", place=name, saved_minutes_ago=mins, map=p["map"],
-                        note="the map link is on the phone as a notification; tap it to navigate")
 
 
 def _ambiguous(action: str, matches: list) -> str:
@@ -219,7 +193,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if action == "tap":
             return _tap(str(parameters.get("button") or parameters.get("text") or "").strip())
         if action in ("remember_place", "find_place"):
-            return _place(action, str(parameters.get("place") or "car").strip().lower() or "car")
+            return _phone_places.place(action, str(parameters.get("place") or "car").strip() or "car")
+        if action in ("remind_at_place", "place_reminders", "place_reminder_remove", "places_to_phone"):
+            return _phone_places.run(action, parameters)
         if action in simple:
             args = {k: parameters[k] for k in simple[action] if parameters.get(k) is not None}
             if action == "nav" and "nav_to" in args:

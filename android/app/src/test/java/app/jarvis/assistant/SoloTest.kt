@@ -83,7 +83,7 @@ class SoloTest {
         var now = 0L
         val a = Approvals { now }
         a.ask("Call Sam", "") { PhoneActions.Result(true, "") }
-        a.ask("Text Sam", "") { PhoneActions.Result(true, "") }
+        a.userSpoke(); a.ask("Text Sam", "") { PhoneActions.Result(true, "") }
         assertNull(a.take("Call Sam"))                                 // replaced: no longer on screen
         assertEquals("Text Sam", a.take("Text Sam")?.title)
         assertNull(a.take("Text Sam"))
@@ -104,13 +104,13 @@ class SoloTest {
     @Test fun aQuestionLapsesOnceAndOnlyIfNobodyAnswered() {
         var now = 0L
         val a = Approvals { now }
-        val first = a.ask("Call Sam", "") { PhoneActions.Result(true, "") }
+        val first = a.ask("Call Sam", "") { PhoneActions.Result(true, "") }!!; a.userSpoke()
         assertFalse(a.expire(first))                                   // still time
-        val second = a.ask("Text Sam", "") { PhoneActions.Result(true, "") }
+        val second = a.ask("Text Sam", "") { PhoneActions.Result(true, "") }!!
         now = Approvals.TIMEOUT_MS + 1
         assertFalse(a.expire(first)); assertNull(a.waiting())
         assertTrue(a.expire(second)); assertFalse(a.expire(second))
-        val third = a.ask("Call Asha", "") { PhoneActions.Result(true, "") }; a.take("Call Asha")
+        val third = a.ask("Call Asha", "") { PhoneActions.Result(true, "") }!!; a.take("Call Asha")
         now *= 3; assertFalse(a.expire(third))
     }
 

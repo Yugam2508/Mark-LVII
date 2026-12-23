@@ -151,7 +151,7 @@ out = plugin.run({"action": "status"}, hud)
 check("status asks", "May I put one test note" in out, out)
 out = plugin.run({"action": "answer", "answer": "yes"}, hud)
 check("a yes nobody said waits", sent == [] and "[CONFIRMATION_PENDING]" in out and shown, out)
-time.sleep(0.01)
+time.sleep(0.1)          # Windows' clock moves in steps of about 16 ms
 ig.user_typed("yes go ahead")
 out = plugin.run({"action": "answer", "answer": "yes"}, hud)
 check("their own yes sends it", sent == [("self_check", {"note": True})] and "Did the test note show up" in out, out)

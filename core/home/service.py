@@ -29,6 +29,7 @@ from datetime import datetime
 from core import hub_care
 from core.home import alexa as A
 from core.home import link
+from core.home import phone_clock
 from core.home import presence as P
 from core.home import runner
 from core.home import store
@@ -132,13 +133,14 @@ def _steps_for(r: dict, source: str) -> tuple[list[dict], list[str]]:
     return list(r.get("steps") or []), []
 
 
-def run_routine(name: str, source: str = "voice", host_factory=None, wait: float = 0.0) -> dict:
+def run_routine(name: str, source: str = "voice", host_factory=None, wait: float = 0.0, due: float = 0) -> dict:
     """Start a routine in the background. Returns {ok, name, results?, error?}.
 
     With `wait`, waits that long for it to finish so a voice reply can say how it went.
 
     With another computer as the hub, its version of the routine runs, but here: "lock the pc" is about the
     PC you are at, while the AC, remotes and phone steps go through the hub by themselves (core/home/link.py).
+    `due`: when a timed run should have started, so the phone can tell whether it has done it by itself already.
     """
     shared = link.routine(name) if source in ("voice", "manual") else None
     if shared is not None and not shared.get("found"):
@@ -175,7 +177,8 @@ def run_routine(name: str, source: str = "voice", host_factory=None, wait: float
     def go():
         try:
             _log(f"[Home] Routine '{k}' started ({source})")
-            res = runner.run(steps, make_host(cancel), should_stop=cancel.is_set)
+            with phone_clock.during(phone_clock.due_key("routine", k, due) if due else ""):
+                res = runner.run(steps, make_host(cancel), should_stop=cancel.is_set)
             res += [{"text": t, "ok": False, "note": "skipped: the phone (the AC remote) isn't in the room"}
                     for t in skipped]
             box["results"] = res
@@ -342,14 +345,17 @@ def tick(now: float | None = None) -> None:
             continue
         if now - due > LATE_LIMIT:
             due = _last_due(r, due - 1, now) or due          # off for two days: is today's still on time?
-        if now - due > LATE_LIMIT:
+        this_one = phone_clock.due_key("routine", k, due)
+        if now - due > LATE_LIMIT and phone_clock.ran(this_one):
+            _log(f"[Home] '{k}' was run by the phone")
+        elif now - due > LATE_LIMIT:
             _log(f"[Home] '{k}' skipped: missed by {int((now - due) // 60)} min (this computer was off or asleep)")
             hub_care.missed(k, f"The {k} routine at {r['at']} was skipped: Jarvis was off or asleep.",
-                            {"text": "Run it now", "do": {"do": "routine", "name": k}})
+                            {"text": "Run it now", "do": {"do": "routine", "name": k}}, due=this_one)
         elif now - _began < PHONE_GRACE and _waits_for_phone(r):
             continue
         else:
-            run_routine(k, source="time")
+            run_routine(k, source="time", due=due)
         _next[k] = next_time(r, dt) or 0
 
 

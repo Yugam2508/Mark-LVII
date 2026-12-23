@@ -198,7 +198,7 @@ def _sync():
     if not get_plugin_setting(device_sync.NAMESPACE, "enabled", False):
         return "warn", "off: this computer keeps its memory to itself"
     last, result = device_sync._status.get("last_run"), str(device_sync._status.get("last_result") or "")
-    if result.startswith("error"):
+    if result.startswith("error") or "Nothing was changed" in result:
         return "bad", result[:160]
     return "ok", f"last at {last[:5]}" if last else "waiting for the first round"
 
@@ -214,11 +214,7 @@ def _crashes():
 
 def _backup():
     from plugins import backup
-    found = backup.backups()
-    if not found:
-        return "warn", 'none yet: say "back up Jarvis"'
-    hours = (time.time() - found[-1].stat().st_mtime) / 3600
-    return ("warn" if hours > 48 else "ok"), f"{hours:.0f} h ago" if hours < 48 else f"{hours / 24:.0f} days ago"
+    return backup.store.health()
 
 
 def _hub():

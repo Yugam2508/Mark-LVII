@@ -56,7 +56,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("new mission: …", "mission_control"), ("mission status", "mission_control"),
     ]),
     ("EMAIL, CALENDAR & NOTES", [
-        ("any emails that need a reply?", "gmail_control"), ("sort out the email from…", "gmail_control"), ("who hasn't answered me?", "gmail_control"),
+        ("any emails that need a reply?", "gmail_control"), ("sort out the email from…", "gmail_control"), ("~sign in to Google again", "gmail_control"), ("where's my parcel?", "deliveries"), ("who hasn't answered me?", "gmail_control"),
         ("tell me if Sarah hasn't replied by Friday", "gmail_control"), ("draft a reply saying…", "gmail_control writer"),
         ("when am I free tomorrow?", "calendar_control"), ("brief me on my next meeting", "meeting_brief"),
         ("put the action items on my list", "meeting_brief"),
@@ -70,6 +70,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("WhatsApp Mum at 6pm: …", "send_later"), ("any messages?", "phone_messages"),
         ("~reply to him: on my way", "phone_messages"), ("find my phone", "phone_control"),
         ("set an alarm for 7 on my phone", "phone_control"), ("flashlight on", "phone_control"),
+        ("remind me to buy milk when I leave work", "phone_control"),
         ("send this to my phone", "phone_alerts"), ("send my last download to my phone", "phone_files"),
         ("open what I just sent", "phone_files"), ("get my last three photos off my phone", "phone_files"), ("how much have I used my phone today?", "phone_vitals"),
         ("is my phone connected?", "hub"), ("carry on on my phone", "conversation"),
@@ -168,7 +169,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("JARVIS ITSELF", [
         ("what's new?", "about_jarvis"), ("update yourself", "updater"), ("roll back the update", "updater"),
-        ("check yourself", "self_check"), ("back up Jarvis", "backup"), ("sync now", "device_sync"),
+        ("check yourself", "self_check"), ("back up Jarvis", "backup"), ("~put my memory back to how it was on Monday", "backup"), ("sync now", "device_sync"),
         ("this PC is my hub", "hub"), ("can you work offline?", "offline_mode"), ("get ready to work offline", "offline_mode"),
         ("which commands run instantly?", "quick_commands"),
     ]),

@@ -20,6 +20,9 @@ import java.util.Locale
 
 /** When things are, in words and out of them. Plain JVM code, shared by reminders, the calendar and the weather. */
 object Days {
+    /** By the clock the alarms go by, which a test can move. */
+    fun now(): LocalDateTime = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(System.currentTimeMillis()), ZoneId.systemDefault())
+
     /** "2026-12-24", "today", "tomorrow", "friday" (the coming one), or null. */
     fun parse(s: String, today: LocalDate): LocalDate? {
         val t = s.trim().lowercase().removePrefix("next ").removePrefix("this ").removePrefix("on ")
@@ -127,7 +130,7 @@ object Reminders {
     fun pc(c: Context): List<Item> = fromJson(sp(c).getString("pc_reminders", "[]"))
 
     @Synchronized fun fromPc(c: Context, a: JSONArray, name: String) {
-        val old = pc(c); val fresh = fromPc(old, a, name, LocalDateTime.now())
+        val old = pc(c); val fresh = fromPc(old, a, name, Days.now())
         if (fresh == old) return
         (old - fresh.toSet()).forEach { alarms(c)?.cancel(pending(c, it.id, FIRE)) }
         sp(c).edit().putString("pc_reminders", toJson(fresh)).commit()
@@ -168,7 +171,7 @@ object Reminders {
         val nm = c.getSystemService(NotificationManager::class.java)
         when (action) {
             FIRE -> {
-                val now = LocalDateTime.now()
+                val now = Days.now()
                 pc(c).firstOrNull { it.id == id }?.let { i ->
                     if (i.at.isAfter(now.plusMinutes(1))) { arm(c, i); return }
                     sp(c).edit().putString("pc_reminders", toJson(pc(c).filter { it.id != id })).commit()
@@ -183,7 +186,7 @@ object Reminders {
                 if (again != null) arm(c, i.copy(at = again))
                 show(c, i, late = i.at.isBefore(now.minusMinutes(20)))
             }
-            SNOOZE -> { nm?.cancel(20_000 + id); if (what.isNotBlank()) add(c, what, LocalDateTime.now().plusMinutes(SNOOZE_MIN), "none") }
+            SNOOZE -> { nm?.cancel(20_000 + id); if (what.isNotBlank()) add(c, what, Days.now().plusMinutes(SNOOZE_MIN), "none") }
             DONE -> nm?.cancel(20_000 + id)
         }
     }
@@ -195,7 +198,7 @@ object Reminders {
             Intent(c, ReminderReceiver::class.java).setAction(action).putExtra("id", i.id).putExtra("what", i.what), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
         val n = Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.AMBER)
             .setCategory(Notification.CATEGORY_REMINDER).setContentTitle(i.what)
-            .setContentText(if (late) "This was for ${Days.whole(i.at, LocalDate.now())}" else "Reminder")
+            .setContentText(if (late) "This was for ${Days.whole(i.at, Days.now().toLocalDate())}" else "Reminder")
             .setStyle(Notification.BigTextStyle()).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, 20_000, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .addAction(button("Done", DONE)).addAction(button("$SNOOZE_MIN more minutes", SNOOZE)).build()
