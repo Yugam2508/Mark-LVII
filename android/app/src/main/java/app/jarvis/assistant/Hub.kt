@@ -259,7 +259,7 @@ object Hub {
                             shareMemory()
                             flushPcQueue(webSocket)
                             NowPlaying.linked()
-                            appContext?.let { c -> main.postDelayed({ FileDrop.flush(c) }, 1500) }
+                            appContext?.let { c -> main.postDelayed({ FileDrop.flush(c); Lecture.goOn(c) }, 1500) }
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {

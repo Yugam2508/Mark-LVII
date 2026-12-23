@@ -19,6 +19,10 @@ HOW
 
     The sound is deleted once the notes are made, unless the user keeps it. When Jarvis is closed half-way or no
     model can be reached, the recording waits and its notes are made later: _make_up_later().
+
+ON THE PHONE
+    The phone records by itself, with or without this PC (android Lecture.kt), and sends the words and its notes when
+    it is linked: from_phone(). When the user talks to Jarvis through the phone, "take notes" here starts it there.
 """
 from __future__ import annotations
 
@@ -59,6 +63,7 @@ PLUGIN = {
             "title": {"type": "STRING", "description": "What it is, e.g. 'Thermodynamics week 6'; only if the user said it. "
                                                        "For read: words from the title, or a day as YYYY-MM-DD"},
             "kind": {"type": "STRING", "enum": list(KINDS)},
+            "where": {"type": "STRING", "enum": ["pc", "phone"], "description": "For start: only if the user says which one should record"},
             "keep_audio": {"type": "BOOLEAN", "description": "For start: true only if the user wants to keep the sound"},
         },
         "required": ["action"],
@@ -160,8 +165,8 @@ def _said(path: str) -> str:
     return text.partition(WORDS)[2].strip()
 
 
-def _finish(job: dict, asked_now: bool) -> str:
-    """Notes from what was written down. Returns what Jarvis should tell the user."""
+def _finish(job: dict, asked_now: bool, made: str = "") -> str:
+    """Notes from what was written down (`made`: the phone has made them). Returns what Jarvis should tell the user."""
     text = _said(job["path"])
     words = len(text.split())
     if words < MIN_WORDS:
@@ -176,7 +181,7 @@ def _finish(job: dict, asked_now: bool) -> str:
         print(f"[lecture_notes] calendar: {e}")
     if ev and not job["named"]:
         job["title"] = str(ev.get("summary") or "").strip()[:120] or job["title"]
-    notes_text = _write_notes(text, job["kind"], job["title"])
+    notes_text = made or _write_notes(text, job["kind"], job["title"])
     job["made"] = bool(notes_text)
     Path(job["path"]).write_text(_head(job, ev, notes_text) + text + "\n", encoding="utf-8")
     if not notes_text:
@@ -346,9 +351,7 @@ def _wind_up(job: dict, why: str) -> None:
                 if rec is not None:
                     message += _settle(job, rec.path)
                 elif not job.get("made"):               # so that "try the notes again" finds it
-                    room_recorder.FOLDER.mkdir(parents=True, exist_ok=True)
-                    room_recorder.save_note(room_recorder.FOLDER / (Path(job["path"]).stem + ".wav"), {
-                        **{k: job[k] for k in ("kind", "title", "named", "started", "ended", "path")}, "text_only": True})
+                    _for_later(job)
             ok = bool(job.get("made"))
         except Exception as e:
             print(f"[lecture_notes] {type(e).__name__}: {e}")
@@ -358,6 +361,87 @@ def _wind_up(job: dict, why: str) -> None:
             if job.get("op"):
                 job["op"].finish(ok, "notes made" if ok else "no notes yet")
     _tell(job, (f"It stopped by itself: {why}. " if why else "") + message)
+
+
+def _for_later(job: dict) -> None:
+    """Every word is written down, but no model could be reached: _make_up_later() finds it by this."""
+    room_recorder.FOLDER.mkdir(parents=True, exist_ok=True)
+    room_recorder.save_note(room_recorder.FOLDER / (Path(job["path"]).stem + ".wav"), {
+        **{k: job[k] for k in ("kind", "title", "named", "started", "ended", "path")}, "text_only": True})
+
+
+# ── recorded on the phone ────────────────────────────────────────────────────
+PHONE = "lecture_notes"     # the phone's ability, android Lecture.kt
+
+
+def _on_phone(action: str, p: dict | None = None) -> dict | None:
+    """Asks the linked phone. None when there is none, or its app is older than this."""
+    a = addons.assistant()
+    info = getattr(getattr(a, "_dashboard", None), "phone_info", None)
+    if not callable(info) or PHONE not in ((info() or {}).get("abilities") or ()):
+        return None
+    from plugins.phone_control import phone
+    return phone(PHONE, {"action": action, **{k: v for k, v in (p or {}).items() if v not in (None, "")}})
+
+
+def _carried() -> bool:
+    """The user talks to Jarvis through the phone, so the phone is where the lecture is, and its link to here may break."""
+    routed = getattr(addons.assistant(), "_phone_audio_routed", None)
+    return bool(callable(routed) and routed())
+
+
+def _start_on_phone(p: dict) -> str | None:
+    r = _on_phone("start", {"kind": p.get("kind"), "title": p.get("title"), "keep_sound": p.get("keep_audio")})
+    if r is None:
+        return None
+    if not r.get("ok"):
+        return outcome.failed("notes_start", str(r.get("text"))[:300])
+    return outcome.done("notes_start", where="on the phone", phone_says=str(r.get("text"))[:400],
+                        note="the phone is recording now and Jarvis can't be heard on it, so say nothing more")
+
+
+def from_phone(d: dict) -> bool:
+    """A lecture the phone recorded: its words, and its notes when it could make them. Called by dashboard/server.py.
+    True once every word is on disk here, and only then the phone stops keeping it for this PC."""
+    words = str(d.get("words") or "").strip()
+    started, ended = float(d["started"]), float(d.get("ended") or 0)
+    if not words or not 0 < started <= time.time() + 86_400:
+        raise ValueError("not a recording")
+    kind = d.get("kind") if d.get("kind") in KINDS else "lecture"
+    title = " ".join(str(d.get("title") or "").split())[:120]
+    job = {"kind": kind, "title": title or kind.capitalize(), "named": bool(title), "started": started,
+           "ended": ended if ended > started else started}
+    folder = dictation.folder(FOLDER)
+    slug = re.sub(r"[^\w\- ]+", "", job["title"]).strip()[:40]
+    path = folder / f"{dt.datetime.fromtimestamp(started):%Y-%m-%d %H-%M-%S} {slug} (phone).md"
+    with _phone_lock:
+        if path.exists() and _said(str(path)) == words:
+            return True                                 # only the answer got lost
+        dictation._write(path, _head(job) + words + "\n", "w")
+    job["path"] = str(path)
+    threading.Thread(target=_file_away, args=(job, str(d.get("notes") or "").strip()), name="lecture-notes", daemon=True).start()
+    return True
+
+
+_phone_lock = threading.Lock()
+
+
+def _file_away(job: dict, made: str) -> None:
+    with _making:
+        try:
+            message = _finish(job, asked_now=False, made=made)
+            if not job.get("made"):
+                _for_later(job)
+        except Exception as e:
+            print(f"[lecture_notes] from the phone: {type(e).__name__}: {e}")
+            if not job.get("made"):
+                _for_later(job)
+            return
+    addons.notify(f"{job['kind'].upper()} NOTES — {job['title']}",
+                  "The notes from your phone are here." if job.get("made") else "The recording from your phone is here; its notes could not be made yet.",
+                  "Notes the user recorded on the phone have arrived on this PC. Say so in one short sentence"
+                  + (", without retelling them, and mention the things to do if there are any" if made else "") + ", from this: " + message,
+                  level="low" if made else "normal", key=f"lecture_notes:{job['path']}#phone", summary=f"Notes on {job['title']}")
 
 
 def _make_up_later(asked: bool) -> int:
@@ -414,9 +498,17 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         job = _session.get("job")
         if action == "start":
+            where = p.get("where")
+            if job is None and (where == "phone" or (where != "pc" and _carried())):
+                there = _start_on_phone(p)
+                if there or where == "phone":
+                    return there or outcome.failed("notes_start", "no phone with a recent Jarvis app is linked")
             return _start(p)
         if action == "stop":
             if job is None:
+                r = _on_phone("stop")
+                if r and r.get("ok"):
+                    return outcome.started("notes_stop", where="on the phone", note="say in a few words that it has stopped; the phone makes the notes")
                 return outcome.failed("notes_stop", "no notes are being taken")
             left = job["rec"].behind() if job.get("rec") else 0.0
             _stop(job)

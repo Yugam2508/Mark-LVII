@@ -34,6 +34,7 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
     private val linkText = Hud.label(context, "", Hud.DIM, 9f)
     private val clock = Hud.label(context, "", Hud.ICE, 9f)
     private val power = Hud.label(context, "", Hud.DIM, 9f)
+    private val recording = Hud.label(context, "", Hud.RED, 11f)
     private val nav = LinearLayout(context)
     private val tabs = mutableListOf<NavTab>()
     private var linked = false
@@ -49,6 +50,10 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
         strip.extra = clock                                 // the phone shows the time itself
         strip.setPadding(side, Hud.dpi(context, 10), side, 0)
         col.addView(strip)
+        // on every tab for as long as a lecture is being recorded: tap to stop
+        recording.setPadding(side, Hud.dpi(context, 14), side, Hud.dpi(context, 10))
+        recording.setOnClickListener { Lecture.stop(context) }
+        col.addView(recording)
         // title row
         val titleRow = hrow(context, title, spacer(context), page)
         titleRow.extra = page                               // the tabs say where you are too
@@ -106,6 +111,9 @@ class HudShell(context: Context, private val withNav: Boolean = true, private va
     private var onShow = false
 
     private fun drawClock() {
+        val on = Lecture.line()
+        recording.visibility = if (on.isEmpty()) GONE else VISIBLE
+        if (on.isNotEmpty()) { recording.text = "● $on   ■ STOP"; recording.contentDescription = "Recording. Double tap to stop and make the notes" }
         clock.text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
         val bm = context.getSystemService(BatteryManager::class.java)
         val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
