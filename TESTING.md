@@ -467,6 +467,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       lists papers with a reason for each, market moves, your data and your deadlines. Ask again: it's instant.
 - [ ] After the brief: "save the second one", "summarise it", "what's on my reading list?", then "I've read it, the data
       was thin". The paper leaves the list, and `Papers/Library/` has its PDF and one note with the summary and your words.
+- [ ] Save two or three well-known papers, then after a week look for "Citing papers you saved" in the brief, or ask "is anyone
+      citing my papers?". The first look at a paper only sets the starting point.
 - [ ] "Which papers have I read?", and after a restart "what did that paper on … find?" is answered from the notes.
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
 - [ ] "Price a one-year S&P put 5% out", "what are the Greeks?", "and the call?" Then with a real quote: "Apple at the

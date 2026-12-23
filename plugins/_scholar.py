@@ -25,6 +25,7 @@ Optional settings (plugin settings "paper_finder", synced between PCs):
 """
 from __future__ import annotations
 
+import datetime as dt
 import math
 import re
 import threading
@@ -452,6 +453,29 @@ def cited_by(p: dict, n: int = 50) -> list[dict]:
         return []
     d = _s2_get(f"/paper/{quote(pid, safe=':/')}/citations", {"fields": S2_LIST_FIELDS, "limit": min(100, n)}) or {}
     return [x for x in (from_s2(r.get("citingPaper") or {}) for r in d.get("data") or []) if x]
+
+
+def citing_since(p: dict, since: dt.date) -> list[dict] | None:
+    """Papers published since that day which cite this one. None when Semantic Scholar doesn't know the paper."""
+    path = f"/paper/{quote(s2_id_for(p), safe=':/')}/citations"
+    params = {"fields": S2_LIST_FIELDS + ",publicationDate", "limit": 1000, "publicationDateOrYear": f"{since}:"}
+    try:
+        d = _s2_get(path, params)
+    except HttpError as e:
+        if e.status != 400:
+            raise
+        params.pop("publicationDateOrYear")                 # the date filter is newer than the endpoint
+        d = _s2_get(path, params)
+    if d is None:
+        return None
+    out = []
+    for row in d.get("data") or []:
+        raw = row.get("citingPaper") or {}
+        q = from_s2(raw)
+        day = str(raw.get("publicationDate") or "")
+        if q and q["s2"] and (day >= since.isoformat() if day else (raw.get("year") or 0) >= since.year):
+            out.append(q)
+    return out
 
 
 def similar(p: dict, n: int = 15) -> list[dict]:

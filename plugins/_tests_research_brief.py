@@ -18,7 +18,7 @@ _tmp = Path(tempfile.mkdtemp())
 store.folder = lambda: _tmp
 
 from core import addons, gemini                                                           # noqa: E402
-from plugins import (_econ_calendar as ec, _research_brief as rb, arxiv_watch as aw, daily_briefing as db, data_lab, deadline_radar as dr,  # noqa: E402
+from plugins import (_citing as ct, _econ_calendar as ec, _paper_notes as notes, _scholar as sch, _research_brief as rb, arxiv_watch as aw, daily_briefing as db, data_lab, deadline_radar as dr,  # noqa: E402
                      lab_notebook as lab, markets as mk, paper_finder as pf)
 
 data_lab.STATE = _tmp / "data_lab.json"
@@ -195,6 +195,63 @@ def test_missing_and_starter():
     check("rebuilt later", rb.due(now, b, True) and not rb.due(now, {**b, "tries": 3}, True) and not rb.due(now, {**b, "missing": []}, True))
     check("timing", not rb.due(now.replace(hour=6), None, True) and rb.due(now.replace(hour=7, minute=5), None, True)
           and not rb.due(now.replace(hour=7, minute=5), None, False) and rb.due(now.replace(hour=7, minute=40), None, False))
+
+
+def test_citing():
+    """New papers citing saved ones: a silent start, then news once, numbered with the rest."""
+    fakes()
+    asked, listed, down = [], {}, [False]
+
+    def s2(path, params=None, base=""):
+        asked.append((path, params))
+        if down[0]:
+            raise sch.HttpError(429, "s2")
+        for key, rows in listed.items():
+            if key in path:
+                return None if rows is None else {"data": [{"citingPaper": r} for r in rows]}
+        return {"data": []}
+    sch._s2_get = s2
+
+    def citing(i, title, day, arxiv=""):
+        return {"paperId": i * 40, "title": title, "publicationDate": day, "year": int(day[:4]) if day else None,
+                "authors": [{"name": "Zoe Q"}], "externalIds": {"ArXiv": arxiv} if arxiv else {"DOI": f"10.1/{i}"}, "abstract": "Abs."}
+    rb.build()
+    check("nothing saved, nobody asked", not asked)
+    recent = (dt.date.today() - dt.timedelta(days=5)).isoformat()
+    for pid, title in (("2601.00001", "Saved one"), ("2601.00002", "Saved two")):
+        notes.remember({"title": title, "arxiv": pid}, status="to read")
+    listed["2601.00001"] = [citing("a", "Already there", recent)]
+    listed["2601.00002"] = None
+    b = rb.build()
+    check("the first look only sets the start", "Already there" not in rb.text(b) and len(asked) == 2, rb.text(b))
+    check("asks for recent ones only", asked[0][1]["publicationDateOrYear"].endswith(":"), asked[0])
+    rb.build()
+    check("each paper once a day", len(asked) == 2)
+    listed["2601.00001"] += [citing("b", "Fresh result", recent), citing("c", "Dug up", "2019-01-01"),
+                             citing("d", "Rough volatility in practice", recent, "1")]
+    listed["2601.00002"] = [citing("b", "Fresh result", recent)]
+    tomorrow = dt.datetime.now() + dt.timedelta(days=1)
+    ct.check(tomorrow)
+    listed["2601.00002"] = [citing("b", "Fresh result", recent), citing("e", "Another", recent)]
+    b = rb.build()
+    t = rb.text(b)
+    check("news, with the saved paper's name", "2. Fresh result (Zoe Q)\n   Cites \"Saved one\", which you saved" in t, t)
+    check("one that is also today's pick says so there", t.count("Rough volatility in practice") == 1
+          and 'calibrates faster.\n   Cites "Saved one"' in t, t)
+    check("old papers dug up later stay out", "Dug up" not in t)
+    rb._answer(b)
+    hit = pf.pick(store.load(pf.FILE, pf.EMPTY), "the second one")[0]
+    check("the second one is that paper, by its DOI", hit["doi"] == "10.1/b" and not hit.get("arxiv"), hit)
+    ct.check(tomorrow + dt.timedelta(days=1))
+    r = pf.run({"action": "citing"})
+    check("asked for by voice", "Another" in r and "Fresh result" in r and "following=2" in r, r)
+    notes.save(hit)
+    check("once saved it isn't news", "Fresh result" not in str(ct.recent(30)))
+    check("nor the next day", all(f["paper"]["title"] != "Another" for f in ct.recent(7, skip={"doi:10.1/e"})))
+    down[0] = True
+    check("refused: tried once, and said", not ct.check(tomorrow + dt.timedelta(days=5)))
+    store.save(ct.FILE, ct.EMPTY)
+    check("the brief names it", "citations (Semantic Scholar)" in rb.build()["missing"])
 
 
 def test_telling():

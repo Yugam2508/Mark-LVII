@@ -2,7 +2,7 @@
 plugins/_research_brief.py — the day's research and markets brief, from the tools that already know.
 
     papers      new arXiv papers on the followed topics (arxiv_watch), the few closest to what the user is
-                working on, each with a line on why
+                working on, each with a line on why; then new ones that cite papers the user saved (_citing)
     markets     moves that are large for that asset, and the state of volatility, rates and credit (markets)
     economy     Fed decisions, inflation, jobs and GDP: what came out and what is coming (_econ_calendar)
     data        runs logged in the lab notebook, analysed files that changed (data_lab), finished research tasks
@@ -34,6 +34,7 @@ NAMESPACE = "daily_briefing"
 KEEP = 30
 PICKS = 4
 CANDIDATES = 14
+CITING = 3
 RETRIES = 3                 # rebuilds in one day, an hour apart, while a source was missing
 STARTER = "cat:q-fin.MF OR cat:q-fin.PR OR cat:q-fin.ST OR cat:q-fin.RM OR cat:q-fin.TR"
 
@@ -144,6 +145,31 @@ def _papers(shown: set[str], missing: list[str]) -> tuple[list[str], list[dict]]
     return lines + ([note] if note else []), picks
 
 
+def _citing(shown: set[str], missing: list[str]) -> list[dict]:
+    """New papers citing saved ones, in the shape of the arXiv picks, with "record" for paper_finder."""
+    from plugins import _citing as ct
+    if not ct.check():
+        missing.append("citations (Semantic Scholar)")
+    return [{"id": ct.paper_id(f["paper"]), "title": f["paper"]["title"], "authors": f["paper"].get("authors", []),
+             "summary": f["paper"].get("abstract", ""), "published": str(f["paper"].get("year") or ""), "category": "",
+             "url": f["paper"].get("url", ""), "why": ct.why(f), "record": f["paper"]} for f in ct.recent(skip=shown)]
+
+
+def _with_citing(lines: list[str], picks: list[dict], citing: list[dict]) -> tuple[list[str], list[str], list[dict]]:
+    """(arXiv lines, citing lines, every numbered paper). One that is both stays an arXiv pick and says whom it cites."""
+    both = {p["id"]: p["why"] for p in citing}
+    lines = list(lines)
+    for i, p in enumerate(picks):
+        if p["id"] in both:
+            lines[i] += f"\n   {both[p['id']]}"
+    rest = [p for p in citing if p["id"] not in {x["id"] for x in picks}]
+    new = [f"{i}. {p['title']} ({', '.join(p['authors'][:2])}{' et al.' if len(p['authors']) > 2 else ''})\n   {p['why']}"
+           for i, p in enumerate(rest[:CITING], len(picks) + 1)]
+    if len(rest) > CITING:
+        new.append(f"{len(rest) - CITING} more: ask who is citing your papers")
+    return lines, new, picks + rest[:CITING]
+
+
 def _markets(missing: list[str], known: set[str]) -> tuple[list[str], list[str], list[str]]:
     """(lines, the ones worth a headline, the flags that are up). A flag already up in the last brief (`known`)
     stays in the text but isn't headline news again."""
@@ -252,6 +278,7 @@ def build(now: dt.datetime | None = None) -> dict:
         jobs = [threading.Thread(target=part, args=a, daemon=True) for a in (
             ("papers", lambda: _papers(shown, missing), ([], [])), ("markets", lambda: _markets(missing, known), ([], [], [])),
             ("economic releases", lambda: _releases(reported), ([], [], [])),
+            ("citations", lambda: _citing(shown, missing), []),
             ("data", lambda: _data(since), []), ("deadlines", _deadlines, ([], "")))]
         for t in jobs:
             t.start()
@@ -259,20 +286,23 @@ def build(now: dt.datetime | None = None) -> dict:
         for t in jobs:
             t.join(max(0.0, end - time.monotonic()))
         for name, empty in (("papers", ([], [])), ("markets", ([], [], [])),
-                            ("economic releases", ([], [], [])), ("data", []), ("deadlines", ([], ""))):
+                            ("economic releases", ([], [], [])), ("citations", []), ("data", []), ("deadlines", ([], ""))):
             if name not in got:
                 missing.append(name)
                 got[name] = empty
         (paper_lines, picks), (market_lines, loud, flags) = got["papers"], got["markets"]
+        paper_lines, citing_lines, picks = _with_citing(paper_lines, picks, got["citations"])
         econ_lines, econ_loud, told = got["economic releases"]
         deadline_lines, urgent = got["deadlines"]
         sections = [("Deadlines and writing", deadline_lines), ("Papers", paper_lines),
+                    ("Citing papers you saved", citing_lines),
                     ("Economy", econ_lines), ("Markets", market_lines),
                     ("Your data", got["data"])]
         brief = {"date": today, "built": now.isoformat(timespec="seconds"), "tries": int(old.get("tries") or 0) + 1,
                  "headline": _headline(urgent, econ_loud, loud, picks, got["data"]), "missing": sorted(set(missing)), "flags": flags, "releases": told,
                  "sections": [{"title": t, "lines": ls} for t, ls in sections if ls],
-                 "papers": [{k: p.get(k) for k in ("id", "title", "authors", "summary", "published", "category", "url", "why")}
+                 "papers": [{k: p.get(k) for k in ("id", "title", "authors", "summary", "published", "category", "url", "why", "record")
+                             if p.get(k) is not None}
                             for p in picks]}
         with store.lock():
             data = _load()

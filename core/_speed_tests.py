@@ -30,10 +30,13 @@ main = st.main
 
 def test_shared_cases():
     d = json.loads(qc.CASES_FILE.read_text(encoding="utf-8"))
-    now = dt.datetime.fromisoformat(d["now"])
+    from zoneinfo import ZoneInfo
+    from core import world_time as wt
     bad = []
     for c in d["cases"]:
-        q = qc.match(c["text"], now)
+        now = dt.datetime.fromisoformat(c.get("now", d["now"]))
+        home = wt.find(c["home"]) if c.get("home") else None
+        q = qc.match(c["text"], now, ZoneInfo(c.get("here", d["here"])), home)
         if c["tool"] is None:
             ok = q is None
         else:

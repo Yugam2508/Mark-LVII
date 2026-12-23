@@ -1,6 +1,7 @@
 {
- "note": "now = Tuesday 2026-12-22 14:30:20. tool null = leave it to the AI model; tool \"\" = answer with `say`. `voice` and `say` are checked where given. Shared with the phone app (CommandRules.kt).",
+ "note": "now = Tuesday 2026-12-22 14:30:20. tool null = leave it to the AI model; tool \"\" = answer with `say`. `voice` and `say` are checked where given. Shared with the phone app (CommandRules.kt). `here` is the device's time zone; a case may set its own `here`, `now` and `home` (a place).",
  "now": "2026-12-22T14:30:20",
+ "here": "Asia/Singapore",
  "cases": [
   {
    "text": "What time is it?",
@@ -354,7 +355,9 @@
   },
   {
    "text": "what time is it in Tokyo",
-   "tool": null
+   "tool": "",
+   "args": {},
+   "say": "It's 3:30 PM in Tokyo, 1 hour ahead."
   },
   {
    "text": "what's the meaning of life",
@@ -498,6 +501,168 @@
   {
    "text": "check yourself in the mirror",
    "tool": null
+  },
+  {
+   "text": "What time is it in London?",
+   "tool": "",
+   "args": {},
+   "say": "It's 6:30 AM in London, 8 hours behind."
+  },
+  {
+   "text": "what's the time in Mumbai",
+   "tool": "",
+   "args": {},
+   "say": "It's 12:00 PM in Mumbai, 2 and a half hours behind."
+  },
+  {
+   "text": "Jarvis, time in New York please",
+   "tool": "",
+   "args": {},
+   "say": "It's 1:30 AM in New York, 13 hours behind."
+  },
+  {
+   "text": "what time is it in Kathmandu right now",
+   "tool": "",
+   "args": {},
+   "say": "It's 12:15 PM in Kathmandu, 2 hours 15 minutes behind."
+  },
+  {
+   "text": "what time is it in LA",
+   "tool": "",
+   "args": {},
+   "say": "It's 10:30 PM yesterday in Los Angeles, 16 hours behind."
+  },
+  {
+   "text": "what time is it in Sydney",
+   "tool": "",
+   "args": {},
+   "say": "It's 5:30 PM in Sydney, 3 hours ahead."
+  },
+  {
+   "text": "what time is it in the UK",
+   "tool": "",
+   "args": {},
+   "say": "It's 6:30 AM in the UK, 8 hours behind."
+  },
+  {
+   "text": "what time is it in Reykjavik",
+   "tool": "",
+   "args": {},
+   "say": "It's 6:30 AM in Reykjavik, 8 hours behind."
+  },
+  {
+   "text": "what time is it in Perth",
+   "tool": "",
+   "args": {},
+   "say": "It's 2:30 PM in Perth, the same time as here."
+  },
+  {
+   "text": "time difference with Tokyo",
+   "tool": "",
+   "args": {},
+   "say": "Tokyo is 1 hour ahead."
+  },
+  {
+   "text": "how far behind is the UK",
+   "tool": "",
+   "args": {},
+   "say": "The UK is 8 hours behind."
+  },
+  {
+   "text": "what's 3pm here in New York",
+   "tool": "",
+   "args": {},
+   "say": "3 PM here is 2 AM in New York."
+  },
+  {
+   "text": "what's 3pm in London time",
+   "tool": "",
+   "args": {},
+   "say": "3 PM here is 7 AM in London."
+  },
+  {
+   "text": "what's 9am London time",
+   "tool": "",
+   "args": {},
+   "say": "9 AM in London is 5 PM here."
+  },
+  {
+   "text": "convert 9am IST to my time",
+   "tool": "",
+   "args": {},
+   "say": "9 AM in India is 11:30 AM here."
+  },
+  {
+   "text": "what time is 11:30 pm in Sydney",
+   "tool": "",
+   "args": {},
+   "say": "11:30 PM here is 2:30 AM the next day in Sydney."
+  },
+  {
+   "text": "what time is it at home",
+   "tool": "",
+   "args": {},
+   "say": "I don't know where home is yet. Say \"my home is\" and the city."
+  },
+  {
+   "text": "what time is it back home",
+   "tool": "",
+   "args": {},
+   "say": "It's 2:30 PM, and you're on Singapore time.",
+   "home": "Singapore"
+  },
+  {
+   "text": "What time is it?",
+   "tool": "",
+   "args": {},
+   "say": "It's 12:00 PM here and 2:30 PM at home in Singapore.",
+   "home": "Singapore",
+   "here": "Asia/Kolkata",
+   "now": "2026-12-22T12:00:20"
+  },
+  {
+   "text": "what time is it at home",
+   "tool": "",
+   "args": {},
+   "say": "It's 2:30 PM at home in Singapore, 2 and a half hours ahead.",
+   "home": "Singapore",
+   "here": "Asia/Kolkata",
+   "now": "2026-12-22T12:00:20"
+  },
+  {
+   "text": "what time is it",
+   "tool": "",
+   "args": {},
+   "say": "It's 2:30 PM.",
+   "home": "Singapore"
+  },
+  {
+   "text": "my home is Singapore",
+   "tool": "world_clock",
+   "args": {
+    "action": "home",
+    "place": "Singapore"
+   },
+   "say": "Home is Singapore now."
+  },
+  {
+   "text": "set my home time zone to Ahmedabad",
+   "tool": "world_clock",
+   "args": {
+    "action": "home",
+    "place": "Ahmedabad"
+   },
+   "say": "Home is Ahmedabad now."
+  },
+  {
+   "text": "what time is it in Narnia",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "my home is a mess",
+   "tool": null,
+   "args": {}
   }
  ]
 }
