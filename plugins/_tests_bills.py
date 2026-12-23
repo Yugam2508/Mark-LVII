@@ -144,6 +144,23 @@ def test_ended_cancelled_and_past_things_are_left_out():
     assert confirm._pending is None and "nothing new" in r, r
 
 
+def test_cancelled_is_seen_among_many_emails():
+    """The cancellation is newer than the last receipt, so with enough mail the two are read in different batches."""
+    def many(first, last):
+        fresh()
+        for (subject, kind), day in zip((("Receipt", "subscription"), ("Goodbye", "cancelled")), (first, last)):
+            mail(subject, "Vidly monthly $9.00", day, {"type": kind, "name": "Vidly", "amount": 9, "repeat": "monthly",
+                                                      "quote": "Vidly monthly $9.00"}, "v <v@v.com>")
+        for n in range(_bills.BATCH):
+            mail(f"Payment {'abcdefghijklmnop'[n]}", "One-time purchase", dt.date(2026, 12, 5), None, f"s{n} <s{n}@s.com>")
+        _bills.save_local({"costs": {}, "seen": [], "looked": ""})
+        rows, _, _, _, _ = renewals.find(400)
+        assert len(PROMPTS) == 2
+        return [r["name"] for r in rows]
+    assert many(dt.date(2026, 12, 1), dt.date(2026, 12, 9)) == [], "cancelled after the last receipt"
+    assert many(dt.date(2026, 12, 9), dt.date(2026, 12, 1)) == ["Vidly"], "taken up again since"
+
+
 def test_a_changed_price_is_offered_and_the_same_one_is_not():
     fresh()
     spotify()

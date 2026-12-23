@@ -272,7 +272,7 @@ def hand_over() -> None:
     from plugins import ac_comfort, aircon
     with _lock:
         schedules, plans = aircon._load(), ac_comfort.load()["plans"]
-        mine = {k: r for k, r in store.load().items() if not r.get("from_hub")}
+        mine = {k: r for k, r in store.load().items() if not (r.get("from_hub") or r.get("this_pc"))}
         if not (schedules or plans or mine):
             return
         try:

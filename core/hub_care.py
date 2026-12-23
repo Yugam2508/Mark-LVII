@@ -70,13 +70,14 @@ def _save(d: dict) -> None:
 
 # ── when did this last look? ─────────────────────────────────────────────────
 
-def seen(name: str, now: float) -> float | None:
+def seen(name: str, now: float, acting: bool = False) -> float | None:
     """When `name` last asked (epoch), at most a day ago; None the first time. Remembers `now`, on disk
-    about once a minute, so it survives a power cut."""
+    about once a minute, so it survives a power cut. `acting`: at once, because something is about to be
+    done about what is due, and that may be the last thing this computer does before it is off."""
     with _lock:
         d = _load()
         last = _written.get(name) or (d.get("seen") or {}).get(name)
-        if not last or now - last >= 60 or now < last:
+        if acting or not last or now - last >= 60 or now < last:
             d.setdefault("seen", {})[name] = _written[name] = now
             _save(d)
         return max(float(last), now - LOOK_BACK_HOURS * 3600) if last else None
@@ -265,7 +266,7 @@ def hub_answered(ok: bool, name: str = "", now: float | None = None, box: bool =
     """core/hub_role.py, after each look at the hub from another computer."""
     now = time.time() if now is None else now
     if ok:
-        if _gone["told"]:
+        if _gone["told"] or not _gone["ever"]:      # or it was told before this computer restarted
             done("hub-gone")
         _gone.update(ever=True, misses=0, told=False)
         return

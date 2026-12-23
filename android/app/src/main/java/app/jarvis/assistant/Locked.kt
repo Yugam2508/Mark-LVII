@@ -9,8 +9,8 @@ import android.os.Bundle
 /**
  * What the buttons, tiles and boxes outside the app may do while the phone is locked. With "Ask for an unlock" on
  * (PROTOCOLS, Display & lock screen; on unless switched off) only harmless things run; the rest waits for an unlock,
- * because whoever holds the phone could press them. What you say aloud isn't covered: hands-free is meant to work
- * with the phone in a pocket. Automation triggers aren't either, since nobody presses those.
+ * because whoever holds the phone could press them. What is said aloud follows [VoiceLock]. Automation triggers
+ * aren't covered, since nobody presses those.
  */
 object Locked {
     /** The phone needs its PIN, pattern, face or finger now. False when it has none, or while Smart Lock keeps it open. */
@@ -43,6 +43,13 @@ object LockRules {
             else -> false
         }
     }
+
+    private val ANYONE = setOf("web_search", "answer_call", "decline_call", "alarm", "timer", "weather", "media", "volume", "ringer", "dnd",
+        "flashlight", "status", "phone_health", "charge_alert", "remote", "remotes", "lock", "now_playing")
+
+    /** The same line for the phone's own tools ([PhoneTools]). A reminder at a place would say where home is. */
+    fun harmlessTool(tool: String, args: org.json.JSONObject): Boolean =
+        tool.isEmpty() || tool in ANYONE || (tool == "world_clock" && !args.optString("action").trim().equals("home", true)) || (tool == "reminder_add" && args.optString("place").isBlank())
 }
 
 /** Asks for the unlock, then opens Jarvis listening: for the assistant button pressed on a locked phone. Shows nothing itself. */

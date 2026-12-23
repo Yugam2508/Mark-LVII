@@ -108,6 +108,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("privateLock", true)
         set(v) = sp.edit().putBoolean("privateLock", v).apply()
 
+    /** Personal things asked for aloud on a locked phone ([VoiceLock]): after an "unlock", for my "voice", or for "anyone". */
+    var lockedVoice: String
+        get() = sp.getString("lockedVoice", "unlock") ?: "unlock"
+        set(v) = sp.edit().putString("lockedVoice", v).apply()
+
     /** The battery's full charge in microampere hours, as [PowerLog] learnt it; 0 when unknown. */
     var fullCharge: Long
         get() = sp.getLong("fullCharge", 0L)

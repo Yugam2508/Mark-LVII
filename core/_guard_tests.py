@@ -168,6 +168,80 @@ def test_guest_gate():
         sid.is_enrolled, sid.last_speaker, sid.recent_label, gg._cfg = orig
 
 
+def test_locked_phone():
+    section("a locked phone")
+    from core import confirm
+    orig = (gg.phone_lock, gg._cfg)
+    loud, quiet = (np.ones(1600, np.int16) * 3000).tobytes(), (np.ones(1600, np.int16) * 50).tobytes()
+    home = {"action": "home", "place": "Singapore"}
+    lamp, door = {"target": "Desk lamp"}, {"target": "front door"}
+    try:
+        gg._cfg = lambda: {}
+        gg.phone_lock = lambda: ""
+        gg.note_input("spoken")
+        check("open phone: nothing held back", gg.check("gmail_control", {}, "unknown") is None)
+        gg.phone_lock = lambda: "unlock"
+        for who in ("owner", "unknown", "other"):
+            check(f"unlock first, whoever speaks ({who})", all(gg.check(t, {}, who) == gg.LOCKED_TEXT for t in
+                  ("gmail_control", "send_message", "open_app", "computer_control", "a_tool_of_tomorrow")))
+        check("harmless things stay open", all(gg.check(t, a, "unknown") is None for t, a in (
+              ("web_search", {}), ("weather_report", {}), ("home_assistant", lamp), ("world_clock", {}),
+              ("computer_settings", {"action": "volume_up"}), ("phone_control", {"action": "flashlight"}))))
+        check("the other half of those tools doesn't", all(gg.check(t, a, "unknown") for t, a in (
+              ("home_assistant", door), ("world_clock", home), ("computer_settings", {"action": "restart"}),
+              ("phone_control", {"action": "call"}))))
+        gg._cfg = lambda: {"enabled": False}
+        check("holds with guest privacy switched off", gg.check("gmail_control", {}, "unknown") == gg.LOCKED_TEXT)
+        gg._cfg = lambda: {}
+
+        gg.phone_lock = lambda: "voice"
+        check("my voice: the owner may", gg.check("gmail_control", {}, "owner") is None)
+        check("my voice: unsure is not enough", gg.check("gmail_control", {}, "unknown") == gg.LOCKED_TEXT)
+
+        gg.phone_lock = lambda: "unlock"
+        done = []
+        confirm.bind(lambda *a, **k: None, lambda *a, **k: None)
+        confirm.request("t", "Send a message", "", lambda: done.append(1) or "ok")
+        confirm._pending.grace = 0
+        check("a spoken yes needs the unlock too", confirm.hear("yes") is None and confirm.pending_title() != "")
+        confirm._heard.clear()
+        check("a no doesn't", confirm.hear("no, cancel that") is False and confirm.pending_title() == "" and not done)
+        confirm.request("t", "Send a message", "", lambda: done.append(1) or "ok")
+        confirm._pending.grace = 0
+        gg.phone_lock = lambda: ""
+        check("after the unlock yes counts", confirm.hear("yes") is True)
+        confirm.resolve(False)
+        gg.phone_lock = lambda: "unlock"
+
+        gg.note_input("typed")
+        check("typed at the PC: not held back", gg.check("gmail_control", {}, "unknown") is None)
+        for _ in range(20):
+            gg.note_phone_sound(quiet)
+        check("a quiet room changes nothing", gg.check("gmail_control", {}, "unknown") is None)
+        for _ in range(4):
+            gg.note_phone_sound(loud)
+        check("speech does, before its words arrive", gg.check("gmail_control", {}, "unknown") == gg.LOCKED_TEXT)
+        gg.note_input("app")
+        check("the app's note on a spoken request frees nothing", gg.check("gmail_control", {}, "unknown") == gg.LOCKED_TEXT)
+        gg._spoken_at -= 60
+        check("a briefing the app starts isn't held back", gg.check("gmail_control", {}, "unknown") is None)
+    finally:
+        gg.phone_lock, gg._cfg = orig
+        gg._typed_at = gg._spoken_at = gg._app_at = -1e9
+
+
+def test_phone_says_locked():
+    section("the phone's word on its lock")
+    from dashboard.server import DashboardServer
+    d = DashboardServer.__new__(DashboardServer)
+    d._audio_out = {}
+    check("no phone: open", d.phone_lock() == "")
+    d._audio_out = {1: {}, 2: {"lock": "voice"}}
+    check("one phone wants the voice", d.phone_lock() == "voice")
+    d._audio_out[1]["lock"] = "unlock"
+    check("the stricter one counts", d.phone_lock() == "unlock")
+
+
 def test_prompt_and_who():
     section("prompt block and 'who' query")
     b = (Path(__file__).resolve().parent / "prompt.txt").read_bytes()
@@ -190,7 +264,7 @@ def test_prompt_and_who():
 
 
 def main() -> int:
-    for t in (test_fuzzy, test_verifier, test_detector_modes, test_guest_gate, test_prompt_and_who):
+    for t in (test_fuzzy, test_verifier, test_detector_modes, test_guest_gate, test_locked_phone, test_phone_says_locked, test_prompt_and_who):
         try:
             t()
         except Exception as e:

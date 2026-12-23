@@ -176,24 +176,44 @@ def _notion():
     return (LOOK, "connected, but no home page is chosen", text) if "NO home page" in text else (WORKS, "", text)
 
 
+_GOOGLE_SAYS = {         # plugins/_google_auth.py's Trouble.code → what to share
+    "libraries": "its program parts are not installed", "expired": "the sign-in has run out", "client": "the client file is no longer valid",
+    "permission": "not allowed in the sign-in", "api_off": "switched off in the Google Cloud project",
+    "admin": "the organisation doesn't allow it", "busy": "asked too often right now", "offline": "Google is out of reach right now",
+}
+
+
 def _google():
     from plugins import _google_auth as g
     if not g.TOKEN_FILE.is_file():
         return SKIPPED, "not connected", "", "Plugin settings, GOOGLE, CONNECT"
-    if g.load_credentials() is None:
-        return BROKEN, "the sign-in has run out", "", "Plugin settings, GOOGLE, CONNECT once more"
-    bad = []
+
+    def says(t) -> str:
+        return _GOOGLE_SAYS.get(t.code, "it reports an error")
+
+    whole = g.check()
+    if whole:
+        return LOOK if whole.code in ("offline", "busy") else BROKEN, says(whole), str(whole)
+    good, bad = [], []
     for name, api, version, ask in (
             ("email", "gmail", "v1", lambda s: s.users().getProfile(userId="me")),
             ("calendar", "calendar", "v3", lambda s: s.events().list(calendarId="primary", maxResults=1))):
+        t = g.check(api)
+        if t and t.code == "permission" and api not in g._wanted(None):
+            continue                                 # the user left this one out
         try:
-            ask(g.service(api, version)).execute()
+            if t is None:
+                ask(g.service(api, version)).execute()
         except Exception as e:
-            bad.append((name, e))
+            t = g.explain(e, api)
+        if t is None:
+            good.append(name)
+        else:
+            bad.append((name, t))
     if not bad:
-        return WORKS, "email and calendar answer"
-    return BROKEN, "no answer from " + " and ".join(n for n, _ in bad), "; ".join(f"{n}: {e}"[:150] for n, e in bad), \
-        "Plugin settings, GOOGLE, CONNECT once more"
+        return WORKS, " and ".join(good) + (" answers" if len(good) == 1 else " answer") if good else "signed in"
+    return LOOK if all(t.code in ("offline", "busy") for _, t in bad) else BROKEN, \
+        "; ".join(f"{n}: {says(t)}" for n, t in bad), " ".join(dict.fromkeys(str(t) for _, t in bad))
 
 
 def _sync():
