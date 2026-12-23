@@ -37,6 +37,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 STATE = REPO / "config" / "update_state.json"
+SPARE = REPO / "config" / "before-update"      # settings and memory, copied by install-windows.ps1
+SPARE_DAYS = 7
 MAX_UNPROVEN_STARTS = 3          # the third start that never got healthy rolls back
 WATCH_SECONDS = 90
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -155,9 +157,20 @@ def roll_back(reason: str = "by request") -> tuple[bool, str]:
 
 # ── start-up ─────────────────────────────────────────────────────────────────
 
+def _drop_old_spare() -> None:
+    """The copy is for the days after an update. Kept longer, it would hold on to things you
+    have since asked Jarvis to forget."""
+    try:
+        if time.time() - max(f.stat().st_ctime for f in (SPARE, *SPARE.iterdir())) > SPARE_DAYS * 86400:
+            shutil.rmtree(SPARE)
+    except OSError:
+        pass
+
+
 def on_boot() -> bool:
     """Count an unproven start. Returns True when it rolled back (the caller
     should start again so the old code is what runs)."""
+    _drop_old_spare()
     d = _read()
     if not d.get("pending"):
         return False

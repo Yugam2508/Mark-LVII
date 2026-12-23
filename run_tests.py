@@ -364,7 +364,7 @@ def _report(module: str, code, out: str, secs: float) -> list[str]:
     if code == 0:
         _say("PASS", module, f"{_counts(out)} {secs:.0f}s".strip())
         return []
-    fails = [l for l in out.splitlines() if re.search(r"\bFAIL|Error|Traceback|assert", l)]
+    fails = [l for l in out.splitlines() if re.search(r"\bFAIL|Error|Traceback|assert|^\s*[a-z_]\w*(\.\w+)+: ", l)]
     _say("FAIL", module, f"exit {code} after {secs:.0f}s")
     print("\n".join("        " + l for l in (fails[-25:] or out.splitlines()[-25:])))
     return [f"suite {module} ({code})"]

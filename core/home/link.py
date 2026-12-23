@@ -112,9 +112,18 @@ def _post(url: str, body: bytes, timeout: float) -> tuple[int, bytes]:
     import requests
     # verify=False: the hub's own certificate is self-signed, and the seal, not TLS, is what proves who
     # answered. No redirects: port 8000 may only be the signpost to the HTTPS one, which is in the list too.
-    r = requests.post(url + PATH, data=body, timeout=(1.5, timeout), verify=False, allow_redirects=False,
-                      headers={"Content-Type": "application/octet-stream"})
-    return r.status_code, r.content
+    def once():
+        r = requests.post(url + PATH, data=body, timeout=(1.5, timeout), verify=False, allow_redirects=False,
+                          headers={"Content-Type": "application/octet-stream"})
+        return r.status_code, r.content
+    try:
+        return once()
+    except requests.ConnectionError as e:
+        # Windows now and then drops a working connection (error 10053). Asking again is safe: the hub
+        # does a request with the same one-time number only once and gives the same answer.
+        if not any(w in str(e) for w in ("Aborted", "Reset")):
+            raise
+        return once()
 
 
 def ask(op: str, timeout: float = ANSWER_SECONDS, **data) -> dict:

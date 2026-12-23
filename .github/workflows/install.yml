@@ -5,7 +5,8 @@ name: Installer check
 on:
   pull_request:
     paths: ["install-windows.ps1", "hub-setup.ps1", "setup.py", "jarvis_sync.py", "requirements.txt",
-            "core/private_env.py", ".github/workflows/install.yml"]
+            "core/private_env.py", "core/start_check.py", "core/update_guard.py", "core/_old_install_check.py",
+            "core/gitsync.py", "plugins/device_sync.py", ".github/workflows/install.yml"]
   workflow_dispatch:
 
 permissions:
@@ -57,3 +58,23 @@ jobs:
           $list
           if ($list -notmatch "Packages\s+all installed") { throw "the checklist looked at the wrong Python" }
           exit 0
+
+  old-laptop:
+    # An install from 29 November 2026 (Mark 62), made by hand without .venv, with settings, keys, memory,
+    # device sync and local edits, brought to this version; then updates that fail (core/_old_install_check.py).
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: What the old install had
+        run: |
+          git show 955829762321028c3f3e7ac2a34d9073699aa6b0:requirements.txt > old.txt
+          python -m pip install --quiet uv
+          python -m uv pip install --system -r old.txt
+      - name: Update it, and break it
+        run: python core/_old_install_check.py
