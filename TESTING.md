@@ -415,6 +415,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] After a few weeks of journal/practice entries: "what was I doing a month ago?"; "compare this month with
       last year". Nothing breaks when there's no data yet.
 
+- [ ] "Where's my parcel?" with a real order on its way → the right shop, day and status, no link. With one to collect: a card,
+      and after "confirm" it is under "my errands"; "undo" removes it.
 - [ ] "Look for subscriptions in my email" → one card with prices and dates and nothing saved before "confirm"; then
       "what am I subscribed to and what does it cost?". "Undo" removes them. A price that is wrong: tell Claude the
       kind of email it came from (not the amounts).

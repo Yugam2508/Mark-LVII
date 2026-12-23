@@ -438,6 +438,19 @@ He looks only when you ask. For one look a day, switch it on in **⚙ → PLUGIN
 the warnings can be switched off there too. Prices found in email stay on that PC, so another PC shows the
 subscription without its price until you look there as well.
 
+## 12f. Parcels
+
+**"Where's my parcel?"**, **"is anything arriving today?"** or **"where are my running shoes?"**. Jarvis reads the order and
+shipping emails of the last 30 days and tells you what waits to be collected, what comes when, and what is late. Several
+emails about one order become one line. It is what the emails say, not live tracking.
+
+- Something to collect: he shows a card to put it on your **errands**, with the place, opening hours and last day. Say
+  **"confirm"**; **"undo"** removes it. Then "book my errands" puts the run on your calendar.
+- **"I've got the shoes"** takes them off the list.
+- He looks only when asked. For parcel news by himself, switch it on in **⚙ → PLUGIN SETTINGS → PARCELS**.
+- "Your parcel is held, pay a small fee" is a very common trick. Jarvis marks such an email, never opens or repeats links
+  from delivery emails, and never pays. Pickup codes are not saved; they stay in the email.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:
