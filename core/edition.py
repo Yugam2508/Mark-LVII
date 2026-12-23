@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 162                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 163                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXIII", "date": "2026-12-23", "items": [
+        "\"Goodnight\" that ends by switching this PC off is no longer reported as missed the next morning, and a timed routine can't run a second time when Jarvis restarts right after it.",
+        "A subscription you cancelled is no longer offered for tracking when your inbox has a lot of payment emails.",
+        "\"Check yourself\" says what is really wrong with Google: no internet, a sign-in that ran out, or a switched-off service. A calendar or email you chose to leave out no longer counts as broken.",
+        "The note \"the hub doesn't answer\" goes away when the hub is back, also if the laptop restarted in between.",
+    ]},
     {"version": "CLXII", "date": "2026-12-23", "items": [
         "\"Ask Claude Code to fix the failing test in my QuantJulia folder\" now works start to finish: I read the task back and wait for your yes, it works on a new git branch in a folder you've allowed, and I run the project's tests before and after.",
         "When it's done I say what changed and whether the tests pass, and put the diff on screen. \"Keep it\" commits it on that branch; \"undo that\" puts back exactly what it changed and leaves your own unsaved work alone.",
