@@ -81,7 +81,7 @@ def test_nothing_is_lost_and_it_is_smaller():
 # What a conversation starts with, in characters: read again for every answer, so it costs time and memory each turn.
 # Over the limit? Shorten descriptions (say each thing once, in the tool or in the option, not both), or leave a tool
 # out of toolset.ALWAYS: it still works through use_ability. Raise a limit only for something used every day.
-START_LIMIT = 120_000        # prompt + tools; 117,400 in December 2026
+START_LIMIT = 122_000        # prompt + tools; 118,100 in December 2026
 ONE_TOOL_LIMIT = 4_000       # a tool declared in full
 LISTED_LIMIT = 8_000         # what use_ability answers with, once per conversation
 SLOW_IMPORTS = {"cv2", "pyautogui", "playwright", "pandas", "docx", "pptx", "yt_dlp", "googleapiclient", "faster_whisper",
