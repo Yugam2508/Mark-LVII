@@ -54,6 +54,11 @@ class SelfCheckTest {
         assertNull(SelfCheck.acButton(emptyList<String>()))
     }
 
+    @Test fun theLockedQuestionFitsTheSetting() {
+        assertTrue("Did it ask you to unlock" in SelfCheck.lockedQuestion(VoiceLock.Mode.UNLOCK).text)
+        listOf(VoiceLock.Mode.VOICE, VoiceLock.Mode.ANYONE).forEach { assertTrue("without an unlock" in SelfCheck.lockedQuestion(it).text) }
+    }
+
     @Test fun theRuleOpensIt() {
         assertEquals("check_yourself", CommandRules.onPhone("Hey Jarvis, check yourself")?.tool)
         assertNull(CommandRules.onPhone("check yourself in the mirror"))
