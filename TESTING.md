@@ -370,6 +370,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       "notes of F# major" includes E#; "chords of I-V-vi-IV in D" → D A Bm G.
 - [ ] "How did my week go?" → WEEK IN REVIEW with practice vs last week, focus, journal and next week;
       "save this week's review" writes JARVIS Life/Weekly Reviews.md. On Sunday after 19:00 it comes up once by itself.
+- [ ] After reading a paper, logging a lab run or writing: "how was my research week?" has a Research part with what you said about
+      each paper, and the month and year have one too.
 
 ## 7n. Research tools and meeting briefs (Mark LXXII)
 
