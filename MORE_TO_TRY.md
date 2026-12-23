@@ -44,6 +44,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
       a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
 
+- [ ] "Help me with this problem" with a real exercise on the screen, and once with a photo from the phone: the numbers he reads
+      back are right, he doesn't give the answer away, and the formulas show where the face normally is.
+- [ ] Say a wrong step on purpose ("v squared equals g h"): he says it isn't right without giving the correction, and names the
+      slip the second time. A right step written another way must never be called wrong; note it down word for word if it is.
+- [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
+
 ## Phone (OnePlus 13), after installing the app
 
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
