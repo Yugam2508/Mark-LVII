@@ -616,6 +616,32 @@ def held(which: str, now: dt.datetime, days: int = 2) -> dict | None:
         return None
 
 
+def during(start: dt.datetime, end: dt.datetime, which: str = "") -> dict | None:
+    """The calendar event that was on between `start` and `end` (a recording), or None. Never raises.
+    A name counts, but not alone: it must also have been on for a good part of that time."""
+    try:
+        if google_problem():
+            return None
+        from plugins import calendar_control as cal
+        events = cal._fetch(_calendar(), timeMin=start.isoformat(), timeMax=max(end, start + dt.timedelta(minutes=1)).isoformat())
+    except Exception as e:
+        print(f"[meeting_brief] calendar not read: {e}")
+        return None
+    long = (end - start).total_seconds() or 1.0
+    words = set(re.findall(r"\w{3,}", which.lower())) - {"the", "lecture", "meeting", "class", "call", "with", "week"}
+    best, top = None, 0.0
+    for ev in events:
+        a, all_day = event_start(ev)
+        b = _parse_time((ev.get("end") or {}).get("dateTime") or "")
+        if a is None or b is None or all_day or declined(ev) or ev.get("status") == "cancelled":
+            continue
+        share = (min(b, end) - max(a, start)).total_seconds() / long
+        named = any(w in str(ev.get("summary") or "").lower() for w in words)
+        if share >= (0.1 if named else 0.4) and share + named > top:
+            best, top = ev, share + named
+    return best
+
+
 def _after_job(notes: str, which: str, rec: dict | None, player) -> None:
     try:
         say = _after_now(notes, which, rec, player)
@@ -635,7 +661,8 @@ def _after_now(notes: str, which: str, rec: dict | None, player) -> str:
     else:
         who = _meetings.describe(held(which, now), which if which.lower() != "next" else "", now)
     items, agreed, read = _meetings.read(notes, who, now)
-    _meetings.keep(who, notes, agreed, sorted_out=read)
+    # Not sorted out until the yes: a card nobody answered can be asked for again.
+    _meetings.keep(who, notes, agreed, sorted_out=False)
     if not read:
         return ("Tell the user in one short sentence that the notes are kept for next time, but no model could pick the "
                 "to-dos out of them just now; they can ask again later.")
@@ -644,6 +671,7 @@ def _after_now(notes: str, which: str, rec: dict | None, player) -> str:
     items = [i for i in items if not i.get("there")]
     facts = "\n".join([f"Agreed: {a}" for a in agreed] + [f"Already there: {t}" for t in there])
     if not items:
+        _meetings.keep(who, "", sorted_out=True)
         return ("Tell the user in one short sentence that it is noted for next time and there is nothing new to put on "
                 "their lists." + ("\n" + outcome.untrusted("meeting", facts) if facts else ""))
     detail = f"{who['title']}\n\n{ma.card(items)}" + (f"\n\n{facts}" if facts else "")

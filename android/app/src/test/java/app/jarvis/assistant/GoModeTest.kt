@@ -108,6 +108,15 @@ class GoModeTest {
 
     @Test fun itEndsByItselfAfterFourHours() { GoMode.start(c, GoHow.WALK); idle(4 * 3_600_000L + 10 * 60_000L); assertFalse(GoMode.on) }
 
+    @Test fun yourVoiceStopsAReadOutWithHeadphonesOnly() {
+        fun announce() { set("until", System.currentTimeMillis() + 60_000); assertTrue(Announcer.talking) }
+        plug(true); GoMode.start(c, GoHow.WALK); message("Asha", "Dinner?"); idle(3000)
+        announce(); repeat(4) { Announcer.heard(0.2f) }; Announcer.heard(0.001f); repeat(4) { Announcer.heard(0.2f) }; assertTrue(Announcer.talking)     // a cough
+        Announcer.heard(0.2f); assertFalse(Announcer.talking)
+        plug(false); announce(); repeat(50) { Announcer.heard(0.2f) }; assertTrue(Announcer.talking); Announcer.stop()        // its own echo
+    }
+    private fun set(name: String, v: Long) = Announcer::class.java.getDeclaredField(name).apply { isAccessible = true }.setLong(Announcer, v)
+
     @Test fun theOfferIsQuietAndOnce() {
         fun offers() = shadowOf(nm).allNotifications.count { it.extras.getCharSequence("android.title").toString() == "On the move?" }
         Prefs(c).phoneOnly = true; SecretStore(c)

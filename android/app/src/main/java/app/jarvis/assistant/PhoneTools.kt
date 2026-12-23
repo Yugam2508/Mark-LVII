@@ -50,6 +50,8 @@ object PhoneTools {
         Tool("look_at_photo", "Look at a photo or screenshot on this phone and answer a question about it: read text, say what it shows, translate a sign.", listOf(s("question", "What to find out from it"), s("kind", "Which pictures", false, "camera", "screenshots", "any"), i("index", "1 for the newest, 2 for the one before", false))),
         Tool("note", "Quick notes on this phone, copied to the notes on the PC. Keep the user's own words.", listOf(s("action", "What to do", true, "add", "read", "search", "remove"), s("text", "add: the note; read: 'last', 'today' or 'yesterday'; search: words; remove: 'that', 'last' or words", false))),
         Tool("on_the_move", "Hands-free mode for walking, running, cycling or driving: reads out messages and says when to leave. leave: when to leave for the next event with a place, also while the mode is off.", listOf(s("action", "What to do", true, "start", "stop", "status", "read", "leave"), s("how", "For start", false, "walk", "run", "cycle", "drive"))),
+        Tool("interpreter", "Interpret live, both ways and out loud, between the user and someone who speaks another language, until the user says stop. Use it for 'interpret for me' and 'be my translator', not to translate one sentence. If you don't know the other person's language, ask first.",
+            listOf(s("action", "What to do", true, "start", "stop"), s("language_a", "The user's own language; English if not said", false), s("language_b", "The other person's language", false))),
         Tool("open_app", "Open an app by name.", listOf(s("name", "The app's name"))),
         Tool("open_url", "Open a web page.", listOf(s("url", "A full https:// address"))),
         Tool("settings", "Open a settings page (Android doesn't let apps flip Wi-Fi or Bluetooth, so the user taps once there).", listOf(s("page", "Which page", true, "bluetooth", "wifi", "hotspot", "mobile data", "nfc", "sound", "display", "location", "battery", "airplane"))),
@@ -148,7 +150,7 @@ object PhoneTools {
             "find_place" -> offering(c, PlaceStore.find(c, a.optString("name"), a.optBoolean("directions")))
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
             "check_yourself" -> of(SelfCheck.open(c))
-            "carry_on_at_pc" -> if (Hub.connected) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
+            "carry_on_at_pc" -> if (Hub.pc) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
             "reminders" -> { val now = LocalDateTime.now()
                 val l = Reminders.all(c).map { "${it.id}. ${Reminders.say(it, now.toLocalDate())}" } + Reminders.pc(c).filter { it.at.isAfter(now) }.map { "From the PC: ${Reminders.say(it, now.toLocalDate())}" } + TriggerEngine.reminders(c).map { Places.line(it) }
@@ -157,6 +159,7 @@ object PhoneTools {
             "calendar" -> calendar(c, a)
             "calendar_add" -> calendarAdd(c, a)
             "weather" -> weather(c, a.optString("date"), a.optString("city"))
+            "interpreter" -> if (a.optString("action") == "stop") { Interpreter.stop(); done("Not interpreting") } else of(Interpreter.start(c, a.optString("language_a"), a.optString("language_b")))
             "my_day" -> myDay(c, a.optString("date"))
             "world_clock" -> WorldTime.tool(a, LocalDateTime.now(), java.time.ZoneId.systemDefault(), TravelNote.home(c)).let { (text, save) ->
                 if (save != null && !TravelNote.setHome(c, save)) failed("I couldn't save your home time zone") else done(text) }
@@ -164,7 +167,7 @@ object PhoneTools {
             "look_at_photo" -> look(c, a)
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
-            "leave_for_pc" -> { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
+            "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command")); done("Waiting for the PC") }
             in names -> of(PhoneActions.run(c, name, a))
             else -> failed("There is no tool called $name on the phone")
         }

@@ -23,7 +23,7 @@ object Solo {
     fun ready(c: Context): Boolean { app = c.applicationContext; TravelNote.attach(c); return Prefs(c).hasKey }
 
     /** The phone answers by itself right now. */
-    fun active(c: Context): Boolean = ready(c) && (Prefs(c).phoneOnly || !Hub.connected)
+    fun active(c: Context): Boolean = ready(c) && (Prefs(c).phoneOnly || !Hub.connected || !Prefs(c).hubTalks)
 
     /** Some network with internet is up. Says nothing about Gemini itself being reachable. */
     fun online(c: Context): Boolean = try {
@@ -175,12 +175,21 @@ object Solo {
 
     // ── the instructions ─────────────────────────────────────────────────────
 
-    fun instructions(c: Context, spoken: Boolean): String {
+    /** [locked]: on a locked phone nothing personal goes in, because whoever is speaking could ask for it. */
+    fun instructions(c: Context, spoken: Boolean, locked: Boolean = false): String {
         val name = PhoneMemory.userName(c)
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
+        if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
         return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() }, if (spoken) recent() else "", spoken)
     }
+
+    private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +
+        "torch and AC are fine. For anything about the user or in their name call the tool anyway: the app decides. When it says the phone is locked, say only \"${VoiceLock.SAY}\"\n"
+
+    /** What a talk that began on a locked phone may know once it is unlocked. */
+    fun unlockedNote(c: Context, again: Boolean): String = "[SYSTEM] The phone is unlocked now: it is the user, and the [LOCKED PHONE] rule no longer holds.\n" +
+        PhoneMemory.use(c) { it.forPrompt() } + (if (again) "\nDo now what they asked for just before the unlock." else "\nSay nothing about this.")
 
     /** The last lines, for a new voice session that starts in the middle of a conversation. */
     private fun recent(): String {

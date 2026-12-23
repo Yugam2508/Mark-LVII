@@ -2,4 +2,5 @@
 - "What did they say?" repeats the last message, "reply that I'm on my way" answers it after your yes, and "when should I leave?" works out the trip to your next event. It also tells you ten minutes before you have to go.
 - It offers itself with one quiet notification when headphones or your car connect away from Wi-Fi. You can choose "always" or "not with this" for each one. It ends when they disconnect, or after four hours.
 - It keeps quiet during calls, while you or Jarvis are talking, and in Do Not Disturb. Without headphones it only says who wrote, not what.
+- Your voice stops a read-out at once when you wear headphones. It goes on reading with the phone locked in your pocket. Starting it, hearing a message again and replying by voice follow your setting for a locked phone, so choose "My voice" in PROTOCOLS to do all of it hands-free.
 - **Quick notes on the phone.** "Take a note: …" keeps your exact words, and they reach the notes on your PC by themselves.

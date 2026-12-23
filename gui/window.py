@@ -131,6 +131,7 @@ class MainWindow(QMainWindow):
     _confirm_hide_sig = pyqtSignal()
     _edit_sig       = pyqtSignal(object)   # spec dict — an editable draft panel
     _quit_sig       = pyqtSignal()         # close the app from another thread (updater)
+    _recording_sig  = pyqtSignal(object)          # the red "recording" bar: a dict, or None to hide it
     _notice_sig     = pyqtSignal(str, str, str)   # title, text, kind — cards that stay
     _context_sig    = pyqtSignal(str, str)        # label, kind — a HUD satellite
     _caption_sig    = pyqtSignal(str, str)        # who ('you'/'ai'), words — live captions
@@ -451,6 +452,7 @@ class MainWindow(QMainWindow):
         self._edit_sig.connect(self._show_edit_panel)
         self._quit_sig.connect(self._quit_for_real)
         self._notice_sig.connect(self._add_notice)
+        self._recording_sig.connect(self._show_recording)
         self._context_sig.connect(lambda label, kind: self.hud.push_context(label, kind))
         QTimer.singleShot(3500, self._maybe_show_whats_new)   # once per update
         self._cam_stream_sig.connect(self._on_cam_stream)
@@ -3194,6 +3196,17 @@ class MainWindow(QMainWindow):
             if fn is not None and any(w in low for w in words):
                 return (label, fn)
         return ("SELF-CHECK", lambda: self._palette_say("run a self-check"))
+
+    def _show_recording(self, info):
+        bar = getattr(self, "_recording_bar", None)
+        if bar is not None:
+            bar.close()
+            bar.deleteLater()
+        self._recording_bar = None
+        if info:
+            from gui.recording import RecordingBar
+            self._recording_bar = RecordingBar(info, muted=lambda: self._muted)
+            self._recording_bar.show_on_top()
 
     def _add_notice(self, title: str, text: str, kind: str):
         action = self._fix_for(title, text) if kind == "error" else None

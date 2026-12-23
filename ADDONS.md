@@ -411,8 +411,20 @@ or name.
 
 Afterwards, say what came out of it: **"we agreed to ship in May, and I have to send Riya the draft
 by Friday"**. Jarvis shows one card with your to-dos, what others owe you and the next date. Say
-**"confirm"** or fix a line with **EDIT**; **"undo"** takes it all back. If Jarvis took notes ("take
-notes of this lecture"), say **"put the action items on my list"**.
+**"confirm"** or fix a line with **EDIT**; **"undo"** takes it all back.
+
+**"Take notes of this lecture"** (or meeting, class, call) records it on this PC. Ask the others first
+if they are fine with it. A red bar stays on top of every window while it records, and Jarvis is silent.
+Say **"stop taking notes"** or press **STOP**: he writes a summary, the key points, formulas, to-dos and
+what to look up, tells you the gist and puts the to-dos up as one card.
+- **Where:** one file per lecture in *Lectures and meetings* in your knowledge folder, with a link to the
+  calendar event and every word that was said. "What did the lecturer say about entropy?" finds it.
+- **The sound** is turned into text by this PC's own speech model and is not sent anywhere. It is deleted
+  once the notes are made, unless you press **SOUND** on the bar or say "take notes and keep the recording".
+  It is never synced or backed up. The text goes to Gemini for the notes, or to your local model when offline.
+- **If something goes wrong** (Jarvis closed, no internet) the recording waits, and the notes are made the
+  next time Jarvis runs or when you say **"try the notes again"**.
+- Without `faster-whisper` the live voice listens instead, as before, and Jarvis says so.
 
 When a meeting with other people ends, Jarvis asks once whether anything came out of it, only at a
 quiet moment. Turn that off in **⚙ → PLUGIN SETTINGS → MEETING BRIEFS**.
@@ -710,6 +722,29 @@ dates are kept in `JARVIS Life/` in your knowledge folder. With the Gemini voice
 passages a quiz is made from do go to Gemini. Chapters are found by a heading or a file name such as
 "Chapter 3"; scans count once Jarvis has read them (section 6).
 
+### Working through a problem
+
+- **"Help me with this problem"**, with the exercise on the screen; "question 3 on the photo I sent"
+  (on the phone: Share, then Jarvis); "question 4 in chapter 2 of the mechanics book". Jarvis reads
+  it, says which numbers he read, and asks what you would do first. If he misread one: "the mass is
+  3 kilos, not 8".
+- **Say each step**: "v squared equals two g h". He says if it holds, and when it doesn't he first
+  lets you look for the slip and only then names it: a sign, a factor of 2, a missing square,
+  degrees taken as radians, a unit. Another way of writing the same thing is right too, and so is
+  a rounded number.
+- **"Check my working"** with a photo of your page. He names the exact line where it went wrong.
+  Lines after it that follow correctly from the slip aren't counted as new mistakes.
+- **"Give me a hint"** starts with a nudge, then the idea, then the step. "Show me how it's done"
+  gives the whole way. "Another one like that" and "a problem on something I'm weak at" give practice.
+
+The working is on the screen as proper formulas. Steps are checked by calculation, not by the
+model: units, algebra, derivatives, integrals, statistics and Black-Scholes prices. The model does
+set the problem up. If its own solution doesn't hold when it is calculated, Jarvis says he isn't
+sure. Vectors, matrices, proofs and drawings can't be checked this way; he says so and talks them
+through. A topic with mistakes joins your weak topics. The problem and your working aren't saved
+with your notes: only the topic is. The last few pictures of the working stay in the PC's temporary
+folder, and photos and pages go to Gemini to be read.
+
 ## 28. Screen helper
 
 - **"Summarise this page":** the page open in Chrome, Edge, Firefox, Brave or Opera.
@@ -853,23 +888,41 @@ confirm anything.
 Jarvis can hand coding jobs to the Claude Code that's signed in on the PC (your Claude
 subscription, no API key) and tell you when they're done.
 
-- **"Ask Claude Code to add dark mode to my portfolio"** — starts a job in that project.
-  By default it **plans first** and changes nothing; Jarvis reads you the gist.
-- **"Go ahead"** — carries out the plan with file edits allowed (you confirm by voice or
-  on screen first).
-- **"Tell Claude to also update the README"** — a follow-up in the same Claude session.
+- **"Ask Claude Code to fix the failing test in my QuantJulia folder"** — Jarvis reads the task,
+  the folder and the test command back and waits for your yes, every time. Then it works on a
+  new git branch (`jarvis/fix-failing-test`).
+- When it's done, Jarvis says what changed and whether the tests pass, and shows the diff. He
+  looks both up himself: he runs the project's tests before and after, and hands a failure back
+  to Claude Code up to twice.
+- **"Show me the diff"**, **"keep it"** (a commit on that branch, nothing else), **"undo that"**
+  (puts back exactly what the job changed and returns to your branch; your own uncommitted
+  changes stay).
+- **"Just plan it"** reads the project and changes nothing. **"Go ahead"** then carries it out,
+  after your yes.
+- **"Tell Claude to also update the README"** — a follow-up on the same branch.
 - **"What's Claude Code doing?"**, **"stop Claude Code"**, **"open Claude Code in my
   thesis folder"** (an interactive window), **"which projects do you know?"**
 
-Projects: folders directly inside `~/Projects`, `~/Code`, `~/source/repos` or
-`~/Documents/GitHub` are found by name. Add others in ⚙ → PLUGIN SETTINGS → **CLAUDE CODE
-CONTROL** (`site=C:\Code\portfolio; jarvis=C:\Users\you\Mark-LVII`), or say "add my
-portfolio project at …".
+What it can't do: Claude Code gets no command line in a project job, only reading and editing
+files in that one folder, so it can't push, merge, delete or run anything. Merging and pushing
+are yours. The project's own tests do run, as they would if you ran them, and they include what
+it just wrote.
 
-Permissions: **plan** (read only), **edits** (edit files; shell commands only from the
-list you allow, e.g. `git status, npm test, pytest`), **full** (anything — off unless you
-switch it on, and always confirmed). Progress shows in the log and as a CLAUDE CODE
-satellite; the result arrives the presence-aware way (spoken, card, or phone).
+Folders: ones directly inside `~/Projects`, `~/Code`, `~/source/repos` or `~/Documents/GitHub`
+are found by name, and the first job in one asks if that folder is allowed. Add others by
+voice ("add my portfolio project at …") or in ⚙ → PLUGIN SETTINGS → **CLAUDE CODE CONTROL**
+(`site=C:\Code\portfolio; thesis=D:\Uni\thesis`). A folder without a git history gets one if you
+agree. The copy of Jarvis that is running only allows plans.
+
+Tests are found for Julia, Python (pytest), npm, Cargo and Go projects. For anything else put
+the command in settings (`thesis=python check.py`).
+
+Money: jobs use your Claude plan. If Claude Code is signed in with an API key instead, Jarvis
+says so and starts nothing; if the plan runs out half-way and paid usage would begin, he stops
+the job. "Allow jobs that cost money" in the settings changes that.
+
+Whole-computer jobs ("clean up my Downloads drive") still plan first, and run commands only if
+you've allowed that and said yes to the plan.
 
 ---
 

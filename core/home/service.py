@@ -142,7 +142,7 @@ def run_routine(name: str, source: str = "voice", host_factory=None, wait: float
     PC you are at, while the AC, remotes and phone steps go through the hub by themselves (core/home/link.py).
     `due`: when a timed run should have started, so the phone can tell whether it has done it by itself already.
     """
-    shared = link.routine(name) if source in ("voice", "manual") else None
+    shared = link.routine(name) if source in ("voice", "manual") and not store.stays_here(name) else None
     if shared is not None and not shared.get("found"):
         return {"ok": False, "error": f"no home routine called '{name}'", "have": shared.get("have") or []}
     with _lock:
@@ -320,7 +320,22 @@ def _waits_for_phone(r: dict) -> bool:
         s.get("tool") in ("aircon", "ac_comfort", "ir_remote", "phone_control") for s in r.get("steps") or [])
 
 
+tick_lock = threading.RLock()           # held while the home moves to another computer (core/home/move.py)
+
+
+def start_again() -> None:
+    """The routines were just replaced: work out what is due from the last look, as after a start."""
+    global _looked
+    _next.clear()
+    _looked = False
+
+
 def tick(now: float | None = None) -> None:
+    with tick_lock:
+        _tick(now)
+
+
+def _tick(now: float | None = None) -> None:
     now = time.time() if now is None else now
     for ev in _presence.tick():
         _fire_presence(ev)
@@ -355,6 +370,7 @@ def tick(now: float | None = None) -> None:
         elif now - _began < PHONE_GRACE and _waits_for_phone(r):
             continue
         else:
+            hub_care.seen("home_routines", now, acting=True)     # "goodnight" may switch this computer off
             run_routine(k, source="time", due=due)
         _next[k] = next_time(r, dt) or 0
 

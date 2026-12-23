@@ -236,7 +236,7 @@ object GoMode {
         // While Jarvis listens the phone is in "communication" because of him: then a call shows by its own microphone.
         val calls = am?.activeRecordingConfigurations?.count { it.clientAudioSource == android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION } ?: 0
         val call = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE || (if (LiveAudio.running) calls > 1 else mode == AudioManager.MODE_IN_COMMUNICATION)
-        return !call && !Announcer.talking && !SoloVoice.talking && LiveAudio.state != LiveAudio.State.SPEAKING &&
+        return !call && !Interpreter.active && !Announcer.talking && !SoloVoice.talking && LiveAudio.state != LiveAudio.State.SPEAKING &&
             !(LiveAudio.running && !LiveAudio.solo && LiveAudio.wakeMode && LiveAudio.awake) && Solo.approvals.waiting() == null
     }
 
@@ -342,7 +342,7 @@ object GoNote {
     fun running(c: Context) {
         c.getSystemService(NotificationManager::class.java)?.cancel("offer", ID)
         post(c, "on") {
-            it.setContentTitle("On the move · ${GoMode.how.word}").setContentText("Reading out messages from people").setOngoing(true).setContentIntent(GoActivity.pending(c, 1))
+            it.setContentTitle("On the move · ${GoMode.how.word}").setContentText("Reading out messages from people, also while locked").setOngoing(true).setContentIntent(GoActivity.pending(c, 1))
                 .addAction(Notification.Action.Builder(null, "End", pending(c, GoReceiver.END, "")).build())
         }
     }

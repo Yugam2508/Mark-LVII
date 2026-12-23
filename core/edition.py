@@ -27,12 +27,59 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 161                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 170                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXX", "date": "2026-12-23", "items": [
+        "\"Help me with this problem\": from the screen, a photo from your phone or a page of your files, Jarvis works through a physics, maths or options problem with you, with hints before answers",
+        "Every step you say is checked by calculation, and \"check my working\" on a photo of your page names the exact line where a mistake crept in",
+        "The working is drawn as proper formulas, and topics with mistakes join your weak topics",
+    ]},
+    {"version": "CLXIX", "date": "2026-12-23", "items": [
+        "\"Check yourself\" on the phone also says who may ask for personal things while it is locked, and has you try it",
+    ]},
+    {"version": "CLXVIII", "date": "2026-12-23", "items": [
+        "\"Interpret between me and her in Mandarin\": Jarvis says everything in the other language, out loud and on screen, both ways, until you say \"stop\". It works on the PC, and in the phone app without the PC",
+        "While interpreting, what the other person says can only be translated. That conversation has no tools, no memory and nothing about you, and nothing said in it is kept",
+        "On the phone, an Interpret button and a screen in two halves, so the person opposite can read their side",
+        "The phone gets its microphone back after a call when it is working without the PC",
+    ]},
+    {"version": "CLXVII", "date": "2026-12-23", "items": [
+        "Jarvis takes about a third less memory when it starts, because a screen-control library now loads only when something needs it",
+        "What is read before every answer is a little shorter, and a check now stops it growing without anyone noticing",
+    ]},
+    {"version": "CLXVI", "date": "2026-12-23", "items": [
+        "On a locked phone \"Hey Jarvis\" still sets timers, plays music and answers general questions for anyone, but messages, calendar, calls, sending and the PC now wait for an unlock. Unlock, and Jarvis carries on with what you asked",
+        "PROTOCOLS > Display & lock screen > \"Personal requests by voice while locked\": choose \"Unlock first\" (the start), \"My voice\" (Jarvis learns yours; the profile stays on the phone) or \"Anyone\". Your voice keeps out people nearby, not a recording of you",
+    ]},
+    {"version": "CLXV", "date": "2026-12-23", "items": [
+        "Jarvis notices what you ask for regularly, like the same apps every weekday morning or the AC every night, and offers once to do it for you. It shows exactly what it would do, and after a yes it makes an ordinary routine; \"yes, but at half past ten\" and \"yes, without Slack\" work too",
+        "\"What have you noticed about me?\" lists the patterns with the reason for each. \"Forget the one about the AC\", \"forget all of that\" and \"stop noticing\" do what they say",
+        "It learns only from what you ask Jarvis, never from watching the PC, and what it notes stays on that PC, out of the sync and the backups",
+        "Routines that open apps or lock the screen stay on the PC they were made on, also when another computer is the hub",
+    ]},
+    {"version": "CLXIV", "date": "2026-12-23", "items": [
+        "\"Take notes of this lecture\" (or meeting) now records on your PC and turns the sound into text there, so the room is no longer sent to Google. A red RECORDING bar with a STOP button stays on top of everything meanwhile",
+        "The notes have a summary, key points, formulas, to-dos and things to look up. The to-dos come up as one card, and nothing is added before your yes",
+        "Each lecture gets its own file with a link to the class in your calendar and every word that was said. Ask \"what did the lecturer say about entropy?\" later",
+        "The sound is deleted once the notes are made, unless you keep it, and is never synced or backed up. If Jarvis is closed half-way, the notes are made the next time it runs",
+    ]},
+    {"version": "CLXIII", "date": "2026-12-23", "items": [
+        "\"Goodnight\" that ends by switching this PC off is no longer reported as missed the next morning, and a timed routine can't run a second time when Jarvis restarts right after it.",
+        "A subscription you cancelled is no longer offered for tracking when your inbox has a lot of payment emails.",
+        "\"Check yourself\" says what is really wrong with Google: no internet, a sign-in that ran out, or a switched-off service. A calendar or email you chose to leave out no longer counts as broken.",
+        "The note \"the hub doesn't answer\" goes away when the hub is back, also if the laptop restarted in between.",
+    ]},
+    {"version": "CLXII", "date": "2026-12-23", "items": [
+        "\"Ask Claude Code to fix the failing test in my QuantJulia folder\" now works start to finish: I read the task back and wait for your yes, it works on a new git branch in a folder you've allowed, and I run the project's tests before and after.",
+        "When it's done I say what changed and whether the tests pass, and put the diff on screen. \"Keep it\" commits it on that branch; \"undo that\" puts back exactly what it changed and leaves your own unsaved work alone.",
+        "In a project, Claude Code can only read and edit files in that one folder. It can't push, merge, delete or run commands. The \"ask me to confirm\" switch is gone, because every change now needs your yes.",
+        "I say so and don't start if Claude Code isn't installed, isn't signed in, or would charge an API key. If your plan runs out half-way and paid usage would begin, I stop it.",
+        "Fixed: a Claude Code job that hung without printing anything was never stopped by its time limit, and one whose answer mentioned \"/login\" or \"usage limit\" was reported as failed.",
+    ]},
     {"version": "CLXI", "date": "2026-12-23", "items": [
         "\"Quiz me on chapter 3\": questions out loud from your own notes, marked against the page they came from",
         "Topics that went badly in a quiz come back a few days later, and the morning briefing names them",

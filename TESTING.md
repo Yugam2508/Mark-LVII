@@ -241,10 +241,14 @@ Build and install it first: `android/README.md` has the steps (about 10 minutes 
       "close Notepad" (with unsaved text it asks you to save, as usual).
 - [ ] In another app (a game, a browser), press Ctrl+Alt+S while Jarvis talks → it stops. Ctrl+Alt+M → mic muted;
       again → unmuted.
-- [ ] Play a lecture video: "take notes of this lecture, thermodynamics week 6" → Jarvis goes quiet. After a few
-      minutes, "stop taking notes" → notes with summary, key points and action items appear and are in your notes.
-- [ ] "Interpret between English and Spanish" → say something in English → Jarvis says it in Spanish, and back.
-      "Stop interpreting" → normal again.
+- [ ] Play a lecture video: "take notes of this lecture, thermodynamics week 6" → Jarvis says one sentence about asking
+      the others, a red RECORDING bar with the time stays on top of every window, and he goes quiet. After a few
+      minutes, "stop taking notes" → notes with summary, key points, formulas and to-dos, and one card for the to-dos.
+- [ ] After that, `config\recordings` is empty. With SOUND: KEPT on the bar, the sound file is still there.
+- [ ] Press F4 while it records → the bar says PAUSED, MIC IS OFF.
+- [ ] "What did the lecturer say about <something in it>?" → answered from the notes, with the file's name.
+- [ ] "Interpret between me and her in Mandarin" → he introduces himself in both languages, then says everything in the
+      other one. "Stop" → normal again, and "what were we talking about before?" still works. More in MORE_TO_TRY.md.
 - [ ] "Be careful, ask me before you do anything" → "open Spotify" → it asks first. "You can just do things again" → back to normal.
 - [ ] "Remember where I parked" (phone with location on) → saved. Later "where did I park?" → a map link arrives on
       the phone. "Record my screen" → Windows starts recording (say it again to stop).
@@ -393,7 +397,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
       Friday" → one card; "confirm" → the to-do is there. "Undo" → gone. Without saying anything, Jarvis
       asks once within 20 minutes of the end.
 - [ ] The brief before the next one of that meeting has a LAST TIME part with X, and Y marked still open.
-- [ ] "Take notes of this lecture" … "stop taking notes" … "put the action items on my list" → the card.
+- [ ] "Take notes" during a class in your calendar, "stop taking notes" → the notes are named after the class and link to
+      it, and its to-dos come up as one card. Cancel it, then "put the action items on my list" → the card again.
 
 ## 7o. Flashcards, habits and race plan (Mark LXXIII)
 

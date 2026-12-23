@@ -70,16 +70,32 @@ def _save(d: dict) -> None:
 
 # ── when did this last look? ─────────────────────────────────────────────────
 
-def seen(name: str, now: float) -> float | None:
+def seen(name: str, now: float, acting: bool = False) -> float | None:
     """When `name` last asked (epoch), at most a day ago; None the first time. Remembers `now`, on disk
-    about once a minute, so it survives a power cut."""
+    about once a minute, so it survives a power cut. `acting`: at once, because something is about to be
+    done about what is due, and that may be the last thing this computer does before it is off."""
     with _lock:
         d = _load()
         last = _written.get(name) or (d.get("seen") or {}).get(name)
-        if not last or now - last >= 60 or now < last:
+        if acting or not last or now - last >= 60 or now < last:
             d.setdefault("seen", {})[name] = _written[name] = now
             _save(d)
         return max(float(last), now - LOOK_BACK_HOURS * 3600) if last else None
+
+
+def last_looks() -> dict:
+    """Every `seen`, exactly: another computer goes on from there (core/home/move.py)."""
+    with _lock:
+        return {**(_load().get("seen") or {}), **_written}
+
+
+def looked_until(looks: dict) -> None:
+    with _lock:
+        d = _load()
+        for name, at in looks.items():
+            if isinstance(at, (int, float)):
+                d.setdefault("seen", {})[str(name)] = _written[str(name)] = float(at)
+        _save(d)
 
 
 # ── notes ────────────────────────────────────────────────────────────────────
@@ -246,11 +262,11 @@ def nobody_there() -> bool:
 
 # ── from the other computers ─────────────────────────────────────────────────
 
-def hub_answered(ok: bool, name: str = "", now: float | None = None) -> None:
+def hub_answered(ok: bool, name: str = "", now: float | None = None, box: bool = False) -> None:
     """core/hub_role.py, after each look at the hub from another computer."""
     now = time.time() if now is None else now
     if ok:
-        if _gone["told"]:
+        if _gone["told"] or not _gone["ever"]:      # or it was told before this computer restarted
             done("hub-gone")
         _gone.update(ever=True, misses=0, told=False)
         return
@@ -269,8 +285,8 @@ def hub_answered(ok: bool, name: str = "", now: float | None = None) -> None:
     except Exception:
         return
     _gone["told"] = True
-    text = (f"{name or 'The hub'} hasn't answered since {_clock(_gone['since'], now)}. It may be off, or waiting "
-            "for someone to sign in to Windows.")
+    text = f"{name or 'The hub'} hasn't answered since {_clock(_gone['since'], now)}. It may be off" + (
+        "." if box else ", or waiting for someone to sign in to Windows.")
     note("hub-gone", text, tell=False)
     try:
         from core import addons

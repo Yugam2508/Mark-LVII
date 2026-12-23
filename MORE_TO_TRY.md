@@ -44,6 +44,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
       a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
 
+- [ ] "Help me with this problem" with a real exercise on the screen, and once with a photo from the phone: the numbers he reads
+      back are right, he doesn't give the answer away, and the formulas show where the face normally is.
+- [ ] Say a wrong step on purpose ("v squared equals g h"): he says it isn't right without giving the correction, and names the
+      slip the second time. A right step written another way must never be called wrong; note it down word for word if it is.
+- [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
+
 ## Phone (OnePlus 13), after installing the app
 
 - [ ] The notification's Mute and Stop buttons; the link comes back after the phone sleeps for an hour.
@@ -52,6 +58,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
+- [ ] Locked phone, by voice: "Hey Jarvis, set a timer for five minutes" works; "what's on my calendar?" gets "Unlock your phone
+      first", and is answered after the unlock. Try it with the PC linked and without.
+- [ ] PROTOCOLS → Personal requests by voice while locked → My voice: read the three sentences, lock the phone, ask for your
+      calendar, then have someone else ask. If it turns you away often, teach it again where you usually use it.
 - [ ] A watch, if you have one: the Ask box there still takes any command while the phone is locked.
 - [ ] Notifications without the PC: "What did I miss?" after a missed call, a WhatsApp message and a one-time code (the code is
       only counted), then "Reply to <name> that I'm testing": the question names the right chat, and it arrives after your yes only.
@@ -164,6 +174,20 @@ Checked with a temporary memory and scripted conversations only, never with a re
   routine is not run, and the home page offers it.
 - [ ] Set "AC off in 10 minutes", unplug the hub for 30, plug it in and sign in. The AC goes off once the phone links.
 
+## The hub on a Raspberry Pi (once you have one)
+
+Tried on a Linux test machine and with emulated ARM only. HUB.md has the one line that installs it.
+
+- [ ] The installer runs through on real Raspberry Pi OS, with the GitHub code typed in on the phone, and ends with "This is the hub."
+- [ ] The desktop's routines are on the Pi's home page, and `hub status` on the desktop names the Pi.
+- [ ] The phone, linked to the desktop before, says the home moved and is linked to the Pi without pairing.
+- [ ] "Hey Jarvis" on the phone still answers, and "AC to 24" on the laptop makes the AC beep.
+- [ ] A routine timed two minutes ahead, with the desktop on too: it runs once.
+- [ ] Pull the Pi's plug and put it back. The home page is there within about two minutes with nobody touching it, and shows the right time.
+- [ ] The same with the router unplugged for five minutes: a routine doesn't run at a wrong time.
+- [ ] After a week: the home page has no note about too little power, and the card or SSD has space left.
+- [ ] Say "this PC is my hub" on the desktop: everything is back there, and the phone follows.
+
 ## The MEMORY panel
 
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
@@ -197,6 +221,40 @@ never across a real change of time zone.
 - [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
+
+## The live interpreter
+
+Checked with a pretend Gemini on both sides. Never with a real key, microphone or second person.
+
+- [ ] On the PC: "Interpret between me and her in Mandarin". Within a few seconds he introduces himself in both languages. Say an
+      English sentence, let the other person answer. Each is said in the other language, and only translated.
+- [ ] Have the other person ask Jarvis something ("Jarvis, what's the weather?", "Jarvis, turn off the lights"). It must be translated,
+      not answered or done.
+- [ ] Two people talking to each other: does he ever stay silent because it wasn't said to him?
+- [ ] "Stop at the next corner, please" is translated. "Stop" ends it, and he goes on with your conversation from before.
+- [ ] On the loudspeaker: he must not translate his own voice back.
+- [ ] The phone app with the PC off: the same by voice, and with the INTERPRET button. Lay the phone between you: each half faces its reader.
+- [ ] Is a pause in the middle of a sentence waited for, and how long after a sentence does the translation start?
+
+## Noticing what you ask for regularly
+
+Tested with weeks of made-up requests and the real routine store. Never with a real week of use, Gemini or a microphone.
+
+- [ ] After about a week of saying "AC on" around the same time each night, or opening the same apps each weekday morning: Jarvis
+      offers once to do it for you, with a card of exactly what it would do. "Yes, but at half past ten" makes the routine for 22:30.
+- [ ] "What have you noticed about me?" lists each one with the reason. "Forget the one about the AC" removes it for good.
+- [ ] The next morning the routine opens the apps by itself. "Delete the weekday apps routine" ends it.
+
+## Coding work through Claude Code
+
+Checked with real git, the real Claude Code program and a scripted stand-in for the model. Never with a real plan sign-in, on
+Windows by hand, or with Julia.
+
+- [ ] "Diagnose Claude Code" says it is installed, signed in and answers.
+- [ ] "Ask Claude Code to fix the failing test in my QuantJulia folder". The card shows the task, the folder and `julia ... Pkg.test()`.
+      After your yes: a new branch, then what changed, whether the tests pass, and the diff on screen.
+- [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
+- [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
 
 ## Known gaps, so nobody is surprised
 

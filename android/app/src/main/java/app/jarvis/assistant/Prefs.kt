@@ -25,6 +25,17 @@ class Prefs(context: Context) {
         get() = (sp.getString("base", "") ?: "").ifEmpty { defaultAddress }
         set(v) = sp.edit().putString("base", v).apply()
 
+    /** When this phone was linked to [baseUrl] (epoch ms), by hand or by following the home; 0 = before this was kept. */
+    var pairedAt: Long
+        get() = sp.getLong("pairedAt", 0L)
+        set(v) = sp.edit().putLong("pairedAt", v).apply()
+
+    /** False while the linked computer is a hub that only looks after the home (a Raspberry Pi): it has no voice, no
+     *  mail and no files, so the phone answers by itself. Kept, so that a new link doesn't start with the wrong one. */
+    var hubTalks: Boolean
+        get() = sp.getBoolean("hubTalks", true)
+        set(v) = sp.edit().putBoolean("hubTalks", v).apply()
+
     var deviceToken: String
         get() = sp.getString("device", "") ?: ""
         set(v) = sp.edit().putString("device", v).apply()
@@ -96,6 +107,11 @@ class Prefs(context: Context) {
     var privateLock: Boolean
         get() = sp.getBoolean("privateLock", true)
         set(v) = sp.edit().putBoolean("privateLock", v).apply()
+
+    /** Personal things asked for aloud on a locked phone ([VoiceLock]): after an "unlock", for my "voice", or for "anyone". */
+    var lockedVoice: String
+        get() = sp.getString("lockedVoice", "unlock") ?: "unlock"
+        set(v) = sp.edit().putString("lockedVoice", v).apply()
 
     /** The battery's full charge in microampere hours, as [PowerLog] learnt it; 0 when unknown. */
     var fullCharge: Long
