@@ -56,6 +56,7 @@ object LiveAudio {
     val wakeMode: Boolean get() = ctx?.let { Prefs(it).wakeWord } == true
 
     private var socket: WebSocket? = null
+    private var lockTold = ""; private var lockToldTo: WebSocket? = null
     private var record: AudioRecord? = null
     private var track: AudioTrack? = null
     private var captureThread: Thread? = null
@@ -249,7 +250,7 @@ object LiveAudio {
         emit(State.LISTENING)
         val gate = if (ctx?.let { Prefs(it).saveData } != false) SpeechGate() else null
         captureThread = Thread {
-            var lockAge = 0; var lockTold = ""
+            var lockAge = 0
             val buf = ByteArray(IN_RATE / 1000 * 2 * 40)                // 40 ms frames
             while (wanted && !Thread.currentThread().isInterrupted) {
                 val n = rec.read(buf, 0, buf.size)
@@ -267,10 +268,7 @@ object LiveAudio {
                     // While Jarvis is talking, keep the line open so you can interrupt it.
                     if (gate != null && System.currentTimeMillis() - lastVoiceAt < 400) gate.hold()
                     val out = gate?.feed(frame, level) ?: listOf(frame)
-                    if (out.isNotEmpty() && lockAge++ % 25 == 0) ctx?.let { c ->     // before the words, so the PC knows who may ask
-                        val now = VoiceLock.forPc(c)
-                        if (now != lockTold) { lockTold = now; ws.send("""{"type":"phone_lock","mode":"$now"}""") }
-                    }
+                    if (out.isNotEmpty() && lockAge++ % 25 == 0) tellLock()     // before the words, so the PC knows who may ask
                     for (f in out) ws.send(ByteString.of(*f))
                 }
                 val speaking = System.currentTimeMillis() - lastVoiceAt < 400
@@ -278,6 +276,14 @@ object LiveAudio {
             }
             main.post { if (wanted && record === rec) dropped() }        // the microphone was taken away: get it back
         }.apply { name = "jarvis-capture"; isDaemon = true; start() }
+    }
+
+    /** Tells the PC whether this phone is locked, when that changed. After an unlock it then does what it had to refuse. */
+    @Synchronized fun tellLock() {
+        val c = ctx ?: return; val ws = socket ?: return
+        if (lockToldTo !== ws) { lockToldTo = ws; lockTold = "" }
+        val now = VoiceLock.forPc(c)
+        if (now != lockTold) { lockTold = now; ws.send("""{"type":"phone_lock","mode":"$now"}""") }
     }
 
     // ── PC → speaker ─────────────────────────────────────────────────────────
