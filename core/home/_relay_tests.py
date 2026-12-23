@@ -35,7 +35,9 @@ phone_files.why_not = lambda p, *a: ""          # this copy lives in a temp fold
 idle = [0.0]
 phone_alerts.idle_seconds = lambda: idle[0]
 shared = []
-from plugins import conversation, lecture_notes
+from plugins import conversation
+try: from plugins import lecture_notes
+except ImportError: import types; lecture_notes = types.ModuleType("plugins.lecture_notes")
 a._session_log, a._mic_open_at, a.events = [], 5.0, []
 a.wake = lambda reason="": a.events.append("wake")
 a.sleep = lambda reason="": a.events.append("sleep")
@@ -247,7 +249,8 @@ def test_lecture(hub, laptop, desk) -> None:
     print("lecture notes from the phone")
     hub.do("from core import box; box.running = True")
     desk.do("idle[0] = 9000; phone_relay.look()")
-    for c in (laptop, desk):
+    for c in (laptop, desk):                # with only the hub's packages they can't load it, and need a stand-in
+        c.do("import plugins; plugins.lecture_notes = sys.modules['plugins.lecture_notes'] = lecture_notes")
         c.do("lecture_notes.FOLDER = None; notes = []; lecture_notes.from_phone = lambda d: notes.append(d) or True")
     laptop.do("idle[0] = 1; phone_relay.look()")
     code = """

@@ -1678,11 +1678,11 @@ class DashboardServer:
             body = await req.body()
             if len(body) > 8 * 1024 * 1024:             # a day of talking is about 1 MB
                 return JSONResponse({"error": "Too large"}, status_code=413)
-            from plugins import lecture_notes
             try:
                 from core.home import phone_relay
                 heard = json.loads(body)
                 if not await asyncio.to_thread(phone_relay.keep_lecture, heard):
+                    from plugins import lecture_notes       # needs more than a hub without a screen has
                     await asyncio.to_thread(lecture_notes.from_phone, heard)
             except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
                 return JSONResponse({"error": "That isn't a recording"}, status_code=400)
