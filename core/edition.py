@@ -27,12 +27,21 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 180                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 182                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXXII", "date": "2026-12-24", "items": [
+        "While your phone is linked to the hub (the desktop or a Raspberry Pi), your other PCs can use it too: read its messages, call and text with it, see its photos, and send files both ways. Calls and texts still ask first, on the PC you're at.",
+        "With a Raspberry Pi as the hub, what you share from the phone goes to the PC you're using, or waits up to a week until one is on.",
+    ]},
+    {"version": "CLXXXI", "date": "2026-12-24", "items": [
+        "A trigger on your phone (\"when I leave work, text Mum\") no longer pushes away a question your PC is asking you, and your spoken yes never counts for the trigger's question: that one waits its turn and needs a press",
+        "A trigger waits until Jarvis has finished answering you, and what it does no longer counts as one of your own habits",
+        "Pressing yes on the phone counts only for the message you were shown, also when two have the same title",
+    ]},
     {"version": "CLXXX", "date": "2026-12-24", "items": [
         "**On the move.** Say \"driving mode\", \"I'm going for a run\" or \"on the move\" and the phone goes hands-free: messages from people are read out over quieter music, answers get shorter, and four very large buttons fill the screen.",
         "\"What did they say?\" repeats the last message, \"reply that I'm on my way\" answers it after your yes, and \"when should I leave?\" works out the trip to your next event. It also tells you ten minutes before you have to go.",

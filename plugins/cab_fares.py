@@ -45,11 +45,10 @@ def _phone(action: str, args: dict, timeout: float) -> dict:
 
 def _phone_ready() -> str | None:
     """Why a check can't start, or None."""
-    a = addons.assistant()
-    d = getattr(a, "_dashboard", None)
-    if d is None:
+    from plugins.phone_control import phone_info
+    info = phone_info()
+    if not info and getattr(addons.assistant(), "_dashboard", None) is None:
         return "the phone link isn't running — turn on Remote Control in Jarvis"
-    info = d.phone_info() if hasattr(d, "phone_info") else None
     if not info:
         return "no phone is connected — open the Jarvis app on it"
     if "cab_fare" not in (info.get("abilities") or []):

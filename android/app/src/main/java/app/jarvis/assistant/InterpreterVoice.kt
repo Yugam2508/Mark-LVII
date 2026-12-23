@@ -142,7 +142,7 @@ object InterpreterVoice : LiveTalk.Events {
         if (InterpreterRules.ends(all) || InterpreterRules.ends(over)) {
             ending = true
             main.postAtTime({ if (ending) Interpreter.stop() }, JUDGE, SystemClock.uptimeMillis() + SETTLE_MS)
-        } else if (ending) synchronized(this) { ending = false; late.forEach { LiveAudio.play(it) }; late.clear() }
+        } else if (ending) synchronized(this) { late.forEach { LiveAudio.play(it) }; late.clear(); ending = false }
     }
 
     override fun onHandle(handle: String?) = Unit                   // LiveTalk uses it to reconnect; it is worth nothing afterwards

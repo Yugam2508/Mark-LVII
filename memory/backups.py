@@ -579,6 +579,10 @@ def apply(p: dict) -> int:
             box = memory.setdefault("episodes", {})
             if key not in box and allowed(facts.value_of(entry)):
                 box[key] = entry
+        for key, entry in (p["old"].get("people") or {}).items():      # promises, birthdays, catch-ups
+            box = memory.setdefault("people", {})
+            if key not in box and isinstance(entry, dict) and allowed(json.dumps(entry.get("data"), ensure_ascii=False)):
+                box[key] = entry
         have = [s for s in memory.get("sessions") or [] if isinstance(s, dict)]
         lost = [s for s in p["old"].get("sessions") or [] if isinstance(s, dict) and s not in have
                 and allowed(s.get("summary", ""))]
