@@ -141,7 +141,7 @@ object SoloVoice : LiveTalk.Events {
     /** Back to waiting once nothing has been said for a while. */
     fun expire() {
         val now = System.currentTimeMillis()
-        if ((talk != null || first != null) && tools == 0 && Solo.approvals.waiting() == null &&
+        if ((talk != null || first != null) && tools == 0 && Solo.approvals.byWords() == null &&
             (now - activeAt > FOLLOW_UP_MS || now - answeredAt > LONGEST_WITHOUT_ANSWER_MS)) sleep()
     }
 
@@ -150,7 +150,7 @@ object SoloVoice : LiveTalk.Events {
     /** False when the phone can't: then speech goes straight to Gemini. */
     private fun listenFirst(c: Context): Boolean {
         // A yes or no is Gemini's to hear, unless there is no Gemini.
-        if (!Prefs(c).quickVoice || (Solo.approvals.waiting() != null && pendingTrouble == null)) return false
+        if (!Prefs(c).quickVoice || (Solo.approvals.byWords() != null && pendingTrouble == null)) return false
         val f = FirstWords()
         val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f, it) }, done = { judged(c, f, it) }) ?: return false
         ear = e; first = f
@@ -187,7 +187,7 @@ object SoloVoice : LiveTalk.Events {
         if (first !== f) return
         // Without Gemini every rule is worth having: its answer is then read out in the phone's own voice.
         val alone = pendingTrouble != null
-        if (alone && text != null && Solo.approvals.waiting() != null && Approvals.verdict(text) != null) {
+        if (alone && text != null && Solo.approvals.byWords() != null && Approvals.verdict(text) != null) {
             Solo.said("user", text.replaceFirstChar { it.uppercase() })
             sleep()
             Solo.answerByWords(text) { if (on && !LiveAudio.muted) Announcer.say(c, it) }
@@ -298,10 +298,10 @@ object SoloVoice : LiveTalk.Events {
                 // Words over Jarvis's voice: that answer is over, whether or not Gemini has noticed yet.
                 if (synchronized(turns) { turns.heard(e.text).also { if (it) turns.dropped() } }) { LiveAudio.hush(); dropAudio = answering }
                 // Judged once you have paused, so "yes… actually, cancel" isn't taken for a yes.
-                val p = Solo.approvals.waiting()
+                val p = Solo.approvals.byWords()
                 if (p != null && heardAt > p.at && !LiveAudio.playing) {
                     main.removeCallbacksAndMessages(JUDGE)
-                    main.postAtTime({ if (Solo.approvals.waiting() === p) Solo.answerByWords(all) }, JUDGE, android.os.SystemClock.uptimeMillis() + 900)
+                    main.postAtTime({ if (Solo.approvals.byWords() === p) Solo.answerByWords(all) }, JUDGE, android.os.SystemClock.uptimeMillis() + 900)
                 }
             }
             is Gemini.Live.Spoke -> { showHeard(); synchronized(this) { spoke.append(e.text) } }

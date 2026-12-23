@@ -94,7 +94,10 @@ object Protocol {
         data class System(val text: String) : Event()
         data class Status(val state: String) : Event()                     // "active" | "sleeping"
         /** Something Jarvis showed on the PC (a panel, or a notice that stays): shown here too. */
-        data class Card(val title: String, val text: String, val kind: String) : Event()
+        data class Card(val title: String, val text: String, val kind: String, val own: Boolean = false) : Event() {
+            /** A question that waits for a yes, or the end of one. [own]: this phone asks, not the PC. */
+            val asks: Boolean get() = kind == "confirm" || kind == "confirm_done"
+        }
         /** The PC asks this phone to do something (call, text, ...). Answered with resultBody. */
         class PhoneAction(val id: String, val action: String, val args: JSONObject) : Event()
         /** The PC heard "Hey Jarvis" (awake) or went back to waiting; available=false: no wake word on the PC. */

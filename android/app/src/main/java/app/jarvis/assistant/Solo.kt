@@ -71,75 +71,98 @@ object Solo {
     /** How many messages were typed: a count, because the phone's clock can be moved back. */
     val asked = java.util.concurrent.atomic.AtomicInteger()
 
-    /** Something typed, or a command from a widget, tile or trigger. Always accepted; the answer arrives as an event. */
-    fun send(c: Context, text: String) {
+    /** Something typed, or a button's command ([words] false: it answers no question). Always accepted; the answer arrives as an event. */
+    fun send(c: Context, text: String, words: Boolean = true) {
         val ctx = c.applicationContext
         said("user", text)
         guard.userSpoke()
         val n = asked.incrementAndGet()
-        if (answerByWords(text)) return
+        if (words && answerByWords(text)) return
         // Rules have their own line, so "torch on" never waits for an answer that is still being written.
         rules.execute {
-            if (!byRule(ctx, text) && !SoloVoice.say(text)) worker.execute { TextTalk.answer(ctx, n) }
+            val line = byRule(ctx, text)
+            if (line != null) said("jarvis", line) else if (!SoloVoice.say(text)) worker.execute { TextTalk.answer(ctx, n) }
         }
     }
 
-    /** A clear command, done at once without Gemini. False when no rule fits or its tool failed: then Gemini takes it. */
-    private fun byRule(c: Context, text: String): Boolean {
-        val hit = CommandRules.onPhone(text) ?: return false
-        if (hit.tool.isEmpty()) { said("jarvis", hit.say); return true }
-        val r = PhoneTools.run(c, hit.tool, hit.args)
-        if (r.optString("status") == "failed") {
-            if (online(c)) return false
-            said("jarvis", r.optString("text")); return true            // nobody else to ask: say why
+    /**
+     * A trigger went off. Nobody has just spoken, so it vouches for nothing: it has its own [guard], its questions wait
+     * for a press ([Approvals]), and it stays out of a conversation that is going on. What was said comes afterwards.
+     */
+    fun automatic(c: Context, text: String) {
+        val ctx = c.applicationContext
+        // On the same line as typed messages, so that a message still being answered isn't mixed up with this one.
+        fun told(line: String) = worker.execute { said("user", text); said("jarvis", line.ifEmpty { "That waits for your OK on the screen." }) }
+        rules.execute {
+            val line = alone { byRule(ctx, text) }
+            if (line != null) told(line) else worker.execute { val said = alone { TextTalk.once(ctx, text) }; told(said) }
         }
-        if (r.optString("status") == "done") said("jarvis", hit.say.ifEmpty { r.optString("text") })
-        return true
+    }
+
+    private val own = ThreadLocal<Guard?>()
+    private fun <T> alone(work: () -> T): T { own.set(Guard()); try { return work() } finally { own.remove() } }
+
+    /** Is a trigger's command being carried out on this thread? */
+    val automatic: Boolean get() = own.get() != null
+
+    /** A clear command, done at once without Gemini: what to say, "" while it waits for a yes. Null when no rule fits or its tool failed: then Gemini takes it. */
+    private fun byRule(c: Context, text: String): String? {
+        val hit = CommandRules.onPhone(text) ?: return null
+        if (hit.tool.isEmpty()) return hit.say
+        val r = PhoneTools.run(c, hit.tool, hit.args)
+        return when (r.optString("status")) {
+            "failed" -> if (online(c)) null else r.optString("text")            // nobody else to ask: say why
+            "done" -> hit.say.ifEmpty { r.optString("text") }
+            else -> ""
+        }
     }
 
     // ── confirmations ────────────────────────────────────────────────────────
 
-    val guard = Guard { approvals.userSpoke() }
+    private val yours = Guard { approvals.userSpoke() }
+    val guard: Guard get() = own.get() ?: yours
     private val clock by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     fun ask(title: String, detail: String, run: () -> PhoneActions.Result) {
-        approvals.ask(title, detail, run)?.let { show(it) }
+        approvals.ask(title, detail, automatic, run)?.let { show(it) }
     }
 
     private fun show(p: Approvals.Pending) {
         val title = p.title
-        val card = Protocol.Event.Card(title, p.detail, "confirm")
+        val card = Protocol.Event.Card(title, p.detail, "confirm", own = true)
         ConfirmNote.update(app, card)
         Hub.publish(card)
         // Take the question away when it lapses: a button that no longer does anything looks like one that worked.
         clock.postDelayed({
             if (approvals.expire(p)) {
-                Protocol.Event.Card(title, "", "confirm_done").let { ConfirmNote.update(app, it); Hub.publish(it) }
+                Protocol.Event.Card(title, "", "confirm_done", own = true).let { ConfirmNote.update(app, it); Hub.publish(it) }
                 said("jarvis", "I had no answer, so I didn't do this: ${(listOf(p) + approvals.dropRest()).joinToString("; ") { it.title }}.")
+                approvals.following()?.let { show(it) }
             }
         }, Approvals.TIMEOUT_MS + 200)
     }
 
-    /** The press-and-hold ring or the notification. False when [title] isn't one of the phone's own questions. */
-    fun answer(title: String, accepted: Boolean): Boolean {
-        val p = approvals.take(title) ?: return false
+    /** The press-and-hold ring or the notification. False when that isn't the question that is waiting. */
+    fun answer(title: String, detail: String, accepted: Boolean): Boolean {
+        val p = approvals.take(title, detail) ?: return false
         settle(p, accepted)
         return true
     }
 
     /** Your own words, typed or as heard: do they answer the question that is waiting? */
     fun answerByWords(words: String, then: (String) -> Unit = {}): Boolean {
-        val now = approvals.waiting() ?: return false
+        val now = approvals.byWords() ?: return false
         val yes = Approvals.verdict(words) ?: return false
+        if (!yes && CommandRules.onPhone(words)?.tool?.isNotEmpty() == true) return false      // "turn on do not disturb" is no "don't"
         if (yes && approvals.unread(now)) return true
-        val p = approvals.take() ?: return false
+        val p = approvals.take(now.title, now.detail) ?: return false
         settle(p, yes, then)
         return true
     }
 
     /** [then] gets the result when it was written, not told in a conversation. */
     private fun settle(p: Approvals.Pending, yes: Boolean, then: (String) -> Unit = {}) {
-        val card = Protocol.Event.Card(p.title, "", "confirm_done")
+        val card = Protocol.Event.Card(p.title, "", "confirm_done", own = true)
         ConfirmNote.update(app, card); Hub.publish(card)
         val after = approvals.following()
         after?.let { show(it) }
@@ -147,7 +170,7 @@ object Solo {
             val r = if (yes) try { p.run() } catch (e: Exception) { PhoneActions.Result(false, "It failed: ${e.message}") } else null
             val line = when { r == null -> "Cancelled: ${p.title}"; r.ok -> r.text; else -> "${p.title} didn't work. ${r.text}" }
             // In a conversation Jarvis says it; otherwise it is written.
-            if (!SoloVoice.tell("[SYSTEM] The user ${if (yes) "confirmed" else "cancelled"} “${p.title}”. Result: $line. Tell them in a few words." + (after?.let { " Then ask about the next one, which is on screen now: ${it.title}." } ?: ""))) { said("jarvis", line); then(line) }
+            if (!SoloVoice.tell("[SYSTEM] The user ${if (yes) "confirmed" else "cancelled"} “${p.title}”. Result: $line. Tell them in a few words." + (after?.let { if (it.auto) " A trigger's question is on screen now, for them to press: ${it.title}." else " Then ask about the next one, which is on screen now: ${it.title}." } ?: ""))) { said("jarvis", line); then(line) }
         }
     }
 

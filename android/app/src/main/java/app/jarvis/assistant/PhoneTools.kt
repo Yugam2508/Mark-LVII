@@ -116,15 +116,16 @@ object PhoneTools {
 
     /** Runs a tool. Never throws. Slow ones (search, fares) take seconds, so call it off the main thread. */
     fun run(c: Context, name: String, a: JSONObject): JSONObject = try {
-        if (Solo.guard.asks(name)) {
+        val guard = Solo.guard                                     // the yes comes on another thread
+        if (guard.asks(name)) {
             val hands = name in Solo.Guard.HANDS
             val what = a.keys().asSequence().joinToString("\n") { "$it: ${a.opt(it)}" }.take(400)
             ask(if (hands) "Operate the app on screen" else name.replace('_', ' ').replaceFirstChar { it.uppercase() }, "After reading outside text, Jarvis wants to do this:\n$what") {
-                if (hands) Solo.guard.allowHands()
+                if (hands) guard.allowHands()
                 val r = act(c, name, a)
                 PhoneActions.Result(r.optString("status") != "failed", r.optString("text"))
             }
-        } else act(c, name, a).also { if (name in Solo.Guard.READS) Solo.guard.read() }
+        } else act(c, name, a).also { if (name in Solo.Guard.READS) guard.read() }
     } catch (e: Exception) {
         failed("It failed: ${e.message}")
     }
@@ -175,6 +176,7 @@ object PhoneTools {
     /** Puts a question in front of the user and returns at once. */
     private fun ask(title: String, detail: String, run: () -> PhoneActions.Result): JSONObject {
         Solo.ask(title, detail, run)
+        if (Solo.automatic) return JSONObject().put("status", "waiting").put("text", "NOT done yet. It waits on the phone's screen for the user to press and hold: $title. Say so in one short sentence.")
         return JSONObject().put("status", "waiting").put("text", "NOT done yet. The user must confirm on the phone or say confirm: $title. Ask them in one short sentence, reading a message back. The app does it when they confirm, and tells you.")
     }
 
