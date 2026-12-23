@@ -86,6 +86,7 @@ from gui.overlays import (
     PluginManagerOverlay,
     PluginSettingsOverlay,
     RemoteKeyOverlay,
+    JoinOverlay,
     SetupOverlay,
 )
 from gui.providers_panel import (
@@ -3220,7 +3221,8 @@ class MainWindow(QMainWindow):
         old = getattr(self, "_whats_new_overlay", None)
         if old is not None:
             old.close()
-        ov = WhatsNewOverlay(parent=self.centralWidget())
+        ov = WhatsNewOverlay(parent=self.centralWidget(),
+                             on_help=lambda: self._open_palette(help_mode=True))
         self._centre_overlay(ov)
         self._whats_new_overlay = ov
         try:
@@ -3259,10 +3261,10 @@ class MainWindow(QMainWindow):
         box.setFocus()
         box.selectAll()
 
-    def _palette_say(self, phrase: str) -> None:
-        """Send a phrase as if typed — or, when it has a blank, put it in the box."""
+    def _palette_say(self, phrase: str, edit: bool = False) -> None:
+        """Send a phrase as if typed — or, when it has a blank or is only an example, put it in the box."""
         from gui.palette import needs_filling
-        if needs_filling(phrase):
+        if edit or needs_filling(phrase):
             text = phrase.replace("…", "").replace("...", "")
             text = re.sub(r"<[^>]*>", "", text).rstrip(" :") + " "
             box = self._active_input()
@@ -3277,7 +3279,7 @@ class MainWindow(QMainWindow):
             self._send()
 
     def _palette_entries(self) -> list:
-        from gui.palette import Entry, phrases_from_capabilities
+        from gui.palette import Entry
         E = Entry
         acts = []
 
@@ -3301,6 +3303,8 @@ class MainWindow(QMainWindow):
             "UPDATES")
         act("Setup checklist", self._run_checklist, "", "doctor install ready fix problems check",
             "SETUP")
+        act("Bring Jarvis over from another PC", self._open_join, "",
+            "sync passphrase memory settings keys new computer connect", "SETUP")
         act("Get started (first steps)", lambda: self._open_welcome(), "",
             "welcome tour onboarding intro tutorial", "SETUP")
         act("Wake word on / off", g("_toggle_wake_word"), "", "hey jarvis listen", "SETTINGS")
@@ -3323,12 +3327,12 @@ class MainWindow(QMainWindow):
 
         says = []
         try:
-            from plugins import about_jarvis
-            for cat, phrase in phrases_from_capabilities(about_jarvis.CAPABILITIES):
-                if phrase.lower() == "hey jarvis":
-                    continue
-                says.append(E(phrase, "say", lambda p=phrase: self._palette_say(p),
-                              keywords=cat, group="SAY · " + cat))
+            from core import abilities
+            for topic, phrase, words in abilities.entries():
+                edit = abilities.edit_first(phrase)
+                says.append(E(phrase, "say", lambda p=phrase, e=edit: self._palette_say(p, edit=e),
+                              hint="edit first" if edit else "",
+                              keywords=f"{topic} {words}", group="SAY · " + topic))
         except Exception as e:
             print(f"[Palette] capability list unavailable: {e}")
         return acts + says
@@ -3366,9 +3370,9 @@ class MainWindow(QMainWindow):
             from core import doctor
             if doctor.memory_is_fresh():          # a new PC (or a lost memory): offer to bring "you" over first
                 steps.insert(0, ("memory", "Bring over what Jarvis knows",
-                                 "New PC? Your memory, settings and keys can come from your other PC (sync) "
-                                 "or a backup. The checklist shows which copy is visible here.",
-                                 self._run_checklist))
+                                 "New PC? Memory, settings and keys come from your other PC with your sync "
+                                 "passphrase. Only have a backup? See the setup checklist.",
+                                 self._open_join))
         except Exception as e:
             print(f"[GetStarted] memory step: {e!r}")
         return steps
@@ -3424,12 +3428,34 @@ class MainWindow(QMainWindow):
                 self._log_sig.emit(f"SYS: Setup checklist failed: {e}")
         threading.Thread(target=work, daemon=True, name="setup-checklist").start()
 
+    def _checklist_actions(self) -> dict:
+        """The checks a click here can fix; the rest show what to do in words."""
+        def browsers():
+            import subprocess
+            self._log.append_log("SYS: Installing the browser for web automation (a few minutes)…")
+
+            def install():
+                from core import update_guard
+                r = subprocess.run([update_guard._python_console(), "-m", "playwright", "install", "chromium"],
+                                   capture_output=True, text=True, timeout=1800,
+                                   creationflags=0x08000000 if sys.platform == "win32" else 0)
+                return r.returncode == 0, ("The browser for web automation is installed." if r.returncode == 0
+                                           else "It did not install: " + (r.stderr or r.stdout).strip()[-200:])
+            self._in_background("Web automation", install)
+
+        return {"Gemini key": ("ENTER KEY", self._show_setup),
+                "Mic & speakers": ("AUDIO DEVICES", self._open_audio_devices),
+                "Updates": ("UPDATE NOW", self._update_now),
+                "Device sync": ("BRING JARVIS OVER", self._open_join, "keep"),
+                "Web automation": ("INSTALL", browsers),
+                "Desktop shortcut": ("CREATE", self._create_desktop_shortcut)}
+
     def _show_checklist(self, results, summary: str) -> None:
         from gui.palette import ChecklistOverlay
         old = getattr(self, "_checklist_overlay", None)
         if old is not None:
             old.close()
-        ov = ChecklistOverlay(results, summary, parent=self.centralWidget())
+        ov = ChecklistOverlay(results, summary, parent=self.centralWidget(), actions=self._checklist_actions())
         self._centre_overlay(ov)
         ov.setFocus()
         self._checklist_overlay = ov
@@ -3529,8 +3555,15 @@ class MainWindow(QMainWindow):
     def _maybe_show_whats_new(self):
         try:
             from core import edition
-            if edition.unseen():
-                self._open_whats_new()
+            if not edition.unseen():
+                return
+            if not self._ready:                 # the first-run card is open: never on top of it
+                if edition.never_seen():
+                    edition.mark_seen()         # a new PC: nothing is "new" yet
+                else:
+                    QTimer.singleShot(20_000, self._maybe_show_whats_new)
+                return
+            self._open_whats_new()
         except Exception:
             pass
 
@@ -3693,15 +3726,43 @@ class MainWindow(QMainWindow):
     def _show_setup(self):
         ov = SetupOverlay(self.centralWidget())
         cw = self.centralWidget()
-        ow, oh = 460, 440
+        ow = 480
+        ov.setFixedWidth(ow)
+        oh = min(ov.heightForWidth(ow) if ov.hasHeightForWidth() else ov.sizeHint().height(), cw.height())
         ov.setGeometry(
             (cw.width()  - ow) // 2,
             (cw.height() - oh) // 2,
             ow, oh,
         )
         ov.done.connect(self._on_setup_done)
+        ov.join.connect(self._open_join)
         ov.show()
         self._overlay = ov
+
+    def _open_join(self) -> None:
+        """BRING JARVIS OVER: everything from the other PC, for a passphrase."""
+        ov = JoinOverlay(self.centralWidget())
+        ov.setFixedWidth(480)
+        ov.joined.connect(self._on_joined)
+        self._centre_overlay(ov)
+        ov._pass.setFocus()
+        self._join_overlay = ov
+
+    def _on_joined(self, message: str) -> None:
+        self._log.append_log(f"SYS: {message}")
+        first_run = getattr(self, "_overlay", None)
+        if first_run is None:
+            self._join_overlay.close()
+            return
+        from memory.config_manager import update_config
+        update_config(os_system=first_run._os)          # the one setting that never travels
+        if not self._check_config():
+            self._join_overlay.close()
+            first_run._tell(first_run._status, "Your memory is here, but the other PC's copy holds no Gemini "
+                                               "key. Paste one to start.", False)
+            return
+        self._join_overlay.close()
+        self._finish_setup(first_run._os)
 
     def _on_setup_done(self, key: str, os_name: str):
         # Merged into the settings, never written over them. This used to replace
@@ -3713,13 +3774,16 @@ class MainWindow(QMainWindow):
         if key:
             fields["gemini_api_key"] = key
         update_config(**fields)
+        if not key:
+            QTimer.singleShot(400, self._open_providers)
+        self._finish_setup(os_name, tour=bool(key))
+
+    def _finish_setup(self, os_name: str, tour: bool = True) -> None:
         try:
             from core import gemini as _gemini
             _gemini.api_key(refresh=True)
         except Exception:
             pass
-        if not key:
-            QTimer.singleShot(400, self._open_providers)
         self._ready = True
         if self._overlay:
             self._overlay.hide()
@@ -3727,7 +3791,7 @@ class MainWindow(QMainWindow):
         self._apply_state("LISTENING")
         self._assistant_name = _read_full_config().get("assistant_name", "JARVIS") or "JARVIS"
         self._log.append_log(f"SYS: Initialised. OS={os_name.upper()}. {self._assistant_name} online.")
-        if key:
+        if tour:
             QTimer.singleShot(1500, lambda: self._open_welcome(auto=True))   # first steps, right after setup
 
 

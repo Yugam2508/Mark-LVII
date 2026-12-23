@@ -10,12 +10,16 @@ plugins/calendar_control.py — read and change your Google Calendar by voice.
     "When am I free tomorrow?"                action=free   range=tomorrow
     "Find me an hour this week"               action=free   range=this_week duration_minutes=60
     "Move it to Friday at 3"                  action=move   event_number=1 start="2026-12-11 15:00"
+    "I'm sick today" / "clear my afternoon"   action=change range=today (from_time=12:00)
+    "Push everything after 3 by an hour"      action=change range=today from_time=15:00 by_minutes=60
+    "Move today's things to Thursday"         action=change range=today to_day=thursday
     "Remind me 30 minutes before"             action=create ... reminder_minutes=30
 
 Sign-in is shared with gmail_control — see plugins/_google_auth.py.
 Deleting goes through the on-screen confirmation (core/confirm.py); creating
 does not, because a new event is one sentence away from being removed again.
-Moving does not either: the old time is said back, so "move it back" undoes it.
+Moving one event does not either: the old time is said back, so "move it back" undoes it.
+Changing a whole stretch of the day (plugins/_change_plans.py) shows one card first.
 A new or moved event that overlaps another one says so, so Jarvis can mention it.
 """
 from __future__ import annotations
@@ -37,7 +41,9 @@ PLUGIN = {
         "schedule, meetings, appointments or events: what is on today/tomorrow/this "
         "week or on a date, finding an event, what is next, adding an event (with an "
         "optional reminder), moving one to a new time, deleting one, or finding free "
-        "time ('when am I free tomorrow', 'find me an hour this week'). For timed alerts that are not calendar events use `reminder` "
+        "time ('when am I free tomorrow', 'find me an hour this week'). change is for a whole stretch of a day at once: 'I'm "
+        "sick today', 'clear my afternoon', 'push everything after 3 by an hour', 'I'm running 30 minutes late': one card, "
+        "one yes, and drafts to the other people. For timed alerts that are not calendar events use `reminder` "
         "instead. Dates and times are the user's local time."
     ),
     "parameters": {
@@ -45,15 +51,15 @@ PLUGIN = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "enum": ["list", "search", "next", "create", "delete", "free", "move"],
+                "enum": ["list", "search", "next", "create", "delete", "free", "move", "change"],
                 "description": "list = events in a range; search = find by words; "
                                "next = the next upcoming event; create; delete; "
                                "free = free time slots in a range; move = change an "
-                               "event's start time (keeps its length)",
+                               "event's start time (keeps its length); change = many events at once",
             },
             "range": {
                 "type": "STRING",
-                "description": "For list/free: today, tomorrow, this_week, next_7_days, "
+                "description": "For list/free/change: today, tomorrow, this_week, next_7_days, "
                                "or a date YYYY-MM-DD. Default today.",
             },
             "query": {
@@ -73,6 +79,11 @@ PLUGIN = {
                                  "reminder this many minutes before (phone and PC)"},
             "location": {"type": "STRING", "description": "For create: optional place"},
             "description": {"type": "STRING", "description": "For create: optional notes"},
+            "from_time": {"type": "STRING", "description": "For change: from this time on, HH:MM (24h). Empty = whole day"},
+            "until_time": {"type": "STRING", "description": "For change: up to this time, HH:MM"},
+            "by_minutes": {"type": "INTEGER", "description": "For change: push by this many minutes (negative = earlier). "
+                           "Empty with no to_day = clear that time and find new times"},
+            "to_day": {"type": "STRING", "description": "For change: the day to move them to, e.g. thursday or YYYY-MM-DD"},
             "event_number": {
                 "type": "INTEGER",
                 "description": "For delete/move: the number of the event in the list you last read out",
@@ -81,7 +92,7 @@ PLUGIN = {
         "required": ["action"],
     },
     "tier": "core",
-    "brief": "Google Calendar: list/search/next/create/move/delete events, find free time.",
+    "brief": "Google Calendar: list/search/next/create/move/delete events, find free time, change a whole day at once.",
 }
 
 # The events read out last, so "delete the second one" means something.
@@ -458,6 +469,79 @@ def _move(svc, p, player) -> str:
         note=("it has other guests; Google shows them the new time" if others else "")), clashes)
 
 
+def _change(svc, p, player) -> str:
+    """Many events at once, on one card. Nothing moves before the person says yes to it."""
+    from plugins import _change_plans as cp
+    r = _range(p.get("range") or "today")
+    if r is None:
+        return outcome.failed("calendar_change", "day not understood; use today, tomorrow, this_week or YYYY-MM-DD",
+                              range=p.get("range"))
+    start, end, label = r
+    for key in ("from_time", "until_time"):
+        said = str(p.get(key) or "").strip()
+        if not said:
+            continue
+        got = _parse_start(f"{start.date().isoformat()} {said}")
+        if got is None or got[1]:
+            return outcome.ask("calendar_change", "From when until when? I need times like 15:00.", said=said)
+        if key == "from_time":
+            start = got[0]
+        else:
+            end = got[0]
+    try:
+        minutes = int(p.get("by_minutes") or 0)
+    except (TypeError, ValueError):
+        minutes = 0
+    if abs(minutes) > 24 * 60 or end <= start:
+        return outcome.ask("calendar_change", "By how much, and for which part of the day?")
+    to_day = None
+    if p.get("to_day"):
+        got = _parse_start(str(p["to_day"]))
+        if got is None or (got[0] if got[1] else got[0].date()) < _local_now().date():
+            return outcome.ask("calendar_change", "To which day?", said=p["to_day"])
+        to_day = got[0] if got[1] else got[0].date()
+        if (end - dt.timedelta(seconds=1)).date() != start.date():
+            return outcome.ask("calendar_change", "Which single day should move there?")
+    lo = _day_start(start.date())
+    hi = _day_start(max((end - dt.timedelta(seconds=1)).date(), to_day or start.date())
+                    + dt.timedelta(days=1 + (0 if minutes or to_day else cp.LOOK_DAYS) + (1 if minutes else 0)))
+    evs = cp._events(svc, lo, hi)
+    rows = cp.sort(evs, [], start, end, minutes, to_day)
+    alarms = cp.reminders(max(start, _local_now()), end, minutes, to_day) if minutes or to_day else []
+    detail = cp.card(rows, alarms)
+    if not alarms and not any(x["kind"] != "stay" for x in rows):
+        _show(player, f"CALENDAR — {label.upper()}", detail or "Nothing to move.")
+        return outcome.done("calendar_change", moved=0, note="nothing there can be moved; say so, and why if something stays") \
+            + ("\n" + outcome.untrusted("calendar", detail) if detail else "")
+
+    def make(chosen: list[dict], unread: list[str]) -> str:
+        s = gauth.service("calendar", "v3")
+        if s is None:
+            return gauth.SETUP_STEPS
+        ok, bad, drafts = cp.apply(s, chosen, alarms, player)
+        bad = unread + bad
+        text = "\n".join([f"✓ {x}" for x in ok] + [f"✗ NOT DONE {x}" for x in bad])
+        if text and not drafts:                         # the drafts panel is up when there are any
+            _show(player, "PLANS CHANGED", text)
+        body = "\n" + outcome.untrusted("calendar", text[:1200]) if text else ""
+        if not ok and not drafts:
+            return outcome.failed("calendar_change", "nothing was changed") + body
+        return outcome.done("calendar_change", moved=len(ok), not_done=len(bad) or None, drafts=drafts or None,
+                            undo="say 'undo' to put the moves back" if ok else None,
+                            note="the notes to other people are on screen and in Gmail Drafts, NOT sent; they press SEND"
+                            if drafts else None) + body
+
+    n = sum(x["kind"] == "move" for x in rows) + len(alarms)
+    notes = sum(x["kind"] == "note" for x in rows)
+    title = " and ".join(x for x in (f"move {n} thing{'s' if n != 1 else ''}" if n else "",
+                                     f"draft {notes} note{'s' if notes != 1 else ''}" if notes else "") if x)
+    ask = confirm.request(key=f"calendar_change:{start.isoformat()}:{end.isoformat()}", title=title[0].upper() + title[1:],
+                          detail=detail, run=lambda: make(rows, []), fields=cp.fields(rows),
+                          run_edited=lambda v: make(*cp.edited(rows, v)))
+    return ask + (" Before that, say in one or two short sentences what moves, what stays, and any line marked ⚠. "
+                  "The list:\n") + outcome.untrusted("calendar", detail)
+
+
 def _open_editor(ev: dict, body: dict, player) -> None:
     """The new event, editable on screen: fix the title, time, length or place and
     SAVE CHANGES. Falls back to the plain panel on a HUD without editing."""
@@ -559,7 +643,7 @@ def _delete(svc, p, player) -> str:
 
 
 _ACTIONS = {"list": _list, "search": _search, "next": _next,
-            "create": _create, "delete": _delete, "free": _free, "move": _move}
+            "create": _create, "delete": _delete, "free": _free, "move": _move, "change": _change}
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:

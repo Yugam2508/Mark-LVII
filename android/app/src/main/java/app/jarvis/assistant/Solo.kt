@@ -121,22 +121,23 @@ object Solo {
     }
 
     /** Your own words, typed or as heard: do they answer the question that is waiting? */
-    fun answerByWords(words: String): Boolean {
+    fun answerByWords(words: String, then: (String) -> Unit = {}): Boolean {
         approvals.waiting() ?: return false
         val yes = Approvals.verdict(words) ?: return false
         val p = approvals.take() ?: return false
-        settle(p, yes)
+        settle(p, yes, then)
         return true
     }
 
-    private fun settle(p: Approvals.Pending, yes: Boolean) {
+    /** [then] gets the result when it was written, not told in a conversation. */
+    private fun settle(p: Approvals.Pending, yes: Boolean, then: (String) -> Unit = {}) {
         val card = Protocol.Event.Card(p.title, "", "confirm_done")
         ConfirmNote.update(app, card); Hub.publish(card)
         pool.execute {
             val r = if (yes) try { p.run() } catch (e: Exception) { PhoneActions.Result(false, "It failed: ${e.message}") } else null
             val line = when { r == null -> "Cancelled: ${p.title}"; r.ok -> r.text; else -> "${p.title} didn't work. ${r.text}" }
             // In a conversation Jarvis says it; otherwise it is written.
-            if (!SoloVoice.tell("[SYSTEM] The user ${if (yes) "confirmed" else "cancelled"} “${p.title}”. Result: $line. Tell them in a few words.")) said("jarvis", line)
+            if (!SoloVoice.tell("[SYSTEM] The user ${if (yes) "confirmed" else "cancelled"} “${p.title}”. Result: $line. Tell them in a few words.")) { said("jarvis", line); then(line) }
         }
     }
 

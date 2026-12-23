@@ -22,7 +22,7 @@ from PyQt6.QtCore import (
     QUrl, pyqtSignal,
 )
 from PyQt6.QtGui import (
-    QBrush, QColor, QConicalGradient, QDragEnterEvent, QDropEvent, QFont,
+    QBrush, QColor, QConicalGradient, QDesktopServices, QDragEnterEvent, QDropEvent, QFont,
     QFontDatabase, QKeySequence, QLinearGradient, QPainter, QPainterPath,
     QPen, QPixmap, QRadialGradient, QShortcut,
 )
@@ -43,149 +43,179 @@ from gui.theme import (
 from gui.style import hud_font
 
 
-class SetupOverlay(QWidget):
-    done = pyqtSignal(str, str)
+def check_gemini_key(key: str) -> tuple[bool, str]:
+    """(usable, what's wrong). Asks Google, so a mistyped key is caught here and not as a silent
+    Jarvis later. No answer from Google (offline) counts as usable: it can't be judged now."""
+    if len(key) < 30 or any(ch.isspace() for ch in key):
+        return False, "That doesn't look like a whole Gemini key. Copy it again with the copy button."
+    try:
+        import requests
+        r = requests.get("https://generativelanguage.googleapis.com/v1beta/models", params={"pageSize": 1},
+                         headers={"x-goog-api-key": key}, timeout=10)
+    except Exception:
+        return True, ""
+    if r.status_code in (400, 401, 403):
+        return False, ("Google refused that key. Copy it again, or make a new one: "
+                       "GET A FREE KEY → Create API key.")
+    return True, ""
+
+
+class _FormOverlay(QWidget):
+    """Shared look of the two first-run cards."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            SetupOverlay {{
-                background: rgba(0, 6, 10, 245);
-                border: 1px solid {C.BORDER_B};
-                border-radius: 6px;
-            }}
-        """)
+        self.setObjectName("FormOverlay")
+        self.setStyleSheet(f"#FormOverlay {{ background: rgba(0, 6, 10, 248);"
+                           f" border: 1px solid {C.BORDER_B}; border-radius: 6px; }}")
+        self._lay = QVBoxLayout(self)
+        self._lay.setContentsMargins(30, 22, 30, 22)
+        self._lay.setSpacing(8)
 
-        detected = {"darwin": "mac", "windows": "windows"}.get(
-            _OS.lower(), "linux"
-        )
-        self._sel_os = detected
+    def _label(self, text, size=9, bold=False, color=C.PRI, align=Qt.AlignmentFlag.AlignLeft):
+        w = QLabel(text)
+        w.setAlignment(align)
+        w.setWordWrap(True)
+        w.setFont(hud_font(size, QFont.Weight.Bold if bold else QFont.Weight.Normal))
+        w.setStyleSheet(f"color: {color}; background: transparent;")
+        self._lay.addWidget(w)
+        return w
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(30, 22, 30, 22)
-        layout.setSpacing(8)
-
-        def _lbl(txt, font_size=9, bold=False, color=C.PRI,
-                 align=Qt.AlignmentFlag.AlignCenter):
-            w = QLabel(txt)
-            w.setAlignment(align)
-            w.setFont(hud_font(font_size,
-                            QFont.Weight.Bold if bold else QFont.Weight.Normal))
-            w.setStyleSheet(f"color: {color}; background: transparent;")
-            return w
-
-        layout.addWidget(_lbl("◈  INITIALISATION REQUIRED", 13, True))
-        layout.addWidget(_lbl("Configure J.A.R.V.I.S. before first boot.", 9, color=C.PRI_DIM))
-        layout.addSpacing(6)
-
-        sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet(f"color: {C.BORDER};"); layout.addWidget(sep)
-        layout.addSpacing(4)
-
-        layout.addWidget(_lbl("GEMINI API KEY", 8, color=C.TEXT_DIM,
-                               align=Qt.AlignmentFlag.AlignLeft))
-        self._key_input = QLineEdit()
-        self._key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self._key_input.setPlaceholderText("AIza…")
-        self._key_input.setFont(hud_font(10))
-        self._key_input.setFixedHeight(32)
-        self._key_input.setStyleSheet(f"""
-            QLineEdit {{
-                background: #000d12; color: {C.TEXT};
-                border: 1px solid {C.BORDER}; border-radius: 3px; padding: 4px 8px;
-            }}
+    def _secret(self, placeholder: str) -> QLineEdit:
+        e = QLineEdit()
+        e.setEchoMode(QLineEdit.EchoMode.Password)
+        e.setPlaceholderText(placeholder)
+        e.setFont(hud_font(10))
+        e.setFixedHeight(32)
+        e.setStyleSheet(f"""
+            QLineEdit {{ background: #000d12; color: {C.TEXT}; border: 1px solid {C.BORDER};
+                         border-radius: 3px; padding: 4px 8px; }}
             QLineEdit:focus {{ border: 1px solid {C.PRI}; }}
         """)
-        layout.addWidget(self._key_input)
-        layout.addSpacing(12)
+        self._lay.addWidget(e)
+        return e
 
-        sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.HLine)
-        sep2.setStyleSheet(f"color: {C.BORDER};"); layout.addWidget(sep2)
-        layout.addSpacing(4)
-
-        layout.addWidget(_lbl("OPERATING SYSTEM", 8, color=C.TEXT_DIM,
-                               align=Qt.AlignmentFlag.AlignLeft))
-        det_name = {"windows": "Windows", "mac": "macOS", "linux": "Linux"}[detected]
-        layout.addWidget(_lbl(f"Auto-detected: {det_name}", 8, color=C.ACC2,
-                               align=Qt.AlignmentFlag.AlignLeft))
-
-        os_row = QHBoxLayout(); os_row.setSpacing(6)
-        self._os_btns: dict[str, QPushButton] = {}
-        for key, label in [("windows","⊞  Windows"),("mac","  macOS"),("linux","🐧  Linux")]:
-            btn = QPushButton(label)
-            btn.setFont(hud_font(9, QFont.Weight.Bold))
-            btn.setFixedHeight(32)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda _, k=key: self._sel(k))
-            os_row.addWidget(btn)
-            self._os_btns[key] = btn
-        layout.addLayout(os_row)
-        self._sel(detected)
-        layout.addSpacing(12)
-
-        init_btn = QPushButton("▸  INITIALISE SYSTEMS")
-        init_btn.setFont(hud_font(10, QFont.Weight.Bold))
-        init_btn.setFixedHeight(36)
-        init_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        init_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {C.PRI};
-                border: 1px solid {C.PRI_DIM}; border-radius: 3px;
-            }}
-            QPushButton:hover {{
-                background: {C.PRI_GHO}; border: 1px solid {C.PRI};
-            }}
+    def _button(self, text: str, fn, primary=False) -> QPushButton:
+        b = QPushButton(text)
+        b.setFont(hud_font(10 if primary else 9, QFont.Weight.Bold))
+        b.setFixedHeight(36 if primary else 30)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        fg, edge = (C.PRI, C.PRI) if primary else (C.TEXT_MED, C.BORDER_B)
+        b.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {fg}; border: 1px solid {edge}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.WHITE}; border: 1px solid {C.PRI}; }}
+            QPushButton:disabled {{ color: {C.TEXT_DIM}; border: 1px solid {C.BORDER}; }}
         """)
-        init_btn.clicked.connect(self._submit)
-        layout.addWidget(init_btn)
+        b.clicked.connect(lambda _=False: fn())
+        self._lay.addWidget(b)
+        return b
 
-        # Gemini is not required. Somebody running a model on their own machine,
-        # or out of free quota, has to be able to start without a key.
-        local_btn = QPushButton("NO KEY — USE A LOCAL MODEL")
-        local_btn.setFont(hud_font(9, QFont.Weight.Bold))
-        local_btn.setFixedHeight(30)
-        local_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        local_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {C.TEXT_DIM};
-                border: 1px solid {C.BORDER}; border-radius: 3px;
-            }}
-            QPushButton:hover {{ color: {C.TEXT}; border: 1px solid {C.BORDER_B}; }}
-        """)
-        local_btn.clicked.connect(lambda: self.done.emit("", self._sel_os))
-        layout.addWidget(local_btn)
+    def _tell(self, label: QLabel, text: str, bad: bool) -> None:
+        label.setText(text)
+        label.setStyleSheet(f"color: {'#ff6b6b' if bad else C.TEXT_MED}; background: transparent;")
 
-    def _sel(self, key: str):
-        self._sel_os = key
-        pal = {"windows":(C.PRI,"#001a22"),"mac":(C.ACC2,"#1a1400"),"linux":(C.GREEN,"#001a0d")}
-        for k, btn in self._os_btns.items():
-            if k == key:
-                fg, bg = pal[k]
-                btn.setStyleSheet(f"""
-                    QPushButton {{
-                        background: {fg}; color: {bg};
-                        border: none; border-radius: 3px; font-weight: bold;
-                    }}
-                """)
-            else:
-                btn.setStyleSheet(f"""
-                    QPushButton {{
-                        background: #000d12; color: {C.TEXT_DIM};
-                        border: 1px solid {C.BORDER}; border-radius: 3px;
-                    }}
-                    QPushButton:hover {{ color: {C.TEXT}; border: 1px solid {C.BORDER_B}; }}
-                """)
+
+class SetupOverlay(_FormOverlay):
+    """The first screen: a Gemini key, or everything from the PC that already has Jarvis."""
+
+    done = pyqtSignal(str, str)      # key ("" = no key), operating system
+    join = pyqtSignal()              # "I already use Jarvis on another PC"
+    _checked = pyqtSignal(bool, str, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._os = {"darwin": "mac", "windows": "windows"}.get(_OS.lower(), "linux")
+        mid = Qt.AlignmentFlag.AlignCenter
+        self._label("◈  LET'S SET UP JARVIS", 13, True, align=mid)
+        self._lay.addSpacing(8)
+
+        self._label("ALREADY USING JARVIS ON ANOTHER PC?", 9, True)
+        self._label("Your memory, settings and keys come over. You only need your sync passphrase.",
+                    8, color=C.TEXT_MED)
+        self._button("⇄  BRING EVERYTHING OVER", self.join.emit)
+        self._lay.addSpacing(10)
+
+        self._label("NEW TO JARVIS?", 9, True)
+        self._label("It thinks with Google Gemini. The key is free and takes a minute: sign in, press "
+                    "Create API key, copy it, paste it here.", 8, color=C.TEXT_MED)
+        self._button("↗  GET A FREE KEY", lambda: QDesktopServices.openUrl(
+            QUrl("https://aistudio.google.com/app/apikey")))
+        self._key_input = self._secret("Paste your Gemini key")
+        self._key_input.returnPressed.connect(self._submit)
+        self._status = self._label("", 8, color=C.TEXT_MED)
+        self._go = self._button("▸  START JARVIS", self._submit, primary=True)
+        self._button("NO KEY — USE A LOCAL MODEL", lambda: self.done.emit("", self._os))
+        self._checked.connect(self._on_checked)
 
     def _submit(self):
-        key = self._key_input.text().strip()
+        key = self._key_input.text().strip().strip("\"'")
         if not key:
-            self._key_input.setStyleSheet(
-                self._key_input.styleSheet() +
-                f" QLineEdit {{ border: 1px solid {C.RED}; }}"
-            )
+            self._tell(self._status, "Paste the key first.", True)
+            self._key_input.setFocus()
             return
-        self.done.emit(key, self._sel_os)
+        self._go.setEnabled(False)
+        self._tell(self._status, "Checking the key with Google…", False)
+
+        def work():
+            ok, why = check_gemini_key(key)
+            self._checked.emit(ok, why, key)
+        threading.Thread(target=work, daemon=True, name="key-check").start()
+
+    def _on_checked(self, ok: bool, why: str, key: str):
+        self._go.setEnabled(True)
+        if ok:
+            self.done.emit(key, self._os)
+        else:
+            self._tell(self._status, why, True)
+
+
+class JoinOverlay(_FormOverlay):
+    """BRING JARVIS OVER — the sync passphrase, and nothing else to fill in (plugins/device_sync.py join())."""
+
+    joined = pyqtSignal(str)
+    _result = pyqtSignal(bool, str)
+
+    def __init__(self, parent=None, join=None):
+        super().__init__(parent)
+        self._join = join
+        self._label("⇄  BRING JARVIS OVER", 13, True, align=Qt.AlignmentFlag.AlignCenter)
+        self._lay.addSpacing(4)
+        self._label("Type the sync passphrase you chose on your other PC. Memory, settings and keys come from "
+                    "its encrypted copy on GitHub, and both PCs stay in step from then on.", 9, color=C.TEXT_MED)
+        self._pass = self._secret("Sync passphrase")
+        self._pass.returnPressed.connect(self._submit)
+        self._status = self._label("", 8, color=C.TEXT_MED)
+        self._go = self._button("⇄  CONNECT", self._submit, primary=True)
+        self._back = self._button("BACK", self.close)
+        self._result.connect(self._on_result)
+
+    def _submit(self):
+        phrase = self._pass.text()
+        if not phrase:
+            self._tell(self._status, "Type the passphrase first.", True)
+            return
+        self._go.setEnabled(False)
+        self._back.setEnabled(False)
+        self._tell(self._status, "Connecting… A browser window may ask you to sign in to GitHub.", False)
+
+        def work():
+            try:
+                join = self._join
+                if join is None:
+                    from plugins.device_sync import join
+                ok, msg = join(phrase)
+            except Exception as e:
+                ok, msg = False, f"That didn't work: {e}"
+            self._result.emit(ok, msg)
+        threading.Thread(target=work, daemon=True, name="join").start()
+
+    def _on_result(self, ok: bool, msg: str):
+        self._go.setEnabled(True)
+        self._back.setEnabled(True)
+        self._tell(self._status, msg, not ok)
+        if ok:
+            self.joined.emit(msg)
 
 
 class HueWheel(QWidget):
@@ -963,7 +993,7 @@ class WhatsNewOverlay(_HudOverlay):
 
     _OW = 560
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, on_help=None):
         super().__init__(parent)
         from core import edition
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -983,7 +1013,9 @@ class WhatsNewOverlay(_HudOverlay):
         hdr.setFont(hud_font(12, QFont.Weight.Bold))
         hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
         lay.addWidget(hdr)
-        sub = QLabel(f"{edition.edition_name()}  ·  updated {edition.DATE}")
+        since = edition.marks_since_seen()
+        sub = QLabel(f"{edition.edition_name()}  ·  updated {edition.DATE}"
+                     + (f"  ·  {since} updates since you last looked" if since > 1 else ""))
         sub.setFont(hud_font(8))
         sub.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         lay.addWidget(sub)
@@ -994,9 +1026,10 @@ class WhatsNewOverlay(_HudOverlay):
         bl.setContentsMargins(0, 4, 6, 4)
         bl.setSpacing(4)
         for i, entry in enumerate(edition.CHANGELOG):
+            fresh = i < max(since, 1)
             head = QLabel(f"{edition.entry_tag(entry['version'])}  —  {entry['date']}" + ("   (this Mark)" if i == 0 else ""))
             head.setFont(hud_font(9, QFont.Weight.Bold))
-            head.setStyleSheet(f"color: {C.PRI if i == 0 else C.TEXT_MED}; background: transparent;"
+            head.setStyleSheet(f"color: {C.PRI if fresh else C.TEXT_MED}; background: transparent;"
                                "margin-top: 6px;")
             bl.addWidget(head)
             for item in entry["items"]:
@@ -1024,6 +1057,10 @@ class WhatsNewOverlay(_HudOverlay):
         tip.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         lay.addWidget(tip)
         row = QHBoxLayout()
+        if on_help is not None:
+            what = _hud_button("WHAT CAN I SAY?")
+            what.clicked.connect(lambda _=False: (self.close(), on_help()))
+            row.addWidget(what)
         row.addStretch(1)
         close = _hud_button("CLOSE", primary=True)
         close.clicked.connect(self.close)
@@ -1532,6 +1569,7 @@ class MemoryOverlay(_HudOverlay):
 
     _OW, _LIST_H, _SHOWN = 640, 430, 60
     _origin_sig = pyqtSignal(str, str, object)      # category, key, {"said", "lines"}
+    _todo_sig = pyqtSignal(object)                  # what deserves a look (memory/review.py)
 
     def __init__(self, parent=None, search: str = ""):
         super().__init__(parent)
@@ -1548,6 +1586,8 @@ class MemoryOverlay(_HudOverlay):
         self._mode = ""                             # "", "edit" or "forget" for that fact
         self._origin: dict | None = None
         self._origin_sig.connect(self._on_origin)
+        self._todo: list[dict] = []
+        self._todo_sig.connect(self._on_todo)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 16, 20, 16)
@@ -1580,6 +1620,7 @@ class MemoryOverlay(_HudOverlay):
         lay.addWidget(self._scroll)
         lay.addWidget(self._button("CLOSE", self.hide))
         self._fill()
+        self._look_over()
 
     # ── small parts ──
     @staticmethod
@@ -1647,6 +1688,8 @@ class MemoryOverlay(_HudOverlay):
         col = QVBoxLayout(inner)
         col.setContentsMargins(8, 8, 8, 8)
         col.setSpacing(4)
+        if self._todo and not search and not problem:
+            col.addWidget(self._review_box())
         for r in rows[:self._SHOWN]:
             col.addWidget(self._row(r))
         if len(rows) > self._SHOWN:
@@ -1656,6 +1699,63 @@ class MemoryOverlay(_HudOverlay):
         col.addStretch()
         self._scroll.setWidget(inner)               # the old list is deleted by Qt
         QTimer.singleShot(0, lambda: self._scroll.verticalScrollBar().setValue(at))
+
+    # ── what deserves a look ──
+    def _look_over(self) -> None:
+        """Every fact is compared with the others: beside the window, not in it."""
+        def look():
+            from memory import review
+            try:
+                todo = review.items()
+            except Exception as e:
+                print(f"[Memory] review: {e}")
+                todo = []
+            try:
+                self._todo_sig.emit(todo)
+            except RuntimeError:
+                pass                                # the panel was closed meanwhile
+        threading.Thread(target=look, name="memory-review", daemon=True).start()
+
+    def _on_todo(self, todo: list) -> None:
+        if todo != self._todo:
+            self._todo = todo
+            if self._mode != "edit":                # don't wipe what is being typed
+                self._fill()
+
+    def _review_box(self) -> QWidget:
+        box = QFrame()
+        box.setObjectName("review")
+        box.setStyleSheet(f"QFrame#review {{ border: 1px solid {C.ACC2}; border-radius: 3px; }}")
+        col = QVBoxLayout(box)
+        col.setContentsMargins(8, 6, 8, 8)
+        col.setSpacing(4)
+        col.addWidget(self._label(f"WORTH A LOOK · {len(self._todo)}", 8, C.ACC2, bold=True))
+        for item in self._todo:
+            col.addWidget(self._label(item["question"], 8, C.TEXT_MED))
+            for f in item["facts"]:
+                col.addWidget(self._label(f"{f['title']}: {f['value']}  ({f['updated'] or 'no date'})", 9, C.TEXT))
+            bar = QHBoxLayout()
+            bar.setSpacing(6)
+            for choice, label in item["choices"]:
+                bar.addWidget(self._button(label, lambda i=item["id"], c=choice: self._settle(i, c),
+                                           C.RED if choice == "gone" else C.PRI))
+            bar.addStretch()
+            col.addLayout(bar)
+        return box
+
+    def _settle(self, ident: str, choice: str) -> None:
+        from memory import review
+        try:
+            review.settle(ident, choice)
+        except LookupError:
+            pass                                    # answered elsewhere, or the fact changed: look again
+        except Exception as e:
+            self._count.setText(f"That didn't work, nothing was changed: {str(e)[:120]}")
+            return
+        self._todo = [i for i in self._todo if i["id"] != ident]
+        self._open, self._mode = None, ""
+        self._later(self._fill)
+        self._look_over()
 
     def _row(self, r: dict) -> QWidget:
         ref = (r["category"], r["key"])
@@ -1782,6 +1882,7 @@ class MemoryOverlay(_HudOverlay):
         if what != "forget_earlier":
             self._open = None
         self._later(self._fill)
+        self._look_over()
 
 
 class _ScrollSafeCombo(QComboBox):

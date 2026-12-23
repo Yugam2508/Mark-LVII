@@ -303,7 +303,7 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "home_routines": _in("create", "add_step", "set_time", "set_trigger"),
     "device_link": _in("send"),
     "personality": _in("adjust"),
-    "long_term_memory": _in("forget"),
+    "long_term_memory": _in("forget", "review_answer"),
     "mission_control": _in("launch", "add_objective"),
     # An email must not switch off what guards the user, the home or this PC.
     "proactive_alerts": _in("mute", "turn_off"),

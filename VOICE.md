@@ -15,7 +15,7 @@ every voice feature is optional and the app runs without any of them.
    | Microphone and speakers | `pip install sounddevice` |
    | Echo cancellation (needed on speakers) | `pip install livekit` |
    | "Hey Jarvis" wake word | `pip install openwakeword` |
-   | **Faster replies**, longer waits on half sentences, stop-word backup, quick commands, local speech recognition | `pip install faster-whisper` |
+   | **Faster replies**, longer waits on half sentences, stop-word backup, quick commands, local speech recognition | Installed by setup. If that failed: `python setup.py` again |
    | Recognising your voice vs others | `pip install sherpa-onnx` |
    | Local Kokoro voice | `pip install kokoro-onnx` |
 
