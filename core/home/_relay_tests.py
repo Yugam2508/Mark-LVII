@@ -61,7 +61,7 @@ def call_phone_sync(action, args=None, timeout=25.0):
         return {"ok": True, "text": "", "data": {"contacts": [{"name": "Mum", "number": "+6590000000"}]}, "contacts": [{"name": "Mum", "number": "+6590000000"}]}
     return {"ok": True, "text": answers.get(action, "done"), "data": {"count": 1}}
 d.call_phone_sync = call_phone_sync
-PHONE = {"name": "OnePlus", "abilities": ["contacts", "call", "text", "texts", "photo_files", "receive_file", "take_over", "hand_back", "status"]}
+PHONE = {"name": "OnePlus", "abilities": ["contacts", "call", "text", "texts", "photo_files", "pick_up", "receive_file", "take_over", "hand_back", "status"]}
 d._phones[1] = PHONE
 """
 
@@ -126,6 +126,9 @@ except Exception as e: out = type(e).__name__
 hub_role.link_key = key
 """)
     check("a computer without the key gets nothing", r == "Unavailable" and hub.do("out = asked") == [], r)
+    hub.do("answers['pick_up'] = 'hunter2'")
+    r = laptop.do("out = phone_control.phone('pick_up', {}, 5)")
+    check("copied text isn't even kept in memory", r.get("text") == "hunter2" and hub.do("out = 'hunter2' in str(link._done)") is False, r)
     leaks = [p.name for p in hub.dir.rglob("*") if p.is_file() and p.suffix in (".json", ".jsonl", ".log", ".txt")
              and b"dinner at 7" in p.read_bytes()]
     check("the hub writes no message down", leaks == [], leaks)

@@ -445,6 +445,7 @@ _OPS = {"tool": _op_tool, "phone": _op_phone, "routine": _op_routine, "ran": _op
         "phone_part": _relay("op_part"), "phone_go": _relay("op_go")}
 # Doing these twice changes nothing, so their answers (a megabyte each) aren't kept for a second question.
 _AGAIN = frozenset({"phone_look", "phone_get", "phone_got", "phone_part"})
+_NOT_KEPT = frozenset({"pick_up"})     # reads what was copied on the phone, maybe a password: not kept in memory either
 
 
 def serve(body: bytes) -> tuple[int, bytes]:
@@ -469,7 +470,7 @@ def serve(body: bytes) -> tuple[int, bytes]:
         for e in _done.values():
             if e.get("phone") and now - e["at"] > 180:
                 e["answer"] = None
-    if d.get("op") in _AGAIN:
+    if d.get("op") in _AGAIN or (d.get("op") == "phone" and d.get("action") in _NOT_KEPT):
         return 200, seal("answer", {**_answer(d), "nonce": nonce})
     with _lock:
         for n in [n for n, e in _done.items() if now - e["at"] > 2 * MAX_AGE + 60]:
