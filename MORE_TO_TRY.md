@@ -303,6 +303,20 @@ card or two real monitors.
 - [ ] With the big screen on the second monitor, Jarvis still speaks up by himself as usual (Windows calls it a full-screen program).
 - [ ] Windows Settings > Accessibility > Visual effects > Animation effects off: the core stands still and panels only fade.
 
+## Presenting on the big screen
+
+Checked with invented days, a pretend voice and drawn pictures. The real model, voice, map, route and Wikipedia services were
+never reached from here.
+
+- [ ] "Brief me on the big screen." Each picture must come up as he starts on it, not before and not a sentence late. If one is
+      late or skipped, write down what he said at that moment.
+- [ ] Say "stop" halfway: he is quiet and the picture stays. Then "go on", "go back", "next", "tell me more about that".
+- [ ] "Show me the way to the airport", "show me a map of <a town>": streets readable from across the room, right route.
+- [ ] With a paper open: "show me page 2 on the big screen". "Show me my photo of ..." finds one of yours, never one from the web.
+- [ ] "Plot ..." with the big screen open: the chart goes up full size by itself.
+- [ ] "Read my last email" with it open: his voice reads it, the wall says "Private, not shown here".
+- [ ] Left, Right and the small arrows: he drops his sentence and goes on from the part you picked.
+
 ## Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
