@@ -27,12 +27,19 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 160                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 161                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXI", "date": "2026-12-23", "items": [
+        "\"Quiz me on chapter 3\": questions out loud from your own notes, marked against the page they came from",
+        "Topics that went badly in a quiz come back a few days later, and the morning briefing names them",
+        "\"Plan my revision for the exam on the 12th\" fits sessions around your calendar and books them after one yes",
+        "\"What should I study now?\" puts your weak topics, flashcards, exams and study time together",
+        "Flashcards no longer count \"minus 5\" as right for \"5\", or \"not diffraction\" as right for \"diffraction\"",
+    ]},
     {"version": "CLX", "date": "2026-12-23", "items": [
         "UNTESTED.md is now eight steps, about fifteen minutes in all, with the most important first",
         "\"Check yourself\" on the phone also looks at what Jarvis remembers there, whether notifications really arrive, and \"Hey Jarvis\" on a locked phone",
