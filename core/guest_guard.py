@@ -129,6 +129,7 @@ def harmless_locked(name: str, args: Optional[dict]) -> bool:
     return False
 
 
+# perf_counter, because monotonic stands still for 16 ms at a time on Windows and the order counts.
 _typed_at = _spoken_at = _app_at = -1e9
 _voiced_s = 0.0        # sound from the phone since the last request that wasn't spoken
 _SPOKEN_S = 30.0       # a note the app adds to a spoken request doesn't make it the app's
@@ -140,7 +141,7 @@ def note_input(kind: str) -> None:
     """Where the latest request came from: "spoken", "typed", or "app" (a reminder, a briefing, a
     routine). Only what was said to the phone is held back by its lock."""
     global _typed_at, _spoken_at, _app_at, _voiced_s
-    now = time.monotonic()
+    now = time.perf_counter()
     if kind == "spoken":
         _spoken_at = now
         return
@@ -166,7 +167,7 @@ def note_phone_sound(pcm: bytes) -> None:
 def _said_to_phone() -> bool:
     if _typed_at > _spoken_at:
         return False
-    return not (_app_at > _spoken_at and time.monotonic() - _spoken_at > _SPOKEN_S)
+    return not (_app_at > _spoken_at and time.perf_counter() - _spoken_at > _SPOKEN_S)
 
 
 def locked_out(label: Optional[str] = None) -> bool:
