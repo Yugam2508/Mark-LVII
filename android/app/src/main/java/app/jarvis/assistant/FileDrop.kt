@@ -114,7 +114,7 @@ object FileDrop {
     }
 
     private fun sendWaiting(c: Context) {
-        if (waiting(c).isEmpty() || !Hub.connected) return
+        if (waiting(c).isEmpty() || !Hub.connected || !Prefs(c).hubTalks) return
         val token = token(c) ?: return
         val sent = ArrayList<String>()
         for (f in waiting(c)) {

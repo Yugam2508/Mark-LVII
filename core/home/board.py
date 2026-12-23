@@ -171,6 +171,8 @@ def _phones() -> list[str]:
 def _voice():
     from core import offline
     a = _assistant()
+    if hub_role.is_box():
+        return "info", "this hub doesn't talk; your phone and PCs do"
     if a is None:
         return "warn", "starting"
     if getattr(a, "session", None) is not None:
@@ -269,6 +271,13 @@ def health() -> dict:
 
 # ── the whole page ───────────────────────────────────────────────────────────
 
+def _limits() -> list[str]:
+    if not hub_role.is_box():
+        return []
+    from core import box
+    return list(box.LIMITS)
+
+
 def _presence() -> str:
     from core.home import service
     return service.presence_state()
@@ -277,7 +286,8 @@ def _presence() -> str:
 def local() -> dict:
     out: dict = {"time": dt.datetime.now().isoformat(timespec="seconds"), "health": health()}
     for key, fn in (("ac", _ac), ("remotes", _remotes), ("routines", _routines), ("devices", _devices),
-                    ("problems", _problems), ("notes", hub_care.notes), ("presence", _presence), ("phones", _phones)):
+                    ("problems", _problems), ("notes", hub_care.notes), ("presence", _presence), ("phones", _phones),
+                    ("limits", _limits)):
         try:
             out[key] = fn()
         except Exception as e:

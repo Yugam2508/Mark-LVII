@@ -1,0 +1,48 @@
+# Really installs the hub without a screen (hub-setup.sh) on an ARM Linux machine, as on a Raspberry Pi: the
+# service, a crash, and taking it off again. Then the tests of the box and of the home moving between hubs, with
+# only the packages of requirements-hub.txt. Only when something it needs changed.
+name: Raspberry Pi hub
+
+on:
+  pull_request:
+    paths: ["hub-setup.sh", "requirements-hub.txt", "core/box.py", "core/_box_tests.py", "core/hub_*.py", "core/home/**",
+            "core/phone_brain.py", "core/watchdog.py", "core/single.py", "core/gitsync.py", "dashboard/server.py",
+            "plugins/device_sync.py", ".github/workflows/pi-hub.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi-hub-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install it
+        run: |
+          git checkout -q -B main
+          JARVIS_REPO="file://$PWD" bash -s -- --yes < hub-setup.sh
+          systemctl is-active jarvis-hub
+          curl -fsS -o /dev/null http://127.0.0.1:8000/home
+
+      - name: It comes back after a crash
+        run: |
+          sudo kill -9 "$(systemctl show -p MainPID --value jarvis-hub)"
+          for i in $(seq 30); do sleep 1; curl -fsS -o /dev/null http://127.0.0.1:8000/home 2>/dev/null && exit 0; done
+          journalctl -u jarvis-hub --no-pager | tail -50; exit 1
+
+      - name: Tests with only its own packages
+        run: |
+          ~/jarvis/.venv/bin/python -m core._box_tests
+          ~/jarvis/.venv/bin/python -m core.home._move_tests
+
+      - name: Take it off again
+        run: |
+          bash hub-setup.sh --undo
+          ! systemctl is-active jarvis-hub

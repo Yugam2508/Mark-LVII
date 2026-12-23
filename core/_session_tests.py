@@ -489,6 +489,28 @@ def test_a_voice_over_a_personal_answer_stops_it():
     assert ok and loud in bare.audio and not getattr(mine, "audio", None)
 
 
+def test_the_interpreter_hears_a_locked_phone():
+    from core import interpreting
+    mine, both, back, bare = Heard(handle("MINE")), Heard(handle("INTERP")), Heard(), Heard()
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        interpreting.start("English", "Tamil")
+        await later(lambda: j._interp and j.session is not None)
+        lock[0] = "unlock"
+        j._forward_phone_audio(b"\1\0" * 160)
+        await later(lambda: getattr(both, "audio", None))
+        interpreting.stop()
+        await later(lambda: not j._interp and j.session is not None)
+        j._forward_phone_audio(b"\2\0" * 160)
+    try:
+        j, opened, _, ok = locked_phone([mine, both, back, bare], script, lambda j, o: getattr(bare, "audio", None), seconds=12.0)
+    finally:
+        interpreting.stop()
+    assert ok and len(both.audio) == 1 and not getattr(back, "audio", None), opened
+    assert [h for _, h in opened] == [None, None, "MINE", None], opened
+
+
 def test_withdrawn_call_gets_no_answer():
     release, done = threading.Event(), threading.Event()
 
