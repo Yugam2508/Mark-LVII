@@ -1566,27 +1566,36 @@ class JarvisLive:
         finally:
             self._context_busy = False
 
-    def heard_on_phone(self, lines: list[str]) -> None:
+    def heard_on_phone(self, lines: list[str], where: str = "their phone") -> None:
         """What was said to Jarvis on the phone while this PC was away joins the conversation here."""
         self._session_log.extend(lines)
-        self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on their phone. "
+        self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on " + where + ". "
                           "The last lines there, oldest first. Carry on from them if they do; don't recap "
                           "unprompted.\n" + outcome.untrusted("conversation", "\n".join(lines)))
 
-    def carry_on_here(self) -> None:
-        """The user moved the conversation from the phone to this PC."""
+    def carry_on_here(self, turns: list[str] | None = None) -> None:
+        """The user moved the conversation from the phone to this PC. `turns`: its last lines, when it came through
+        the hub (core/home/phone_relay.py); a phone linked here has sent them already."""
         def go():
             # First the phone lets go: until then the answer would still come out of it.
             try:
-                self.phone_hand_back()
+                if turns is None:
+                    self.phone_hand_back()
+                else:
+                    from plugins.phone_control import phone
+                    phone("hand_back", {}, 8)
                 time.sleep(0.8)
             except Exception as e:
                 print(f"[Handoff] the phone didn't answer: {e}")
+            if turns:
+                self.heard_on_phone(turns)
             self.wake(reason="carrying on from the phone")
             self._last_user_speech = time.monotonic()
             self.ui.write_log("SYS: Carrying on here from the phone.")
             self.plugin_say("[SYSTEM] The user just moved this conversation from their phone to this PC and is "
-                            "listening here now. Say one short line that shows you have the thread, then wait.")
+                            "listening here now. Say one short line that shows you have the thread, then wait."
+                            + (" This PC has no microphone, so say too that they can type here."
+                               if turns is not None and not getattr(self, "_mic_open_at", 0.0) else ""))
         threading.Thread(target=go, daemon=True, name="carry_on_here").start()
 
     def phone_hand_back(self) -> dict:

@@ -376,11 +376,9 @@ PHONE = "lecture_notes"     # the phone's ability, android Lecture.kt
 
 def _on_phone(action: str, p: dict | None = None) -> dict | None:
     """Asks the linked phone. None when there is none, or its app is older than this."""
-    a = addons.assistant()
-    info = getattr(getattr(a, "_dashboard", None), "phone_info", None)
-    if not callable(info) or PHONE not in ((info() or {}).get("abilities") or ()):
+    from plugins.phone_control import phone, phone_info
+    if PHONE not in ((phone_info() or {}).get("abilities") or ()):
         return None
-    from plugins.phone_control import phone
     return phone(PHONE, {"action": action, **{k: v for k, v in (p or {}).items() if v not in (None, "")}})
 
 

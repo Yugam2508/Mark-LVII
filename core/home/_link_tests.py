@@ -289,10 +289,10 @@ def laptop_main(port: int) -> None:
     except link.Unavailable:
         check("other tools are refused", True)
     try:
-        link.ask("phone", action="take_over", args={}, wait=5)
-        check("moving a conversation is refused", False)
+        link.ask("phone", action="receive_file", args={}, wait=5)
+        check("a made-up file offer is refused", False)
     except link.Unavailable:
-        check("moving a conversation is refused", True)
+        check("a made-up file offer is refused", True)
     n = len(sent())
     url = f"http://127.0.0.1:{port}"
     body = link.seal("ask", {"op": "tool", "tool": "ir_remote", "args": {"action": "press", "device": "tv", "button": "power"},
