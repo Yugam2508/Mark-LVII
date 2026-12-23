@@ -149,9 +149,64 @@ def test_a_confirmed_action_runs_once_as_shown():
     assert ran == [("send_message", {"receiver": "Bob", "message_text": "notes"})], ran
 
 
+def test_two_questions_from_one_request():
+    done, shown = [], []
+
+    def ask(key, title, what):
+        return confirm.request(key, title, what, lambda: done.append(what) or "ok")
+
+    def waiting(what, n):
+        for _ in range(100):
+            if len(done) == n:
+                break
+            time.sleep(0.02)
+        assert confirm.pending_title() == what, confirm.pending_title()
+    fresh()
+    confirm.bind(lambda title, _d: shown.append(title), lambda: None)
+    try:
+        with mock.patch("core.addons.say", lambda *_: True):
+            ig.user_typed("message Asha and Ben")
+            ask("asha:late", "Message Asha", "late")
+            assert "'Message Asha' is on screen" in ask("ben:late", "Message Ben", "late")
+            ask("ben:late", "Message Ben", "late")                      # the model repeats itself
+            assert shown == ["Message Asha"]
+            ig.turn_ended()
+            ig.user_said("make it eight for Ben")
+            ask("ben:eight", "Message Ben", "eight")                    # corrected before it came up
+            waiting("Message Asha", 0)
+            ig.turn_ended()
+            ig.user_said("and seven for Asha")
+            ask("asha:seven", "Message Asha", "seven")
+            confirm.resolve(True)
+            waiting("Message Ben", 1)
+            confirm.resolve(True)                                       # a click meant for the first banner
+            waiting("Message Ben", 1)
+            assert confirm.hear("yes") is None
+            confirm._pending.at -= 3.0
+            confirm.resolve(True)
+            waiting("", 2)
+            assert done == ["seven", "eight"], done
+            ask("a", "Message Asha", "a")
+            ask("b", "Message Ben", "b")
+            confirm.resolve(False)
+            waiting("Message Ben", 2)
+            confirm._pending.at -= 3.0
+            confirm.resolve(False)
+            waiting("", 2)
+            ask("a", "Message Asha", "a")
+            ask("b", "Message Ben", "b")
+            confirm._pending.at -= confirm.TIMEOUT_SECONDS
+            ask("c", "Message Cy", "c")                                 # nobody came: the old ones are gone
+            confirm.resolve(False)
+            waiting("", 2)
+    finally:
+        confirm.bind(lambda *_: None, lambda: None)
+
+
 def test_a_yes_meant_for_the_last_question():
     fresh()
     confirm.request("a", "Lock the PC", "", lambda: "x")
+    ig.user_typed("something else")
     confirm.request("b", "Send a message", "", lambda: "x")
     confirm._pending.at -= 1.0
     assert confirm.hear("yes") is None

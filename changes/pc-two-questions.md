@@ -1,0 +1,1 @@
+- **Two messages from one request, on the PC too.** Ask for messages to Asha and Ben and both are asked about, one after the other. Before, the second question replaced the first without a word. The same goes for calls, deletions and anything else that needs your yes.
