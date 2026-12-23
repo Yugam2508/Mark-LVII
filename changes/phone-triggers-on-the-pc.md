@@ -1,3 +1,0 @@
-- A trigger on your phone ("when I leave work, text Mum") no longer pushes away a question your PC is asking you, and your spoken yes never counts for the trigger's question: that one waits its turn and needs a press
-- A trigger waits until Jarvis has finished answering you, and what it does no longer counts as one of your own habits
-- Pressing yes on the phone counts only for the message you were shown, also when two have the same title
