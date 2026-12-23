@@ -90,7 +90,8 @@ def fresh(name="Quant Júlia", runs=None, auth=None, git=True):
 
 def calls():
     f = FAKE / "log.json"
-    return json.loads(f.read_text()) if f.exists() else []
+    text = f.read_text() if f.exists() else ""
+    return json.loads(text) if text.endswith("]") else []      # it may be half written just now
 
 
 def wait(n=1, limit=60):
