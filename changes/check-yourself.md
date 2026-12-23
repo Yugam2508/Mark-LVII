@@ -1,3 +1,0 @@
-- Say "check yourself" on the PC, or press Check yourself in the phone app's PROTOCOLS: Jarvis tries his microphone, speakers, key, sync, phone link, permissions, accounts and AC remote by himself, on the PC and the linked phone
-- Where he needs you he asks one short question at a time, with buttons or by voice. Nothing goes to the AC without your yes
-- At the end you get a plain list of what works and what doesn't, and a report without names, keys or addresses to copy
