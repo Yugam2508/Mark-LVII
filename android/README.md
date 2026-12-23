@@ -150,6 +150,11 @@ What to know:
 - **Home routines** go on without a PC: at their times this phone does the AC, remote, do not disturb, ringer, alarm and volume steps, and
   lists what needs the PC in a notification. "Goodnight" works by voice too. It never repeats what a PC did, or puts the AC on late.
   The switch and the list are in PROTOCOLS → *Home routines* (`Routines.kt`, `RoutineBook.kt`).
+- **Lecture and meeting notes**: "take notes of this lecture", then STOP or "stop taking notes". Meanwhile the microphone is the recording's alone
+  (`Lecture.active`), and the link's notification is a red recording sign with STOP. The sound is written to this app's private storage first and
+  becomes words with Android's on-device recognition, piece by piece. A phone without it says so and sends the sound to Gemini after the end; if it breaks
+  off half-way, nothing is sent before you say so. The sound is then deleted (say "keep the sound" for a copy in Download/Jarvis), the notes are made with
+  your key, and a linked PC files them in *Lectures and meetings* (`POST /api/lecture`). A recording Android cuts short is finished later (`Lecture.kt`).
 - **Not from here**: PC files and apps, email and focus sessions. Jarvis offers to leave those for the PC.
 
 ## More it can do (asked on the PC or through the phone)
