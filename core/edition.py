@@ -27,12 +27,31 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 161                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 164                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CLXIV", "date": "2026-12-23", "items": [
+        "\"Take notes of this lecture\" (or meeting) now records on your PC and turns the sound into text there, so the room is no longer sent to Google. A red RECORDING bar with a STOP button stays on top of everything meanwhile",
+        "The notes have a summary, key points, formulas, to-dos and things to look up. The to-dos come up as one card, and nothing is added before your yes",
+        "Each lecture gets its own file with a link to the class in your calendar and every word that was said. Ask \"what did the lecturer say about entropy?\" later",
+        "The sound is deleted once the notes are made, unless you keep it, and is never synced or backed up. If Jarvis is closed half-way, the notes are made the next time it runs",
+    ]},
+    {"version": "CLXIII", "date": "2026-12-23", "items": [
+        "\"Goodnight\" that ends by switching this PC off is no longer reported as missed the next morning, and a timed routine can't run a second time when Jarvis restarts right after it.",
+        "A subscription you cancelled is no longer offered for tracking when your inbox has a lot of payment emails.",
+        "\"Check yourself\" says what is really wrong with Google: no internet, a sign-in that ran out, or a switched-off service. A calendar or email you chose to leave out no longer counts as broken.",
+        "The note \"the hub doesn't answer\" goes away when the hub is back, also if the laptop restarted in between.",
+    ]},
+    {"version": "CLXII", "date": "2026-12-23", "items": [
+        "\"Ask Claude Code to fix the failing test in my QuantJulia folder\" now works start to finish: I read the task back and wait for your yes, it works on a new git branch in a folder you've allowed, and I run the project's tests before and after.",
+        "When it's done I say what changed and whether the tests pass, and put the diff on screen. \"Keep it\" commits it on that branch; \"undo that\" puts back exactly what it changed and leaves your own unsaved work alone.",
+        "In a project, Claude Code can only read and edit files in that one folder. It can't push, merge, delete or run commands. The \"ask me to confirm\" switch is gone, because every change now needs your yes.",
+        "I say so and don't start if Claude Code isn't installed, isn't signed in, or would charge an API key. If your plan runs out half-way and paid usage would begin, I stop it.",
+        "Fixed: a Claude Code job that hung without printing anything was never stopped by its time limit, and one whose answer mentioned \"/login\" or \"usage limit\" was reported as failed.",
+    ]},
     {"version": "CLXI", "date": "2026-12-23", "items": [
         "\"Quiz me on chapter 3\": questions out loud from your own notes, marked against the page they came from",
         "Topics that went badly in a quiz come back a few days later, and the morning briefing names them",

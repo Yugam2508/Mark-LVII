@@ -192,6 +192,17 @@ never across a real change of time zone.
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
 
+## Coding work through Claude Code
+
+Checked with real git, the real Claude Code program and a scripted stand-in for the model. Never with a real plan sign-in, on
+Windows by hand, or with Julia.
+
+- [ ] "Diagnose Claude Code" says it is installed, signed in and answers.
+- [ ] "Ask Claude Code to fix the failing test in my QuantJulia folder". The card shows the task, the folder and `julia ... Pkg.test()`.
+      After your yes: a new branch, then what changed, whether the tests pass, and the diff on screen.
+- [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
+- [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
+
 ## Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
