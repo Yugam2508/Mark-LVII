@@ -428,6 +428,76 @@
    "tool": null
   },
   {
+   "text": "what trips are coming up?",
+   "tool": "trips",
+   "args": {
+    "action": "list"
+   },
+   "say": ""
+  },
+  {
+   "text": "When's my flight?",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "flight"
+   },
+   "say": ""
+  },
+  {
+   "text": "what time is my next train",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "flight"
+   },
+   "say": ""
+  },
+  {
+   "text": "where am I staying tonight?",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "stay"
+   },
+   "say": ""
+  },
+  {
+   "text": "what's my hotel address",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "stay"
+   },
+   "say": ""
+  },
+  {
+   "text": "Jarvis, show me my trip plan",
+   "tool": "trips",
+   "args": {
+    "action": "plan"
+   },
+   "say": ""
+  },
+  {
+   "text": "my itinerary",
+   "tool": "trips",
+   "args": {
+    "action": "plan"
+   },
+   "say": ""
+  },
+  {
+   "text": "when is my flight to Tokyo and what's the weather there",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "cancel my flight",
+   "tool": null,
+   "args": {}
+  },
+  {
    "text": "the lights in the kitchen are flickering",
    "tool": null
   },
@@ -751,72 +821,81 @@
    "args": {}
   },
   {
-   "text": "what trips are coming up?",
-   "tool": "trips",
+   "text": "I'm sick today, clear my afternoon",
+   "tool": "calendar_control",
    "args": {
-    "action": "list"
-   },
-   "say": ""
+    "action": "change",
+    "range": "today",
+    "from_time": "12:00"
+   }
   },
   {
-   "text": "When's my flight?",
-   "tool": "trips",
+   "text": "clear my day tomorrow",
+   "tool": "calendar_control",
    "args": {
-    "action": "plan",
-    "ask": "flight"
-   },
-   "say": ""
+    "action": "change",
+    "range": "tomorrow"
+   }
   },
   {
-   "text": "what time is my next train",
-   "tool": "trips",
+   "text": "Jarvis, clear my morning please",
+   "tool": "calendar_control",
    "args": {
-    "action": "plan",
-    "ask": "flight"
-   },
-   "say": ""
+    "action": "change",
+    "range": "today",
+    "until_time": "12:00"
+   }
   },
   {
-   "text": "where am I staying tonight?",
-   "tool": "trips",
+   "text": "I'm on a call, give me some minutes",
+   "tool": "conversation",
    "args": {
-    "action": "plan",
-    "ask": "stay"
+    "action": "pause",
+    "reason": "on a call"
    },
-   "say": ""
+   "say": "I'll be quiet."
   },
   {
-   "text": "what's my hotel address",
-   "tool": "trips",
+   "text": "I'm in a meeting, give me 20 minutes",
+   "tool": "conversation",
    "args": {
-    "action": "plan",
-    "ask": "stay"
+    "action": "pause",
+    "reason": "in a meeting",
+    "minutes": 20
    },
-   "say": ""
+   "say": "I'll be quiet."
   },
   {
-   "text": "Jarvis, show me my trip plan",
-   "tool": "trips",
+   "text": "I'm on the phone.",
+   "tool": "conversation",
    "args": {
-    "action": "plan"
+    "action": "pause",
+    "reason": "on the phone"
    },
-   "say": ""
+   "say": "I'll be quiet."
   },
   {
-   "text": "my itinerary",
-   "tool": "trips",
-   "args": {
-    "action": "plan"
-   },
-   "say": ""
-  },
-  {
-   "text": "when is my flight to Tokyo and what's the weather there",
+   "text": "clear my desktop",
    "tool": null,
    "args": {}
   },
   {
-   "text": "cancel my flight",
+   "text": "clear my afternoon except the call with Ben",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "I'm on a call at 5 tomorrow",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "I'm sick today",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "I'm on a call with Ben, take notes",
    "tool": null,
    "args": {}
   }

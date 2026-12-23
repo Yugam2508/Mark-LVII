@@ -27,12 +27,15 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 178                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 179                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXIX", "date": "2026-12-24", "items": [
+        "\"Clear my afternoon\" and \"I'm on a call, give me some minutes\" work right away, also with the small offline model. Clearing still shows you what would move and asks first",
+    ]},
     {"version": "CLXXVIII", "date": "2026-12-24", "items": [
         "The phone app notices by itself what you ask it for at the same time again and again, and offers once to do it for you. The offer lists exactly what it would do; nothing happens without your yes",
         "Ask the phone \"what have you noticed about me?\", or say \"stop noticing\". Its notes stay on the phone, and yours on the PC stay on the PC",
