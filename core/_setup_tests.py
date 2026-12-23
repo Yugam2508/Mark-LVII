@@ -67,7 +67,9 @@ def _upstream(root: Path) -> Path:
 def _release(up: Path) -> None:
     (up / "main.py").write_text("print('new')\n")
     (up / "core" / "edition.py").write_text("MARK_NUMBER = 108   # x\n")
-    git(up, "commit", "--quiet", "-am", "new")
+    (up / "taken.py").write_text("theirs\n")
+    git(up, "add", "-A")
+    git(up, "commit", "--quiet", "-m", "new")
 
 
 def test_installer() -> None:
@@ -93,12 +95,17 @@ def test_installer() -> None:
         (old / "config").mkdir()
         (old / "config" / "api_keys.json").write_text('{"gemini_api_key": "k"}')
         (old / "main.py").write_text("print('mine')\n")
+        (old / "taken.py").write_text("mine too\n")
         _release(up)
 
         code, out = run(old, up)
         check("an old install updates", code == 0 and "from Mark number 62 to 108" in out, out[-600:])
         check("to the new code", "new" in (old / "main.py").read_text())
         check("settings and keys are untouched", "gemini_api_key" in (old / "config" / "api_keys.json").read_text())
+        aside = [f.read_text() for f in (old / "config").glob("set-aside-*/taken.py")]
+        check("so was a file of yours whose name the new version uses",
+              aside == ["mine too\n"] and "theirs" in (old / "taken.py").read_text(), out[-600:])
+        check("settings have a spare copy", (old / "config" / "before-update" / "api_keys.json").exists())
         check("a changed file was set aside, not lost", "mine" in git(old, "stash", "show", "-p"))
         code, out = run(old, up)
         check("running it again changes nothing", code == 0 and "Already the newest" in out, out[-400:])
