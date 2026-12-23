@@ -42,7 +42,7 @@ LIMITS = (
     "Anything on a PC (lock, open apps, files). A timed routine leaves those steps out.",
     "Email, calendar, price watches and briefings. They run on your PCs, while those are on.",
     "The AC and remotes still go out through your phone, so it has to be in the room.",
-    "While your phone is linked to this hub, a PC can't read its messages, make calls with it or swap files with it.",
+    "Moving a running conversation between a PC and the phone. Its messages, calls and files do work from your PCs.",
 )
 ROUTINE = "run the home routine "
 CLOCK_SECONDS = 180.0

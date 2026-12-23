@@ -247,7 +247,7 @@ hub's answer got lost halfway, Jarvis says so instead of sending it twice. When 
 around, it tells the PC afterwards.
 
 The two PCs find each other through device sync, which also carries their key (always encrypted). Each message is
-sealed with it, works once and expires after 5 minutes, and only these home tools can be asked for.
+sealed with it, works once and expires after 5 minutes, and only these home tools and the phone (below) can be asked for.
 
 ## With no computer on, the phone does it (`core/home/phone_clock.py`)
 
@@ -264,6 +264,17 @@ lock), shows what is left for the PC, and tells the PC afterwards, which puts it
 - **Not on the phone:** plans with "if it's above 30", holding a room temperature, lights and anything on the PC.
 - "Goodnight" said to the phone with no PC runs the same way. Switch and list: PROTOCOLS, *Home routines*.
 
+## The phone, from any PC
+
+The phone holds one link, to the hub. Your other PCs use it from there (`core/home/phone_relay.py`): messages, calls,
+contacts, photos and files both ways work as if it were linked to the PC you're at.
+
+- The question before a call or a text comes on the PC you asked, and the hub hears nothing until you say yes.
+- Only computers that joined your sync can ask; they share the key the messages are sealed with. The hub passes the
+  phone's answers on without writing them down.
+- A file a PC asked for comes to that PC. Something shared from the phone stays on a hub that is a PC, and goes to the
+  PC in use when the hub has no screen. It waits there for a week.
+
 ## Moving to the Raspberry Pi
 
 The same code runs there without a window (`core/box.py`), and the home moves over in one step, phones included. Steps,
@@ -276,6 +287,7 @@ python -m core.home._tests
 python -m core.home._phone_clock_tests   # timed routines on the phone
 python -m core.home._link_tests
 python -m core.home._move_tests          # the home moving to another hub and back
+python -m core.home._relay_tests         # a PC using the phone that is linked to the hub
 python -m core._box_tests                # the hub without a screen
 python -m plugins._tests_smart_home
 ```
