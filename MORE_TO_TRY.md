@@ -38,6 +38,11 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Tray: the Quick menu, the Ctrl+Alt+S and Ctrl+Alt+M summon keys, the wake word toggle.
 - [ ] Interface: boot sequence, globe, readouts (CPU / MEM / NET / GPU / PHN), beams to cards, tilt with the mouse.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
+- [ ] Study coach, with real notes: "quiz me on chapter 3" → one question at a time out loud, no hint of the answer, and
+      the page named after each. Say "I don't know" once: that topic is in "quiz me on what I'm weak at" afterwards.
+- [ ] A real textbook PDF (two columns, a contents page): "chapter 3" starts and ends in the right place.
+- [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
+      a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
 
 ## Phone (OnePlus 13), after installing the app
 
@@ -80,6 +85,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] The same said to the PC with the phone linked: it lands on the phone once, and Jarvis says so. With the phone off, it says it isn't set.
 - [ ] "Move my saved places to my phone" on a PC that has some: one yes, then "where did I park?" still works and the PC's
       `memory/places.json` is empty on both PCs after a sync.
+- [ ] A goodnight routine three minutes ahead, every PC off and the phone locked: it runs on the phone at that minute.
+- [ ] Start the PC afterwards: its history shows the routine, and nothing runs a second time.
+- [ ] The same with the PC on: the phone does nothing.
+- [ ] Say "goodnight" to the phone with the PC off.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
@@ -182,6 +191,17 @@ never across a real change of time zone.
 - [ ] Land in India: one quiet note "On India time" with the time there and at home. "What time is it?" gives both. Back in
       Singapore: "Back on Singapore time". No second note while you stay in the same zone.
 - [ ] "When I land at 1am Singapore time, what time is it in Ahmedabad?" (Gemini should pick the world clock and get 10:30 PM).
+
+## Coding work through Claude Code
+
+Checked with real git, the real Claude Code program and a scripted stand-in for the model. Never with a real plan sign-in, on
+Windows by hand, or with Julia.
+
+- [ ] "Diagnose Claude Code" says it is installed, signed in and answers.
+- [ ] "Ask Claude Code to fix the failing test in my QuantJulia folder". The card shows the task, the folder and `julia ... Pkg.test()`.
+      After your yes: a new branch, then what changed, whether the tests pass, and the diff on screen.
+- [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
+- [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
 
 ## Known gaps, so nobody is surprised
 
