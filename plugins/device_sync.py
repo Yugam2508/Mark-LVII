@@ -118,6 +118,7 @@ PER_MACHINE = (
     ("plugin_config", "agent_watch", "run_here"),     # "only one PC should"
     ("plugin_config", "modes", "default_mode"),
     ("plugin_config", "voice_interrupt", "output_kind"),
+    ("plugin_config", "big_screen"),              # which monitor, and motion on or off
     ("plugin_config", "edition", "last_seen"),        # each PC shows its own What's new
     ("plugin_config", "backup"),                  # backup folder and schedule are per machine
     ("plugin_config", "voicectl", "gain"),        # speakers differ per machine; pace and quiet hours follow you
