@@ -363,7 +363,7 @@ object Hub {
     fun command(context: Context, text: String): Boolean {
         ReplyNote.expect()
         if (appContext == null) appContext = context.applicationContext
-        if (send(text)) return true
+        if (send(text, pcOnly = false)) return true                   // not for the interpreter to read out
         sendRaw(Protocol.commandBody(text), queue = true)
         try { LinkService.start(context) } catch (e: Exception) { }   // Android may refuse from the background
         connect(context)
@@ -371,7 +371,10 @@ object Hub {
     }
 
     /** Say something to Jarvis as text: to the PC, or to the phone's own brain when the PC isn't there. False when neither is. */
-    fun send(text: String): Boolean = send(text, pcOnly = false)
+    fun send(text: String): Boolean = Interpreter.typed(text) || send(text, pcOnly = false)
+
+    /** A command behind a button: for Jarvis, also while the interpreter is on. */
+    fun press(command: String): Boolean = send(command, pcOnly = false)
 
     private fun send(text: String, pcOnly: Boolean): Boolean {
         val c = appContext

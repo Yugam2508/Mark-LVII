@@ -58,7 +58,7 @@ object SoloVoice : LiveTalk.Events {
     /** Swapped by tests. */
     var liveUrl = Gemini.LIVE_URL
 
-    val talking: Boolean get() = talk != null || first != null
+    val talking: Boolean get() = talk != null || first != null || Interpreter.active
 
     // ── the microphone is on or off ──────────────────────────────────────────
 
@@ -66,10 +66,18 @@ object SoloVoice : LiveTalk.Events {
         ctx = c; on = true
         turns = newTurns(c); room = SpeechGate.forWakePhrase()
         if (Prefs(c).wakeWord) loadWake(c) else LiveAudio.onWake(nowAwake = false, available = true)
+        if (Interpreter.active) InterpreterVoice.open(c)
+    }
+
+    /** The microphone is [InterpreterVoice]'s from here; the conversation so far waits for it to be over. */
+    fun interpret(c: Context) {
+        setAside()
+        if (on) InterpreterVoice.open(c) else LinkService.start(c, listen = true)
     }
 
     fun end() {
         on = false
+        Interpreter.stop()
         dropFirst()
         talk?.close(); talk = null
         val w = wake; wake = null; wakeReady = false
@@ -99,6 +107,7 @@ object SoloVoice : LiveTalk.Events {
     /** On the capture thread. [playing]: Jarvis's voice is coming out of the speaker now. */
     fun onFrame(frame: ByteArray, level: Float, playing: Boolean) {
         val c = ctx ?: return
+        if (Interpreter.active) { InterpreterVoice.onFrame(frame, level, playing); return }
         val prefs = Prefs(c)
         if (Announcer.talking) return
         first?.let { hold(it, frame, level); return }
@@ -133,6 +142,7 @@ object SoloVoice : LiveTalk.Events {
 
     /** The microphone is muted: what was being said is over, and Jarvis needn't wait for it. */
     fun muted() {
+        if (Interpreter.active) { InterpreterVoice.muted(); return }
         if (synchronized(turns) { turns.mute() }) talk?.audioEnd()
         LiveAudio.hold(false)
         expire()
@@ -237,6 +247,7 @@ object SoloVoice : LiveTalk.Events {
     /** "Hey Jarvis", or a tap on the core. */
     fun wake() {
         val c = ctx ?: return
+        if (Interpreter.active) return
         Announcer.stop()
         val fresh = talk == null && first == null
         start(held = fresh)
@@ -252,8 +263,13 @@ object SoloVoice : LiveTalk.Events {
     }
 
     fun sleep() {
+        if (Interpreter.active || (talk == null && first == null && !LiveAudio.awake)) return
+        setAside()
+        LiveAudio.routeCheck()                                     // the PC may have come back meanwhile
+    }
+
+    private fun setAside() {
         val t = talk
-        if (t == null && first == null && !LiveAudio.awake) return
         dropFirst()
         talk = null
         t?.close()
@@ -261,11 +277,10 @@ object SoloVoice : LiveTalk.Events {
         synchronized(turns) { turns.mute() }
         LiveAudio.hold(false)
         LiveAudio.onWake(nowAwake = false, available = LiveAudio.wakeAvailable)
-        LiveAudio.routeCheck()                                     // the PC may have come back meanwhile
     }
 
     /** Tapped while Jarvis was speaking: the speaker is already silent; drop the rest of this answer too. */
-    fun cut() { dropAudio = true; activeAt = System.currentTimeMillis() }
+    fun cut() { if (Interpreter.active) { InterpreterVoice.cut(); return }; dropAudio = true; activeAt = System.currentTimeMillis() }
 
     /** Typed while a talk is open: it goes into the same conversation. False when there is none. */
     fun say(text: String): Boolean {
