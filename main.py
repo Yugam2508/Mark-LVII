@@ -76,7 +76,7 @@ except Exception as _e:
 # so a broken import further down can't stop it.
 try:
     from core import update_guard as _update_guard
-    if _update_guard.on_boot():
+    if __name__ == "__main__" and _update_guard.on_boot():      # the installer imports this file to try it
         _update_guard.start_again()
 except Exception as _e:
     print(f"[update_guard] skipped: {type(_e).__name__}: {_e}")

@@ -17,6 +17,7 @@ WHAT A BACKUP IS
         jarvis-backup-2026-12-23-101500-123-laptop.enc
 
     a zip of memory/ and config/, encrypted with the sync passphrase (core/vault.py), keys included.
+    Left out: this PC's Google sign-in, and what was read from email about bills and parcels.
     Without a passphrase it stays a readable .zip with keys blanked, as it always was. Readable ones
     from before are encrypted once a passphrase is set.
 
@@ -58,7 +59,10 @@ MEMORY_ARC = "memory/long_term.json"
 SECRET = re.compile(r"(token|secret|password|passwd|passphrase|api_?key|key$|_key|credential|refresh|cookie|session|"
                     r"client_id|private|auth|topic)", re.I)
 # Bookkeeping of one moment. An old device_sync_base.json put back made sync undo the restore.
-_NOT_KEPT = ("config/device_sync_base.json", "config/backup_state.json", "memory/file_index.db")
+# And what stays on this PC: its Google sign-in (one click brings it back), and the prices and parcels
+# read from email (reading them again does).
+_NOT_KEPT = ("config/device_sync_base.json", "config/backup_state.json", "memory/file_index.db",
+             "config/token_google.json", "config/token_google.new.json", "memory/bills.json", "memory/deliveries.json")
 _NAME = re.compile(r"jarvis-backup-(\d{4}-\d\d-\d\d)-(\d{6})(?:-(\d{3}))?(?:~\d+)?(-before)?(?:-([a-z0-9_]+))?\.(zip|enc)$")
 _lock = threading.RLock()
 

@@ -12,6 +12,11 @@ HOW
     Ollama or fastembed; without either, words only). A search ranks both ways and merges the
     two lists; what comes back is the passage with the ones around it. Nothing waits for the reading to finish: a search uses what is there so far.
 
+SCANS
+    A PDF page that is only a picture, and photos of notes, are queued and read by core/ocr.py: one
+    at a time behind everything else, not on battery. That text can have mistakes, so its passages
+    are marked, and the answer says it was recognised.
+
 PRIVATE
     The database stays on this computer: config/ is git-ignored, device sync does not carry it
     and the backup takes only .json files. Files that look like keys or passwords are never
@@ -39,6 +44,9 @@ DB_FILE = CONFIG_DIR / "documents.db"
 TEXT_EXT = {".txt", ".md", ".markdown", ".csv", ".json", ".py", ".js", ".ts", ".html", ".htm", ".xml",
             ".yaml", ".yml", ".ini", ".log", ".java", ".c", ".cpp", ".cs", ".tex", ".rst", ".ino", ".h"}
 DOC_EXT = {".pdf", ".docx", ".pptx"}
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+MIN_IMAGE_BYTES = 30_000            # smaller is an icon, not a page
+SCAN_WORDS = 8                      # a PDF page with fewer words and a picture on it is read as a scan
 MAX_TEXT_BYTES = 5_000_000          # a longer text file is data, not something written
 MAX_DOC_BYTES = 80_000_000
 MAX_PASSAGES = 14_000                 # a file; about 1,500 pages
@@ -49,6 +57,8 @@ OVERLAP_WORDS = 20
 RANK_K, WORDS_POWER = 10, 2         # on 24 rephrased and 24 keyword questions over mixed documents
 VECTOR_DIM = 256                    # EmbeddingGemma keeps its order when cut to this (23 of 24 against 24)
 IN_CLOUD = "only in the cloud"
+WAITING = "a scan, still to be read"
+NO_WORDS = "no readable text in it"
 _SKIP_DIRS = {"node_modules", "__pycache__", "venv", "env", "site-packages", "appdata", "$recycle.bin",
               "system volume information"}
 # OneDrive and others keep files that are downloaded when something reads them.
@@ -62,6 +72,8 @@ _WORD = re.compile(r"\w+", re.UNICODE)
 _scan_lock = threading.Lock()
 _worker: Optional[threading.Thread] = None
 _vector_worker: Optional[threading.Thread] = None
+_scan_worker: Optional[threading.Thread] = None
+_urgent = ""                        # the document the user just asked about: its scans go first
 state = {"reading": False, "done": 0, "found": 0, "scanned_at": 0.0, "for": "", "full": False}
 _generation = 0                     # goes up when passages or vectors change
 _matrix: dict = {"key": None}
@@ -74,6 +86,7 @@ class Hit:
     where: str          # "page 12", "slide 3", 'under "Results"', "line 40", or ""
     page: int           # to open a PDF there; 0 when it has none
     text: str
+    recognised: bool = False    # read from a picture, so it can have mistakes
 
 
 def _db() -> sqlite3.Connection:
@@ -89,7 +102,15 @@ def _db() -> sqlite3.Connection:
         CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(text, name, tokenize='porter unicode61 remove_diacritics 2');
         CREATE TABLE IF NOT EXISTS vectors (passage INTEGER, engine TEXT, v BLOB, PRIMARY KEY (passage, engine))
             WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS scans (file INTEGER, page INTEGER, PRIMARY KEY (file, page)) WITHOUT ROWID;
     """)
+    if c.execute("PRAGMA user_version").fetchone()[0] < 2:
+        with c:
+            c.execute("BEGIN IMMEDIATE")
+            if c.execute("PRAGMA user_version").fetchone()[0] < 2:
+                c.execute("ALTER TABLE passages ADD COLUMN recognised INTEGER DEFAULT 0")
+                c.execute("UPDATE files SET mtime=0 WHERE path LIKE '%.pdf'")       # look at them again for scans
+                c.execute("PRAGMA user_version=2")
     return c
 
 
@@ -132,6 +153,23 @@ def _pdf(path: Path) -> list[tuple[str, int, str]]:
     except ImportError:
         from PyPDF2 import PdfReader
         return [(f"page {i}", i, p.extract_text() or "") for i, p in enumerate(PdfReader(str(path)).pages, 1)]
+
+
+def _scanned_pages(path: Path, parts: list[tuple[str, int, str]]) -> list[int]:
+    """The pages of a PDF that are a picture of text."""
+    bare = [page for _place, page, text in parts if len(text.split()) < SCAN_WORDS]
+    if not bare:
+        return []
+    try:
+        import pypdfium2
+        from pypdfium2.raw import FPDF_PAGEOBJ_IMAGE
+    except ImportError:
+        return []
+    doc = pypdfium2.PdfDocument(str(path))
+    try:
+        return [n for n in bare if any(True for _ in doc[n - 1].get_objects(filter=[FPDF_PAGEOBJ_IMAGE]))]
+    finally:
+        doc.close()
 
 
 def _docx(path: Path) -> list[tuple[str, int, str]]:
@@ -223,7 +261,7 @@ def _walk(roots: list[Path]) -> Iterator[tuple[str, os.stat_result]]:
         for folder, dirs, names in os.walk(root):
             dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d.lower() not in _SKIP_DIRS)
             for name in sorted(names):
-                if name.startswith(("~$", ".")) or os.path.splitext(name)[1].lower() not in TEXT_EXT | DOC_EXT:
+                if name.startswith(("~$", ".")) or os.path.splitext(name)[1].lower() not in TEXT_EXT | DOC_EXT | IMAGE_EXT:
                     continue
                 path = os.path.join(folder, name)
                 key = os.path.normcase(path)
@@ -231,9 +269,12 @@ def _walk(roots: list[Path]) -> Iterator[tuple[str, os.stat_result]]:
                     continue
                 seen.add(key)
                 try:
-                    yield path, os.stat(path)
+                    st = os.stat(path)
                 except OSError:
                     continue
+                if st.st_size < MIN_IMAGE_BYTES and os.path.splitext(name)[1].lower() in IMAGE_EXT:
+                    continue
+                yield path, st
                 if len(seen) >= MAX_FILES:
                     state["full"] = True
                     return
@@ -243,28 +284,40 @@ def _drop(c: sqlite3.Connection, file_id: int) -> None:
     ids = [r[0] for r in c.execute("SELECT id FROM passages WHERE file=?", (file_id,))]
     for table, col in (("words", "rowid"), ("vectors", "passage"), ("passages", "id")):
         c.executemany(f"DELETE FROM {table} WHERE {col}=?", ((i,) for i in ids))
+    c.execute("DELETE FROM scans WHERE file=?", (file_id,))
     c.execute("DELETE FROM files WHERE id=?", (file_id,))
 
 
-def _read(path: str, st: os.stat_result, fetch: bool) -> tuple[str, list[tuple[str, int, str]]]:
-    """(why it can't be searched, its passages)."""
+def _add(c: sqlite3.Connection, file_id: int, path: str, rows: list[tuple[str, int, str]], recognised: bool = False) -> None:
+    name = re.sub(r"[\W_]+", " ", Path(path).stem)
+    for place, page, text in rows:
+        pid = c.execute("INSERT INTO passages(file,place,page,recognised) VALUES(?,?,?,?)",
+                        (file_id, place, page, int(recognised))).lastrowid
+        c.execute("INSERT INTO words(rowid,text,name) VALUES(?,?,?)", (pid, text, name))
+
+
+def _read(path: str, st: os.stat_result, fetch: bool) -> tuple[str, list[tuple[str, int, str]], list[int]]:
+    """(why it can't be searched, its passages, the pages that are pictures; 0 is a whole photo)."""
     from core import path_guard
     p = Path(path)
     if path_guard.why_not(p):
-        return "private", []
+        return "private", [], []
     if not fetch and getattr(st, "st_file_attributes", 0) & _NOT_HERE:
-        return IN_CLOUD, []
-    if st.st_size > (MAX_DOC_BYTES if p.suffix.lower() in DOC_EXT else MAX_TEXT_BYTES):
-        return "too large", []
+        return IN_CLOUD, [], []
+    if st.st_size > (MAX_DOC_BYTES if p.suffix.lower() in DOC_EXT | IMAGE_EXT else MAX_TEXT_BYTES):
+        return "too large", [], []
+    if p.suffix.lower() in IMAGE_EXT:
+        return WAITING, [], [0]
     try:
-        out = []
-        for row in passages(blocks(p)):
+        out, parts = [], blocks(p)
+        scanned = _scanned_pages(p, parts) if p.suffix.lower() == ".pdf" else []
+        for row in passages(parts):
             out.append(row)
             if len(out) >= MAX_PASSAGES:
                 break
-        return ("" if out else "no text (a scan, or empty)"), out
+        return ("" if out else WAITING if scanned else "no text in it"), out, scanned
     except Exception as e:              # a damaged or locked file must not stop the others
-        return type(e).__name__, []
+        return type(e).__name__, [], []
 
 
 def refresh(roots: list[Path], fetch: Iterable[Path] = ()) -> None:
@@ -287,17 +340,14 @@ def refresh(roots: list[Path], fetch: Iterable[Path] = ()) -> None:
                 if old and old[1] == st.st_mtime and old[2] == st.st_size and not (
                         old[3] == IN_CLOUD and not getattr(st, "st_file_attributes", 0) & _NOT_HERE):
                     continue
-                error, rows = _read(path, st, os.path.normcase(path).startswith(fetchable) if fetchable else False)
+                error, rows, scanned = _read(path, st, os.path.normcase(path).startswith(fetchable) if fetchable else False)
                 with c:
                     if old:
                         _drop(c, old[0])
                     fid = c.execute("INSERT INTO files(path,mtime,size,error,passages) VALUES(?,?,?,?,?)",
                                     (path, st.st_mtime, st.st_size, error, len(rows))).lastrowid
-                    name = re.sub(r"[\W_]+", " ", Path(path).stem)
-                    for place, page, text in rows:
-                        pid = c.execute("INSERT INTO passages(file,place,page) VALUES(?,?,?)",
-                                        (fid, place, page)).lastrowid
-                        c.execute("INSERT INTO words(rowid,text,name) VALUES(?,?,?)", (pid, text, name))
+                    _add(c, fid, path, rows)
+                    c.executemany("INSERT INTO scans VALUES(?,?)", ((fid, n) for n in scanned))
                 _generation += 1
             # A drive that isn't plugged in is not a folder that was emptied.
             away = [os.path.normcase(str(r)) + os.sep for r in roots if r not in here]
@@ -312,6 +362,7 @@ def refresh(roots: list[Path], fetch: Iterable[Path] = ()) -> None:
         finally:
             state["reading"] = False
     _fill_vectors()
+    read_scans()
 
 
 def _key(roots: list[Path]) -> str:
@@ -336,6 +387,88 @@ def _refresh_quietly(roots, fetch) -> None:
         refresh(roots, fetch)
     except Exception as e:
         print(f"[Documents] reading stopped: {type(e).__name__}: {e}")
+
+
+# ── scans and photos ──────────────────────────────────────────────────────────
+
+def read_scans() -> None:
+    """Carry on with the pictures of text, behind everything else."""
+    global _scan_worker
+    from core import ocr
+    if not ocr.engine() or (_scan_worker is not None and _scan_worker.is_alive()):
+        return
+    _scan_worker = threading.Thread(target=_scans_quietly, daemon=True, name="documents-scans")
+    _scan_worker.start()
+
+
+def read_scans_again() -> None:
+    """A better engine was installed: what the old one read, or could not read, is read once more."""
+    if DB_FILE.exists():
+        with closing(_db()) as c, c:
+            c.execute("UPDATE files SET mtime=0 WHERE error=? OR id IN (SELECT file FROM passages WHERE recognised)",
+                      (NO_WORDS,))
+        state["scanned_at"] = 0.0
+
+
+def _on_battery() -> bool:
+    try:
+        import psutil
+        b = psutil.sensors_battery()
+        return bool(b and b.power_plugged is False)
+    except Exception:
+        return False
+
+
+def _next_scan(c: sqlite3.Connection) -> Optional[tuple[int, str, int]]:
+    """What was asked about, then documents, then photos, the newest first."""
+    rows = c.execute("SELECT DISTINCT f.id, f.path, f.mtime FROM scans s JOIN files f ON f.id=s.file").fetchall()
+    if not rows:
+        return None
+    wanted = _terms(_urgent) if _urgent else []
+    fid, path, _m = min(rows, key=lambda r: (not (wanted and _named(r[1], wanted)),
+                                             os.path.splitext(r[1])[1].lower() in IMAGE_EXT, -r[2]))
+    return fid, path, c.execute("SELECT MIN(page) FROM scans WHERE file=?", (fid,)).fetchone()[0]
+
+
+def _scans_quietly() -> None:
+    from core import ocr
+    try:
+        with closing(_db()) as c, ocr.Reader() as reader:
+            if _next_scan(c) is None or not reader.works():
+                return
+            while (job := _next_scan(c)) is not None:
+                if _on_battery():
+                    reader.close()
+                    time.sleep(60)
+                    continue
+                fid, path, page = job
+                t0 = time.monotonic()
+                try:
+                    text = reader.read(path, page).text
+                except RuntimeError as e:
+                    print(f"[Documents] a scan could not be read: {e}")
+                    text = ""
+                _keep_scan(c, fid, path, page, text)
+                time.sleep(min(time.monotonic() - t0, 20.0))        # half of the time is for everything else
+        _fill_vectors()
+    except Exception as e:
+        print(f"[Documents] reading scans stopped: {type(e).__name__}: {str(e)[:120]}")
+
+
+def _keep_scan(c: sqlite3.Connection, fid: int, path: str, page: int, text: str) -> None:
+    global _generation
+    with c:
+        # The file may have changed or gone meanwhile; then its pages are queued anew under another number.
+        if not c.execute("DELETE FROM scans WHERE file=? AND page=?", (fid, page)).rowcount:
+            return
+        _add(c, fid, path, list(passages([(f"page {page}" if page else "", page, text)])), recognised=True)
+        n = c.execute("SELECT COUNT(*) FROM passages WHERE file=?", (fid,)).fetchone()[0]
+        more = c.execute("SELECT 1 FROM scans WHERE file=? LIMIT 1", (fid,)).fetchone()
+        c.execute("UPDATE files SET passages=?, error=? WHERE id=?",
+                  (n, "" if n else WAITING if more else NO_WORDS, fid))
+    _generation += 1
+    if not more:
+        _fill_vectors()
 
 
 # ── meaning ───────────────────────────────────────────────────────────────────
@@ -458,11 +591,16 @@ def _by_words(c: sqlite3.Connection, question: str, among: Optional[set[int]], k
     return [(pid, covered[pid] / weight) for pid in found]
 
 
+def _named(path: str, want: list[str]) -> bool:
+    low = re.sub(r"[\W_]+", " ", path.lower())
+    return all(w in low for w in want)
+
+
 def _in_files(c: sqlite3.Connection, named: str) -> set[int]:
     """The passages of files whose name or folder has these words."""
     want = _terms(named)
     rows = c.execute("SELECT id, path FROM files WHERE passages>0").fetchall()
-    ids = [i for i, p in rows if want and all(w in re.sub(r"[\W_]+", " ", p.lower()) for w in want)]
+    ids = [i for i, p in rows if want and _named(p, want)]
     out: set[int] = set()
     for i in ids:
         out.update(r[0] for r in c.execute("SELECT id FROM passages WHERE file=?", (i,)))
@@ -473,6 +611,8 @@ def search(question: str, k: int = 5, named: str = "") -> list[Hit]:
     """The passages that answer this best, by words and by meaning. `named`: only in files called so."""
     if not (question or "").strip() or not DB_FILE.exists():
         return []
+    global _urgent
+    _urgent = named.strip()
     with closing(_db()) as c:
         among = _in_files(c, named) if named.strip() else None
         if among is not None and not among:
@@ -491,41 +631,42 @@ def search(question: str, k: int = 5, named: str = "") -> list[Hit]:
             if pid not in shown:
                 found = _with_neighbours(c, pid)
                 if found:
-                    path, place, page, text, ids = found
+                    path, place, page, text, recognised, ids = found
                     shown |= ids
-                    out.append(Hit(round(score * 1000, 2), path, place, page, text))
+                    out.append(Hit(round(score * 1000, 2), path, place, page, text, recognised))
         return out
 
 
-def _with_neighbours(c: sqlite3.Connection, pid: int) -> Optional[tuple[str, str, int, str, set[int]]]:
+def _with_neighbours(c: sqlite3.Connection, pid: int) -> Optional[tuple[str, str, int, str, bool, set[int]]]:
     """A passage with the one before and after it, as long as its label still holds for them."""
-    rows = c.execute("SELECT p.id, f.path, p.place, p.page, w.text FROM passages p JOIN files f ON f.id=p.file "
+    rows = c.execute("SELECT p.id, f.path, p.place, p.page, w.text, p.recognised FROM passages p JOIN files f ON f.id=p.file "
                      "JOIN words w ON w.rowid=p.id WHERE p.id BETWEEN ? AND ? AND "
                      "p.file=(SELECT file FROM passages WHERE id=?) ORDER BY p.id", (pid - 1, pid + 1, pid)).fetchall()
     here = next((r for r in rows if r[0] == pid), None)
     if here is None:
         return None
     place = here[2]
-    rows = [r for r in rows if r[2] == place or place.startswith(("pages ", "line "))]
+    rows = [r for r in rows if r[5] == here[5] and (r[2] == place or place.startswith(("pages ", "line ")))]
     words: list[str] = []
     for r in rows:
         more = r[4].split()
         words += more[OVERLAP_WORDS:] if words[-OVERLAP_WORDS:] == more[:OVERLAP_WORDS] else more
-    return here[1], place, here[3], " ".join(words), {r[0] for r in rows}
+    return here[1], place, here[3], " ".join(words), bool(here[5]), {r[0] for r in rows}
 
 
 def counts() -> dict:
-    """{files, passages, by_meaning (0..1), unreadable: [(path, why)]}"""
+    """{files, passages, by_meaning (0..1), scans (pages still to be read), unreadable: [(path, why)]}"""
     if not DB_FILE.exists():
-        return {"files": 0, "passages": 0, "by_meaning": 0.0, "unreadable": []}
+        return {"files": 0, "passages": 0, "by_meaning": 0.0, "scans": 0, "unreadable": []}
     eng = _engine()
     with closing(_db()) as c:
         n = c.execute("SELECT COUNT(*) FROM passages").fetchone()[0]
         v = c.execute("SELECT COUNT(*) FROM vectors WHERE engine=?", (eng.name,)).fetchone()[0] if eng else 0
         return {"files": c.execute("SELECT COUNT(*) FROM files WHERE passages>0").fetchone()[0], "passages": n,
                 "by_meaning": v / n if n else 0.0,
-                "unreadable": c.execute("SELECT path, error FROM files WHERE error NOT IN ('','private') "
-                                        "ORDER BY path").fetchall()}
+                "scans": c.execute("SELECT COUNT(*) FROM scans").fetchone()[0],
+                "unreadable": [r for r in c.execute("SELECT path, error FROM files WHERE error NOT IN "
+                                                    "('','private',?) ORDER BY path", (WAITING,)) if not _just_a_photo(*r)]}
 
 
 def names() -> list[tuple[str, str]]:
@@ -533,4 +674,18 @@ def names() -> list[tuple[str, str]]:
     if not DB_FILE.exists():
         return []
     with closing(_db()) as c:
-        return c.execute("SELECT path, error FROM files WHERE error<>'private' ORDER BY path").fetchall()
+        return [r for r in c.execute("SELECT path, error FROM files WHERE error<>'private' ORDER BY path")
+                if not _just_a_photo(*r)]
+
+
+def waiting(named: str) -> bool:
+    """Whether a file called so still has scanned pages to be read."""
+    want = _terms(named)
+    if not want or not DB_FILE.exists():
+        return False
+    with closing(_db()) as c:
+        return any(_named(p, want) for (p,) in c.execute("SELECT DISTINCT f.path FROM scans s JOIN files f ON f.id=s.file"))
+
+
+def _just_a_photo(path: str, why: str) -> bool:
+    return why == NO_WORDS and os.path.splitext(path)[1].lower() in IMAGE_EXT

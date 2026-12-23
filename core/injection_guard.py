@@ -75,6 +75,7 @@ class _State:
         self.text = ""           # the outside text itself, to recognise its own links
         self.words = ""          # what the user last said or typed
         self.words_done = True   # the next piece of speech starts a new sentence
+        self.words_at = 0.0
         self.verdict_at = 0.0
 
 
@@ -129,13 +130,22 @@ def user_typed(text: str) -> None:
     """A typed command, here or on the paired phone: always a new request."""
     with _lock:
         _s.words, _s.words_done = str(text or "").lower(), True
+        _s.words_at = time.monotonic()
         _clear()
+    confirm.user_spoke(new=True)
+
+
+def words_since(moment: float) -> str:
+    """What the user themselves last said or typed, if that was after `moment` (time.monotonic())."""
+    with _lock:
+        return _s.words if _s.words_at > moment else ""
 
 
 def turn_ended() -> None:
     with _lock:
         _s.turn_ended = True
         _s.words_done = True
+    confirm.turn_ended()
 
 
 def answered() -> None:
@@ -162,8 +172,10 @@ def user_said(piece: str, jarvis_speaking: bool = False) -> None:
             return
         _s.words = (piece if _s.words_done else f"{_s.words} {piece}").lower()[-2000:]
         _s.words_done = False
+        _s.words_at = now
         if _s.source and (_s.turn_ended or now - _s.at > SPEECH_SETTLE_S):
             _clear()
+    confirm.user_spoke()
 
 
 # ── tools that read outside text without marking it ──────────────────────────

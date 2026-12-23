@@ -29,6 +29,7 @@ class Approvals(private val clock: () -> Long = System::currentTimeMillis) {
     @Synchronized fun ask(title: String, detail: String, run: () -> PhoneActions.Result): Pending? {
         val p = Pending(title, detail, clock(), run).also { it.turn = turn }
         val now = waiting()
+        if (now != null && (next + now).any { it.title == title && it.detail == detail && it.turn == turn }) return null   // the model repeats itself
         val same = next.indexOfFirst { it.title == title && it.turn != turn }
         if (same >= 0 && now != null && now.title != title) { next[same] = p; return null }
         if (now != null && now.turn == turn) { next.addLast(p); return null }
