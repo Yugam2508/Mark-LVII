@@ -165,10 +165,15 @@ def _plan_day(p: dict, action: str, player) -> str:
         tasks = dp.collect(day, tasks_text)
     mine = {b["title"] for b in theirs}
     tasks = [t for t in tasks if t["title"] not in mine or t in dp.parse_tasks(tasks_text)]
+    from plugins import _google_auth as gauth
     if not tasks:
+        stuck = " ".join(gauth.trouble("tasks"))
+        if stuck:
+            return outcome.ask(f"day_{action}", f"I couldn't read your to-do list: {stuck} Or tell me what you want to get done.")
         return outcome.ask(f"day_{action}", "There's nothing due. What do you want to get done, and roughly how long "
                                             "for each?")
     slots, read = dp.free_time(day, now)
+    why = "" if read else " ".join(gauth.trouble("calendar"))
     if not slots:
         return outcome.failed(f"day_{action}", "there is no free time left that day", offer="plan tomorrow instead")
     new, left = dp.build(tasks, slots)
@@ -182,7 +187,7 @@ def _plan_day(p: dict, action: str, player) -> str:
             dp.save(day, keep + new, left)
     dp.save(day, keep + new, left)
     text = dp.render(keep + new, left, now)
-    _show(player, f"PLAN — {label}", text + ("" if read else "\n\n(Calendar not read: this ignores your events.)"))
+    _show(player, f"PLAN — {label}", text + ("" if read else f"\n\n(Calendar not read: this ignores your events. {why})"))
     guessed = [t["title"] for t in tasks if t.get("guessed")]
     return outcome.done(
         f"day_{action}", blocks=len(new), left_out=len(left), calendar_read=read, calendar=moved or None,
