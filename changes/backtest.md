@@ -1,3 +1,0 @@
-- Ask "how would buying the S&P when the VIX is above 30 have done?" for a quick backtest: levels, one-day moves or moving averages, for a set time or while it lasts
-- It includes costs, acts a day after the signal, compares with just holding and with luck, and says when there are too few cases to mean anything
-- "What about above 40?" or "and for gold?" changes only that part of the last one. For research, never a recommendation

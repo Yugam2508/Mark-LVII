@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 141                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 142                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-23"
 
 CHANGELOG = [
+    {"version": "CXLII", "date": "2026-12-23", "items": [
+        "Ask \"how would buying the S&P when the VIX is above 30 have done?\" for a quick backtest: levels, one-day moves or moving averages, for a set time or while it lasts",
+        "It includes costs, acts a day after the signal, compares with just holding and with luck, and says when there are too few cases to mean anything",
+        "\"What about above 40?\" or \"and for gold?\" changes only that part of the last one. For research, never a recommendation",
+    ]},
     {"version": "CXLI", "date": "2026-12-23", "items": [
         "One line in PowerShell now installs, updates or repairs Jarvis, however old the copy is. It asks everything at the start, keeps your settings, sets code you changed aside instead of stopping, and syncs at the end",
         "A new PC needs only your sync passphrase: press BRING EVERYTHING OVER on the first screen and memory, settings and keys arrive, the Gemini key included",
