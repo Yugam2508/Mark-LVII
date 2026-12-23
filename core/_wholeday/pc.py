@@ -463,7 +463,7 @@ def main() -> None:
     psutil.cpu_percent = lambda interval=None, percpu=False: [5.0] * (psutil.cpu_count() or 1) if percpu else 5.0
     from core import attention, gitsync, hub_role, offline, presence
     # Whether somebody uses the test machine isn't either: nobody knows, as on Linux.
-    presence.idle_seconds, attention._idle = (lambda: 0.0), (lambda: 1e9)
+    presence.idle_seconds, attention.env["idle"] = (lambda: 0.0), (lambda: 1e9)
     from plugins import phone_alerts
     phone_alerts.idle_seconds = lambda: 0.0
     # ... nor what else runs on it, such as the window the tests are started from.
