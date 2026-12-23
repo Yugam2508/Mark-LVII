@@ -62,6 +62,9 @@ didn't and it goes into the next Mark.
 - [ ] Lock the phone. From the lock screen: the AC tile and Pause PC work at once; Focus 60, CONFIRM and "text mum hello" in
       the Ask box ask for an unlock. The assistant button (long-press power) asks for the unlock, then Jarvis listens.
 - [ ] A watch, if you have one: the Ask box there still takes any command while the phone is locked.
+- [ ] Notifications without the PC: "What did I miss?" after a missed call, a WhatsApp message and a one-time code (the code is
+      only counted), then "Reply to <name> that I'm testing": the question names the right chat, and it arrives after your yes only.
+      After reading a chat in WhatsApp, "What did I miss?" no longer mentions it.
 - [ ] After two days: "how much battery do you use on my phone?" gives a figure with and without listening.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
 - [ ] The phone's font size at its largest: every tab can be read to the end, and CORE scrolls. Put it back afterwards.
@@ -143,11 +146,22 @@ Checked with a temporary memory and scripted conversations only, never with a re
 - [ ] Change one fact on the laptop, and the same fact later on the PC. After both have synced, the later one is on both.
 - [ ] With a voice print set up, a guest says where they live. It must not show up under "what have you learned about me".
 
+## The hub looks after itself
+
+- [ ] On the hub: run `hub-setup.ps1` again, then set "Restore on AC Power Loss" to On in the BIOS.
+- [ ] Restart the hub and don't sign in. After 10 minutes the phone gets "The hub needs you to sign in".
+- [ ] Set a routine for 5 minutes from now, close Jarvis with Task Manager and end the restart task for 25 minutes. Afterwards the
+  routine is not run, and the home page offers it.
+- [ ] Set "AC off in 10 minutes", unplug the hub for 30, plug it in and sign in. The AC goes off once the phone links.
+
 ## The MEMORY panel
 
 - [ ] "Show me what you remember about <name>" opens the panel on the PC with that search. So does ⚙ → MEMORY without one.
 - [ ] Correct a fact on the laptop. With sync on, the other PC shows the new value within a few minutes, and so does a linked phone.
 - [ ] Forget a fact there, talk about something else, close the conversation. The fact must not come back by itself.
+- [ ] In the phone app, PROTOCOLS > Phone brain > WHAT JARVIS REMEMBERS, with the PC off: correct one fact and forget another. Both say they wait for your PC.
+  Start the PC: a minute later its MEMORY panel shows the same, and the phone's note is gone.
+- [ ] Ask Jarvis on the phone "show me what you remember about <name>": the page opens with that search.
 
 ## World clock and home time while travelling
 

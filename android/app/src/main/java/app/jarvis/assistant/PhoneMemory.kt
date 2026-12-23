@@ -17,6 +17,9 @@ import java.time.LocalDate
 object PhoneMemory {
     private var book: MemoryBook? = null
     private val lock = Any()
+    /** Goes up with every change, from here or from a PC: an open memory page looks at it. */
+    @Volatile var version = 0
+        private set
     @Volatile var syncNote = ""
         private set
 
@@ -28,6 +31,7 @@ object PhoneMemory {
         val tmp = File(c.filesDir, "memory.json.tmp")
         tmp.writeText(b.toJson())
         if (!tmp.renameTo(file(c))) throw java.io.IOException("couldn't save the memory file")
+        version++
     }
 
     fun <T> use(c: Context, change: Boolean = false, body: (MemoryBook) -> T): T = synchronized(lock) {

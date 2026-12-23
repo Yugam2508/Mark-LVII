@@ -124,6 +124,41 @@ def test_the_other_computer_follows():
     assert other["forgotten"] == ours["forgotten"]
 
 
+def test_the_phones_memory_page():
+    """What is corrected or forgotten in the phone app arrives through core/phone_brain.py, maybe days late."""
+    from core import phone_brain
+    now = int(time.time())
+
+    def send(*changes):
+        for _ in range(2):                                                # the answer got lost: it comes again
+            phone_brain._apply([{"id": 1, "updated": TODAY.isoformat(), "at": now - 30, **c} for c in changes])
+        return mm.load_memory()
+
+    start()
+    m = send({"op": "set", "cat": "identity", "key": "city", "value": "Utrecht"})                   # it changed
+    assert m["identity"]["city"]["value"] == "Utrecht" and m["identity"]["city"]["was"][0]["value"] == "Singapore"
+    m = send({"op": "set", "cat": "identity", "key": "city", "value": "Leiden", "old": "Utrecht", "at": now - 20})   # it was wrong
+    assert m["identity"]["city"]["value"] == "Leiden"
+    assert "Utrecht" not in [w["value"] for w in m["identity"]["city"]["was"]] and recall.is_forgotten(m, "city", "Utrecht")
+    m = send({"op": "del_was", "cat": "identity", "key": "city", "old": "Delft"})
+    assert [w["value"] for w in m["identity"]["city"]["was"]] == ["Singapore", "Chennai"]
+    m = send({"op": "del", "cat": "identity", "key": "city", "old": "Leiden", "at": now - 10})
+    assert not m["identity"] and all(recall.is_forgotten(m, "city", v) for v in ("Leiden", "Singapore"))
+    assert m["notes"] and "Singapore is hot" in "".join(p.read_text(encoding="utf-8") for p in transcript.DIR.glob("*.md"))
+
+    start()                                                               # with the conversation lines about it
+    send({"op": "del", "cat": "identity", "key": "city", "old": "Singapore", "lines": True})
+    assert "Singapore" not in "".join(p.read_text(encoding="utf-8") for p in transcript.DIR.glob("*.md"))
+
+    start()                                                               # this PC heard something newer meanwhile
+    mm.update_memory({"identity": {"city": {"value": "Tokyo", "source": "user"}}})
+    m = send({"op": "del", "cat": "identity", "key": "city", "old": "Singapore", "at": now - 3600})
+    assert m["identity"]["city"]["value"] == "Tokyo" and "Singapore" not in [w["value"] for w in m["identity"]["city"]["was"]]
+    assert send({"op": "del", "cat": "identity", "key": "city", "old": "Tokyo", "at": now - 3600})["identity"]["city"]["value"] == "Tokyo"
+    assert send({"op": "burn", "cat": "notes", "key": "bin_day", "value": "x"})["notes"]["bin_day"] == "Friday"
+    assert not send({"op": "del", "cat": "notes", "key": "bin_day"})["notes"]                        # an app from before the page
+
+
 def test_voice_opens_the_panel():
     start()
 
