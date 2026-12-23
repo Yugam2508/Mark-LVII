@@ -12,6 +12,7 @@ Install deps:  pip install fastapi "uvicorn[standard]" cryptography
 import asyncio
 import base64
 import hashlib
+import json
 import re
 import secrets
 import socket
@@ -1669,6 +1670,23 @@ class DashboardServer:
                     status_code=503,
                 )
 
+        @app.post("/api/lecture")
+        async def lecture(req: Request):
+            """The words and notes of a lecture the phone recorded. 200 means they are on disk here."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.body()
+            if len(body) > 8 * 1024 * 1024:             # a day of talking is about 1 MB
+                return JSONResponse({"error": "Too large"}, status_code=413)
+            from plugins import lecture_notes
+            try:
+                await asyncio.to_thread(lecture_notes.from_phone, json.loads(body))
+            except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+                return JSONResponse({"error": "That isn't a recording"}, status_code=400)
+            except OSError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=500)
+            return JSONResponse({"ok": True})
+
         @app.get("/api/drop/{fid}")
         async def drop(fid: str, req: Request):
             """A file this PC offered the phone (core/phone_files.py). The id alone opens nothing."""
@@ -1800,6 +1818,9 @@ class DashboardServer:
                         enc = data.get("enc", "")
                         t   = self._decrypt(tok, enc) if enc else (data.get("text") or "").strip()
                         if t:
+                            if data.get("auto"):
+                                from core.patterns import ByItself
+                                t = ByItself(t)
                             await self._command_queue.put(t)
                             if self._wake_callback:
                                 self._wake_callback()

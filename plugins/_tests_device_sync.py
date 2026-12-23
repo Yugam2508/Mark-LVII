@@ -94,6 +94,22 @@ def test_forgetting_one_fact_travels():
         assert b.notes() == {"sister": "Mina"}
 
 
+def test_what_was_offered_travels_encrypted_or_not_at_all():
+    from core import patterns
+    mark = {"0123456789ab@1140": "offered"}
+    for phrase in ("correct horse battery", ""):
+        with pair(phrase) as (a, b, shared):
+            with a.on():
+                assert patterns.share(mark)
+            a.sync(), b.sync()
+            with b.on():
+                assert patterns.shared() == (mark if phrase else {})
+            for f in shared.rglob("*"):
+                if f.is_file():
+                    text = f.read_text(errors="replace")
+                    assert "0123456789ab" not in text and "noticed_private" not in text, f
+
+
 def test_half_written_memory_is_restored():
     with pair() as (a, b, _):
         a.memory.write_text(a.memory.read_text()[:40])
