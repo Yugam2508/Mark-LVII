@@ -1,5 +1,0 @@
-- "Ask Claude Code to fix the failing test in my QuantJulia folder" now works start to finish: I read the task back and wait for your yes, it works on a new git branch in a folder you've allowed, and I run the project's tests before and after.
-- When it's done I say what changed and whether the tests pass, and put the diff on screen. "Keep it" commits it on that branch; "undo that" puts back exactly what it changed and leaves your own unsaved work alone.
-- In a project, Claude Code can only read and edit files in that one folder. It can't push, merge, delete or run commands. The "ask me to confirm" switch is gone, because every change now needs your yes.
-- I say so and don't start if Claude Code isn't installed, isn't signed in, or would charge an API key. If your plan runs out half-way and paid usage would begin, I stop it.
-- Fixed: a Claude Code job that hung without printing anything was never stopped by its time limit, and one whose answer mentioned "/login" or "usage limit" was reported as failed.
