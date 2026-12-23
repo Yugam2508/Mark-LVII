@@ -531,7 +531,7 @@ TOOL_DECLARATIONS = [
             "Shuts down the assistant completely. "
             "Call this when the user expresses intent to end the conversation, "
             "close the assistant, say goodbye, or stop Jarvis. "
-            "The user can say this in ANY language."
+            "The user can say this in ANY language. 'Goodnight' alone is home_routines, not this."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -541,15 +541,12 @@ TOOL_DECLARATIONS = [
     {
         "name": "save_memory",
         "description": (
-            "Save an important personal fact about the user to long-term memory. "
-            "Call this silently whenever the user reveals something worth remembering: "
-            "name, age, city, job, preferences, hobbies, relationships, projects, or future plans. "
-            "Do NOT call for: weather, reminders, searches, or one-time commands. "
-            "Do NOT announce that you are saving — just call it silently. "
-            "Values must be in English regardless of the conversation language. "
-            "When a fact changes, save it under the SAME key as the old one; the old value is kept as history. "
-            "Write dates in full (2026-03-14, not 'next Friday')."
-        ),
+            "Save an important personal fact about the user to long-term memory. Call it silently, without "
+            "announcing it, whenever they reveal something worth remembering: name, age, city, job, "
+            "preferences, hobbies, relationships, projects, future plans. NOT for weather, reminders, "
+            "searches or one-time commands. Values in English whatever the conversation language. When a fact "
+            "changes, save it under the SAME key; the old value is kept as history. Write dates in full "
+            "(2026-03-14, not 'next Friday')."),
         "parameters": {
             "type": "OBJECT",
             "properties": {

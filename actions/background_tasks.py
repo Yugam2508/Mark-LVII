@@ -121,23 +121,15 @@ def background_tasks(parameters: dict, player=None) -> str:
 TOOL = {
     "name": "background_tasks",
     "description": (
-        "Long work that runs in the background on this computer while the conversation carries on: "
-        "real research, reading and comparing many sources, writing a report, working through a "
-        "list. For a quick answer the user is waiting for, use web_search instead. "
-        "start = hand the task to Jarvis's background worker; it picks the right way of working by "
-        "itself from the task (research with checked sources and a cited report, price hunting, a "
-        "study pack, a news digest, or general work), so leave agent empty and never ask the user "
-        "which agent; task = the whole request, self-contained, in the user's words; "
-        "minutes = the time budget when the user gives one ('research this for 10 minutes' -> 10); "
-        "without one, 10 for research, more (20-40) when the user asks for something thorough or "
-        "in depth; at = start later, "
-        "'YYYY-MM-DD HH:MM' or 'HH:MM' local time ('tonight at 2' -> '02:00'); file_path = a file to "
-        "work from. After start, say in one short sentence that it is under way — the result is "
-        "announced by itself when done. "
-        "list = the tasks and their state; status = how one is going; result = a finished task's "
-        "result; finish = stop now and write up what was found; cancel = stop without a result; "
-        "steer = add an instruction to a running task (note); agents = the available agents. "
-        "task_id may be left empty to mean the latest task."),
+        "Long work that runs in the background while the conversation carries on: real research, comparing "
+        "many sources, writing a report, working through a list. For a quick answer use web_search. start: "
+        "task = the whole request, self-contained, in the user's words; the worker picks how to work, so "
+        "leave agent empty and never ask which; minutes = the budget if the user gives one, else 10 for "
+        "research, 20-40 for something thorough; at = start later ('tonight at 2' -> '02:00'); file_path = a "
+        "file to work from. After start say in one short sentence that it is under way; the result is "
+        "announced by itself. list; status; result; finish = stop now and write up what was found; cancel = "
+        "stop without a result; steer = add an instruction (note) to a running one; agents. Empty task_id = "
+        "the latest task."),
     "brief": "Hands long work (research, reports) to a background agent: start, list, status, "
              "result, finish, cancel, steer.",
     "tier": "core",
