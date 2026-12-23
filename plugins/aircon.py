@@ -25,7 +25,10 @@ FROM ANY COMPUTER
     schedules, and the phone linked to the hub sends the code.
 
 Schedules stay on this computer (memory/aircon_schedule.json). One missed by more than 15 minutes
-(the PC was asleep) is skipped and reported, so the AC never turns on hours late.
+(the PC was asleep or off) is skipped and reported, so the AC never turns on hours late. "Off" is the
+exception: up to 12 hours late it is still sent, unless the AC was switched since or it is off already.
+When the phone isn't linked at that moment (it needs a minute after a restart), it is tried again every
+minute inside the same limits.
 """
 from __future__ import annotations
 
@@ -43,6 +46,8 @@ from memory.config_manager import get_plugin_setting, save_plugin_config
 
 NAMESPACE = "aircon"
 LATE_LIMIT = dt.timedelta(minutes=15)
+LATE_OFF = dt.timedelta(hours=12)
+RETRY = dt.timedelta(minutes=1)
 _lock = threading.Lock()
 
 
@@ -142,21 +147,78 @@ def _save(items: list[dict]) -> None:
     tmp.replace(p)
 
 
-def _tick(now: dt.datetime | None = None) -> None:
-    now = now or dt.datetime.now()
+def later(command: str, at: dt.datetime) -> None:
+    """An AC plan that couldn't be sent when it was due: keep at it like a timer (plugins/ac_comfort.py)."""
     with _lock:
         items = _load()
-        due = [i for i in items if dt.datetime.fromisoformat(i["at"]) <= now]
+        items.append({"id": uuid.uuid4().hex[:8], "command": command, "at": at.isoformat(timespec="minutes"),
+                      "retry": at.isoformat(timespec="seconds")})
+        _save(items)
+
+
+def _verdict(command: str, at: dt.datetime, now: dt.datetime, state: dict, newer: bool = False) -> str:
+    """'send', 'miss' (too late: skip it and say so) or 'drop' (it no longer matters)."""
+    late = now - at
+    if late <= RETRY:
+        return "send"
+    if newer or (state.get("updated") and dt.datetime.fromisoformat(state["updated"]) > at):
+        return "drop"                            # something later was due, or someone has switched it since
+    if command == "off":
+        if state.get("power") == "off":
+            return "drop"
+        # Not with a single power button: after a power cut it might turn the AC on.
+        limit = LATE_LIMIT if resolve("off", codes())[1] else LATE_OFF
+    else:
+        limit = LATE_LIMIT
+    return "send" if late <= limit else "miss"
+
+
+def _when(at: dt.datetime, now: dt.datetime) -> str:
+    return at.strftime("%H:%M" if at.date() == now.date() else "%a %H:%M")
+
+
+def _missed(i: dict) -> None:
+    from core import hub_care
+    why = "the phone couldn't be reached" if i.get("tries") else "Jarvis was off or asleep"
+    name = i["command"].replace("temp_", "to ").replace("_", " ")
+    hub_care.missed("ac", f"AC {name} at {_when(dt.datetime.fromisoformat(i['at']), dt.datetime.now())} was skipped: {why}.",
+                    {"text": "Do it now", "do": {"do": "ac", "command": i["command"]}})
+
+
+def _tick(now: dt.datetime | None = None) -> None:
+    now = now or dt.datetime.now()
+    at = lambda i: dt.datetime.fromisoformat(i["at"])                                       # noqa: E731
+    with _lock:
+        items = _load()
+        past = [i for i in items if at(i) <= now]
+        due = [i for i in past if not i.get("retry") or dt.datetime.fromisoformat(i["retry"]) <= now]
         if not due:
             return
         _save([i for i in items if i not in due])
-    for i in due:
-        late = now - dt.datetime.fromisoformat(i["at"]) > LATE_LIMIT
-        if late:
-            r = outcome.failed("aircon", "skipped: the computer was asleep or off at that time")
-        else:
-            r = send(i["command"])
+    from core.home import ac_state
+    before = ac_state.state()
+    for i in sorted(due, key=at):
+        late, tries = now - at(i), int(i.get("tries") or 0)
+        verdict = _verdict(i["command"], at(i), now, before, newer=any(at(o) > at(i) for o in past))
+        if verdict == "drop":
+            continue
+        if verdict == "miss":
+            _missed(i)
+            continue
+        r = send(i["command"])
         bad = outcome.is_problem(r) and "status=unverified" not in r
+        toggle = resolve(i["command"], codes())[1]
+        # A power button pressed twice undoes itself, so it is only repeated when nothing can have been sent.
+        if bad and resolve(i["command"], codes())[0] and (not toggle or link.NO_PHONE in r):
+            with _lock:
+                _save(_load() + [{**i, "tries": tries + 1, "retry": (now + RETRY).isoformat(timespec="seconds")}])
+            if tries != 2:                       # say it once, when it is more than a phone that is reconnecting
+                continue
+            r += " It is tried again every minute."
+        if not bad and late > LATE_LIMIT:
+            from core import hub_care
+            hub_care.say(f"The AC was still on, so it was turned off now; it was due at {_when(at(i), now)}.")
+            continue
         addons.notify("AC " + i["command"].replace("_", " ") + (" — not sent" if bad else ""),
                       f"Scheduled for {i['at'][11:16]}",
                       f"[SYSTEM] A scheduled AC command '{i['command']}' was due at {i['at'][11:16]}. Result: {r}. "

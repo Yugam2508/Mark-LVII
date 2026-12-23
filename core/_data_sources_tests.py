@@ -155,7 +155,7 @@ def test_welcome_step() -> None:
         print(f"  SKIP  welcome step ({e!r})")
         return
     called = []
-    stub = types.SimpleNamespace(_run_checklist=lambda: called.append("checklist"))
+    stub = types.SimpleNamespace(_run_checklist=lambda: None, _open_join=lambda: called.append("join"))
     stub._welcome_base_steps = lambda g: MainWindow._welcome_base_steps(stub, g)
     real = doctor.memory_is_fresh
     try:
@@ -163,7 +163,7 @@ def test_welcome_step() -> None:
         steps = MainWindow._welcome_steps(stub)
         check("a fresh PC's tour starts with bringing your memory over", steps[0][0] == "memory", [s[0] for s in steps])
         steps[0][3]()
-        check("its button runs the checklist", called == ["checklist"], called)
+        check("its button asks for the sync passphrase", called == ["join"], called)
         doctor.memory_is_fresh = lambda: False
         steps = MainWindow._welcome_steps(stub)
         check("a PC that knows you gets the usual tour", "memory" not in [s[0] for s in steps] and steps[0][0] == "audio",

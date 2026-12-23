@@ -267,8 +267,9 @@ def forget(topic: str, include_conversations: bool = True) -> dict:
     return _erase(found, tombstone_terms(topic, [(k, v) for _c, k, v in gone]), include_conversations)
 
 
-def _erase(found: dict, terms: list[str], include_conversations: bool = True) -> dict:
-    """Take out what find_to_forget() or memory/browse.py picked, and block `terms` from being learnt."""
+def _erase(found: dict, terms: list[str], include_conversations: bool = True, at: float = 0) -> dict:
+    """Take out what find_to_forget() or memory/browse.py picked, and block `terms` from being learnt.
+    `at` (epoch seconds) is when that was asked, if not now."""
     with mm._rmw_lock:
         memory = mm.load_memory()
         texts = []
@@ -288,6 +289,9 @@ def _erase(found: dict, terms: list[str], include_conversations: bool = True) ->
         for cat, key, _val in found["facts"]:
             if isinstance(asked, dict):
                 asked.pop(f"{cat}/{key}", None)
+                review = asked.get("review")       # memory/review.py names them too
+                if isinstance(review, dict) and isinstance(review.get("found"), list):
+                    review["found"] = [f for f in review["found"] if f"{cat}/{key}" not in f.get("refs", [])]
         gone_sessions = [s for s in (memory.get("sessions") or [])
                          if isinstance(s, dict) and _mentions(str(s.get("summary", "")), found["words"])]
         if gone_sessions:
@@ -295,7 +299,7 @@ def _erase(found: dict, terms: list[str], include_conversations: bool = True) ->
         stones = memory.setdefault(mm.FORGOTTEN, {})
         today = dt.date.today().isoformat()
         for term in terms:
-            stones[facts.tombstone(term)] = {"value": "1", "updated": today, "at": int(time.time())}
+            stones[facts.tombstone(term)] = {"value": "1", "updated": today, "at": int(at or time.time())}
         mm.save_memory(memory)
 
     try:   # day digests and follow-ups that mention it go too

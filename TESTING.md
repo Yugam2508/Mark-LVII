@@ -300,6 +300,10 @@ Needs Google connected (⚙ → PLUGIN SETTINGS → GOOGLE → CONNECT GOOGLE).
       the first" → the draft is addressed to them, not to you.
 - [ ] "Tell me if <name> hasn't replied by today" (before 17:00) → at 17:00 Jarvis says so, or says
       nothing if they answered.
+- [ ] Make three test events this afternoon, one with a second address of yours as a guest. "Push everything
+      after 3 by an hour" → one card; nothing has moved yet. "Confirm" → your two moved, the one with a guest
+      stayed, and a note to them is on screen, not sent. "Undo" → the two are back.
+- [ ] "I'm sick today" → your own events get times on the next days; the note doesn't mention being ill.
 - [ ] Two reminders for the same minute → both arrive. "Undo" right after setting one → it doesn't.
 - [ ] Morning briefing → mentions who needs a reply; then "draft a reply to the first one".
 
@@ -472,6 +476,8 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 - [ ] The next morning the opening briefing has one research line. Jarvis never starts reading the brief by itself.
 - [ ] "Price a one-year S&P put 5% out", "what are the Greeks?", "and the call?" Then with a real quote: "Apple at the
       money call, three months, trades at 12: what's the implied vol?" The screen lists every input and where it came from.
+- [ ] "How would buying the S&P when the VIX is above 30 have done?", then "what about above 40?" and "and holding for three
+      months each time?" It says how it did against just holding, whether luck does as well, and what was assumed.
 - [ ] "How does realised volatility compare with the VIX?" also says how the VIX did against what followed over the year.
 - [ ] "Anything unusual in markets?" names big moves for that asset, the VIX slope, the yield curve and credit.
 - [ ] "When's the next inflation number?", "what did the Fed do?" and "remind me before the next jobs report". Times are

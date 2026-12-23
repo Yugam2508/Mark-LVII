@@ -26,6 +26,7 @@ import threading
 import time
 from datetime import datetime
 
+from core import hub_care
 from core.home import alexa as A
 from core.home import link
 from core.home import presence as P
@@ -35,12 +36,15 @@ from core.home import store
 NAMESPACE = "home_routines"
 LATE_LIMIT = 15 * 60          # a timed routine missed by more than this (PC asleep) is skipped, not run late
 TICK = 20.0
+PHONE_GRACE = 180             # just after a start, a timed routine waits this long for the phone to link
 
 _lock = threading.RLock()
 _running: dict[str, threading.Event] = {}      # routine -> cancel flag, while it runs
 _next: dict[str, float] = {}                   # routine -> next timed run (epoch)
 _presence = P.Presence()
 _started = False
+_looked = False               # has this process compared the timed routines with when it last looked?
+_began = time.time()
 _log_lines: list[str] = []
 
 
@@ -297,12 +301,35 @@ def next_time(r: dict, after: datetime) -> float | None:
     return nxt.timestamp() if nxt else None
 
 
+def _last_due(r: dict, after: float, now: float) -> float | None:
+    """The latest time in (after, now] this routine was due, or None."""
+    found, t = None, next_time(r, datetime.fromtimestamp(after).astimezone())
+    while t and t <= now:
+        found, t = t, next_time(r, datetime.fromtimestamp(t + 1).astimezone())
+    return found
+
+
+def _waits_for_phone(r: dict) -> bool:
+    """Has steps for the phone, and no phone is linked yet."""
+    from core import addons
+    d = getattr(addons.assistant(), "_dashboard", None)
+    return d is not None and not getattr(d, "_phones", None) and any(
+        s.get("tool") in ("aircon", "ac_comfort", "ir_remote", "phone_control") for s in r.get("steps") or [])
+
+
 def tick(now: float | None = None) -> None:
     now = time.time() if now is None else now
     for ev in _presence.tick():
         _fire_presence(ev)
+    global _looked
     routines = store.load()
     dt = datetime.fromtimestamp(now).astimezone()
+    looked = hub_care.seen("home_routines", now)
+    if not _looked:                              # Jarvis was off: what fell due since then?
+        _looked = True
+        for k, r in routines.items() if looked else ():
+            if r.get("enabled", True) and r.get("at") and not r.get("from_hub"):
+                _next[k] = _last_due(r, looked, now) or next_time(r, dt) or 0
     for k, r in routines.items():
         if not r.get("enabled", True) or not r.get("at") or r.get("from_hub"):
             _next.pop(k, None)
@@ -314,7 +341,13 @@ def tick(now: float | None = None) -> None:
         if not due or now < due:
             continue
         if now - due > LATE_LIMIT:
-            _log(f"[Home] '{k}' skipped: missed by {int((now - due) // 60)} min (this computer was asleep)")
+            due = _last_due(r, due - 1, now) or due          # off for two days: is today's still on time?
+        if now - due > LATE_LIMIT:
+            _log(f"[Home] '{k}' skipped: missed by {int((now - due) // 60)} min (this computer was off or asleep)")
+            hub_care.missed(k, f"The {k} routine at {r['at']} was skipped: Jarvis was off or asleep.",
+                            {"text": "Run it now", "do": {"do": "routine", "name": k}})
+        elif now - _began < PHONE_GRACE and _waits_for_phone(r):
+            continue
         else:
             run_routine(k, source="time")
         _next[k] = next_time(r, dt) or 0

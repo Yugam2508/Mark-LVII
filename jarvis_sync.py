@@ -34,12 +34,16 @@ from pathlib import Path
 os.environ["JARVIS_SYNC_NO_THREAD"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+if __name__ == "__main__":
+    from core import private_env
+    private_env.hop(__file__)
+
 from core import gitsync  # noqa: E402
 from memory.config_manager import get_plugin_config, save_plugin_config  # noqa: E402
 from plugins import device_sync  # noqa: E402
 
 CODE_REPO_NAMES = ("mark-lvii",)
-DATA_BRANCH = "jarvis-data"
+DATA_BRANCH = device_sync.JOIN_BRANCH
 
 
 def _looks_public_code_repo(url: str) -> bool:
@@ -69,6 +73,17 @@ def connect(url: str, folder: str | None, passphrase: str | None, branch: str | 
               "private repository of its own, or add --allow-public to store it there encrypted.")
         return 1
     cfg = get_plugin_config(device_sync.NAMESPACE)
+    typed = passphrase is None
+    for tries_left in (2, 1, 0) if typed else (0,):
+        code, again = _connect_once(url, folder, passphrase, branch, cfg, public)
+        if not again or not tries_left:
+            return code
+        print("Try again.\n")
+    return 1
+
+
+def _connect_once(url, folder, passphrase, branch, cfg, public) -> tuple[int, bool]:
+    """(exit code, is it worth asking for the passphrase again)."""
     if passphrase is None:
         have = " (Enter keeps the one already set)" if cfg.get("passphrase") else ""
         print("A sync passphrase lets your API keys and tokens travel too, encrypted.\n"
@@ -78,22 +93,21 @@ def connect(url: str, folder: str | None, passphrase: str | None, branch: str | 
             again = getpass.getpass("Again: ")
             if again != passphrase:
                 print("The two did not match; nothing changed.")
-                return 1
+                return 1, True
         else:
             passphrase = str(cfg.get("passphrase") or "")
     if public and len(passphrase) < 12:
         print("The repository is public, so the passphrase is all that guards your data.\n"
               "Use at least 12 characters (a few random words works well).")
-        return 1
-    values = {"enabled": True, "method": "git", "remote": url.strip(), "branch": branch or "main",
+        return 1, True
+    values = {"method": "git", "remote": url.strip(), "branch": branch or "main",
               "folder": folder or cfg.get("folder") or device_sync._default_folder("git"),
               "passphrase": passphrase}
-    save_plugin_config(device_sync.NAMESPACE, values)
     print(f"Data: {url} (branch {values['branch']}), local copy in {values['folder']}")
-    print("Syncing (git may open a browser window to sign in to GitHub the first time)…")
-    result = device_sync.sync_once(interactive=True)
+    print("Syncing (a browser window may open to sign in to GitHub the first time)…")
+    ok, result = device_sync.turn_on(values)
     print(result)
-    return 0 if result.startswith("in sync") else 1
+    return (0 if ok else 1), device_sync.wrong_passphrase(result)
 
 
 def status() -> int:

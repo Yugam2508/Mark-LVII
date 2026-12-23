@@ -10,7 +10,8 @@
     4. Sleep and hibernate: never, while plugged in. The screen still turns off.
     5. Lets your phone and laptop reach Jarvis: firewall ports 8000 and 8001, and Tailscale counts
        as a private network and stays connected when nobody is signed in.
-    6. A scheduled task that starts Jarvis again if it stops (core\watchdog.py).
+    6. A scheduled task that starts Jarvis again if it stops (core\watchdog.py), and one that tells
+       your phone when Windows has restarted and nobody has signed in.
   Then it checks each of these and prints what is left. Running it again is safe.
 
       -Undo      hub mode off, no start at sign-in, no restart task, no firewall rules, and
@@ -29,6 +30,7 @@ param(
 $ErrorActionPreference = "Continue"
 $Dir  = $PSScriptRoot
 $Task = "JARVIS hub watchdog"                        # core\hub_check.py looks for this name
+$Waiting = "JARVIS hub waiting for sign-in"
 $Run  = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $Ports = @(8000, 8001)
 $Log  = Join-Path $Dir "logs\hub-setup.log"
@@ -82,6 +84,7 @@ if ($AdminPart) {
     }
     if ($Undo) {
         Unregister-ScheduledTask -TaskName $Task -Confirm:$false -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $Waiting -Confirm:$false -ErrorAction SilentlyContinue
         powercfg /change standby-timeout-ac 30
     } else {
         powercfg /change standby-timeout-ac 0
@@ -105,6 +108,16 @@ if ($AdminPart) {
             -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
         Register-ScheduledTask -TaskName $Task -Action $action -Trigger $triggers -Principal $who `
             -Settings $how -Description "Starts Jarvis again if it stops (hub mode)." -Force | Out-Null
+
+        # Before anyone signs in. S4U runs it as you without storing a password; it only sends the alert.
+        $action = New-ScheduledTaskAction -Execute $pythonw `
+            -Argument "`"$Dir\core\watchdog.py`" waiting" -WorkingDirectory $Dir
+        $who = New-ScheduledTaskPrincipal -UserId $ForUser -LogonType S4U -RunLevel Limited
+        $how = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries `
+            -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+        Register-ScheduledTask -TaskName $Waiting -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) `
+            -Principal $who -Settings $how -Force `
+            -Description "Tells your phone when the hub restarted and nobody has signed in." | Out-Null
     }
     Stop-Transcript | Out-Null
     exit 0
@@ -113,10 +126,15 @@ if ($AdminPart) {
 # == Your part ================================================================
 Push-Location $Dir
 try {
-    & $python -c "import sys; from core import single; sys.exit(3 if single.running() else 0)"
-    if ($LASTEXITCODE -eq 3) {
-        Write-Host "X  Jarvis is running. Right-click its tray icon, Quit, then run this again." -ForegroundColor Red
-        exit 1
+    $told = $false
+    while ($true) {
+        & $python -c "import sys; from core import single; sys.exit(3 if single.running() else 0)"
+        if ($LASTEXITCODE -ne 3) { break }
+        if (-not $told) {
+            Write-Host "Jarvis is running. Right-click its icon next to the clock and choose Quit. This carries on by itself." -ForegroundColor Yellow
+            $told = $true
+        }
+        Start-Sleep -Seconds 2
     }
 
     if ($Undo) {
@@ -133,7 +151,9 @@ try {
                 & $python jarvis_sync.py connect $origin --allow-public
                 if ($LASTEXITCODE -ne 0) { Bad "not connected; run this script again to retry" }
             } else {
-                Good "already connected"
+                & $python jarvis_sync.py now
+                if ($LASTEXITCODE -eq 0) { Good "connected" }
+                else { Bad "connected, but the last sync did not work (the line above says why)" }
             }
         }
         if (-not $NoVoice) {

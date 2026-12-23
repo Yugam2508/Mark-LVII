@@ -128,6 +128,9 @@ What to know:
 - **"Hey Jarvis"** is recognised on the phone (openWakeWord, about 4 MB downloaded once from its GitHub release; the model is licensed CC BY-NC-SA).
   Nothing is sent until it hears the phrase.
 - **Memory**: facts and the conversation go to the PC the next time the two are linked, and the PC's memory comes back; while linked, changes on the PC follow within a minute.
+  "What Jarvis remembers" (PROTOCOLS > Phone brain, or "show me what you remember about …") lists it all: search it, see where a
+  fact came from and what it was before, correct it or forget it (MemoryPage.kt). It works with every PC off. The change waits for the
+  next PC that links up, and that PC's sync takes it to the others; the phone itself only reads the sync copy.
 - **Asks first**: calls, texts, WhatsApp and replies always wait for your yes. After Jarvis has read a message, notification, web page
   or screen, other actions wait too until you speak or type again.
 - **Your day** (Mark CVII): "what's on tomorrow?", "put lunch with Sam on Friday at 1", "will it rain?", "show me my day". The calendar is

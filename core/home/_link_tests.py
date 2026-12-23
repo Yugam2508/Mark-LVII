@@ -270,6 +270,14 @@ def laptop_main(port: int) -> None:
     r = board.do({"do": "codes_try", "code": RAW[20]})
     check("trying a code sends it and changes no record", r["ok"] and sent()[-1][1] == {"code": RAW[20], "repeat": 1}
           and on_hub("ac_state.json")["setpoint"] == 24, r)
+    from core import hub_care
+    care = lambda: [n["id"] for n in on_hub("hub_care.json").get("notes") or []]                          # noqa: E731
+    d = on_hub("hub_care.json") if (hub / "memory" / "hub_care.json").exists() else {}
+    d["notes"] = [{"id": "missed:x", "at": time.time(), "level": "warn", "text": "The x routine was skipped."}]
+    (hub / "memory" / "hub_care.json").write_text(json.dumps(d), encoding="utf-8")
+    check("the hub's notes are on the laptop's page", [n["id"] for n in board.board()["notes"]] == ["missed:x"]
+          and hub_care.notes() == [])
+    check("and are pressed away from there", board.do({"do": "note_done", "id": "missed:x"})["ok"] and care() == [], care())
     check("a bad press answers in words", board.do({"do": "remote", "device": "radio", "button": "x"})["ok"] is False
           and board.do({"do": "nope"})["ok"] is False and board.do([])["ok"] is False)
 

@@ -38,6 +38,8 @@ So today there are several Jarvises that share notes. The hub makes them one.
 |---|---|
 | Never sleeps while plugged in | `powercfg`, plus `core/keepawake.py` while Jarvis runs |
 | Starts when you sign in | the AUTO-START entry (HKCU Run) |
+| Says when it needs a sign-in | task "JARVIS hub waiting for sign-in": 10 minutes after Windows started with nobody signed in, one alert to your phone |
+| After an outage | `core/hub_care.py`: how long it was off and why, what was missed, said once and listed on the home page |
 | Restarts if it crashes or freezes | task "JARVIS hub watchdog" → `core/watchdog.py`, every 5 minutes; a Quit is respected |
 | Never two copies | `core/single.py`: an OS lock on `config/jarvis.lock` |
 | Who is the hub | `core/hub_role.py`: a record in the synced settings, always encrypted |
@@ -48,6 +50,14 @@ So today there are several Jarvises that share notes. The hub makes them one.
 What it cannot do: after a power cut or a Windows update restart, Jarvis runs only once somebody is signed in.
 Windows can do that itself after updates (Settings → Accounts → Sign-in options → "Use my sign-in info to
 automatically finish setting up after an update"). Tailscale is up before sign-in either way.
+
+After a power cut the PC itself only comes back if its BIOS is told to ("Restore on AC Power Loss" or "AC Back" = On).
+
+What it does about things that fell due while it was off: up to 15 minutes late they still run. Later than that,
+routines and AC plans are skipped and listed on the home page with a button to run them. "AC off" is the exception: it
+is still sent up to 12 hours late, unless the AC was switched since. A phone that isn't linked yet is tried every minute.
+The laptop says so when the hub hasn't answered for a quarter of an hour. Hubs set up before 23 December 2026 need
+`hub-setup.ps1` once more for the sign-in alert.
 
 Settings that stay on each PC: hub mode, its name, remote-command permissions, the default mode, audio devices
 (`PER_MACHINE` in `plugins/device_sync.py`). Everything else follows you.
