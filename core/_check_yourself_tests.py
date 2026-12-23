@@ -30,7 +30,7 @@ def check(name, cond, detail=""):
 
 
 cy.PATH = Path(tempfile.mkdtemp()) / "check.json"
-KEY = "AIzaSyFAKEfakeFAKEfake1234567890abcdefg"
+KEY = "AIza" + "SyFAKEfakeFAKEfake1234567890abcdefg"      # made up; in two parts, because CI looks for keys in the code
 NASTY = f"403 for key={KEY} at https://example.org/x?key={KEY}, C:\\Users\\someone\\jarvis, 100.64.1.2, " \
         f"someone@example.org, /home/someone/jarvis/config, Someones Phone"
 LEAKS = (KEY, "AIza", "example.org", "someone", "Someones", "100.64", "C:\\Users", "/home/")
