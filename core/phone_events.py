@@ -90,6 +90,9 @@ def _share(text: str) -> str:
     text = text.strip()
     if not text:
         return ""
+    from core.home import phone_relay
+    if phone_relay.keep_text(text):
+        return "kept for the PC in use"
     did = []
     try:
         import pyperclip

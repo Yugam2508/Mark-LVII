@@ -25,6 +25,7 @@ from core.home._link_tests import _copy, _http, _settings  # noqa: E402
 
 FAILS: list[str] = []
 IPS = {"desktop": "127.0.0.1", "pi": "127.0.0.2"}
+ALL = {**IPS, "laptop": "127.0.0.3"}               # the third one is for _relay_tests.py
 
 
 def check(name: str, cond, detail="") -> None:
@@ -46,7 +47,7 @@ def computer(name: str, port: int) -> None:
     from core.home import link, move, phone_clock, service, store  # noqa: F401
     from dashboard.server import DashboardServer
     from plugins import _ntfy, ac_comfort, aircon, device_link
-    ip = IPS[name]
+    ip = ALL[name]
     hub_role.machine = lambda: name
     hub_role.PORT = port
     tailnet.status = lambda refresh=False: {"installed": True, "running": True, "ip": ip}
@@ -90,7 +91,7 @@ class Computer:
         self.dir, self.name = tmp / name, name
         env = {**os.environ, "JARVIS_SYNC_NO_THREAD": "1", "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
                "HTTPS_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9",      # nothing leaves this computer
-               "NO_PROXY": "127.0.0.1,127.0.0.2", "no_proxy": "127.0.0.1,127.0.0.2"}
+               "NO_PROXY": ",".join(ALL.values()), "no_proxy": ",".join(ALL.values())}
         self.log = open(tmp / f"{name}.log", "w", encoding="utf-8")
         self.p = subprocess.Popen([sys.executable, "-m", "core.home._move_tests", name, str(port)], cwd=self.dir, env=env,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True, encoding="utf-8")
@@ -169,7 +170,7 @@ link._post = real
     check("the phone can log in at the Pi without pairing again", code == 200 and json.loads(text).get("token"), text)
     where = desk.do("from core import phone_brain; out = phone_brain._hub()")
     check("the desktop tells the phone where the home is", where.get("hub_moved", {}).get("url") == f"http://127.0.0.2:{port}", where)
-    check("the Pi says it doesn't talk", pi.do("from core import phone_brain; out = phone_brain._hub()") == {"talks": False})
+    check("the Pi says it doesn't talk", pi.do("from core import phone_brain; out = phone_brain._hub()") == {"talks": False, "files": True})
     check("nobody else can ask for the parcel", "ERROR Unavailable" in str(pi.do("""
 hub_role.machine = lambda: "laptop"
 real_other = hub_role.other; hub_role.other = lambda: {"machine": "desktop", "url": "http://127.0.0.1:%d"}

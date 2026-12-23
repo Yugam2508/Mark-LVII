@@ -74,6 +74,30 @@ class HubMoveTest {
         assertEquals(old, p.baseUrl)
     }
 
+    @Test fun filesGoThroughAHubThatPassesThemOn() {
+        connected(true); p.baseUrl = new
+        Hub::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(null, p)
+        Hub.onPc(c, JSONObject().put("talks", false))
+        assertFalse("an older hub keeps them on the phone", Hub.files)
+        FileDrop.send(c, listOf(FileDrop.Opened("trip.jpg", "photo".byteInputStream())), "laptop")
+        waitFor { FileDrop.waiting(c).size == 1 }
+        Thread.sleep(300); assertEquals(0, pi.requestCount)
+        knows(true); pi.enqueue(MockResponse().setBody("""{"ok":true,"passed":"waiting"}"""))
+        Hub.onPc(c, JSONObject().put("talks", false).put("files", true))
+        assertTrue(Hub.files); assertFalse(Hub.pc)
+        waitFor { FileDrop.waiting(c).isEmpty() }
+        val up = generateSequence { pi.takeRequest(2, java.util.concurrent.TimeUnit.SECONDS) }.first { it.path == "/api/upload" }
+        assertTrue(up.getHeader("X-File-Id").orEmpty().endsWith("@laptop"))
+        assertTrue(up.body.readUtf8().contains("trip.jpg"))
+        val said = org.robolectric.Shadows.shadowOf(c.getSystemService(android.app.NotificationManager::class.java))
+        waitFor { said.allNotifications.any { it.extras.getString("android.title") == "At the hub, waiting for your PC" } }
+    }
+
+    private fun waitFor(what: () -> Boolean) {
+        for (i in 0 until 100) { if (what()) return; Thread.sleep(50) }
+        assertTrue(what())
+    }
+
     @Test fun answersByItselfWhileLinkedToAHubWithoutAVoice() {
         c.getSharedPreferences("vault", Context.MODE_PRIVATE).edit().putString(SecretStore.GEMINI, "x").commit()
         @Suppress("UNCHECKED_CAST") (SecretStore::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(null) as MutableMap<String, String>)[SecretStore.GEMINI] = "k-test"

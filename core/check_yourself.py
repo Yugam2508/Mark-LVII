@@ -375,11 +375,10 @@ def phone_rows(reply: dict) -> list[Result]:
 
 def _phone(ctx: dict) -> list[Result]:
     from core import addons
-    from plugins.phone_control import phone
-    d = getattr(addons.assistant(), "_dashboard", None)
-    if d is None:
+    from plugins.phone_control import phone, phone_info
+    info = phone_info()
+    if not info and getattr(addons.assistant(), "_dashboard", None) is None:
         return [Result("Phone link", LOOK, "switched off on this PC", "", "Turn on Remote Control in Jarvis")]
-    info = d.phone_info() if hasattr(d, "phone_info") else None
     if not info:
         return [Result("Phone link", LOOK, "no phone is connected right now", "", "Open the Jarvis app on the phone")]
     t = time.perf_counter()

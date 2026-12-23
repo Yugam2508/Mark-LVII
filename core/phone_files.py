@@ -5,6 +5,7 @@ PC to phone:   send(path) puts the file on offer under a random id and tells the
                the same signed-in link (GET /api/drop/<id>, dashboard/server.py) and saves it in its Downloads.
                With no phone linked it waits in memory/phone_outbox.json and goes when the phone is back.
                Files put in "Downloads/JARVIS To Phone" go by themselves (moved to "Sent" there).
+               When the phone is linked to the hub instead, they go through it (core/home/phone_relay.py).
 Phone to PC:   the phone uploads (POST /api/upload); received() is told, shows a card and lets the conversation
                know, so "open that" and "summarise what I just sent" work.
 
@@ -30,6 +31,7 @@ OFFER_SECONDS = 6 * 3600
 WAIT_SECONDS = 7 * 86400            # how long a file waits for the phone
 MAX_MB = 2000
 MAX_WAITING = 50
+BIG = 8 * 1024 * 1024
 RECENT_SECONDS = 15 * 60            # "that file" still means the one that just arrived
 _WATCH_SECONDS = 4.0
 _ZIP_PREFIX = "jarvis-to-phone-"
@@ -76,14 +78,15 @@ def _zip(folder: Path) -> Path:
 
 # ── on offer ─────────────────────────────────────────────────────────────────
 
-def offer(path: Path) -> dict:
+def offer(path: Path, name: str = "") -> dict:
+    """`name`: this is the hub passing on a file of another PC, which has checked that it may leave."""
     now = time.time()
     with _lock:
         for k in [k for k, v in _offers.items() if v["until"] < now]:
             del _offers[k]
         fid = secrets.token_urlsafe(24)
-        _offers[fid] = {"path": str(path), "until": now + OFFER_SECONDS}
-    return {"id": fid, "name": path.name, "size": path.stat().st_size}
+        _offers[fid] = {"path": str(path), "until": now + OFFER_SECONDS, "checked": bool(name)}
+    return {"id": fid, "name": name or path.name, "size": path.stat().st_size}
 
 
 def offered(fid: str) -> Path | None:
@@ -93,7 +96,7 @@ def offered(fid: str) -> Path | None:
     if not o or o["until"] < time.time():
         return None
     p = Path(o["path"])
-    return p if p.is_file() and not why_not(p) else None
+    return p if p.is_file() and (o["checked"] or not why_not(p)) else None
 
 
 # ── PC to phone ──────────────────────────────────────────────────────────────
@@ -104,13 +107,24 @@ def _link():
 
 
 def linked() -> bool:
+    return bool(_phone())
+
+
+def _here() -> bool:
     d = _link()
     return bool(d is not None and d.phone_info())
 
 
+def _phone() -> dict | None:
+    """The phone linked here, or else the one linked to the hub."""
+    if _here():
+        return _link().phone_info()
+    from core.home import phone_relay
+    return phone_relay.phone_info()
+
+
 def _can() -> bool:
-    d = _link()
-    info = d.phone_info() if d is not None else None
+    info = _phone()
     return bool(info and ABILITY in info["abilities"])
 
 
@@ -137,7 +151,11 @@ def waiting() -> list[str]:
 
 def _hand_over(path: Path) -> dict:
     """Tell the phone to fetch it. Returns the phone's answer; raises when the link failed."""
-    r = _link().call_phone_sync(ABILITY, offer(path), 30.0)
+    if _here():
+        r = _link().call_phone_sync(ABILITY, offer(path), 30.0)
+    else:
+        from core.home import phone_relay
+        r = phone_relay.send(path)
     if not r.get("ok"):
         raise ValueError(r.get("text") or "the phone wouldn't take it")
     return r
@@ -153,16 +171,34 @@ def send(path: Path | str) -> tuple[str, str]:
         p = _zip(p)
     if linked() and not _can():
         raise ValueError("the Jarvis app on the phone is too old for files; let it update first")
+    if linked() and not _here() and p.stat().st_size > BIG:
+        threading.Thread(target=_in_background, args=(p,), daemon=True, name="phone_files_big").start()
+        return "coming", ""
     if linked():
         try:
             r = _hand_over(p)
             return ("sent" if (r.get("data") or {}).get("saved") else "coming"), str(r.get("text") or "")
         except (RuntimeError, TimeoutError, OSError):
             pass                                    # the link dropped just now: it waits like the others
+    _wait(p)
+    return "waiting", ""
+
+
+def _wait(p: Path) -> None:
     with _lock:
         rows = [r for r in _read_outbox() if r["path"] != str(p)]
         _write_outbox(rows + [{"path": str(p), "at": time.time()}])
-    return "waiting", ""
+
+
+def _in_background(p: Path) -> None:
+    """A large file first travels to the hub, which takes longer than anyone waits for an answer."""
+    try:
+        _hand_over(p)
+    except (RuntimeError, TimeoutError, OSError):
+        _wait(p)
+    except ValueError as e:
+        from core import addons
+        addons.notice("NOT SENT TO YOUR PHONE", f"{p.name}: {e}", "warn")
 
 
 def deliver() -> int:
@@ -282,8 +318,12 @@ def size_text(n: int) -> str:
     return f"{n / 1e6:.1f} MB" if n >= 1e6 else f"{max(1, round(n / 1e3))} KB"
 
 
-def received(path: Path, size: int) -> None:
-    """A file from the phone is on disk."""
+def received(path: Path, size: int, fid: str = "") -> str:
+    """A file from the phone is on disk. On the hub it may be for another PC: then 'coming' or 'waiting', else ''."""
+    from core.home import phone_relay
+    passed = phone_relay.keep(path, size, fid)
+    if passed:
+        return passed
     with _lock:
         _got.append({"path": str(path), "name": path.name, "size": size, "at": time.time()})
         del _got[:-30]
@@ -297,6 +337,7 @@ def received(path: Path, size: int) -> None:
                            + outcome.untrusted("filename", str(path)))
     except Exception as e:
         print(f"[PhoneFiles] not announced: {e}")
+    return ""
 
 
 def arrived(limit: int = 10) -> list[dict]:
