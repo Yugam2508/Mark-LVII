@@ -62,6 +62,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("put the action items on my list", "meeting_brief"),
         ("add … to my list", "todo_list"), ("add this to my Jarvis ideas page", "notion"),
         ("find … in my Drive", "google_drive"), ("what do my notes say about…", "knowledge_base"),
+        ("search my Uni folder too", "knowledge_base"),
         ("write a cover letter for…", "writer"),
     ]),
     ("THE PHONE", [

@@ -123,6 +123,9 @@ A real local model (qwen3.5:2b in Ollama, on Linux without a graphics card) was 
 - [ ] "Practise being offline", then "open notepad", "add milk to my shopping list", "what's 12 plus 30": each answered within a few seconds on the desktop.
 - [ ] Turn the Wi-Fi off in the middle of a talk and on again: one sentence when it switches, and back to the usual voice at a pause.
 - [ ] When the Gemini voice runs out of quota (nothing to do but notice): Jarvis says it is using a backup, keeps answering, and returns by itself.
+- [ ] "Search my <Uni> folder too", then ask something that stands in one of its PDFs: the answer names the file and page. "Open that" shows the PDF at that page (in Edge).
+- [ ] Ask the same thing in other words after "get ready to work offline", and once with the Wi-Fi off.
+- [ ] In a OneDrive folder, files with the cloud icon still have it after "search that folder too": nothing was downloaded.
 
 ## 9. Installing, updating and first run
 

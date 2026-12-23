@@ -77,11 +77,11 @@ PLUGIN_SETTINGS = {
                                           "out of date (nothing changes without your answer)",
          "type": "toggle", "default": True},
         {"key": "engine", "label": "Search engine: auto, fastembed (pip install fastembed), "
-                                   "ollama (ollama pull nomic-embed-text) or builtin",
+                                   "ollama (with EmbeddingGemma or nomic-embed-text) or builtin",
          "type": "choice", "options": ["auto", "fastembed", "ollama", "builtin"],
          "default": "auto"},
         {"key": "ollama_model", "label": "Ollama embedding model", "type": "text",
-         "placeholder": "nomic-embed-text"},
+         "placeholder": "the best one installed"},
     ],
 }
 

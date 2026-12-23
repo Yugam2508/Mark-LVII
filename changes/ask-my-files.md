@@ -1,0 +1,4 @@
+- Ask about your own notes, PDFs, Word files and slides, and Jarvis names the file and the page, slide or heading it found the answer in. "Open that" shows the PDF at that page
+- "Search my Uni folder too" adds a folder, "stop searching it" takes it out. Folders with thousands of files are fine
+- "Get ready to work offline" now also downloads a small model that finds things by meaning, so "can I keep a cat?" finds "animals are not permitted", also without internet
+- What Jarvis reads out of your files stays on that PC: it is left out of the sync, the backup, and what it remembers about a conversation
