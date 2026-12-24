@@ -209,7 +209,7 @@ def test_long_words_fit():
 
 def test_the_feed_reads_little():
     asked = {"events": 0, "engine": 0}
-    now = [1000.0]
+    now = [1_790_000_000.0]                                 # Windows has no local time for 1970
 
     class Player:
         def __init__(self, send): pass
