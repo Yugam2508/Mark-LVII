@@ -103,12 +103,12 @@ def _known_private() -> set[str]:
     return out - {"jarvis", "phone", "windows", "linux", "gemini", "auto", "true", "false", "none", "root", "user"}
 
 
-def safe(text: str, private: Optional[set[str]] = None) -> str:
+def safe(text: str, private: Optional[set[str]] = None, limit: int = 160) -> str:
     """`text` without anything that looks personal."""
     t = _PERSONAL.sub("(left out)", " ".join(str(text or "").split()))
     for p in sorted(_known_private() if private is None else private, key=len, reverse=True):
         t = re.sub(rf"(?<!\w){re.escape(p)}(?!\w)", "(left out)", t, flags=re.I)
-    return t[:160]
+    return t[:limit]
 
 
 # ── what this PC can try by itself ────────────────────────────────────────────

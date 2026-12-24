@@ -138,7 +138,7 @@ from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
-from core                      import injection_guard, patterns, private_talk
+from core                      import first_day, injection_guard, patterns, private_talk
 from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
@@ -1994,6 +1994,7 @@ class JarvisLive:
         print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
         if mine and not auto:
             self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
+            self._keep_task(asyncio.create_task(asyncio.to_thread(first_day.heard, q.tool, str(result))))
         return quick_commands.answer(q, result), str(result)
 
     async def _answer_text(self, text: str, auto: bool = False) -> None:
@@ -3350,6 +3351,7 @@ class JarvisLive:
         self._show_resting_state()
         if self._user_asked():
             self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, name, args, str(result))))
+            self._keep_task(asyncio.create_task(asyncio.to_thread(first_day.heard, name, str(result))))
         result = injection_guard.mark_result(name, args, result)
         injection_guard.note(result)
         private_talk.note(result)
