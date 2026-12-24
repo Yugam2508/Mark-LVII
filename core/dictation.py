@@ -22,7 +22,7 @@ from pathlib import Path
 
 _lock = threading.Lock()
 _state: dict = {"on": False, "path": None, "title": "", "words": 0, "started": None, "last": None,
-                "room": False, "whole": False, "talk_until": 0.0}
+                "room": False, "whole": False, "talk_until": 0.0, "typed": False}
 _tail = ""                      # the end of the previous chunk: "end" + "dictation" can arrive apart
 SILENCE_LIMIT = 240.0           # seconds of nothing heard before it ends by itself
 _STOP = re.compile(r"\b(end|stop|finish|finished|close)\s+(the\s+)?dictation\b|\bthat'?s\s+(all|everything|it)\s+for\s+(the\s+)?dictation\b|\bdictation\s+(over|done|complete)\b"
@@ -56,7 +56,10 @@ def _stops(text: str) -> bool:
 
 def end_by_words(text: str) -> bool:
     """A typed "stop taking notes" ends it at once, whatever the model is doing."""
-    return active() and len(text.split()) <= 6 and _stops(text) and feed(text)
+    if not (active() and len(text.split()) <= 6 and _stops(text)):
+        return False
+    _state["typed"] = True          # so what was said before it may still have to be written down
+    return feed(text)
 
 
 def folder(name: str = "Dictations") -> Path:
@@ -87,7 +90,7 @@ def start(title: str = "", on_stop=None, *, where: str = "Dictations", head: str
         head = head or f"# Dictation {stamp}" + (f" — {title}" if title else "") + "\n\n"
         _write(path, head, "w")
         _state.update(on=True, path=path, title=title, words=0, started=dt.datetime.now(), last=dt.datetime.now(),
-                      room=room, whole=whole, talk_until=time.monotonic() + talk_s)
+                      room=room, whole=whole, talk_until=time.monotonic() + talk_s, typed=False)
         _stop_cb = on_stop
         global _tail
         _tail = ""

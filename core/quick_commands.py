@@ -235,6 +235,16 @@ _RULES: list[tuple[str, Callable]] = [
      _reminder(ob._at_reminder)),
     # lists
     (r"(?:add|put) (?P<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?", _shopping),
+    # trips: read from what is kept here, so they work on a plane too
+    (r"(?:what|which) trips (?:are|do i have) (?:coming up|planned)|(?:show me |what are )?my trips",
+     lambda m, now: Quick("trips", {"action": "list"})),
+    (r"(?:when(?:'s| is)|what time is|what(?:'s| is)|show me) my (?:next )?(?:flight|train)(?: home)?",
+     lambda m, now: Quick("trips", {"action": "plan", "ask": "flight"})),
+    (r"where (?:am i|are we) (?:staying|sleeping)(?: tonight)?|(?:what(?:'s| is)|where(?:'s| is)|show me) (?:my|the) "
+     r"hotel(?:'s)?(?: address)?",
+     lambda m, now: Quick("trips", {"action": "plan", "ask": "stay"})),
+    (r"(?:show me |what(?:'s| is) )?(?:my|the) (?:trip|travel) plan|(?:show me )?my (?:trip|itinerary)",
+     lambda m, now: Quick("trips", {"action": "plan"})),
     # the whole request is goodnight: the user's own routine, whatever is in it (core/closing.py). Not by
     # the voice rule: it may lock or switch off the PC, and the room may hear "goodnight" meant for someone else.
     (GOODNIGHT, lambda m, now: Quick("home_routines", {"action": "run", "name": "goodnight"})),
@@ -244,6 +254,15 @@ _RULES: list[tuple[str, Callable]] = [
     # Jarvis itself
     (r"(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)",
      lambda m, now: Quick("self_check", {"action": "start"}, "Checking myself. You'll hear a short sound.")),
+    # what is open or copied, on the other device (plugins/pick_up.py)
+    (r"(?:open|send|put|show) (?:this|the) (?P<what>(?:web ?)?page|website|tab|article|document|doc) (?:to|on|onto) my phone",
+     lambda m, now: Quick("pick_up", {"action": "to_phone", "what": "document" if m["what"].lower().startswith("doc") else "page"})),
+    (r"(?:send|copy|put) (?:what i(?: just)? copied|my clipboard) (?:to|on|onto) my phone",
+     lambda m, now: Quick("pick_up", {"action": "to_phone", "what": "copied"})),
+    (r"(?:open|show me|bring up|pull up) what i (?:had|have|was) (?:open |reading |looking at )?on my phone",
+     lambda m, now: Quick("pick_up", {"action": "from_phone", "what": "any"})),
+    (r"(?:get|copy|paste) what i(?: just)? copied on my phone",
+     lambda m, now: Quick("pick_up", {"action": "from_phone", "what": "copied"})),
     # sums, then apps last
     (r"convert (?P<a>.+?) (?:to|into|in) (?P<b>.+)", _answer(ob._convert)),
     (r"(?:what(?:'s| is)|calculate|how much is) (?P<e>.+)", _answer(ob._sum)),

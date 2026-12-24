@@ -1256,6 +1256,9 @@ class JarvisLive:
             return False
         if not getattr(self, "_awake", False):
             return False
+        from core import dictation
+        if dictation.active() or interpreting.active():     # it would be dropped unheard, and count as said
+            return False
         lock = getattr(self, "_speaking_lock", None)
         if lock is not None:
             with lock:
@@ -1864,6 +1867,7 @@ class JarvisLive:
             return None, ""
         if q.tool == "home_routines":
             self._goodnight_at = time.monotonic()
+        mine = self._user_asked()           # not a guest, nor an automation of the phone's
         t0 = time.monotonic()
 
         def run():
@@ -1880,7 +1884,7 @@ class JarvisLive:
             return "On it.", outcome.started(q.tool)
         result = job.result()
         print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
-        if not auto:
+        if mine and not auto:
             self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
         return quick_commands.answer(q, result), str(result)
 
@@ -2570,6 +2574,18 @@ class JarvisLive:
             except Exception:
                 pass
         self.ui.write_log("SYS: Interrupted — listening...")
+
+    def speech_ahead(self) -> float:
+        """Seconds of the answer that have arrived but were not played yet. Any thread; the big screen
+        holds its words and scenes back by this much, or they would run ahead of the voice."""
+        q = self.audio_in_queue
+        if q is None:
+            return 0.0
+        try:
+            size = sum(len(piece) for piece in tuple(q._queue))
+        except (AttributeError, RuntimeError):          # it changed while being read
+            size = q.qsize() * 2400
+        return size / (2 * RECEIVE_SAMPLE_RATE)
 
     def _abort_playback(self) -> None:
         """Silence the speakers now, not when the device's buffer runs dry.

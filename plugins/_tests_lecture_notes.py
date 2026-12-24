@@ -123,6 +123,21 @@ def test_stop_button_reads_the_rest_and_the_sound_can_be_kept():
     assert mt.unsorted(dt.datetime.now().astimezone(), "lasers")
 
 
+def test_a_typed_stop_keeps_what_is_still_to_be_written_down():
+    fresh(says=[SPEECH, SPEECH + " The very last words."])
+    import threading
+    gate, model = threading.Event(), rr.Recording.__init__.__defaults__[0]()
+    rr.Recording.__init__.__defaults__ = (lambda: lambda pcm: gate.wait(10) and model(pcm), *rr.Recording.__init__.__defaults__[1:])
+    lecture(title="Slow computer")
+    assert dictation.end_by_words("stop taking notes")
+    time.sleep(0.3)
+    gate.set()
+    wait(lambda: TOLD, "the notes")
+    f = max(dictation.folder(ln.FOLDER).glob("*Slow computer*.md"))
+    assert "The very last words." in f.read_text(encoding="utf-8")
+    confirm.resolve(False)
+
+
 def test_no_model_keeps_everything_until_it_works():
     fresh(on_now(), answer="")
     lecture()

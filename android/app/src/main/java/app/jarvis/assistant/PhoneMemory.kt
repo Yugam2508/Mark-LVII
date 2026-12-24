@@ -68,6 +68,7 @@ object PhoneMemory {
         Noticed.share(c, o.optJSONObject("noticed"))
         o.optJSONObject("style")?.let { Moment.fromPc(c, it, o.optDouble("style_at", 0.0)) }
         o.optJSONArray("reminders")?.let { Reminders.fromPc(c, it, o.optString("pc")) }
+        o.optJSONArray("trips")?.let { Trips.fromPc(c, it) }
         o.optString("city").takeIf { it.isNotBlank() }?.let { p.homeCity = it }
         p.memorySyncedAt = System.currentTimeMillis()
         p.pcHeardAt = p.memorySyncedAt

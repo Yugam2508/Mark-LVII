@@ -480,6 +480,24 @@ emails about one order become one line. It is what the emails say, not live trac
 - "Your parcel is held, pay a small fee" is a very common trick. Jarvis marks such an email, never opens or repeats links
   from delivery emails, and never pays. Pickup codes are not saved; they stay in the email.
 
+## 12g. Trips put together from your email
+
+**"Put my trip together from my emails"**. Jarvis reads the booking emails of the last year and the tickets attached to them
+(PDF, Word, scans) and shows one card: flights, trains, hotels, rental cars, tickets, with booking references. Press CONFIRM (or
+EDIT first) and they are kept with the trip and put on your calendar. "Undo that" takes all of it away again.
+
+- **"Show me my trip plan"**, **"when's my flight?"**, **"where am I staying?"** work without internet, on the PC and in the phone
+  app, which keeps its own copy from the last time it was linked. Times are what the clock at each place shows, with the time at
+  home beside them. Say "my home is Singapore" once for that.
+- Ask again after an airline or hotel writes: a changed time or a cancellation is shown on the card before anything moves.
+- **"When do I leave for the airport?"** counts from your home address, or from your hotel while you are away, with two hours at
+  the airport. The "time to leave" alert does the same.
+- "Make me a packing list" uses the forecast once the trip is three days away or closer.
+- No Google? Tell him: "my flight is SQ638 on 3 March at 23:55 from Singapore to Tokyo".
+- He books, changes and cancels nothing, and never keeps prices, card or passport numbers. Anything the email doesn't clearly
+  say is left out or marked ⚠ on the card. The plan is kept in `JARVIS Life/Trips.json`, in your own OneDrive if that is
+  where your notes are.
+
 ## 13. Proactive alerts
 
 Once Google is connected, every few minutes Jarvis:
@@ -758,6 +776,30 @@ sure. A **proof** can't be checked this way: he can show that a line is false, b
 gives his opinion, and he says so. The same goes for drawings. A topic with mistakes joins your weak topics. The problem and your working aren't saved
 with your notes: only the topic is. The last few pictures of the working stay in the PC's temporary
 folder, and photos and pages go to Gemini to be read.
+
+### Practice papers
+
+- **"Let's do the 2023 mechanics paper"**, with the file dropped on Jarvis, sent from the phone, or
+  named. He reads the questions, their marks and the time allowed. When no time is printed he guesses
+  one and says so; "make it 45 minutes" changes it. "I'm ready" starts the clock and study mode.
+- **While you sit it** he says when half the time is gone, when ten minutes are left (five for a short
+  paper) and when time is up. "How long left?", "pause the paper". He won't help with the questions,
+  except when you ask: "a hint for 3b". The hint is noted next to the mark.
+- **"I'm done"** stops the clock. Send a photo of each page, or type the answers with their numbers
+  ("1a: v = 3[m/s]"). Marking takes a few minutes. If a page was missing, send it and he adds it.
+- **The marks.** You get a total and, when some marks could go either way, the range it lies in. He
+  names the marks he isn't sure of and why. Steps and answers that can be calculated are calculated. For the
+  rest he uses the mark scheme, which he finds by itself when it lies next to the paper with the same
+  name ("Mechanics 2023 mark scheme.pdf"), and which he doesn't read until you've handed in. Without one he says that the
+  marking is only his own. "Here's the mark scheme" afterwards marks it again.
+- **Afterwards**: "go through question 2 with me", "I should get both marks for 3b", "how did my last
+  papers go?". Topics that went badly join your weak topics and the next revision plan; questions at
+  the end that you didn't reach don't.
+
+He isn't an examiner: explanations are judged by the model, and proofs and drawings are always marked as
+unsure. `JARVIS Life/Practice Papers.json` keeps the marks, the topics and a running clock. The questions,
+your answers and the mark scheme aren't saved, so going through a paper works until Jarvis is closed.
+The pages do go to Gemini to be read.
 
 ## 28. Screen helper
 
@@ -1185,6 +1227,39 @@ first one that fails (the usual one: Windows treating Tailscale as a "Public" ne
 
 Files: `gui/bigscreen.py` (window), `gui/bigscreen_core.py`, `gui/bigscreen_panels.py`, `core/bigscreen.py` (which panel and
 its data; it only reads), `plugins/holo_display.py` (the voice tool). The browser page `/holo` is still there for tablets and the TV.
+
+**Presenting.** "Brief me on the big screen" puts the day up as a few full-size scenes and Jarvis talks through them; each comes
+up as he gets to it. "Present the research brief", "the situation" and "Operation Kestrel" (a mission) work the same way.
+"Show me the way to the airport", "page 4 of the paper", "that chart", "my photo of the harbour" puts one picture up full size,
+and a chart a tool draws while the big screen is open goes up by itself. At any moment: "stop", "go on", "next", "go back",
+"tell me more about that", "take that down"; or the arrow keys and Esc.
+
+- What is up follows his voice: his words are held back until they are heard, and a scene changes when he says something that
+  belongs only to the next one. After an interruption it stays where it was (`core/bigscreen_present.py`).
+- Private things stay off the wall unless you ask for them there: who wrote, subjects, message text, amounts of money, health.
+  You get "3 important unread". While he reads a message out, the words at the bottom are hidden.
+- Scenes come from `core/bigscreen_show.py`, pictures from `core/bigscreen_pictures.py` (maps: OpenStreetMap, routes: OSRM, public
+  photos: Wikipedia; your own photos are searched first and nothing with "my" goes to the web), drawing is `gui/bigscreen_stage.py`.
+- A new kind of scene needs a maker in `bigscreen_show.py` and a layout in `bigscreen_stage.py`.
+
+## 48. Writing an essay or paper together
+
+"Let's write my essay on optical trapping" opens a draft and an outline. Then talk it through, one section at a time:
+
+- **"In the introduction, say that…"** puts it in as you said it, minus the "um"s. For a long stretch say "take dictation", talk,
+  "end dictation", then "put what I dictated in the results": that goes in word for word.
+- **"Read that paragraph back"**, **"make it shorter"**, **"change *big* to *substantial*"**, **"undo that"**.
+- **"Which of my papers backs that up?"** looks through the papers you saved and reads you the passage with its page. It goes in only
+  when you pick one. If none fits, the sentence gets a `[source?]`. Jarvis never cites a paper from memory.
+- **"Give me a Word version"** makes a .docx with the references in APA or IEEE.
+
+**What isn't yours is marked.** Every sentence is compared with what you really said; the rest stands between `{++` and `++}` in the
+draft, and is yellow in the Word copy, as is every missing source. "That's fine, keep it" takes the marks off.
+
+The draft is a plain text file in `Writing/` in your knowledge folder. Edit it anywhere; Jarvis reads it again before each change, and
+undo leaves it alone if you have typed in it since. Page numbers are the PDF's own, so check them against a journal's printed pages.
+
+Files: `plugins/co_writer.py`, `plugins/_draft.py`.
 
 ## Credits and licence
 
