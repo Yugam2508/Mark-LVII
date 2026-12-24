@@ -27,12 +27,33 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 191                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 195                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CXCV", "date": "2026-12-24", "items": [
+        "Focus time now covers your phone and PC together: say \"focus for 50 minutes\" on either, and only calls, alarms, your Jarvis reminders and the people you name make a sound on the phone, while Jarvis's own alerts on the PC wait",
+        "It works on the phone without the PC too, from the Focus 60 button, tile or your voice, with the time left in a notification and on the widget",
+        "\"Let Sarah through\" lets someone's messages sound this time; \"always let Mum through when I focus\" does it every time",
+        "\"Stop focus\" ends it at once on both. Your ringer, your own Do Not Disturb and your bedtime are never changed, and a restart of the phone or the PC doesn't lose the session or leave the phone quiet",
+        "At the end Jarvis says briefly what you missed and offers a break, then another round",
+        "Study blocks on the PC make the phone quiet as well, and it is itself again in the breaks",
+    ]},
+    {"version": "CXCIV", "date": "2026-12-24", "items": [
+        "Phone app: look at things together. Say \"look at this\" or press LOOK, point the camera and talk: \"what is this?\", \"read that sign\", \"how do I fix this?\". It works without the PC.",
+        "What the camera sees can become a reminder, note, calendar event or shopping item. Jarvis shows you exactly what he would write and waits for your yes. For a contact, he opens your contacts page filled in, and you press Save.",
+        "The camera runs only while its page is open, says CAMERA ON, and goes off by itself after three quiet minutes. Pictures go to Gemini only while you talk or ask, and none are kept unless you press KEEP.",
+    ]},
+    {"version": "CXCIII", "date": "2026-12-24", "items": [
+        "A study block and a practice paper at the same time no longer leave Jarvis stuck in study mode, holding back your alerts; and alerts keep waiting if Jarvis restarts in the middle of a paper",
+    ]},
+    {"version": "CXCII", "date": "2026-12-24", "items": [
+        "\"Quiz me on my last lecture\" works on the phone alone, by voice or on a quiz screen of its own (\"open my quizzes\")",
+        "Say \"put chapter 3 on my phone for a quiz\" to the PC and the phone can ask about it anywhere; the text goes straight to the phone, never through the sync",
+        "Weak topics and revision dates are the same on the PC and the phone: what you get wrong on the phone comes back on the PC too",
+    ]},
     {"version": "CXCI", "date": "2026-12-24", "items": [
         "A locked phone linked to the PC now gets a conversation of its own there, which knows nothing about you. After the unlock Jarvis goes on with yours and does what was asked",
     ]},

@@ -1753,6 +1753,8 @@ class DashboardServer:
                         await self.broadcast({"type": "sys", "text": f"Phone linked: {self._phones[websocket]['name']}."})
                         from core import phone_files
                         phone_files.on_phone_linked()          # files that waited for it
+                        from plugins import study_coach
+                        study_coach.on_phone_linked()          # and chapters to be quizzed on
                     elif data.get("type") == "media_watch":
                         if websocket in self._phones:
                             await asyncio.to_thread(self._media.watch, websocket, bool(data.get("on")))
@@ -1796,7 +1798,9 @@ class DashboardServer:
                                 await asyncio.to_thread(phone_events.handle, {k: data.get(k) for k in
                                                                               ("type", "text", "event", "level",
                                                                                "wifi", "ip", "command", "at",
-                                                                               "device", "button", "code")})
+                                                                               "device", "button", "code", "state", "id",
+                                                                              "left", "minutes", "task", "people",
+                                                                              "by_pc", "how", "missed")})
                             except Exception as e:
                                 print(f"[Dashboard] phone event: {e}")
                     elif data.get("type") in ("pick_up", "pick_up_text"):

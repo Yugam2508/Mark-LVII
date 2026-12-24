@@ -263,6 +263,7 @@ object Hub {
                             shareMemory()
                             flushPcQueue(webSocket)
                             NowPlaying.linked()
+                            appContext?.let { c -> Focus.linked(c) { webSocket.send(it) } }
                             appContext?.let { c -> main.postDelayed({ FileDrop.flush(c); Lecture.goOn(c) }, 1500) }
                         }
 

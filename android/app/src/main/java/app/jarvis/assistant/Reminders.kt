@@ -194,9 +194,11 @@ object Reminders {
     fun show(c: Context, i: Item, late: Boolean) {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH))
+        // Asked for at that very time by the user, so focus time doesn't swallow it.
+        val channel = (if (Focus.now(c) != null) FocusNote.loud(c) else null) ?: CHANNEL
         fun button(label: String, action: String) = Notification.Action.Builder(null as android.graphics.drawable.Icon?, label, PendingIntent.getBroadcast(c, 20_000 + i.id,
             Intent(c, ReminderReceiver::class.java).setAction(action).putExtra("id", i.id).putExtra("what", i.what), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
-        val n = Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.AMBER)
+        val n = Notification.Builder(c, channel).setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.AMBER)
             .setCategory(Notification.CATEGORY_REMINDER).setContentTitle(i.what)
             .setContentText(if (late) "This was for ${Days.whole(i.at, Days.now().toLocalDate())}" else "Reminder")
             .setStyle(Notification.BigTextStyle()).setAutoCancel(true)
