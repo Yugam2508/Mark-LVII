@@ -155,6 +155,7 @@ class SetupPanel(private val activity: Activity, private val shell: HudShell? = 
             open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         if (Build.VERSION.SDK_INT >= 29) list += Row("Step counter", "\"How many steps today?\"", PhoneVitals.stepsAllowed(activity)) {
             askOrSettings(Manifest.permission.ACTIVITY_RECOGNITION) }
+        list += Row("Camera", "\"Look at this\": only while you have the camera page open", granted(Manifest.permission.CAMERA)) { askOrSettings(Manifest.permission.CAMERA) }
         list += Row("Photos", "\"Send me the last photo I took\"", PhoneVitals.photosAllowed(activity)) {
             askOrSettings(*PhoneVitals.photoPermissions()) }
         if (Build.VERSION.SDK_INT >= 31) list += Row("Alarms on the minute", "Time triggers fire exactly on time", TriggerEngine.exactAlarms(activity)) {

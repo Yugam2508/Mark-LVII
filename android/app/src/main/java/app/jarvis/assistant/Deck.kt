@@ -9,18 +9,20 @@ import java.time.LocalDateTime
  * ("Home Screen & tiles"): the first four are always there, the rest appear when the widget is made taller.
  */
 object Deck {
-    /** [action] is what [Quick.run] gets; empty for the two that open something. */
+    /** [action] is what [Quick.run] gets; empty for those that open something. */
     class Key(val id: String, val label: String, val action: String, val about: String)
 
     const val TALK = "talk"
     const val TYPE = "type"
+    const val LOOK = "look"
     const val SLOTS = 8
 
     val KEYS = listOf(
         Key(TALK, "Talk", "", "Opens Jarvis, listening"),
         Key(TYPE, "Type", "", "A box to type to Jarvis, over whatever you are doing"),
-        Key("focus", "Focus 60", "Start a 60 minute focus session", "Starts an hour of focus"),
+        Key("focus", "Focus 60", "local:focus", "Starts an hour of focus, or ends it"),
         Key("day", "My day", "Show me my day", "Calendar, weather, reminders"),
+        Key(LOOK, "Look", "", "Opens the camera, to look at something with Jarvis"),
         Key("ac", "AC", "local:ac", "AC on or off"),
         Key("torch", "Torch", "local:torch", "Torch on or off"),
         Key("quiet", "Quiet", "local:quiet", "Do Not Disturb on or off"),
@@ -55,13 +57,14 @@ object Deck {
         "torch" -> Quick.torchOn
         "quiet" -> Quick.quiet(c)
         "music" -> NowPlaying.current?.playing == true
-        "focus" -> Telemetry.pc?.missions.orEmpty().any { it.startsWith("Focus", ignoreCase = true) }
+        "focus" -> Focus.now(c) != null || Telemetry.pc?.missions.orEmpty().any { it.startsWith("Focus", ignoreCase = true) }
         else -> false
     }
 
     fun intent(c: Context, id: String, slot: Int): PendingIntent = when (id) {
         TALK -> Quick.talk(c, 13)
         TYPE -> AskActivity.pending(c, 14)
+        LOOK -> LookActivity.pending(c)
         else -> key(id)!!.let { Quick.pending(c, 100 + slot, it.action, it.label) }
     }
 }

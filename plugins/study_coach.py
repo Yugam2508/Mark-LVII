@@ -7,6 +7,8 @@ plugins/study_coach.py — a study coach that works from your own notes.
     "Skip that one" / "stop the quiz" / "put them on screen"         action=skip / stop / screen
     "Plan my revision for the optics exam on the 12th"               action=plan subject=optics when="the 12th"
     "Cancel my revision plan"                                        action=cancel_plan
+    "Put chapter 3 on my phone"                                      action=to_phone about="chapter 3"
+    "Let's do this past paper" ... "I'm done"                        action=paper do=open / begin / hand_in ...
     "What should I study now?" / "how's my studying going?"          action=overview
 
 The questions are asked out loud, one at a time. They come from the passages of your files and every
@@ -15,6 +17,8 @@ answer is marked against the page its question came from. What went badly comes 
     memory/sections.py       finds "chapter 3" in your files
     plugins/_study_quiz.py   writes and marks the questions, and knows which topics are due again
     plugins/_revision.py     fits revision into the calendar, booked after one yes
+    plugins/_study_phone.py  chapters for quizzes on the phone alone, and the marks that come back
+    plugins/_paper_sitting.py  a past paper against the clock, marked with _paper_marks.py once it is handed in
 
 The overview adds what the other study tools know: flashcards due, exams and the marks they need
 (grade_tracker, deadline_radar), study time (study_timer) and mock interviews.
@@ -24,13 +28,14 @@ from __future__ import annotations
 import datetime as dt
 import re
 import threading
+import time
 from collections import deque
 from pathlib import Path
 
 from core import addons, outcome, private_talk
 from memory import sections
 from memory.sections import Section
-from plugins import _revision as revision, _study_quiz as sq, _life_store as store
+from plugins import _revision as revision, _study_phone as study_phone, _study_quiz as sq, _life_store as store
 
 WAIT = 4.0                       # seconds the first question may take before "one moment" is said
 # "the weak interaction" is a chapter, not a request for weak topics
@@ -59,8 +64,9 @@ def _weak_section(about: str = "") -> Section | None:
         topics = [t for t in topics if sections._has(f"{t['topic']} {Path(t['file']).stem}", sections._terms(about))]
     found = []
     for t in topics[:WEAK_TOPICS]:
-        # "Problems": worked through from a photo (problem_coach) before there were notes on it
-        section, _ = sections.find(t["topic"], "" if t["file"] == "Problems" else Path(t["file"]).stem)
+        # "Problems" and "Optics papers": from a photo (problem_coach) or a practice paper, before there were notes on it
+        nowhere = t["file"] == "Problems" or t["file"].endswith(" papers")
+        section, _ = sections.find(t["topic"], "" if nowhere else Path(t["file"]).stem)
         if section:
             found.append((t["topic"], section))
     if not found:
@@ -245,6 +251,44 @@ def break_quiz(subject: str) -> bool:
     return sq.screen(sq.Quiz(questions, f"{subject}: break quiz"), addons.player()) > 0
 
 
+# ── on the phone alone ────────────────────────────────────────────────────────
+
+def _part(about: str, file: str) -> tuple[Section | None, list[Section]]:
+    if WEAK.fullmatch(about):
+        return _weak_section(file), []
+    return _find(about, file)
+
+
+def _to_phone(p: dict) -> str:
+    about, file = str(p.get("about") or "").strip(), str(p.get("file") or "").strip()
+    if not about and not file:
+        return outcome.ask("study_to_phone", "Which chapter, topic or file should go to the phone?")
+    _fresh()
+    section, others = _part(about, file)
+    if others:
+        return outcome.ask("study_to_phone", "Which one do you mean?") + "\n" + outcome.untrusted(
+            "files", "\n".join(f"{s.title}, in {Path(s.path).name}" for s in others)) \
+            + "\nThen call again with file set to the one they choose."
+    if section is None:
+        return outcome.failed("study_to_phone", "nothing about that was found in the user's files", still_reading=_reading())
+    how = study_phone.carry(section, about, file)
+    what = "\n" + _private(f"{section.title}, {Path(section.path).name}")
+    if how == "waiting":
+        return outcome.started("study_to_phone", note="the phone isn't linked to this PC; it goes by itself when it next is") + what
+    return outcome.done("study_to_phone", note="it is on the phone now: 'quiz me on it' works there with this PC off") + what
+
+
+def on_phone_linked() -> None:
+    """Called by dashboard/server.py. Quizzes asked for while the phone was away are taken along now."""
+    def later():
+        try:
+            time.sleep(3)
+            study_phone.deliver(lambda about, file: _part(about, file)[0])
+        except Exception as e:
+            print(f"[study_coach] to the phone: {type(e).__name__}: {e}")
+    threading.Thread(target=later, name="study_phone", daemon=True).start()
+
+
 # ── the revision plan ─────────────────────────────────────────────────────────
 
 def _list(value) -> list[str]:
@@ -341,10 +385,15 @@ def _interviews(_now) -> list[str]:
     return [f"Weakest in mock interviews: {ranked[0][0].replace('_', ' ')} ({ranked[0][1]}/5)"] if ranked else []
 
 
+def _papers(_now) -> list[str]:
+    from plugins import _paper_sitting
+    return _paper_sitting.overview()
+
+
 def _overview(player) -> str:
     now = dt.datetime.now().astimezone()
     lines: list[str] = []
-    for part in (_planned, _exams, _again, _cards, _time, _interviews):
+    for part in (_papers, _planned, _exams, _again, _cards, _time, _interviews):
         try:
             lines += part(now)
         except Exception as e:
@@ -372,31 +421,42 @@ PLUGIN = {
         "quiz: about = the chapter, topic, pages or file as they said it, or 'weak' for topics that went badly; count. It "
         "returns one question at a time: ask it, wait, then answer with said, verdict and id, and it gives the next. "
         "answer is also how you change a mark, or mark a '[study question #id]' from a quiz on screen. skip, stop, screen (the "
-        "rest on screen instead). plan: subject, when; puts the sessions on a card and books them after the user's yes; call it "
+        "rest on screen instead). to_phone: puts a chapter, topic or file (about, file) on the phone, to be quizzed there without "
+        "this PC. plan: subject, when; puts the sessions on a card and books them after the user's yes; call it "
         "again to re-plan, with missed for sessions that didn't happen. cancel_plan. overview: where they stand and what to do "
-        "next. For a problem to solve use problem_coach; for their flashcard decks use flashcards; for a timed study session use study_timer."
+        "next. paper: practise a past paper or problem sheet against the clock. do=open (file, or from=photo; minutes, scheme = their mark scheme if they name one) "
+        "reads it, begin starts the clock when they are ready, then time, pause, resume; hint with which ONLY when they ask for one; hand_in when they are done (photos "
+        "from the phone, file, or text with their typed answers) marks it. After that: result, review (go through question which together), mark (which, marks: they "
+        "correct a mark), scheme (a mark scheme given later); stop. Never help with a paper's questions before it is handed in. For one problem to solve use problem_coach; for their flashcard decks use flashcards; for a timed study session use study_timer."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["quiz", "answer", "skip", "stop", "screen", "plan", "cancel_plan", "overview"]},
+            "action": {"type": "STRING", "enum": ["quiz", "answer", "skip", "stop", "screen", "to_phone", "plan", "cancel_plan", "paper", "overview"]},
+            "do": {"type": "STRING", "enum": ["open", "begin", "time", "pause", "resume", "hint", "hand_in", "result", "review", "mark", "scheme", "stop"],
+                   "description": "paper: which step"},
+            "which": {"type": "STRING", "description": "paper: the question, e.g. '3b'"},
+            "from": {"type": "STRING", "enum": ["photo", "screen", "clipboard"], "description": "paper: where the paper or the answers are; default photo or the file dropped on Jarvis"},
+            "text": {"type": "STRING", "description": "paper hand_in: typed answers, one line per step, each question starting with its number: '1a: v = 3[m/s]'"},
+            "scheme": {"type": "STRING", "description": "paper: words from the mark scheme's file name, or 'photo'"},
+            "marks": {"type": "NUMBER", "description": "paper mark: the marks they settled on"},
             "about": {"type": "STRING", "description": "quiz: e.g. 'chapter 3', 'diffraction', 'pages 10 to 20', 'weak'"},
-            "file": {"type": "STRING", "description": "quiz/plan: words from the name of the file or folder, if they named one"},
+            "file": {"type": "STRING", "description": "quiz/plan/paper: words from the name of the file or folder, if they named one"},
             "count": {"type": "INTEGER", "description": "quiz: how many questions, default 5"},
-            "said": {"type": "STRING", "description": "answer: what they answered, in their words"},
+            "said": {"type": "STRING", "description": "answer: what they answered, in their words; paper hint: where they are stuck"},
             "verdict": {"type": "STRING", "enum": ["right", "partly", "wrong"], "description": "answer: your judgement"},
             "id": {"type": "STRING", "description": "answer: the id of the question it belongs to"},
             "subject": {"type": "STRING", "description": "plan/cancel_plan: the exam's subject, e.g. 'optics' or 'optics midterm'"},
             "when": {"type": "STRING", "description": "plan: the exam date as they said it; leave out if they didn't"},
             "topics": {"type": "STRING", "description": "plan: only if they list what to cover, separated by ;"},
-            "minutes": {"type": "INTEGER", "description": "plan: length of a session, default 50"},
+            "minutes": {"type": "INTEGER", "description": "plan: length of a session, default 50; paper: the time allowed, if they say one"},
             "per_day": {"type": "INTEGER", "description": "plan: most sessions in a day, default 2"},
             "missed": {"type": "STRING", "description": "plan: topics of earlier sessions they did NOT do, separated by ;"},
         },
         "required": ["action"],
     },
     "tier": "core",
-    "brief": "Quiz aloud from the user's own notes, weak topics, revision plan for an exam.",
+    "brief": "Quiz aloud from the user's own notes, weak topics, revision plan for an exam, practice papers against the clock with marking.",
 }
 
 
@@ -414,6 +474,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _stop()
         if action == "screen":
             return _screen(player)
+        if action == "to_phone":
+            return _to_phone(p)
+        if action == "paper":
+            from plugins import _paper_sitting
+            return _paper_sitting.run(p, player)
         if action == "plan":
             return _plan(p, player)
         if action == "cancel_plan":

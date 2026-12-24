@@ -174,6 +174,15 @@ object CommandRules {
         else if (n == null || n !in 1.0..480.0) null else Quick("conversation", why + ("minutes" to n.toInt()), "I'll be quiet.")
     }
 
+    private const val TASK = "[\\w' -]{2,60}?"
+    private val NOT_A_TASK = words("and|then|but|let|except|only|strict|strictly|with|without|no|if|this|that|it|me|you|what|today")
+    private val focus = { m: Found, _: LocalDateTime ->
+        val task = m["task"].orEmpty().trim()
+        val mins = if (m["n"] == null) 60.0 else (seconds(m["n"]!!, m["unit"]!!) ?: 0.0) / 60
+        if (mins !in 5.0..480.0 || mins % 1 != 0.0 || NOT_A_TASK.containsMatchIn(task) || REPEATS.containsMatchIn(task) || OTHER_DAY.containsMatchIn(task)) null
+        else Quick("focus_guard", mapOf<String, Any>("action" to "start", "minutes" to mins.toInt()) + if (task.isEmpty()) emptyMap() else mapOf("task" to task), "")
+    }
+
     private const val AC = "(?:the |my )?(?:ac|a\\.c\\.|a/c|air ?con|air ?conditioner|air ?conditioning)"
     private const val ON = "(?<on>on|off)"
     private const val PUT = "(?:turn|switch|put)"
@@ -212,14 +221,27 @@ object CommandRules {
         Rule("remind me (?:to|that|about) (?<msg>.+?)(?: (?<day>today|tomorrow))? at $AT", atReminder),
         Rule("(?:add|put) (?<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?") { m, _ ->
             m["i"]!!.trim().let { if (WEBSITES.containsMatchIn(it)) null else Quick("shopping_list", mapOf("action" to "add", "items" to it), "Added $it.") } },
+        Rule("(?:what|which) trips (?:are|do i have) (?:coming up|planned)|(?:show me |what are )?my trips") { _, _ -> Quick("trips", mapOf("action" to "list")) },
+        Rule("(?:when(?:'s| is)|what time is|what(?:'s| is)|show me) my (?:next )?(?:flight|train)(?: home)?") { _, _ -> Quick("trips", mapOf("action" to "plan", "ask" to "flight")) },
+        Rule("where (?:am i|are we) (?:staying|sleeping)(?: tonight)?|(?:what(?:'s| is)|where(?:'s| is)|show me) (?:my|the) hotel(?:'s)?(?: address)?") { _, _ -> Quick("trips", mapOf("action" to "plan", "ask" to "stay")) },
+        Rule("(?:show me |what(?:'s| is) )?(?:my|the) (?:trip|travel) plan|(?:show me )?my (?:trip|itinerary)") { _, _ -> Quick("trips", mapOf("action" to "plan")) },
         Rule(GOODNIGHT) { _, _ -> Quick("home_routines", mapOf("action" to "run", "name" to "goodnight")) },
         Rule("(?:(?:i'?m|i am) (?:sick|ill|not feeling well|unwell)(?: today)?,? (?:so )?(?:please )?)?" +
             "clear (?:my|the) (?<part>morning|afternoon|evening|day)(?: (?<day>today|tomorrow))?", clearDay),
         Rule("(?:i'?m|i am) (?<why>on a call|on the phone|in a meeting)(?: now| right now)?" +
             "(?:[,.]? (?:so )?(?:please )?give me (?:some|a few|$N) (?:minutes?|mins?))?", onACall),
         Rule("(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)") { _, _ -> Quick("self_check", mapOf("action" to "start"), "Checking myself. You'll hear a short sound.") },
+        Rule("(?:open|send|put|show) (?:this|the) (?<what>(?:web ?)?page|website|tab|article|document|doc) (?:to|on|onto) my phone") { m, _ ->
+            Quick("pick_up", mapOf("action" to "to_phone", "what" to if (m["what"]!!.lowercase().startsWith("doc")) "document" else "page")) },
+        Rule("(?:send|copy|put) (?:what i(?: just)? copied|my clipboard) (?:to|on|onto) my phone") { _, _ -> Quick("pick_up", mapOf("action" to "to_phone", "what" to "copied")) },
+        Rule("(?:open|show me|bring up|pull up) what i (?:had|have|was) (?:open |reading |looking at )?on my phone") { _, _ -> Quick("pick_up", mapOf("action" to "from_phone", "what" to "any")) },
+        Rule("(?:get|copy|paste) what i(?: just)? copied on my phone") { _, _ -> Quick("pick_up", mapOf("action" to "from_phone", "what" to "copied")) },
         Rule("convert (?<a>.+?) (?:to|into|in) (?<b>.+)", convert),
         Rule("(?:what(?:'s| is)|calculate|how much is) (?<e>.+)", sum),
+        Rule("(?:(?:start|begin|help me) )?(?:to )?focus(?:ing)?(?: time| session| mode)?(?: on (?<task>$TASK))? for $N[\\s-]?$UNIT(?: on (?<task2>$TASK))?" +
+            "|(?:(?:start|begin|do) )?(?:a |an )?(?<n2>$NUM)[\\s-]?(?<unit2>$UNITS) (?:of )?focus(?: time| session)?(?: on (?<task3>$TASK))?" +
+            "|(?:start|begin) (?:a |my )?focus(?:ing| time| session| mode)?|focus (?:time|mode)(?: on)?", focus),
+        Rule("(?:stop|end|cancel|finish|quit) (?:the |my |this )?focus(?:ing)?(?: time| session| mode)?(?: now)?|focus (?:time|mode) off|(?:i'?m|i am) done focus(?:ing|sing)") { _, _ -> Quick("focus_guard", mapOf("action" to "stop"), "Focus is over.") },
         Rule("(?:close|quit|exit) (?<app>[\\w .+&'-]{2,40})") { m, _ -> app(m)?.let { Quick("computer_control", mapOf("action" to "close_app", "app_name" to it), "Closed $it.") } },
         Rule("(?:open|launch) (?:up )?(?:the )?(?<app>[\\w .+&'-]{2,40}?)(?: app)?") { m, _ -> app(m)?.let { Quick("open_app", mapOf("app_name" to it), "Opening $it.") } },
     ) }
@@ -313,16 +335,21 @@ object CommandRules {
 
     /** What to do on this phone, or null when it takes Gemini (or the PC, which Gemini can leave it for). */
     fun onPhone(text: String, now: LocalDateTime = LocalDateTime.now()): Hit? {
-        if (text.trim().startsWith("[") || PC.containsMatchIn(text)) return null
+        if (text.trim().startsWith("[")) return null
         val t = clean(text.replace('’', '\'')).lowercase()
+        PageRules.rule(t)?.let { (way, what) -> return Hit("pick_up", args("way" to way, "what" to what)) }     // the only ones about the PC
+        if (PC.containsMatchIn(text)) return null
         InterpreterRules.asks(t)?.let { (a, b) -> return Hit("interpreter", args("action" to "start", "language_a" to a, "language_b" to b), "Interpreting between $a and $b.") }
         val asWritten = text.replace('’', '\'').trim().replaceFirst(LEAD, "")
         NoticedBook.rule(t)?.let { return Hit("noticed", args("action" to it)) }
         Missed.rule(t, asWritten, WHO)?.let { return it }
         Places.rule(asWritten)?.let { return it }
         GoRules.rule(t, GoMode.on, GoMode.heard())?.let { return it }
+        FocusRules.rule(t, asWritten, Focus.session != null)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
+        LookRules.rule(t, Looking.on)?.let { return it }
         LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
+        if (StudyRules.opens(t)) return Hit(Study.TOOL, args("action" to "screen"), "Your quizzes are on the screen.")
         NoteRules.rule(t, asWritten)?.let { return it }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null
@@ -332,7 +359,9 @@ object CommandRules {
             "aircon" -> if (q.args["action"] != "send") null else Hit("remote", args("device" to "ac", "button" to (q.args["command"] ?: "temp_${q.args["temperature"]}")))
             "open_app" -> Hit("open_app", args("name" to q.args["app_name"]!!), q.say)
             "reminder" -> remind(q, now)
+            "trips" -> Hit("trip", args("ask" to if (q.args["action"] == "list") "list" else q.args["ask"] ?: "plan"))
             "home_routines" -> Hit("home_routine", args("name" to q.args["name"]!!))
+            "focus_guard" -> Hit("focus", JSONObject(q.args))
             "self_check" -> Hit("check_yourself", say = q.say)
             "shopping_list" -> Hit("shopping", args("action" to "add", "items" to q.args["items"]!!), q.say)
             "computer_settings" -> when (q.args["action"]) {

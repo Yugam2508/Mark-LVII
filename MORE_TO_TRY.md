@@ -44,6 +44,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
 - [ ] Study coach, with real notes: "quiz me on chapter 3" → one question at a time out loud, no hint of the answer, and
       the page named after each. Say "I don't know" once: that topic is in "quiz me on what I'm weak at" afterwards.
+- [ ] On the phone alone (mobile data, PC unlinked), after a lecture was recorded there: "quiz me on my last lecture" → one question at
+      a time, "I don't know" gives the answer, "stop the quiz" ends it. Then the same from "open my quizzes", typing two answers and changing one mark.
+- [ ] "Put chapter 3 on my phone for a quiz" to the PC, then unlink it and ask the phone for a quiz on chapter 3. After linking again,
+      a topic that went badly on the phone is in "quiz me on what I'm weak at" on the PC.
 - [ ] A real textbook PDF (two columns, a contents page): "chapter 3" starts and ends in the right place.
 - [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
       a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
@@ -55,6 +59,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
 - [ ] The same with a cross product or a matrix problem from your notes: columns, arrows and hats are read right from the photo, and
       the matrices on the screen look like the ones in a book. Then say "tau equals r cross F".
+- [ ] A real past paper with its mark scheme next to it: "let's do the ... paper". The number of questions, the marks and the time
+      are right, and he says nothing about the questions. "I'm ready", then "a hint for 1b", then "how long left?".
+- [ ] "I'm done", then a photo of each handwritten page: count how many marks you'd have given differently, and whether he had
+      said he wasn't sure of those. Then "go through question 2 with me", and "what am I weak at?" names the right topics.
 - [ ] "Help me prove that ..." → he says at the start that he can only comment on a proof, and never calls it correct.
 
 ## Phone (OnePlus 13), after installing the app
@@ -76,7 +84,7 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Taking turns on the phone without the PC, with the loudspeaker and again with earphones: "What's the time?" is answered quickly;
       "Open Spotify and..." waits for the rest; "stop" while he speaks silences him at once with no "okay"; a cough only pauses him.
       If he keeps pausing himself, that is his own echo: turn *Talk over Jarvis* off and say so. Only tried with synthetic voices.
-- [ ] Lock the phone. From the lock screen: the AC tile and Pause PC work at once; Focus 60, CONFIRM and "text mum hello" in
+- [ ] Lock the phone. From the lock screen: the AC tile, Focus 60 and Pause PC work at once; CONFIRM and "text mum hello" in
       the Ask box ask for an unlock. The assistant button (long-press power) asks for the unlock, then Jarvis listens.
 - [ ] After two days: "how much battery do you use on my phone?" gives a figure with and without listening.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
@@ -111,12 +119,23 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
       On the loudspeaker only the sender's name is said. During a phone or WhatsApp call it stays quiet until the call ends.
       An event with an address in the next four hours: "when should I leave?", and it speaks up ten minutes before. Taking the
       headphones out ends it after a minute.
+- [ ] Looking together, with the PC off: "look at this" (or LOOK on the CORE tab) opens the camera with CAMERA ON at the top. Point it at
+      something and ask "what is this?", then "read that sign", with the phone upright and sideways. WHAT'S THIS? works without speaking.
+      "Remind me of that tomorrow at nine" and "put that in my calendar" ask first and show the exact date; a business card opens the
+      contacts page filled in, and nothing is saved until you press Save. No picture turns up in the gallery unless you press KEEP.
+- [ ] Leave that page or switch the screen off: Android's green camera dot goes away. It also goes after three minutes of nobody talking.
 - [ ] Off Wi-Fi, connect headphones or the car: one quiet offer, no sound. "Always with …" starts it by itself next time.
 - [ ] A goodnight routine three minutes ahead, every PC off and the phone locked: it runs on the phone at that minute.
 - [ ] Start the PC afterwards: its history shows the routine, and nothing runs a second time.
 - [ ] The same with the PC on: the phone does nothing.
 - [ ] Say "goodnight" to the phone with the PC off.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] A web page in front on the PC: "send this page to my phone". It opens there, or a note opens it with one tap. The same with a
+      Word file or PDF, saying "document". On the phone: "open what I had on my PC".
+- [ ] A page in the phone's browser: say on the PC "open what I had on my phone" (needs Jarvis on in Accessibility).
+- [ ] Copy something on the phone, say on the PC "get what I copied on my phone", then paste on the PC. A note may ask for one tap.
+      The other way: "send what I copied to my phone". The text itself must not show in any note, card or in Win+V.
+- [ ] Take a photo, say "open the photo I just took on my PC".
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
@@ -288,6 +307,15 @@ Windows by hand, or with Julia.
 - [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
 - [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
 
+## Trips from your booking emails
+
+Checked so far with made-up emails and a stand-in for Google and Gemini only.
+
+- [ ] With a real flight or hotel booking in Gmail: "put my trip together from my emails". Compare every day, time and terminal on the card with the ticket before you confirm.
+- [ ] Look in Google Calendar: the flight is at the right moment, also when it lands in another time zone. "Undo that" removes it again.
+- [ ] "When's my flight?" and "where am I staying?" on the PC. Then link the phone once, close the PC, put the phone in airplane mode and type the same there.
+- [ ] "When do I leave for the airport?" gives a sensible time (your home address must be set).
+
 ## The big screen
 
 Checked with drawn pictures, a pretend conversation and one pretend monitor. Never on a real Windows PC, a graphics
@@ -319,6 +347,16 @@ never reached from here.
 - [ ] "Read my last email" with it open: his voice reads it, the wall says "Private, not shown here".
 - [ ] Left, Right and the small arrows: he drops his sentence and goes on from the part you picked.
 
+## Focus time
+
+Checked with a pretend phone and a pretend PC only. The quiet itself is Android's, so the first two matter most.
+
+- [ ] On the phone, with your own Do Not Disturb off and the ringer on vibrate: "focus for 5 minutes". Have someone message you (no sound, but it's in the
+      list) and call you (it rings). At the end the ringer is still on vibrate, Do Not Disturb is off, and the notification says what you missed.
+- [ ] "Let <name> through", then a message from them: it sounds, once. In Android's settings, Do Not Disturb, there is a "Jarvis focus time" entry.
+- [ ] Restart the phone in the middle: the countdown is back. Restart it and wait until after the end: the phone isn't quiet.
+- [ ] With the PC linked, start it on one and say "stop focus" on the other. Close and reopen Jarvis on the PC in the middle: SYSTEMS still shows the time left.
+
 ## Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
@@ -334,3 +372,6 @@ never reached from here.
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see "a new PC finds your other copies".
 - "Goodnight" running the routine, and Jarvis asking before it closes by itself, were tested with a scripted model. The real voice was not tried: say "goodnight" with Gemini and once offline.
+- **Focus time** can't silence other Windows programs: Microsoft only lets approved apps switch Windows' own Do Not Disturb. Jarvis's own alerts wait. If the phone is on the
+  hub's link, stopping on the phone doesn't stop another PC's session early; say it on that PC.
+- Writing an essay together was tested with made-up papers and a scripted model. Not tried: a real spoken session (whether your sentences are recognised as yours when the transcript mishears you), Word itself, and a large library of saved papers. Best first try: "let's write an essay on…", say two sentences, then "read that back".

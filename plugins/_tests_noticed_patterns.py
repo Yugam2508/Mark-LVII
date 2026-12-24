@@ -174,7 +174,7 @@ def test_yes_makes_an_ordinary_routine():
     fresh()
     weeks()
     g = next(g for g in P.groups() if len(g.steps) == 2)
-    N._offer.update(id=g.id, at=time.monotonic())
+    N._offer.update(id=g.id, at=time.perf_counter())
     # Without a word from the user it only asks, on the banner.
     shown, real = [], confirm.request
     confirm.request = lambda key, title, detail, run, **k: shown.append((detail, run)) or "[CONFIRMATION_PENDING]"
@@ -366,6 +366,22 @@ def test_an_automation_of_the_phone_is_not_a_habit():
     with mock.patch("core.transcript.append", lambda *a: None):
         asyncio.run(go())
     assert mine == [True, False, True], mine
+
+    # The same for a command that needs no model (core/quick_commands.py).
+    noted = []
+    j._run_tool_for_plugin = lambda name, args: "status=done"
+    j._find_declaration = lambda name: {"name": name}
+    q = main.quick_commands.match("open chrome")
+    assert q
+
+    async def quick():
+        for app_turn in (0.0, time.monotonic()):
+            j._last_user_speech, j._app_turn_at = time.monotonic(), app_turn and time.monotonic() + 1
+            await j._run_quick(q)
+            await asyncio.sleep(0.1)
+    with mock.patch.object(P, "asked", lambda *a, **k: noted.append(a[0])):
+        asyncio.run(quick())
+    assert noted == ["open_app"], noted
 
 
 if __name__ == "__main__":

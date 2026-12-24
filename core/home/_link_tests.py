@@ -175,7 +175,15 @@ def laptop_main(port: int) -> None:
     hub = Path("..") / "hub"
     sent = lambda: [json.loads(x) for x in (hub / "phone.log").read_text(encoding="utf-8").splitlines()] \
         if (hub / "phone.log").exists() else []                                                          # noqa: E731
-    on_hub = lambda f: json.loads((hub / "memory" / f).read_text(encoding="utf-8"))                       # noqa: E731
+
+    def on_hub(name: str) -> dict:
+        for left in range(20, -1, -1):
+            try:
+                return json.loads((hub / "memory" / name).read_text(encoding="utf-8"))
+            except PermissionError:               # Windows: the hub is putting a new one in its place right now
+                if not left:
+                    raise
+                time.sleep(0.05)
     service.DesktopHost.say = lambda self, t: True
     service.DesktopHost.ask = lambda self, t: True
 

@@ -45,7 +45,7 @@ class LinkService : Service() {
                 Intent.ACTION_SCREEN_OFF -> { showMusic(false); PowerLog.displayOff(c) }
                 Intent.ACTION_POWER_CONNECTED -> PowerLog.ended(c)
                 Intent.ACTION_SCREEN_ON -> { PowerLog.ended(c); showMusic(true); HudWidget.refresh(c); refresh(c); Hub.nudge(c); PlaceWatch.look(c) }
-                Intent.ACTION_USER_PRESENT -> { Hub.nudge(c); SoloVoice.unlocked() }
+                Intent.ACTION_USER_PRESENT -> { Hub.nudge(c); SoloVoice.unlocked(); LiveAudio.tellLock() }
             }
         }
     }
@@ -76,6 +76,7 @@ class LinkService : Service() {
         instance = this
         try { TravelNote.attach(this) } catch (e: Exception) { }
         try { GoOffer.attach(applicationContext); GoMode.restore(applicationContext) } catch (e: Exception) { }
+        try { Focus.restore(applicationContext) } catch (e: Exception) { }
         try {
             registerReceiver(batteryLow, android.content.IntentFilter(Intent.ACTION_BATTERY_LOW))
             watching = true
@@ -171,7 +172,7 @@ class LinkService : Service() {
         } else {
             b.addAction(Notification.Action.Builder(null, "Talk", Quick.talk(this, 10)).build())
             if (song != null) b.addAction(Notification.Action.Builder(null, if (song.playing) "Pause PC" else "Play PC", Quick.pending(this, 51, "local:music", "Music")).build())
-            else b.addAction(Notification.Action.Builder(null, "Focus 60", Quick.pending(this, 50, "Start a 60 minute focus session", "Focus 60", unlocks = true)).locked(this).build())
+            else b.addAction(Notification.Action.Builder(null, if (Focus.now(this) != null) "Stop focus" else "Focus 60", Quick.pending(this, 50, "local:focus", "Focus 60")).build())
         }
         if (prefs.privateLock) b.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(
             Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_jarvis).setColor(Hud.CYAN)

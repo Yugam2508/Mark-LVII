@@ -42,6 +42,7 @@ class _Work:
         self.hints: dict[int, int] = {}      # step of Jarvis's own way -> how much of it was given away
         self.shown = self.done = False       # the solution was asked for; the answer was reached
         self.first_slip = ""
+        self.counted = False                 # already counted for its topic, as part of a practice paper
 
     def lines(self) -> list[str]:
         return [r["line"] for r in self.rows]
@@ -499,7 +500,7 @@ def _question(p: dict) -> dict:
 
 def _count(w: "_Work | None") -> bool:
     """Count the problem for its topic, when it was finished or went wrong. A second time on the same day replaces the first."""
-    if w is None or not (w.done or w.shown or w.slips) or not w.problem["sure"]:
+    if w is None or w.counted or not (w.done or w.shown or w.slips) or not w.problem["sure"]:
         return False
     try:
         sq.record(_question(w.problem), w.verdict())
@@ -573,6 +574,31 @@ def _screen(player) -> str:
     return outcome.done("problem_show", note="the working so far is on the screen") + "\n" + _private(_facts(_work.problem)) + "\n" + _guide(_work)
 
 
+def review(problem: dict, lines: list[dict], player) -> str:
+    """A question of a marked practice paper (plugins/_paper_sitting.py), opened with what was written there. It has been counted already."""
+    global _work
+    w = _Work(problem)
+    w.counted = True
+    _new_turn()
+    with _lock:
+        old, _work = _work, w
+    _count(old)
+    return _checked(w, lines, player) + "\n" + _private(_facts(problem)) if lines else _opened(w, player)
+
+
+def _in_a_paper(action: str, p: dict) -> str:
+    """While a practice paper is being sat there is no help with problems, except for a hint. "" when none is."""
+    from plugins import _paper_sitting as paper
+    if not paper.sitting():
+        return ""
+    if action == "hint":
+        return paper.hint(p)
+    if action == "stop":
+        return ""
+    return outcome.ask("practice_paper", "You're in the middle of a practice paper. Do you want a hint, or shall I take it in first?",
+                       note="don't help with the question itself. A hint is study_coach action=paper do=hint with which; handing in is do=hand_in, giving up do=stop")
+
+
 PLUGIN = {
     "name": "problem_coach",
     "description": (
@@ -584,7 +610,7 @@ PLUGIN = {
         "number 3.0[kg]; sqrt() sin() ln() exp(); diff(y, x), int(f, x, a, b); theta; x = 2 or x = 3; vec(1, 2, 3), "
         "mat(1, 2; 3, 4), dot(a, b), cross(a, b), det(A), inv(A). Never judge or correct a step yourself. check: a "
         "whole page of their working (from=photo/screen, or text with one line per step). hint, solution (only when they ask for the answer), correct "
-        "(symbol, value: a misread number), another, show, stop. For a plain sum use physics_calc; for a quiz on notes use study_coach."
+        "(symbol, value: a misread number), another, show, stop. For a plain sum use physics_calc; for a quiz on notes or a whole past paper use study_coach."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -618,7 +644,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if todo is None:
         return outcome.failed("problem_coach", f"unknown action {action}")
     try:
-        return todo()
+        return _in_a_paper(action, p) or todo()
     except Exception as e:
         print(f"[problem_coach] {action}: {type(e).__name__}")
         return outcome.failed(f"problem_{action}", type(e).__name__)

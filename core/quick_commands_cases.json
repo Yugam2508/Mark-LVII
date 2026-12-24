@@ -428,6 +428,76 @@
    "tool": null
   },
   {
+   "text": "what trips are coming up?",
+   "tool": "trips",
+   "args": {
+    "action": "list"
+   },
+   "say": ""
+  },
+  {
+   "text": "When's my flight?",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "flight"
+   },
+   "say": ""
+  },
+  {
+   "text": "what time is my next train",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "flight"
+   },
+   "say": ""
+  },
+  {
+   "text": "where am I staying tonight?",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "stay"
+   },
+   "say": ""
+  },
+  {
+   "text": "what's my hotel address",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "stay"
+   },
+   "say": ""
+  },
+  {
+   "text": "Jarvis, show me my trip plan",
+   "tool": "trips",
+   "args": {
+    "action": "plan"
+   },
+   "say": ""
+  },
+  {
+   "text": "my itinerary",
+   "tool": "trips",
+   "args": {
+    "action": "plan"
+   },
+   "say": ""
+  },
+  {
+   "text": "when is my flight to Tokyo and what's the weather there",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "cancel my flight",
+   "tool": null,
+   "args": {}
+  },
+  {
    "text": "the lights in the kitchen are flickering",
    "tool": null
   },
@@ -826,6 +896,174 @@
   },
   {
    "text": "I'm on a call with Ben, take notes",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "Jarvis, send this page to my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "page"
+   }
+  },
+  {
+   "text": "open this document on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "document"
+   }
+  },
+  {
+   "text": "send what I just copied to my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "copied"
+   }
+  },
+  {
+   "text": "open what I had on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "from_phone",
+    "what": "any"
+   }
+  },
+  {
+   "text": "get what I copied on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "from_phone",
+    "what": "copied"
+   }
+  },
+  {
+   "text": "send this to my phone",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "open what I had on my phone yesterday",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "send this page to my phone and my laptop",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus for 50 minutes",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 50
+   }
+  },
+  {
+   "text": "Jarvis, focus for an hour",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 60
+   }
+  },
+  {
+   "text": "help me focus on the essay for 90 minutes",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 90,
+    "task": "the essay"
+   }
+  },
+  {
+   "text": "Focus for 45 minutes on the physics problem set.",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 45,
+    "task": "the physics problem set"
+   }
+  },
+  {
+   "text": "start a 60 minute focus session",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 60
+   }
+  },
+  {
+   "text": "start focusing",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 60
+   }
+  },
+  {
+   "text": "focus mode",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 60
+   }
+  },
+  {
+   "text": "stop focus",
+   "tool": "focus_guard",
+   "args": {
+    "action": "stop"
+   },
+   "say": "Focus is over.",
+   "voice": true
+  },
+  {
+   "text": "stop focusing",
+   "tool": "focus_guard",
+   "args": {
+    "action": "stop"
+   },
+   "voice": true
+  },
+  {
+   "text": "end my focus session",
+   "tool": "focus_guard",
+   "args": {
+    "action": "stop"
+   },
+   "voice": true
+  },
+  {
+   "text": "focus for 2 minutes",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus for 50 minutes and only let Mum through",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus on the essay every morning for 50 minutes",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus on me",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "what should I focus on",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus for 50 minutes at 3pm",
    "tool": null,
    "args": {}
   }

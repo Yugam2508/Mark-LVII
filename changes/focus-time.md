@@ -1,0 +1,6 @@
+- Focus time now covers your phone and PC together: say "focus for 50 minutes" on either, and only calls, alarms, your Jarvis reminders and the people you name make a sound on the phone, while Jarvis's own alerts on the PC wait
+- It works on the phone without the PC too, from the Focus 60 button, tile or your voice, with the time left in a notification and on the widget
+- "Let Sarah through" lets someone's messages sound this time; "always let Mum through when I focus" does it every time
+- "Stop focus" ends it at once on both. Your ringer, your own Do Not Disturb and your bedtime are never changed, and a restart of the phone or the PC doesn't lose the session or leave the phone quiet
+- At the end Jarvis says briefly what you missed and offers a break, then another round
+- Study blocks on the PC make the phone quiet as well, and it is itself again in the breaks

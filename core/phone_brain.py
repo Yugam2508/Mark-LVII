@@ -29,8 +29,12 @@ answer or in the next news(); the phone keeps sending a note until it is named.
 (core/patterns.py). What was asked and when stays on the device where it was asked.
 
 "reminders" are the coming one-off reminders of this PC ("pc"): the phone shows them too, in case you are out or the PC is off.
+"trips" are the coming trips with their bookings, so the plan can be read on the phone without internet (Trips.kt).
 While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
 is up to date when this PC is switched off.
+
+"study" carries the marks of quizzes the phone held ({"from", "marks", "last"} there, the study coach's topics and
+coming revision sessions back, with "study_ack"; plugins/_study_phone.py).
 
 The turns go into the conversation log, are left as a hand-off (core/handoff.py), and recent ones go into the
 conversation that is running here, so it simply carries on.
@@ -131,6 +135,18 @@ def _lists(data: dict) -> dict:
         return {}
 
 
+def _study(data: dict) -> dict:
+    try:
+        from core import hub_role
+        if hub_role.is_box():                          # it has no study coach, so marks must wait for a PC that has
+            return {}
+        from plugins import _study_phone
+        return _study_phone.exchange(data.get("study"))
+    except Exception as e:
+        print(f"[Phone] study topics not shared: {type(e).__name__}: {e}")
+        return {}
+
+
 def _saved_notes() -> list:
     from plugins import _life_store as store
     return store.load(NOTES_FILE, {"saved": []})["saved"]
@@ -214,6 +230,17 @@ def _timed() -> dict:
         return {}
 
 
+def _trips() -> dict:
+    """{"trips": …}, or nothing when this PC has no trips file: the phone then keeps the copy it has."""
+    try:
+        from plugins import trips
+        t = trips.for_phone()
+        return {} if t is None else {"trips": t}
+    except Exception as e:
+        print(f"[Phone] trips not shared: {type(e).__name__}: {e}")
+        return {}
+
+
 def _hub() -> dict:
     """{"talks": False} from a hub that only looks after the home: the phone then answers by itself.
     {"hub_moved": …} once the home has moved to another computer (core/home/move.py)."""
@@ -271,7 +298,7 @@ def exchange(data: dict) -> dict:
         ack = int(data.get("last") or 0)
     except (TypeError, ValueError):
         ack = 0
-    return {**_known(), "ack": ack, "turns": turns, **_lists(data), **_notes(data)}
+    return {**_known(), "ack": ack, "turns": turns, **_lists(data), **_notes(data), **_study(data)}
 
 
 def _known() -> dict:
@@ -281,12 +308,12 @@ def _known() -> dict:
     except Exception:
         voice = ""
     memory = mm.load_memory()
-    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), "noticed": _noticed(), **_timed(), **_hub(),
+    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), "noticed": _noticed(), **_timed(), **_trips(), **_hub(),
             "memory": {c: memory.get(c) or {} for c in SHARED}}
 
 
 def news(seen: str = "") -> tuple[str, dict | None]:
     """(mark, message): the message for a linked phone when anything differs from what `seen` stood for, else None."""
-    now = {**_known(), "ack": 0, "turns": 0, **_lists({}), **_notes({})}
+    now = {**_known(), "ack": 0, "turns": 0, **_lists({}), **_notes({}), **_study({})}
     mark = hashlib.sha256(json.dumps(now, sort_keys=True, default=str).encode()).hexdigest()
     return mark, (now if mark != seen else None)

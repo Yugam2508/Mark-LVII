@@ -34,6 +34,7 @@ class BrainPanel(context: Context, private val onReady: () -> Unit) : HudPanel(c
         addView(hrow(context, save, spacer(context), get, remove), lp(10))
         addView(said, lp(8))
         addView(HudButton(context, "What Jarvis remembers").apply { setOnClickListener { MemoryPage.open(context) } }, lp(8))
+        addView(HudButton(context, "Quizzes from your notes").apply { setOnClickListener { QuizActivity.open(context) } }, lp(8))
         save.setOnClickListener { save() }
         get.setOnClickListener {
             try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
