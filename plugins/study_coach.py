@@ -378,20 +378,22 @@ PLUGIN = {
         "Study coach from the user's OWN notes: 'quiz me on chapter 3' (asked aloud), 'what am I weak at', 'plan my revision "
         "for the exam on the 12th', 'what should I study?'. "
         "quiz: about = the chapter, topic, pages or file as they said it, or 'weak' for topics that went badly; count. It "
-        "returns one question at a time: ask it, wait, then answer with said, verdict and id, and it gives the next. "
+        "returns one question: ask it, wait, then answer with said, verdict and id, and it gives the next. "
         "answer is also how you change a mark, or mark a '[study question #id]' from a quiz on screen. skip, stop, screen (the "
         "rest on screen instead). plan: subject, when; puts the sessions on a card and books them after the user's yes; call it "
         "again to re-plan, with missed for sessions that didn't happen. cancel_plan. overview: where they stand and what to do "
         "next. paper: practise a past paper or problem sheet against the clock. do=open (file, or from=photo; minutes, scheme = their mark scheme if they name one) "
         "reads it, begin starts the clock when they are ready, then time, pause, resume; hint with which ONLY when they ask for one; hand_in when they are done (photos "
-        "from the phone, file, or text with their typed answers) marks it. After that: result, review (go through question which together), mark (which, marks: they "
-        "correct a mark), scheme (a mark scheme given later); stop. Never help with a paper's questions before it is handed in. For one problem to solve use problem_coach; for their flashcard decks use flashcards; for a timed study session use study_timer."
+        "from the phone, file, or text) marks it. After that: result, review (go through question which together), mark (which, marks: they "
+        "correct a mark), scheme (one given later); an older paper by its name in file; delete (its questions and answers, or file='all'); stop. "
+        "Never help with its questions before it is handed in. For one problem to solve use problem_coach; "
+        "for their flashcard decks use flashcards; for a timed study session use study_timer."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING", "enum": ["quiz", "answer", "skip", "stop", "screen", "plan", "cancel_plan", "paper", "overview"]},
-            "do": {"type": "STRING", "enum": ["open", "begin", "time", "pause", "resume", "hint", "hand_in", "result", "review", "mark", "scheme", "stop"],
+            "do": {"type": "STRING", "enum": ["open", "begin", "time", "pause", "resume", "hint", "hand_in", "result", "review", "mark", "scheme", "delete", "stop"],
                    "description": "paper: which step"},
             "which": {"type": "STRING", "description": "paper: the question, e.g. '3b'"},
             "from": {"type": "STRING", "enum": ["photo", "screen", "clipboard"], "description": "paper: where the paper or the answers are; default photo or the file dropped on Jarvis"},
@@ -415,6 +417,15 @@ PLUGIN = {
     },
     "tier": "core",
     "brief": "Quiz aloud from the user's own notes, weak topics, revision plan for an exam, practice papers against the clock with marking.",
+}
+
+PLUGIN_SETTINGS = {
+    "namespace": "study_coach",
+    "title": "STUDY COACH",
+    "fields": [
+        {"key": "keep_papers", "label": "Keep the questions and my answers of marked practice papers on this PC, to go through them again",
+         "type": "toggle", "default": True},
+    ],
 }
 
 

@@ -6,12 +6,16 @@ study_coach (action=paper) passes every request on to run(). plugins/_paper.py r
 While a paper is being sat Jarvis helps with none of its questions, except for a hint that was asked for: problem_coach asks sitting()
 first. A mark scheme is only read once the paper is handed in, so nothing of it can slip out before.
 
-"JARVIS Life/Practice Papers.json" keeps the running clock, so a restart doesn't lose it, and for finished papers the marks per question
-and their topics. The questions, the answers and the mark scheme are never written down.
+Two things are kept. "JARVIS Life/Practice Papers.json", which the user's computers share, has the running clock, so a restart doesn't lose it,
+and for finished papers the marks per question and their topics. The questions, the answers and the mark scheme are only in
+config/practice_papers/ on this PC, one file per marked paper, so that it can be gone through again later. That folder is in no sync, no backup
+and no repository (memory/backups.py takes only files directly in config/). do=delete removes them, and a setting stops keeping them.
 """
 from __future__ import annotations
 
 import datetime as dt
+import json
+import os
 import platform
 import re
 import threading
@@ -19,7 +23,8 @@ import time
 import uuid
 from pathlib import Path
 
-from core import addons, outcome
+from core import addons, confirm, outcome
+from memory import config_manager
 from plugins import _life_store as store, _paper as reader, _paper_marks as marks, _problem, _study_quiz as sq, _vectors
 from plugins._paper import label, main
 
@@ -27,6 +32,7 @@ FILE = "Practice Papers.json"
 EMPTY = {"running": None, "done": []}
 TOGETHER_S = 20 * 60             # photos of one sheet arrive within this time
 KEEP = 200
+KEEP_WHOLE = 60                  # papers with their questions and answers
 _lock = threading.RLock()
 _now = time.time
 _open: "Sitting | None" = None
@@ -51,6 +57,8 @@ class Sitting:
         self.seen: set[str] = set()          # files of working already read
         self.unread = 0                      # pages of working nobody could read
         self.results: dict[str, dict] = {}
+        self.day = ""                        # when it was marked
+        self.old = False                     # read back from an earlier time: its topics have been counted
         self.stop = threading.Event()
 
     def used(self) -> float:
@@ -132,15 +140,135 @@ def done() -> list[dict]:
 
 def _filed(s: Sitting) -> None:
     """The result among the finished papers. Marked again, it replaces the earlier one."""
+    s.day = s.day or dt.date.today().isoformat()
     t = marks.total(s.paper, s.results)
-    row = {"id": s.id, "title": s.paper["title"], "subject": s.paper["subject"], "date": dt.date.today().isoformat(), "minutes": s.minutes,
+    row = {"id": s.id, "title": s.paper["title"], "subject": s.paper["subject"], "date": s.day, "minutes": s.minutes,
            "used": _minutes(s.used()) if s.began else None, "got": t["got"], "low": t["low"], "high": t["high"], "of": t["of"], "with_scheme": bool(s.points),
            "questions": [{"q": label(q["id"]), "topic": q["topic"], "got": s.results[q["id"]]["got"], "of": q["marks"]} for q in s.paper["questions"]]}
     with store.lock():
         data = store.load(FILE, EMPTY)
-        data["running"] = None
+        if not s.old:
+            data["running"] = None
         data["done"] = ([d for d in data["done"] if d.get("id") != s.id] + [row])[-KEEP:]
         store.save(FILE, data)
+
+
+# ── whole papers, on this PC only ─────────────────────────────────────────────
+
+_WHOLE = ("id", "paper", "scheme", "minutes", "began", "ended", "paused", "hints", "setups", "points", "answers", "results", "day")
+
+
+def _shelf() -> Path:
+    return config_manager.CONFIG_DIR / "practice_papers"
+
+
+def _put_away(s: Sitting) -> None:
+    """Keep the paper with its questions and answers, unless the user doesn't want that."""
+    if not config_manager.get_plugin_setting("study_coach", "keep_papers", True):
+        return
+    row = {k: getattr(s, k) for k in _WHOLE}
+    row["results"] = {i: {**r, "rows": []} for i, r in s.results.items()}
+    row["paths"] = list(dict.fromkeys(p.path for p in s.pages if p.path))
+    try:
+        folder = _shelf()
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp = folder / f"{s.id}.tmp"
+        tmp.write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, folder / f"{s.id}.json")
+        for extra in sorted(folder.glob("*.json"), key=lambda f: f.stat().st_mtime)[:-KEEP_WHOLE]:
+            extra.unlink()
+    except (OSError, TypeError, ValueError) as e:
+        print(f"[paper] not put away: {type(e).__name__}")
+
+
+def _shelved() -> list[dict]:
+    """The papers that can be gone through again, newest first."""
+    out = []
+    for f in _shelf().glob("*.json") if _shelf().is_dir() else []:
+        try:
+            row = json.loads(f.read_text(encoding="utf-8"))
+            if all(k in row for k in _WHOLE) and row["id"] == f.stem:
+                out.append(row)
+        except (OSError, ValueError, TypeError):
+            continue
+    return sorted(out, key=lambda r: (r["day"], r["ended"]), reverse=True)
+
+
+def _meant(said: str, rows: list[dict]) -> list[dict]:
+    """The papers whose title, subject or date has the words said; all of them when nothing was said."""
+    words = set(re.findall(r"[a-z]+|\d+", said.lower())) - reader._FILLER - {"my", "a", "last", "one", "from", "of", "all"}
+    return [r for r in rows if words <= set(re.findall(r"[a-z]+|\d+", f"{r['paper']['title']} {r['paper']['subject']} {_date(r['day'])}".lower()))]
+
+
+def _date(day: str) -> str:
+    try:
+        return f"{dt.date.fromisoformat(day):%A %d %B %Y}".replace(" 0", " ")
+    except ValueError:
+        return ""
+
+
+def _taken_out(row: dict) -> Sitting:
+    pages = [_problem.Page([], "", Path(p).name, p) for p in row["paths"]] or [_problem.Page()]
+    s = Sitting(row["paper"], pages, row["scheme"], row["minutes"])
+    for k in _WHOLE:
+        setattr(s, k, row[k])
+    s.old = True
+    return s
+
+
+def _pick(p: dict) -> str:
+    """Make sure the paper meant is the open one: the one just marked, or an older one by its name. A phrase when it can't be."""
+    global _open
+    said = str(p.get("file") or p.get("about") or "").strip()
+    s = _open
+    if s is not None and s.running():
+        return outcome.failed("paper_result", "a paper is being sat; it hasn't been handed in yet")
+    if s is not None and s.results and (not said or _meant(said, [{"paper": s.paper, "day": s.day}])):
+        return ""
+    rows = _shelved()
+    fit = _meant(said, rows)
+    if not fit:
+        if said and any(set(re.findall(r"[a-z]+|\d+", said.lower())) - reader._FILLER <= set(re.findall(r"[a-z]+|\d+", d["title"].lower())) for d in done()):
+            return outcome.failed("paper_result", "only its marks are here: it was marked on another PC, or its questions and answers were deleted or not kept")
+        return outcome.failed("paper_result", "there is no marked paper like that" if said else "no marked paper is kept on this PC")
+    if said and len({(r["paper"]["title"], r["day"]) for r in fit}) > 1:
+        return outcome.ask("paper_result", "Which one?", note="then call again with its title and date in file") + "\n" + _private(
+            "\n".join(f"{r['paper']['title']}, {_date(r['day'])}" for r in fit[:8]))
+    with _lock:
+        _open = _taken_out(fit[0])
+    return ""
+
+
+def _delete(p: dict) -> str:
+    """Remove questions, answers and mark scheme from this PC. The marks and topics stay."""
+    said = str(p.get("file") or p.get("about") or "").strip()
+    everything = said.lower() in ("all", "everything", "all papers", "all of them")
+    rows = _shelved()
+    fit = rows if everything else _meant(said, rows)
+    if not fit:
+        return outcome.failed("paper_delete", "no questions or answers of a paper like that are kept on this PC")
+    if not everything and len(fit) > 1:
+        return outcome.ask("paper_delete", "Which one, or all of them?", note="then call again with its title and date, or 'all', in file") + "\n" + _private(
+            "\n".join(f"{r['paper']['title']}, {_date(r['day'])}" for r in fit[:8]))
+    names = "\n".join(f"{r['paper']['title']}, {_date(r['day'])}" for r in fit)
+
+    def go() -> str:
+        global _open
+        gone = 0
+        for r in fit:
+            try:
+                (_shelf() / f"{r['id']}.json").unlink(missing_ok=True)
+                gone += 1
+            except OSError as e:
+                print(f"[paper] delete: {type(e).__name__}")
+            with _lock:
+                if _open and _open.id == r["id"]:
+                    _open = None
+        if gone < len(fit):
+            return outcome.unverified("paper_delete", "some files are in use", deleted=gone, of=len(fit), offer="try again")
+        return outcome.done("paper_delete", deleted=gone, note="the questions and answers are gone from this PC; the marks and topics are kept")
+    return confirm.request(key="paper_delete", title="Delete " + ("a practice paper" if len(fit) == 1 else f"{len(fit)} practice papers"),
+                           detail=f"{names}\n\nThe questions, your answers and the mark scheme on this PC. The marks stay.", run=go)
 
 
 # ── the clock ─────────────────────────────────────────────────────────────────
@@ -568,16 +696,26 @@ def _row(s: Sitting, q: dict, ids: set[str]) -> str:
     return f"{label(q['id'])}  {_n(r['got'])}/{_n(r['marks'])}" + (f"   {'. '.join(notes)}" if notes else "")
 
 
-def _record(s: Sitting) -> list[str]:
-    """Count every question for its topic beside the quizzes. The topics that need work."""
-    from plugins import problem_coach as pc
+def _verdicts(s: Sitting) -> list[tuple[dict, str]]:
+    """(question, right/partly/wrong) for the questions that say something about their topic."""
     ids, late = marks.counted(s.paper, s.results), set(marks.not_reached(s.paper, s.results))
-    weak: list[str] = []
+    out = []
     for q in s.paper["questions"]:
         r = s.results[q["id"]]
         v = marks.verdict(r, len(s.hints.get(q["id"], [])))
-        if not v or q["id"] in late or q["id"] not in ids and r["status"] == "blank":
-            continue
+        if v and q["id"] not in late and (q["id"] in ids or r["status"] != "blank"):
+            out.append((q, v))
+    return out
+
+
+def _weak(s: Sitting) -> list[str]:
+    return list(dict.fromkeys(q["topic"] for q, v in _verdicts(s) if v != "right"))
+
+
+def _record(s: Sitting) -> list[str]:
+    """Count every question for its topic beside the quizzes. The topics that need work."""
+    from plugins import problem_coach as pc
+    for q, v in _verdicts(s):
         try:
             question = pc._question({"id": f"{s.id}-{q['id']}", "path": "", "where": "", "topic": q["topic"], "title": label(q["id"])})
             if question["path"] in {x.path for x in s.pages} | {s.scheme}:
@@ -587,9 +725,7 @@ def _record(s: Sitting) -> list[str]:
             sq.record(question, v)
         except Exception as e:
             print(f"[paper] topics: {type(e).__name__}")
-        if v != "right" and q["topic"] not in weak:
-            weak.append(q["topic"])
-    return weak
+    return _weak(s)
 
 
 def _plan(s: Sitting, weak: list[str]) -> str:
@@ -609,14 +745,17 @@ def _plan(s: Sitting, weak: list[str]) -> str:
     return "offer to plan revision around these topics (study_coach action=plan) if they have an exam coming"
 
 
-def _marked(s: Sitting, player, pages: int = 0) -> str:
+def _marked(s: Sitting, player, pages: int = 0, changed: bool = True) -> str:
+    """Say and show the result. `changed`: it is new, so keep it and count its topics. An old paper isn't counted a second time."""
     t = marks.total(s.paper, s.results)
     ids = marks.counted(s.paper, s.results)
-    weak = _record(s)
-    try:
-        _filed(s)
-    except OSError as e:
-        print(f"[paper] not saved: {type(e).__name__}")
+    weak = _record(s) if changed and not s.old else _weak(s)
+    if changed:
+        try:
+            _filed(s)
+        except OSError as e:
+            print(f"[paper] not saved: {type(e).__name__}")
+        _put_away(s)
     questions = s.paper["questions"]
     late = marks.not_reached(s.paper, s.results)
     blank = [label(q["id"]) for q in questions if s.results[q["id"]]["status"] == "blank" and q["id"] in ids]
@@ -641,31 +780,43 @@ def _marked(s: Sitting, player, pages: int = 0) -> str:
 
 
 def _found(p: dict) -> dict | str:
+    trouble = _pick(p)
+    if trouble:
+        return trouble
     s = _open
-    if s is None or not s.results:
-        return outcome.failed("paper_result", "no paper has been marked since Jarvis started")
     hit = reader.match(p.get("which"), [q["id"] for q in s.paper["questions"]])
     if len(hit) != 1:
         return outcome.ask("paper_result", "Which question?" if not hit else "Which part?", parts=", ".join(map(label, hit)) or None)
     return next(q for q in s.paper["questions"] if q["id"] == hit[0])
 
 
+def _all(player) -> str:
+    """How the papers so far went."""
+    old = done()[-8:]
+    if not old:
+        return outcome.failed("paper_result", "no paper has been marked yet")
+    here = {r["id"] for r in _shelved()}
+    rows = "\n".join(f"{d['date']}  {d['title']}: {_n(d['got'])}/{_n(d['of'])}" + (f" ({_n(d['low'])} to {_n(d['high'])})" if d["low"] != d["high"] else "")
+                     + ("" if d["id"] in here else "  (only the marks)") for d in old)
+    store.show(player, "PRACTICE PAPERS", rows)
+    return outcome.done("paper_result", papers=len(old), note="say how they went in a sentence. One without 'only the marks' can be gone through again: "
+                        "do=result or review with its title in file") + "\n" + _private(rows)
+
+
 def _result(p: dict, player) -> str:
-    s = _open
-    if s is not None and s.running():
-        return outcome.failed("paper_result", "it hasn't been handed in yet")
-    if s is None or not s.results:
-        old = done()[-8:]
-        if not old:
-            return outcome.failed("paper_result", "no paper has been marked yet")
-        rows = "\n".join(f"{d['date']}  {d['title']}: {_n(d['got'])}/{_n(d['of'])}" + (f" ({_n(d['low'])} to {_n(d['high'])})" if d["low"] != d["high"] else "") for d in old)
-        store.show(player, "PRACTICE PAPERS", rows)
-        return outcome.done("paper_result", papers=len(old), note="only the marks were kept") + "\n" + _private(rows)
+    said = str(p.get("file") or p.get("about") or "").strip()
+    fresh = _open is not None and (_open.results or _open.running())
+    if not fresh and not said and not p.get("which") or said.lower() in ("all", "papers", "all papers"):
+        return _all(player)
+    trouble = _pick(p)
+    if trouble:
+        return trouble
     if not p.get("which"):
-        return _marked(s, player)
+        return _marked(_open, player, changed=False)
     q = _found(p)
     if isinstance(q, str):
         return q
+    s = _open
     r = s.results[q["id"]]
     text = "\n".join([f"Question {label(q['id'])}: {q['text']}", f"{_n(r['got'])} of {_n(r['marks'])}"]
                      + [f"{'+' if x['earned'] else '-'} {_n(x['marks'])} {x['code']} {x['for']} [{x['basis']}]" + (f" NOT SURE: {x['doubt']}" if x["doubt"] else "") for x in r["points"]]
@@ -691,14 +842,15 @@ def _set_mark(p: dict, player) -> str:
     s.results[q["id"]] = marks.by_hand(s.results[q["id"]], got)
     _marked(s, player)
     t = marks.total(s.paper, s.results)
-    return outcome.done("paper_mark", question=label(q["id"]), marks=_n(got), total=f"{_n(t['got'])} of {_n(t['of'])}")
+    return outcome.done("paper_mark", question=label(q["id"]), marks=_n(got), total=f"{_n(t['got'])} of {_n(t['of'])}",
+                        topics="not counted again, this is an older paper" if s.old else None)
 
 
 def _scheme(p: dict, player) -> str:
     """A mark scheme that was given later."""
-    s = _open
-    if s is None:
+    if _open is None and _pick({"file": p.get("about")}):
         return outcome.failed("paper_scheme", "no paper is open")
+    s = _open
     path = _scheme_file({"scheme": p.get("scheme") or p.get("file") or "photo"})
     if not path:
         return outcome.failed("paper_scheme", "that file wasn't found", offer="drop it on Jarvis or send it from the phone")
@@ -740,7 +892,7 @@ def _stop() -> str:
     _end(s)
     with _lock:
         _open = None
-    return outcome.done("paper_stop", note="the marks are kept" if s.results else "put away without marking it; the time counts as study time" if s.began else "closed")
+    return outcome.done("paper_stop", note="put away; they can go through it again later" if s.results else "put away without marking it; the time counts as study time" if s.began else "closed")
 
 
 def overview() -> list[str]:
@@ -762,7 +914,7 @@ def run(p: dict, player=None) -> str:
         _again()
     todo = {"open": lambda: _start(p, player), "begin": lambda: _begin(p, player), "time": lambda: _time(player), "pause": lambda: _pause(True),
             "resume": lambda: _pause(False), "hint": lambda: hint(p), "hand_in": lambda: _hand_in(p, player), "result": lambda: _result(p, player),
-            "mark": lambda: _set_mark(p, player), "scheme": lambda: _scheme(p, player), "review": lambda: _review(p, player), "stop": _stop}.get(do)
+            "mark": lambda: _set_mark(p, player), "scheme": lambda: _scheme(p, player), "review": lambda: _review(p, player), "delete": lambda: _delete(p), "stop": _stop}.get(do)
     return todo() if todo else outcome.failed("paper", f"unknown request {do}")
 
 
