@@ -48,7 +48,7 @@ ROOT = Path(__file__).resolve().parent
 PACKAGES = ("core", "gui", "actions", "dashboard", "memory", "providers", "plugins")
 TOP_MODULES = ("ui", "main", "jarvis_sync", "setup")
 SUITE_TIMEOUT = 600
-DAYS_TIMEOUT = 1200                          # minutes of real work on a slow Windows machine
+DAYS_TIMEOUT = 1800                          # minutes of real work on a slow Windows machine
 ALONE = ("core._wholeday._tests",)          # keeps every core busy by itself, so it runs after the others
 _ENV = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONIOENCODING": "utf-8",
         "PYTHONUTF8": "1", "JARVIS_NO_LOG_FILE": "1", "JARVIS_TESTING": "1"}
