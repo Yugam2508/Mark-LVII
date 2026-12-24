@@ -1,0 +1,3 @@
+- "Make a ten minute talk from my essay" plans a talk from an essay, a paper or any of your files, and "make the slides" turns it into a PowerPoint with speaker notes
+- "Let me rehearse": Jarvis listens without a word, then tells you the time on each slide, what you skipped and how it compares with last time
+- "Ask me what the audience will ask" practises likely questions with you, one at a time

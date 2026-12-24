@@ -22,7 +22,7 @@ from pathlib import Path
 
 _lock = threading.Lock()
 _state: dict = {"on": False, "path": None, "title": "", "words": 0, "started": None, "last": None,
-                "room": False, "whole": False, "talk_until": 0.0, "typed": False}
+                "room": False, "whole": False, "ends": None, "on_text": None, "talk_until": 0.0, "typed": False}
 _tail = ""                      # the end of the previous chunk: "end" + "dictation" can arrive apart
 SILENCE_LIMIT = 240.0           # seconds of nothing heard before it ends by itself
 _STOP = re.compile(r"\b(end|stop|finish|finished|close)\s+(the\s+)?dictation\b|\bthat'?s\s+(all|everything|it)\s+for\s+(the\s+)?dictation\b|\bdictation\s+(over|done|complete)\b"
@@ -50,8 +50,12 @@ def room() -> bool:
     return active() and bool(_state["room"])
 
 
+def _ending() -> re.Pattern:
+    return _state["ends"] or (_ROOM_STOP if _state["whole"] else _STOP)
+
+
 def _stops(text: str) -> bool:
-    return bool((_ROOM_STOP if _state["whole"] else _STOP).search(text.strip()))
+    return bool(_ending().search(text.strip()))
 
 
 def end_by_words(text: str) -> bool:
@@ -74,10 +78,13 @@ def folder(name: str = "Dictations") -> Path:
 
 
 def start(title: str = "", on_stop=None, *, where: str = "Dictations", head: str = "", room: bool = False,
-          whole: bool = False, talk_s: float = 0.0, limit: float = SILENCE_LIMIT, quiet_for=None, card: str = "") -> Path:
+          whole: bool = False, talk_s: float = 0.0, limit: float = SILENCE_LIMIT, quiet_for=None, card: str = "",
+          ends: re.Pattern | None = None, notice: str = "", on_text=None) -> Path:
     """Begin a new file. `head` replaces its first lines; `talk_s` is how long Jarvis may still speak;
     `whole` means feed() gets finished sentences rather than fragments;
-    `quiet_for` says how many seconds nobody has spoken, when the text comes later than the speech."""
+    `quiet_for` says how many seconds nobody has spoken, when the text comes later than the speech;
+    `ends` is what must be said to end it, in place of "stop taking notes" and the like;
+    `on_text` is given every piece as it is written down."""
     global _stop_cb
     with _lock:
         stamp = dt.datetime.now().strftime("%Y-%m-%d %H-%M")
@@ -90,14 +97,14 @@ def start(title: str = "", on_stop=None, *, where: str = "Dictations", head: str
         head = head or f"# Dictation {stamp}" + (f" — {title}" if title else "") + "\n\n"
         _write(path, head, "w")
         _state.update(on=True, path=path, title=title, words=0, started=dt.datetime.now(), last=dt.datetime.now(),
-                      room=room, whole=whole, talk_until=time.monotonic() + talk_s, typed=False)
+                      room=room, whole=whole, ends=ends, on_text=on_text, talk_until=time.monotonic() + talk_s, typed=False)
         _stop_cb = on_stop
         global _tail
         _tail = ""
     threading.Thread(target=_watch, args=(path, limit, quiet_for), daemon=True, name="dictation-watch").start()
     try:
         from core import addons
-        addons.notice("TAKING NOTES" if room else "DICTATING", card or
+        addons.notice(notice or ("TAKING NOTES" if room else "DICTATING"), card or
                       "Everything you say is being written down word for word. "
                       "Say \"end dictation\" when you're done.", "info")
     except Exception:
@@ -142,14 +149,16 @@ def feed(text: str) -> bool:
     _tail = text[-40:]
     body = text.strip()
     if here:
-        body = (_ROOM_STOP if _state["whole"] else _STOP).sub("", body).strip(" ,")
+        body = _ending().sub("", body).strip(" ,")
     elif stop:
-        body = re.sub(r"\s*\b(dictation|for( the)? dictation)\b\W*$", "", body, flags=re.I).strip(" ,.")
+        body = re.sub(r"\s*\b(dictation|for( the)? dictation|rehearsal)\b\W*$", "", body, flags=re.I).strip(" ,.")
     with _lock:
         if body:
             _write(_state["path"], body + " ")
             _state["words"] += len(body.split())
             _state["last"] = dt.datetime.now()
+    if body and _state["on_text"]:
+        _state["on_text"](body)
     if stop:
         cb = _stop_cb
         stop_now()
