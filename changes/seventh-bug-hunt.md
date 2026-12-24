@@ -1,0 +1,4 @@
+- Typing "stop taking notes" while the PC is still writing down a lecture no longer loses the last part of it.
+- Reminders wait while Jarvis is taking notes, taking dictation or interpreting, instead of being said when nobody would hear them.
+- Moving the home to a new hub leaves routines that open your own apps or use your screen on the PC they belong to.
+- A command from a guest or a phone automation is no longer counted as one of your habits.

@@ -318,8 +318,10 @@ def _keep(job: dict, on: bool) -> None:
 
 
 def _heard_stop(job: dict) -> None:
-    """'Stop taking notes' was said, or nobody spoke for a long time."""
-    job["said_stop"] = True
+    """'Stop taking notes' was said or typed, or nobody spoke for a long time."""
+    # Said: everything before it is written down already, and what follows is not for the notes. Typed: the
+    # speech model may still be minutes behind.
+    job["said_stop"] = not dictation.status().get("typed")
     _wind_up(job, "")
 
 
