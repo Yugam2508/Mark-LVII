@@ -68,9 +68,14 @@ object LinkActions {
         return PhoneActions.Result(true, "Waiting for a tap on the phone", JSONObject().put("listening", false))
     }
 
+    /** The last lines said here, as the PC writes them. They only matter when a hub passes them on: a PC linked to this
+     *  phone has them already. */
+    private fun said() = org.json.JSONArray(Solo.lines(12).map { (if (it.first == "user") "User: " else "Jarvis: ") + it.second.take(500) })
+
     private fun handBack(c: Context, desk: Boolean): PhoneActions.Result {
         // A phone that answers everything by itself can't be the PC's microphone, and Android keeps the microphone
         // closed for an app that is neither listening already nor on the screen.
+        val lines = if (Solo.active(c)) said() else null
         val stay = desk && !Solo.active(c) && (LiveAudio.running || MainActivity.visible)
         main.post {
             if (stay) {
@@ -82,16 +87,16 @@ object LinkActions {
                 LinkService.refresh(c, force = true)
             }
         }
-        return PhoneActions.Result(true, if (stay) "The phone is the PC's microphone now" else "The phone stopped listening", JSONObject().put("desk", stay))
+        return PhoneActions.Result(true, if (stay) "The phone is the PC's microphone now" else "The phone stopped listening", JSONObject().put("desk", stay).apply { if (lines != null) put("turns", lines) })
     }
 
     /** Go on at the PC: it gets what was said here, takes the microphone back and speaks up. Returns a line for the user. */
     fun carryOnPc(context: Context): String {
-        if (!Hub.pc) return "Your PC isn't reachable right now"
+        if (!Hub.files) return "Your PC isn't reachable right now"
         main.post {
             if (LiveAudio.solo) LiveAudio.sleepNow()             // puts what was just said on record first
             Hub.shareMemory()
-            Hub.sendRaw("""{"type":"carry_on_here"}""")
+            Hub.sendRaw(JSONObject().put("type", "carry_on_here").apply { if (Solo.active(context)) put("turns", said()) }.toString())
         }
         return "Carrying on at your PC"
     }

@@ -101,6 +101,7 @@ class WhisperSTT:
         self.vad_mode = (cfg.get("vad") or "auto").strip().lower()
         self.end_of_turn = (cfg.get("end_of_turn") or "adaptive").strip().lower()
         self._prompt: Optional[str] = None
+        self._taught: object = None              # core/names.py's list the prompt was built with
         self._model = None
         self._load_lock = asyncio.Lock()
         # Set by each recognition: the language Whisper heard, as a code like
@@ -153,9 +154,12 @@ class WhisperSTT:
             return self._model
 
     def prompt(self) -> str:
-        """The vocabulary prompt, built once per session (names rarely change
-        mid-session and reading config on every utterance is wasted I/O)."""
-        if self._prompt is None:
+        """The vocabulary prompt, built again only when a name was learnt: reading
+        config on every utterance is wasted I/O."""
+        from core import names
+        taught = names.words()
+        if self._prompt is None or taught is not self._taught:
+            self._taught = taught
             try:
                 self._prompt = stt_quality.build_prompt(
                     stt_quality.user_vocabulary(self.vocabulary))
@@ -181,7 +185,8 @@ class WhisperSTT:
         # The work happens HERE — `segments` is a generator.
         # clean_transcript drops Whisper's silence inventions ("Thank you for
         # watching") and returns "" rather than an empty turn.
-        text = stt_quality.clean_transcript(list(segments), prompt)
+        from core import names
+        text = names.fix(stt_quality.clean_transcript(list(segments), prompt))
         self._accept_language(
             str(getattr(info, "language", "") or ""),
             float(getattr(info, "language_probability", 0.0) or 0.0),

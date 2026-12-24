@@ -9,7 +9,7 @@ pipeline engine reads it on every turn.
 """
 from __future__ import annotations
 
-from core import manners, outcome
+from core import manners, names, outcome
 
 PLUGIN = {
     "name": "manners",
@@ -18,16 +18,20 @@ PLUGIN = {
         "answers are (brief/normal/detailed), how patient it is before deciding they have "
         "finished speaking (normal/patient/very_patient), and whether it keeps one voice. "
         "Use for 'call me Yugam', 'be briefer', 'give more detail', 'wait longer before "
-        "answering', 'stop cutting me off'."
+        "answering', 'stop cutting me off'. learn_word keeps how a name or word is said and "
+        "what it was misheard as, on every device: 'it's pronounced...', 'no, I said...'."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["set", "status"]},
+            "action": {"type": "STRING", "enum": ["set", "status", "learn_word"]},
             "address_as": {"type": "STRING", "description": "Name to call the user"},
             "verbosity": {"type": "STRING", "enum": list(manners.VERBOSITIES)},
             "patience": {"type": "STRING", "enum": list(manners.PATIENCES)},
             "keep_one_voice": {"type": "BOOLEAN"},
+            "word": {"type": "STRING", "description": "learn_word: the name or word, spelled correctly"},
+            "sounds_like": {"type": "STRING", "description": "learn_word: respelled for an English reader, e.g. shiv-awn"},
+            "heard_as": {"type": "STRING", "description": "learn_word: what it was wrongly taken for"},
         },
         "required": ["action"],
     },
@@ -58,6 +62,12 @@ PLUGIN_SETTINGS = {
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
+        if parameters.get("action") == "learn_word":
+            got = names.learn(parameters.get("word"), parameters.get("sounds_like"), parameters.get("heard_as") or ())
+            if not got:
+                return outcome.ask("manners", "Which name or word?")
+            return outcome.done("manners", word=got["word"], say=got["say"], heard=", ".join(got["heard"]),
+                                note="kept for every device; say it this way from now on")
         if str(parameters.get("action") or "status") == "set":
             values = {}
             name = str(parameters.get("address_as") or "").strip()

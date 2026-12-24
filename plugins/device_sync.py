@@ -782,7 +782,8 @@ def _merge_round(folder: Path, repo, mended: list[str]) -> tuple[int, int, str]:
         theirs_set, theirs_sec, salt = _readable(raw_set), {}, None
 
     # merge
-    mem, i1, o1 = merge(base.get("memory", {}), ours_mem, theirs_mem)
+    # with word that this computer keeps the lists about people in the memory; it is here once the round is through
+    mem, i1, o1 = merge(base.get("memory", {}), people.announced(ours_mem) if seal else ours_mem, theirs_mem)
     lost = _big_change(ours_mem, mem)
     if lost:
         note += f" {lost} facts were dropped or replaced by another device; a backup from just before is kept."
@@ -863,6 +864,8 @@ def _merge_round(folder: Path, repo, mended: list[str]) -> tuple[int, int, str]:
     elif base.get("secrets"):
         snap["secrets"] = base["secrets"]
     _write_atomic(SNAPSHOT_FILE, snap)
+    if seal:
+        note += people.held_up()
     _unreadable_since.pop(str(folder), None)
     if lost:
         _tell_big_change(lost)

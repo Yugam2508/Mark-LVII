@@ -1680,8 +1680,9 @@ def _normalise_for_voice(text: str, language: str = "") -> str:
         cfg = speech_text.settings()
         if not cfg.get("normalise", True):
             return text
+        from core import names
         return speech_text.normalise(
-            text, language, speech_text.lexicon(cfg.get("pronunciations")))
+            text, language, speech_text.lexicon({**cfg.get("pronunciations", {}), **names.lexicon()}))
     except Exception:
         return text
 

@@ -20,6 +20,9 @@ object Gemini {
     val SEARCH_MODELS = listOf("gemini-3.5-flash", "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash")
     val VOICES = listOf("Charon", "Puck", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr")
 
+    /** Only from 3.8 on may the input transcription be given names to listen for. */
+    fun takesNames(model: String) = !oldLive(model)
+
     private fun oldLive(model: String) = model.startsWith("gemini-3.1") || model.startsWith("gemini-2")
 
     fun obj(vararg p: Pair<String, Any?>) = JSONObject().apply { p.forEach { (k, v) -> if (v != null) put(k, v) } }
@@ -27,7 +30,7 @@ object Gemini {
 
     // ── the Live socket ──────────────────────────────────────────────────────
 
-    fun liveSetup(model: String, system: String, tools: JSONArray, voice: String, handle: String?): String {
+    fun liveSetup(model: String, system: String, tools: JSONArray, voice: String, handle: String?, listenFor: List<String> = emptyList()): String {
         // 3.8 goes on talking while a tool works unless told to wait, and would say "done" too early.
         val decls = JSONArray()
         for (i in 0 until tools.length()) {
@@ -44,7 +47,7 @@ object Gemini {
             // The phone says when a turn is over (TurnTaking.kt, sent as audioEnd); this wait is only the backup.
             "realtimeInputConfig" to obj("automaticActivityDetection" to obj("silenceDurationMs" to TurnTaking.SERVER_MS,
                 "prefixPaddingMs" to 250, "endOfSpeechSensitivity" to "END_SENSITIVITY_LOW")),
-            "inputAudioTranscription" to JSONObject(), "outputAudioTranscription" to JSONObject(),
+            "inputAudioTranscription" to JSONObject().apply { if (listenFor.isNotEmpty() && takesNames(model)) put("customVocabulary", JSONArray(listenFor)) }, "outputAudioTranscription" to JSONObject(),
             "sessionResumption" to obj("handle" to handle),
             "contextWindowCompression" to obj("slidingWindow" to JSONObject()),
         )).toString()

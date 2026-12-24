@@ -8,8 +8,8 @@ the files yourself. Writes go to a temporary file first and are then swapped
 in, so a crash or a OneDrive sync mid-write never leaves half a file.
 
 What is about other people (promises, birthdays, who to keep in touch with, gifts,
-loans) isn't a file any more once the sync is encrypted: memory/people.py keeps it
-in Jarvis's memory. load() and save() work the same for those names.
+loans) isn't a file any more once the sync is encrypted and every PC is up to date:
+memory/people.py keeps it in Jarvis's memory. load() and save() work the same for those names.
 """
 from __future__ import annotations
 
@@ -64,10 +64,11 @@ def load(name: str, default: dict) -> dict:
 
 def save(name: str, data: dict) -> None:
     with _lock:
+        p = path(name)
         if people.in_memory(name):
+            people.move_in(name, p)
             people.save(name, data)
             return
-        p = path(name)
         tmp = p.with_suffix(p.suffix + ".tmp")
         tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, p)

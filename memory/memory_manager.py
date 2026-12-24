@@ -468,7 +468,8 @@ def format_memory_for_prompt(memory: dict | None) -> str:
             continue
         for key, entry in items.items():
             val = _entry_value(entry)
-            if not val or (src not in _CATEGORY_LABELS and not isinstance(entry, dict)):
+            if not val or (src not in _CATEGORY_LABELS and not isinstance(entry, dict)) or \
+                    (src == "notes" and key.startswith("word_")):      # core/names.py has its own part of the prompt
                 continue
             day = facts.last_date(val)
             days = (day - today).days if day else None
