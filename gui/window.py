@@ -673,6 +673,10 @@ class MainWindow(QMainWindow):
                 f"does not read that image format."
             )
             return
+        from core import bigscreen_pictures
+        bigscreen_pictures.note_image(path, title)
+        if self._big_up():
+            self._big.picture(path, title)
 
         self._cam_stop.set()            # the camera cannot share the centre
         if self._video_sync:
@@ -1317,12 +1321,13 @@ class MainWindow(QMainWindow):
             data.save_setting("screen", rows[i]["name"])
         if self._big is None:
             hud = self.hud
-            big = BigScreen(lambda: {"state": hud.state, "muted": self._muted, "level": hud._amp_disp},
+            big = BigScreen(lambda: {"state": hud.state, "muted": self._muted, "level": hud._amp_disp, "ahead": self._speech_ahead()},
                             getattr(self, "_assistant_name", "JARVIS") or "JARVIS")
             big.closed.connect(self._big_screen_closed)
             big.stop_talking.connect(self._do_interrupt)
             big.toggle_mute.connect(self._toggle_mute)
             big.open_window.connect(self._tray.show_window)
+            big.scene_picked.connect(self._big_scene_picked)
             self._big = big
         ov = getattr(self, "_confirm_overlay", None)
         self._big.set_alert(getattr(ov, "big_title", "") if ov is not None else "")
@@ -1339,7 +1344,40 @@ class MainWindow(QMainWindow):
         self.hud.big_screen = ""
         self.hud.update()
 
-    def _big_command(self, action: str, target: str) -> str:
+    @staticmethod
+    def _speech_ahead() -> float:
+        """Seconds of his voice still queued: how far the words are ahead of the sound."""
+        from core import addons
+        ask = getattr(addons.assistant(), "speech_ahead", None)
+        try:
+            return float(ask()) if ask is not None else 0.0
+        except Exception:
+            return 0.0
+
+    def _big_scene_picked(self) -> None:
+        """Left, Right or a click on the arrows: he drops what he was saying and goes on from the scene that is up."""
+        from core import addons
+        from core.bigscreen_present import narration
+        show = self._big.show_command("go_on")
+        self._do_interrupt()
+        text = narration(show["scenes"], show["index"])
+        if text:
+            threading.Thread(target=addons.say, args=("[SYSTEM] The user went to another part of your presentation. " + text,),
+                             daemon=True).start()
+
+    def _big_command(self, action: str, target: str, box: dict | None = None) -> str:
+        if action == "big_present":
+            if not self._big_up():
+                msg = self._open_big_screen("")
+                if not self._big_up():
+                    return msg
+            self._big.present(box["scenes"], target)
+            return "it is on the big screen"
+        if action == "big_scene":
+            if not self._big_up() or not self._big.show_.active:
+                return "nothing is being shown"
+            box["show"] = self._big.show_command(target)
+            return "done"
         if action == "big_open":
             where, _, panel = target.partition("|")
             msg = self._open_big_screen(where)
@@ -2235,7 +2273,7 @@ class MainWindow(QMainWindow):
         msg = ""
         try:
             if action.startswith("big_"):
-                msg = self._big_command(action, target)
+                msg = self._big_command(action, target, box)
             elif action == "close":
                 if t in ("all", "everything") or not cards:
                     for c in cards:
