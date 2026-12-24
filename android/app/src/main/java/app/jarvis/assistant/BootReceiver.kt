@@ -20,6 +20,7 @@ class BootReceiver : BroadcastReceiver() {
         try { Reminders.armAll(context) } catch (e: Exception) { }
         try { Focus.restore(context) } catch (e: Exception) { }
         try { Routines.arm(context) } catch (e: Exception) { }
+        try { Papers.back(context.applicationContext) } catch (e: Exception) { }
         if (!started) return
         // Finding out where the phone is takes a few seconds, longer than a receiver may block.
         val busy = goAsync()

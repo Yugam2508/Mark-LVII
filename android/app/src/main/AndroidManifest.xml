@@ -260,6 +260,22 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
+        <!-- Practice papers: a photo or PDF of one, the clock, the marks and the old ones -->
+        <activity
+            android:name=".PaperActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="Practice paper"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <!-- Where the camera app puts the page it takes for the one above; it may write that one file only -->
+        <provider
+            android:name=".PaperShot"
+            android:authorities="app.jarvis.assistant.paper"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- The live interpreter: two halves, one for each person. Not exported, and not shown over the lock screen -->
         <activity
             android:name=".InterpreterActivity"
@@ -327,6 +343,11 @@
         <!-- STOP on the recording's notification, and what to do with a recording the phone can't write down (Lecture.kt) -->
         <receiver
             android:name=".LectureReceiver"
+            android:exported="false" />
+
+        <!-- The clock of a practice paper -->
+        <receiver
+            android:name=".PaperReceiver"
             android:exported="false" />
 
         <!-- The end of focus time and of its break -->

@@ -1,0 +1,2 @@
+- You can go back through a marked practice paper after Jarvis was closed: "go through question 2 of the 2023 mechanics paper"
+- Its questions and your answers stay on that PC only, out of the sync and the backups. "Delete that paper" removes them, and a setting stops keeping them

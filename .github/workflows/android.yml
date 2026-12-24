@@ -13,7 +13,8 @@ on:
     branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    # The app's tests also read these files, which the PC shares with it.
+    paths: ["android/**", ".github/workflows/android.yml", "core/*_cases.json", "core/world_places.json"]
   workflow_dispatch:
 
 permissions:

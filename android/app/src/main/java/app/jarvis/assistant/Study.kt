@@ -103,11 +103,12 @@ object Study {
 
     // ── in step with the PC ──────────────────────────────────────────────────
 
-    fun message(c: Context): JSONObject = use(c) { JSONObject(it.message().toString()) }
+    fun message(c: Context): JSONObject = use(c) { JSONObject(it.message().toString()) }.put("papers", Papers.unsent(c))
 
     /** An older PC, or a hub without a study coach, says nothing: the marks wait here for one that does. */
     fun onPc(c: Context, o: JSONObject) {
         val fresh = o.optJSONObject("study") ?: return
+        Papers.acknowledged(c, o.optJSONArray("paper_ack"))
         use(c, change = true) { it.acknowledged(o.optInt("study_ack", 0)); it.replace(fresh, System.currentTimeMillis()) }
     }
 

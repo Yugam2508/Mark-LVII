@@ -20,7 +20,7 @@ object Solo {
     private val rules = Executors.newSingleThreadExecutor { Thread(it, "jarvis-rules").apply { isDaemon = true } }
     private val pool = Executors.newCachedThreadPool { Thread(it, "jarvis-task").apply { isDaemon = true } }
 
-    fun ready(c: Context): Boolean { app = c.applicationContext; TravelNote.attach(c); return Prefs(c).hasKey }
+    fun ready(c: Context): Boolean { app = c.applicationContext; TravelNote.attach(c); Papers.current(c); return Prefs(c).hasKey }
 
     /** The phone answers by itself right now. Also while its camera is open: only the phone sees that. */
     fun active(c: Context): Boolean = ready(c) && (Prefs(c).phoneOnly || !Hub.connected || !Prefs(c).hubTalks || Looking.on)
@@ -213,7 +213,7 @@ object Solo {
 
         companion object {
             /** Tools that bring in text somebody else wrote. */
-            val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "now_playing", "calendar", "my_day", "trip", "look_at_photo", "camera", "pc_conversation", "lecture_notes", "person", Study.TOOL)
+            val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "now_playing", "calendar", "my_day", "trip", "look_at_photo", "camera", "pc_conversation", "lecture_notes", "person", Study.TOOL, Papers.TOOL)
             val ACTS = setOf("open_url", "note", "trigger_add", "trigger_remove", "calendar_add", "reminder_remove", "leave_for_pc", "remember", "learn_word", "forget", "person_note", "save_remote", "dismiss_notification", "dnd", "ringer", "focus", "home_routine", "lecture_notes")
             /** These ask as well while the camera is open. */
             val SEEN = setOf("reminder_add", "shopping")
@@ -229,7 +229,7 @@ object Solo {
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
         if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
-        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() + "\n" + Names.block(Names.of(it)) } + Noticed.forPrompt(c) + Study.note(), if (spoken) recent() else "", spoken)
+        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() + "\n" + Names.block(Names.of(it)) } + Noticed.forPrompt(c) + Study.note() + Papers.note(c), if (spoken) recent() else "", spoken)
     }
 
     private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +

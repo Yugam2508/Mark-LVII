@@ -4,7 +4,8 @@ plugins/_study_phone.py — the study coach on the phone alone (android Study.kt
     carry()       a chapter or file goes to the phone, so it can ask from it with this PC off
     deliver()     what was asked for while no phone was linked
     known()       the topics and the coming revision sessions, for the phone's own copy
-    from_phone()  the marks of quizzes the phone held by itself
+    from_phone()  the marks of quizzes and practice papers the phone held by itself
+    papers()      the papers marked there, for the list of past papers here
 
 The text of the user's files travels over the phone link only, never through the sync or the backup, and so do
 topic names, because they come from those files. What waits for the phone is a request ("chapter 3, optics"),
@@ -19,6 +20,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -141,7 +143,7 @@ def _question(m: dict, who: str) -> dict:
     topic, place = (" ".join(str(m.get(k) or "").split())[:80] for k in ("topic", "place"))
     if not name or not topic:
         raise ValueError("a mark without a file or a topic")
-    return {"id": f"{who}:{str(m['q'])[:40]}", "question": topic, "topic": topic, "path": name, "where": f"{name}, {place}"}
+    return {"id": f"{who}:{str(m['q'])[:40]}", "question": topic, "topic": topic, "path": name, "where": f"{name}, {place}" if place else name}
 
 
 def from_phone(data: dict) -> int | None:
@@ -178,8 +180,49 @@ def _heard(who: str, n: int) -> None:
     store.save(sq.FILE, data)
 
 
+def _paper(row: dict) -> dict:
+    """One paper as plugins/_paper_sitting.py files it. Raises when it doesn't hold together."""
+    def text(value, most):
+        return " ".join(str(value or "").split())[:most]
+
+    def marks(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1000:
+            raise ValueError("not a number of marks")
+        return float(value)
+    id = str(row["id"])
+    if not re.fullmatch(r"[0-9a-f]{8}", id) or marks(row["of"]) == 0:
+        raise ValueError("not a paper")
+    used = row.get("used")
+    return {"id": id, "title": text(row["title"], 80) or "Practice paper", "subject": text(row.get("subject"), 40), "date": dt.date.fromisoformat(row["date"]).isoformat(),
+            "minutes": int(marks(row["minutes"])), "used": int(marks(used)) if used is not None else None, **{k: marks(row[k]) for k in ("got", "low", "high", "of")},
+            "with_scheme": row.get("with_scheme") is True, "phone": True,
+            "questions": [{"q": text(q["q"], 20), "topic": text(q["topic"], 80), "got": marks(q["got"]), "of": marks(q["of"])} for q in row["questions"][:200]]}
+
+
+def papers(rows) -> list[list]:
+    """File the papers marked on the phone. Returns [id, change number] of each, so the phone stops sending them; one sent again after
+    a mark was changed there replaces the first."""
+    from plugins import _paper_sitting as sitting
+    good, heard = [], []
+    for row in rows[:100] if isinstance(rows, list) else []:
+        try:
+            heard.append([str(row["id"])[:20], int(row["rev"])])        # one that makes no sense wouldn't make any the next time either
+            good.append(_paper(row))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    if good:
+        ids = {g["id"] for g in good}
+        with store.lock():
+            data = store.load(sitting.FILE, sitting.EMPTY)
+            old = [d for d in data["done"] if isinstance(d, dict) and d.get("id") not in ids]
+            data["done"] = sorted(old + good, key=lambda d: str(d.get("date")))[-sitting.KEEP:]
+            store.save(sitting.FILE, data)
+    return heard
+
+
 def exchange(data: dict | None) -> dict:
     """What core/phone_brain.py adds to its answer. Nothing when this can't be read or saved: the phone then keeps
     its marks for the next time."""
     ack = from_phone(data) if isinstance(data, dict) else None
-    return {"study": known(), **({} if ack is None else {"study_ack": ack})}
+    heard = papers(data.get("papers")) if isinstance(data, dict) else []
+    return {"study": known(), **({} if ack is None else {"study_ack": ack}), **({"paper_ack": heard} if heard else {})}

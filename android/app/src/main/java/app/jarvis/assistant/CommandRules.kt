@@ -232,6 +232,8 @@ object CommandRules {
             "clear (?:my|the) (?<part>morning|afternoon|evening|day)(?: (?<day>today|tomorrow))?", clearDay),
         Rule("(?:i'?m|i am) (?<why>on a call|on the phone|in a meeting)(?: now| right now)?" +
             "(?:[,.]? (?:so )?(?:please )?give me (?:some|a few|$N) (?:minutes?|mins?))?", onACall),
+        // Only the PC can do this one: onPhone() leaves it to the model.
+        Rule("(?:walk|guide|take) me through (?:the |your )?(?:set ?up|setting (?:you )?up|testing)(?: and testing)?|(?:carry on|continue|go on) with (?:the |my )?(?:guided )?set ?up") { _, _ -> Quick("first_day", mapOf("action" to "start")) },
         Rule("(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)") { _, _ -> Quick("self_check", mapOf("action" to "start"), "Checking myself. You'll hear a short sound.") },
         Rule("(?:open|send|put|show) (?:this|the) (?<what>(?:web ?)?page|website|tab|article|document|doc) (?:to|on|onto) my phone") { m, _ ->
             Quick("pick_up", mapOf("action" to "to_phone", "what" to if (m["what"]!!.lowercase().startsWith("doc")) "document" else "page")) },
@@ -352,6 +354,7 @@ object CommandRules {
         LookRules.rule(t, Looking.on)?.let { return it }
         LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
         if (StudyRules.opens(t)) return Hit(Study.TOOL, args("action" to "screen"), "Your quizzes are on the screen.")
+        PaperRules.rule(t, Papers.on).let { if (it.isNotEmpty()) return Hit(Papers.TOOL, args("action" to it)) }
         NoteRules.rule(t, asWritten)?.let { return it }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null

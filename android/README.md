@@ -101,6 +101,11 @@ late", "find my phone", "what's my phone's battery?". The PC asks you to confirm
 (say "confirm"). The first time, the app asks for Contacts, Phone, SMS and Notifications permissions:
 allow them, or those actions say they lack permission.
 
+## Practice papers (Papers.kt)
+PROTOCOLS → Phone brain → **Practice papers**: photos or a PDF of a past paper, a clock, marking and the old ones, without the PC.
+Rules in `PaperRules.kt`, shared with the PC through `core/paper_cases.json`: change both sides together. Pages, answers and marks stay in
+the app's private storage; a linked PC is told marks and topics only. The camera app may write one file, through `PaperShot`.
+
 ## So the app never asks for the address
 Put your PC's Tailscale address in a one-line file and rebuild; the app then connects by itself the
 first time it opens (no typing, and no key when the phone is on the same Tailscale account). The file

@@ -138,6 +138,10 @@ object Gemini {
     fun hearBody(sound: String, mime: String): String = obj("contents" to JSONArray().put(obj("role" to "user", "parts" to JSONArray()
         .put(obj("inlineData" to obj("mimeType" to mime, "data" to sound))).put(obj("text" to LectureRules.HEARD))))).toString()
 
+    /** Pages (JPEG, base64) in order, then what to do with them. */
+    fun pagesBody(text: String, pages: List<String>): String = obj("contents" to JSONArray().put(obj("role" to "user", "parts" to JSONArray().apply {
+        pages.forEach { put(obj("inlineData" to obj("mimeType" to "image/jpeg", "data" to it))) }; put(obj("text" to text)) }))).toString()
+
     fun plainBody(text: String): String = obj("contents" to JSONArray().put(obj("role" to "user", "parts" to part(text)))).toString()
 
     /** A question about a picture (JPEG, base64). */

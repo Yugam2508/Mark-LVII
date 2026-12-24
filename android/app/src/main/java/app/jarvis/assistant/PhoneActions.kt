@@ -204,6 +204,8 @@ object PhoneActions {
         }
     }
 
+    fun showPaper(context: Context): Result = guarded(context, PaperActivity.intent(context))
+
     fun showCamera(context: Context): Result = guarded(context, LookActivity.intent(context))
 
     /** Android's own page for a new contact, filled in: pressing Save there is what adds it. */

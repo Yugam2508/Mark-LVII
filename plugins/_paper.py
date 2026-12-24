@@ -294,7 +294,7 @@ def _merged(found: list[tuple[list[int], dict]]) -> list[dict]:
             out[id]["text"] = (out[id]["text"] + "\n" + "\n".join(f"{label(i)} {out[i]['text']}" for i in parts))[:4000]
             for i in parts:
                 del out[i]
-        else:
+        elif not 0 < out[id]["marks"] < sum(out[i]["marks"] for i in parts):    # less than its parts isn't their total: "2" was printed for 2(a)
             del out[id]
     return list(out.values())
 

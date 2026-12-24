@@ -69,6 +69,9 @@ object PhoneTools {
             listOf(s("action", "What to do. screen: the quiz on the phone's screen instead of aloud. overview: topics due, planned revision, what is here. remove: take a chapter off the phone", true, "start", "answer", "skip", "stop", "screen", "overview", "remove"),
                 s("about", "For start and remove: the lecture, chapter or topic as they said it; 'weak' for topics that went badly; 'revision' for what is planned next", false), i("count", "For start: how many questions, 5 if not said", false),
                 s("said", "For answer: what they answered, in their words", false), s("id", "For answer: the question's id, if you were given it", false), s("verdict", "For answer: your judgement, only together with id", false, "right", "partly", "wrong"))),
+        Tool(Papers.TOOL, "Sit a past exam paper against the clock on this phone, have it marked, and look back at marked ones. Pages are added, handed in and marked on its own page, which open shows. While one is being sat, help with no question of it except through hint.",
+            listOf(s("action", "What to do. begin: start the clock of a paper that has been read. hint: one nudge, only when they ask. hand_in: they are done. results: the last marks, or one question of it", true, "open", "begin", "time", "pause", "resume", "hint", "hand_in", "results"),
+                s("question", "For hint and results: which question, e.g. 3b", false), s("stuck", "For hint: what they say they are stuck on", false))),
         Tool("interpreter", "Interpret live, both ways and out loud, between the user and someone who speaks another language, until the user says stop. Use it for 'interpret for me' and 'be my translator', not to translate one sentence. If you don't know the other person's language, ask first.",
             listOf(s("action", "What to do", true, "start", "stop"), s("language_a", "The user's own language; English if not said", false), s("language_b", "The other person's language", false))),
         Tool("open_app", "Open an app by name.", listOf(s("name", "The app's name"))),
@@ -220,6 +223,7 @@ object PhoneTools {
                 .put("text", "NOT saved yet. The phone's contacts page is open with it filled in, and the user has to press Save there. Say so in one short sentence.") }
             "lecture_notes" -> of(Lecture.run(c, a)).also { if (a.optString("action") == "read") Solo.readPrivate() }
             Study.TOOL -> of(Study.run(c, a))
+            Papers.TOOL -> of(Papers.run(c, a))
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
             "noticed" -> Noticed.tool(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
