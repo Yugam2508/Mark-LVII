@@ -82,11 +82,23 @@ def _for(fid: str) -> str:
 _ID = re.compile(r"[A-Za-z0-9_-]{20,64}")
 
 
+def _patient(do):
+    """Windows refuses to read a file that is being replaced, and to replace one that is being read: a moment later
+    it works."""
+    for left in range(10, -1, -1):
+        try:
+            return do()
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.05)
+
+
 def _row(fid: str) -> dict | None:
     if not _ID.fullmatch(str(fid or "")):
         return None
     try:
-        d = json.loads((_folder() / f"{fid}.json").read_text(encoding="utf-8"))
+        d = json.loads(_patient(lambda: (_folder() / f"{fid}.json").read_text(encoding="utf-8")))
         return d if isinstance(d, dict) else None
     except (OSError, ValueError):
         return None
@@ -96,7 +108,7 @@ def _put(fid: str, row: dict) -> None:
     p = _folder() / f"{fid}.json"
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(row), encoding="utf-8")
-    tmp.replace(p)
+    _patient(lambda: tmp.replace(p))
 
 
 def _bin(fid: str) -> Path:

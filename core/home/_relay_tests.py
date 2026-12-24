@@ -90,6 +90,27 @@ def until(c, code: str, want=True, seconds: float = 15, look: bool = False):
 FILES = "sorted(p.name for p in S.UPLOADS_DIR.iterdir())"
 
 
+def test_busy_file(folder: Path) -> None:
+    """Windows' refusal while the other thread has the file open, played by a fake: neither side gives up at once."""
+    from unittest import mock
+    from core.home import phone_relay as r
+    refused = {"replace": 2, "read_text": 2}
+
+    def busy(name):
+        real = getattr(Path, name)
+
+        def go(self, *a, **k):
+            if refused[name]:
+                refused[name] -= 1
+                raise PermissionError(5, "Access is denied")
+            return real(self, *a, **k)
+        return mock.patch.object(Path, name, go)
+    folder.mkdir(parents=True, exist_ok=True)
+    with mock.patch.object(r, "_folder", lambda: folder), busy("replace"), busy("read_text"):
+        r._put("a" * 32, {"name": "trip.jpg"})
+        check("a file in use is tried again", r._row("a" * 32) == {"name": "trip.jpg"} and not any(refused.values()), refused)
+
+
 def test_actions(hub, laptop) -> None:
     print("messages and calls")
     check("before the first look there is no phone", laptop.do("out = phone_control.phone_info()") is None)
@@ -344,6 +365,7 @@ def main() -> int:
         check("the hub's phone is ready", hub.do(PHONE + "\nhub_role.set_hub(True); phone_relay.LEAVE_FREE = 0") is None)
         for c in (laptop, desk):
             c.sync(hub)
+        test_busy_file(tmp / "busy")
         test_actions(hub, laptop)
         test_to_phone(hub, laptop)
         test_from_phone(hub, laptop, desk)
