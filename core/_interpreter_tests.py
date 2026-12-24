@@ -59,8 +59,7 @@ def talk(during, until=None, prepare=None):
     ran = []
     kit = {**KIT, "home_assistant": lambda **kw: ran.append(kw) or "opened"}
     try:
-        with mock.patch("core.voicectl.current_gain", return_value=1.0), \
-                mock.patch.object(main.JarvisLive, "_build_config", note), \
+        with mock.patch.object(main.JarvisLive, "_build_config", note), \
                 mock.patch.object(main.JarvisLive, "_wait_quiet", mock.AsyncMock(return_value=True)):
             j, opened, ok = drive([first, mid, last], until or (lambda j, o: len(o) >= 3), tools=kit, prepare=prepare)
     finally:
