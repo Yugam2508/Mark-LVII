@@ -123,6 +123,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ("ON SCREEN", [
         ("close that", "display_control"), ("pin the calendar", "display_control"),
         ("clear the screen", "display_control"), ("show me the big screen", "holo_display"),
+        ("brief me on the big screen", "holo_display"),
         ("put it on the other monitor", "holo_display"), ("open the holo page", "holo_display"),
     ]),
     ("THINKING & BACKGROUND WORK", [
@@ -152,6 +153,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("quiz me on chapter 3 of my notes", "study_coach"), ("plan my revision for the exam on…", "study_coach"),
         ("what should I study now?", "study_coach"), ("help me with this problem", "problem_coach"),
         ("check my working in the photo I sent", "problem_coach"), ("where did I go wrong?", "problem_coach"),
+        ("check my matrix multiplication", "problem_coach"),
         ("give me a problem on something I'm weak at", "problem_coach"),
         ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),
         ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"), ("read my notes from Tuesday's lecture", "lecture_notes"),
@@ -167,7 +169,9 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("~I spent 12 on lunch", "money_tracker"), ("~add milk to the shopping list", "shopping_list"),
         ("plan my meals this week", "meal_planner"), ("what's expiring soon?", "renewals"),
         ("whose birthday is next?", "important_dates"), ("who should I catch up with?", "keep_in_touch"),
-        ("what trips are coming up?", "trips"), ("save a bit: …", "comedy_notebook"),
+        ("tell me about Priya before I see her", "long_term_memory"), ("~Priya wants a film camera, remember that for a present", "important_dates"),
+        ("what trips are coming up?", "trips"), ("put my trip together from my emails", "trips"), ("when's my flight?", "trips"),
+        ("save a bit: …", "comedy_notebook"),
     ]),
     ("LOOKING BACK & MARKETS", [
         ("how did my week go?", "weekly_review"), ("my year in review", "weekly_review"),

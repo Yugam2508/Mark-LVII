@@ -53,6 +53,9 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Say a wrong step on purpose ("v squared equals g h"): he says it isn't right without giving the correction, and names the
       slip the second time. A right step written another way must never be called wrong; note it down word for word if it is.
 - [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
+- [ ] The same with a cross product or a matrix problem from your notes: columns, arrows and hats are read right from the photo, and
+      the matrices on the screen look like the ones in a book. Then say "tau equals r cross F".
+- [ ] "Help me prove that ..." → he says at the start that he can only comment on a proof, and never calls it correct.
 
 ## Phone (OnePlus 13), after installing the app
 
@@ -226,6 +229,18 @@ Tried on a Linux test machine and with emulated ARM only. HUB.md has the one lin
 - [ ] `python jarvis_sync.py scrub-history` prints two files it kept and checked before it asks, and a request for GitHub Support at the end.
   `python jarvis_sync.py open-backup <history file> <new folder>` opens the old history.
 
+## The people in your life
+
+Checked with made-up people only. Never with your own lists, a real Gemini key or OneDrive.
+
+- [ ] After the update, with the sync passphrase set: "what did I promise people?" and "whose birthday is next?" still know everything, and the files
+  Promises, Important Dates, Keep In Touch and Lent and Owed are gone from `JARVIS Life` in OneDrive (they are in the encrypted memory now).
+- [ ] "Tell me about <someone> before I see them": how you know them, what was last talked about, what is open between you. Is it short enough to listen to?
+- [ ] "Priya wants a film camera, remember that for a present", then "gift ideas for Priya". "I gave Priya the camera": it isn't suggested again.
+- [ ] "Keep in touch with <a friend> every two weeks". Later say in passing "I called <them> yesterday"; after that conversation, "when did I last talk to <them>?"
+- [ ] "Forget everything about <a made-up person>" lists promises, dates and meeting notes too, and after your yes nothing about them comes back.
+- [ ] Ask about someone on a locked phone: only "Unlock your phone first."
+
 ## World clock and home time while travelling
 
 Checked with the shared rule cases, the phone's rules on a plain JVM and the PC's tests. Never on the real phone, and
@@ -276,6 +291,15 @@ Windows by hand, or with Julia.
 - [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
 - [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
 
+## Trips from your booking emails
+
+Checked so far with made-up emails and a stand-in for Google and Gemini only.
+
+- [ ] With a real flight or hotel booking in Gmail: "put my trip together from my emails". Compare every day, time and terminal on the card with the ticket before you confirm.
+- [ ] Look in Google Calendar: the flight is at the right moment, also when it lands in another time zone. "Undo that" removes it again.
+- [ ] "When's my flight?" and "where am I staying?" on the PC. Then link the phone once, close the PC, put the phone in airplane mode and type the same there.
+- [ ] "When do I leave for the airport?" gives a sensible time (your home address must be set).
+
 ## The big screen
 
 Checked with drawn pictures, a pretend conversation and one pretend monitor. Never on a real Windows PC, a graphics
@@ -292,6 +316,20 @@ card or two real monitors.
 - [ ] Unplug or switch off its monitor: it closes and does not land on your work.
 - [ ] With the big screen on the second monitor, Jarvis still speaks up by himself as usual (Windows calls it a full-screen program).
 - [ ] Windows Settings > Accessibility > Visual effects > Animation effects off: the core stands still and panels only fade.
+
+## Presenting on the big screen
+
+Checked with invented days, a pretend voice and drawn pictures. The real model, voice, map, route and Wikipedia services were
+never reached from here.
+
+- [ ] "Brief me on the big screen." Each picture must come up as he starts on it, not before and not a sentence late. If one is
+      late or skipped, write down what he said at that moment.
+- [ ] Say "stop" halfway: he is quiet and the picture stays. Then "go on", "go back", "next", "tell me more about that".
+- [ ] "Show me the way to the airport", "show me a map of <a town>": streets readable from across the room, right route.
+- [ ] With a paper open: "show me page 2 on the big screen". "Show me my photo of ..." finds one of yours, never one from the web.
+- [ ] "Plot ..." with the big screen open: the chart goes up full size by itself.
+- [ ] "Read my last email" with it open: his voice reads it, the wall says "Private, not shown here".
+- [ ] Left, Right and the small arrows: he drops his sentence and goes on from the part you picked.
 
 ## Known gaps, so nobody is surprised
 

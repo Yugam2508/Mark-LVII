@@ -6,6 +6,10 @@ The practice log, trips and night reviews live in your knowledge folder under
 both PCs and the OneDrive app on the phone see the same data and you can open
 the files yourself. Writes go to a temporary file first and are then swapped
 in, so a crash or a OneDrive sync mid-write never leaves half a file.
+
+What is about other people (promises, birthdays, who to keep in touch with, gifts,
+loans) isn't a file any more once the sync is encrypted: memory/people.py keeps it
+in Jarvis's memory. load() and save() work the same for those names.
 """
 from __future__ import annotations
 
@@ -13,6 +17,8 @@ import json
 import os
 import threading
 from pathlib import Path
+
+from memory import people
 
 _lock = threading.RLock()
 
@@ -36,6 +42,9 @@ def load(name: str, default: dict) -> dict:
     """The file's content, or a fresh copy of `default` when it is missing or unreadable."""
     with _lock:
         p = path(name)
+        if people.in_memory(name):
+            people.move_in(name, p)
+            return people.load(name, default)
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(data, dict):
@@ -55,6 +64,9 @@ def load(name: str, default: dict) -> dict:
 
 def save(name: str, data: dict) -> None:
     with _lock:
+        if people.in_memory(name):
+            people.save(name, data)
+            return
         p = path(name)
         tmp = p.with_suffix(p.suffix + ".tmp")
         tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")

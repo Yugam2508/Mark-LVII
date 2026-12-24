@@ -27,12 +27,37 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 182                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 186                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXXVI", "date": "2026-12-24", "items": [
+        "\"Put my trip together from my emails\": Jarvis reads your booking emails and the tickets attached to them and makes one plan of flights, trains, hotels and tickets, after a yes on one card. They go on your calendar too, and \"undo that\" takes it all away.",
+        "\"When's my flight?\", \"where am I staying?\" and \"show me my trip plan\" work without internet, on the PC and on the phone. Times are what the clock at each place shows, with the time at home beside them.",
+        "A changed flight time or a cancelled hotel in a later email is shown before anything moves.",
+        "\"Time to leave\" counts from your hotel while you are travelling, in the time there, and no longer gives advice for events in another country.",
+    ]},
+    {"version": "CLXXXV", "date": "2026-12-24", "items": [
+        "\"Brief me on the big screen\": Jarvis talks you through your day, the research brief, a mission or the situation, with one full-size picture for each part that comes up as he gets to it",
+        "\"Show me ...\" puts a map with the route, a chart, a page of a paper or a photo up full size",
+        "\"Stop\", \"go on\", \"go back\" and \"tell me more about that\" work at any moment, and so do the arrow keys",
+        "Names, subjects, message text and amounts of money stay off the big screen unless you ask for them there",
+        "The words on the big screen now appear as Jarvis says them, not before",
+    ]},
+    {"version": "CLXXXIV", "date": "2026-12-24", "items": [
+        "Working through a problem now covers vectors and matrices: Jarvis checks cross products, matrix products, determinants, inverses, row operations and eigenvectors step by step, and names the entry and the slip",
+        "Vectors and matrices are drawn like in a textbook, with arrows, columns and brackets",
+        "With a proof, Jarvis says that he can only comment on it: he can show that a line is false, never that the proof is right",
+        "Fixed: in a system of equations, a right answer of 0 could be called wrong",
+    ]},
+    {"version": "CLXXXIII", "date": "2026-12-24", "items": [
+        "Ask \"tell me about Priya before I see her\": how you know each other, what you last talked about, what either of you promised or owes, her birthday and your gift ideas, in one answer",
+        "Jarvis keeps gift ideas for people, with or without a birthday, and won't suggest what you already gave",
+        "\"I called Aarav yesterday\", said in passing, counts for someone you wanted to stay in touch with",
+        "Promises, birthdays, gift ideas, loans and who to keep in touch with move from readable OneDrive files into the encrypted memory once your sync has a passphrase. \"Forget everything about ...\" now covers them and your meeting notes too",
+    ]},
     {"version": "CLXXXII", "date": "2026-12-24", "items": [
         "While your phone is linked to the hub (the desktop or a Raspberry Pi), your other PCs can use it too: read its messages, call and text with it, see its photos, and send files both ways. Calls and texts still ask first, on the PC you're at.",
         "With a Raspberry Pi as the hub, what you share from the phone goes to the PC you're using, or waits up to a week until one is on.",

@@ -63,7 +63,7 @@ SECRET = re.compile(r"(token|secret|password|passwd|passphrase|api_?key|key$|_ke
 # read from email (reading them again does).
 _NOT_KEPT = ("config/device_sync_base.json", "config/backup_state.json", "memory/file_index.db",
              "config/token_google.json", "config/token_google.new.json", "memory/bills.json", "memory/deliveries.json",
-             "memory/noticed.json")
+             "memory/noticed.json", "memory/trip_mail.json")
 _NAME = re.compile(r"jarvis-backup-(\d{4}-\d\d-\d\d)-(\d{6})(?:-(\d{3}))?(?:~\d+)?(-before)?(?:-([a-z0-9_]+))?\.(zip|enc)$")
 _lock = threading.RLock()
 
@@ -578,6 +578,10 @@ def apply(p: dict) -> int:
         for key, entry in (p["old"].get("episodes") or {}).items():
             box = memory.setdefault("episodes", {})
             if key not in box and allowed(facts.value_of(entry)):
+                box[key] = entry
+        for key, entry in (p["old"].get("people") or {}).items():      # promises, birthdays, catch-ups
+            box = memory.setdefault("people", {})
+            if key not in box and isinstance(entry, dict) and allowed(json.dumps(entry.get("data"), ensure_ascii=False)):
                 box[key] = entry
         have = [s for s in memory.get("sessions") or [] if isinstance(s, dict)]
         lost = [s for s in p["old"].get("sessions") or [] if isinstance(s, dict) and s not in have

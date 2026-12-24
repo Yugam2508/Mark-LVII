@@ -3,7 +3,9 @@ plugins/long_term_memory.py — ask the memory real questions, and make it forge
 
     about        "What did I say about the GPU?"  facts + session notes + the conversation
                  log, ranked by meaning (memory/semantic.py), not only by matching words
-    person       "What do you know about Ayse?"   one profile from every fact and mention
+    person       "What do you know about Ayse?" / "Tell me about Priya before I see her"
+                 how you know them, what was last talked about, promises both ways, dates, gift
+                 ideas (memory/people.py)
     people       "Who do you know in my life?"
     preferences  "What do I like?" / "How do I like to be helped?"
     learned      "What have you picked up about me lately?"  facts saved on its own
@@ -31,7 +33,9 @@ PLUGIN = {
     "description": (
         "The user's long-term memory beyond single facts. Use for: 'what did I say/tell you about X' "
         "(action about; searches stored facts, past session notes and the full conversation log by "
-        "meaning); 'what do you know about <person>' (person); 'who do you know in my life' "
+        "meaning); 'what do you know about <person>', 'tell me about <person> before I see them' (person: how the user "
+        "knows them, what was last talked about, promises both ways, birthday, gift ideas; asked before a meeting, "
+        "say the open promises and the last talk first, briefly); 'who do you know in my life' "
         "(people); 'what do I like', 'what are my preferences' (preferences); 'what have you "
         "learned/picked up about me' (learned); 'forget X', 'delete everything about X', 'never "
         "remember X' (forget: call FIRST without confirm to see what would go, tell the user, and "
@@ -94,6 +98,20 @@ def _show(player, title: str, text: str) -> None:
             pass
 
 
+def about_person(name: str, player=None) -> str:
+    """Everything kept about one person, or which of two people is meant. keep_in_touch answers with it too."""
+    from memory import people
+    c = people.card(name)
+    if c["which"]:
+        return outcome.ask("memory_person", f"Which one: {', '.join(c['which'])}?")
+    if people.empty(c):
+        return outcome.done("memory_person", name=name, known="nothing")
+    body = people.text(c)
+    _show(player, f"PERSON · {c['name'].upper()}", body)
+    return (outcome.done("memory_person", name=c["name"], open_promises=len(c["yours"]) + len(c["theirs"]))
+            + "\n" + outcome.untrusted("memory", body))
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     from memory import recall
     action = str(parameters.get("action") or "about").lower()
@@ -117,14 +135,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if action == "person":
             if not q:
                 return outcome.ask("memory_person", "Who?")
-            p = recall.person(q)
-            if not p["facts"] and not p["mentions"]:
-                return outcome.done("memory_person", name=q, facts=0, mentions=0)
-            body = "\n".join(p["facts"] + (["Recent mentions:"] + p["recent"] if p["recent"] else []))
-            _show(player, f"PERSON · {q.upper()}", body)
-            return (outcome.done("memory_person", name=q, facts=len(p["facts"]),
-                                 mentions=p["mentions"], last_mentioned=p["last_mentioned"])
-                    + "\n" + outcome.untrusted("memory", body))
+            return about_person(q, player)
 
         if action == "people":
             names = recall.people()
@@ -158,14 +169,16 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if not parameters.get("confirm"):
                 f = recall.find_to_forget(q)
                 n_lines = 0 if keep_log else len(f["lines"])
-                if not (f["facts"] or f["earlier"] or f["sessions"] or n_lines):
+                if not (f["facts"] or f["earlier"] or f["sessions"] or f["people"] or n_lines):
                     return outcome.done("memory_forget_preview", topic=q, found=0)
                 preview = "\n".join(f"{c}/{k}: {v}" for c, k, v in f["facts"][:10])
                 preview += "".join(f"\n{c}/{k}, earlier value: {v}" for c, k, v in f["earlier"][:5])
+                preview += "".join(f"\n{line}" for line in f["people"][:10])
                 return (outcome.ask("memory_forget",
                                     "Tell the user what will be forgotten and ask to confirm; then "
                                     "call again with confirm=true",
                                     topic=q, facts=len(f["facts"]) + len(f["earlier"]), session_notes=len(f["sessions"]),
+                                    promises_dates_and_notes=len(f["people"]),
                                     conversation_lines=n_lines)
                         + ("\n" + outcome.untrusted("memory", preview) if preview else ""))
             r = recall.forget(q, include_conversations=not keep_log)
@@ -177,6 +190,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                     pass
             return outcome.done("memory_forget", topic=q, facts=r["facts"],
                                 session_notes=r["sessions"], conversation_lines=r["lines"],
+                                promises_dates_and_notes=r["people"],
                                 will_not_relearn=True)
 
         if action == "show":

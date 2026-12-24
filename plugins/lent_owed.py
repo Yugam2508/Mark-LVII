@@ -14,7 +14,8 @@ she owes you 15"). A part payment lowers the amount. Things stay until given
 back. Once a week the morning briefing mentions anything lent for more than
 30 days, so a book doesn't quietly become theirs.
 
-Kept in "JARVIS Life/Lent and Owed.json" beside the life profile.
+Kept in Jarvis's memory (memory/people.py), or without a sync passphrase in
+"JARVIS Life/Lent and Owed.json".
 """
 from __future__ import annotations
 
