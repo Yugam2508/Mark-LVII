@@ -8,10 +8,15 @@ sealed link between your own computers (core/home/link.py):
     send(path)              this PC -> hub -> the phone's Downloads
     keep(path, size, fid)   on the hub: a file came from the phone; is it for another PC? Then it waits there
     keep_text(text)         on a hub without a screen: text or a link shared from the phone, for the PC in use
+    keep_lecture(body)      on a hub without a screen: a lecture recorded on the phone (plugins/lecture_notes.py)
+    keep_talk(turns)        on the hub: "carry on at my PC", said to the phone, meant for another PC
 
 Actions (messages, calls, contacts, photos...) go through link.phone(). Nothing about asking first changes: the question
 "send this text to ...?" is asked by the tool, on the PC you are at, before the hub hears anything. The hub passes on
-what the phone said it can do, except what only makes sense on a link of its own (NOT_PASSED).
+what the phone said it can do, except NOT_PASSED (it makes its own offer of a file).
+
+A conversation moves with its last lines only: no sound passes through the hub. The phone, or the PC it moves to, does
+its own listening from then on. Those lines are never written to the hub's disk.
 
 Every PC looks at the hub every few seconds (`_look`): is a phone there, and is there a file for me? The hub never
 connects to a PC. A file a PC asked for goes to that PC (the phone puts its name in the upload's id). One that was
@@ -21,6 +26,7 @@ nothing of it is logged or written down.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import secrets
@@ -31,11 +37,13 @@ from pathlib import Path
 
 from core import hub_role
 
-NOT_PASSED = frozenset({"take_over", "hand_back", "receive_file"})
-LOOK_SECONDS = 10.0
+NOT_PASSED = frozenset({"receive_file"})
+LOOK_SECONDS = 4.0
 FRESH_SECONDS = 45.0                # how long "the hub has a phone" stays true without hearing it again
 PART = 1024 * 1024                  # one message
 KEEP_SECONDS = 7 * 86400
+KEEP_LECTURE = 90 * 86400           # the phone forgets it once the hub has it
+TALK_SECONDS = 60.0                 # after that, nobody expects the PC to speak up any more
 OFFER_SECONDS = 6 * 3600
 LEAVE_FREE = 1024 ** 3              # the hub may run on a small card
 MAX_WAIT = 90.0                     # an action on the phone (comparing fares opens apps)
@@ -44,6 +52,7 @@ FOLDER: Path | None = None          # tests point this at a temp folder
 _lock = threading.RLock()
 _hub: dict = {"at": 0.0, "phone": None}
 _pcs: dict[str, dict] = {}          # on the hub: machine -> {"at", "idle"}
+_talk: dict = {}                    # on the hub: a conversation on its way to a PC {"id", "turns", "until", "to"}
 _started = False
 _have: dict[str, float] = {}        # files fetched from the hub, in case it offers one again
 _later: dict[str, float] = {}       # id -> when to try again after a failure
@@ -104,10 +113,16 @@ def _drop(fid: str) -> None:
 
 def _rows() -> dict[str, dict]:
     """What waits here, without what is too old."""
+    def age(p: Path) -> float:
+        try:
+            return p.stat().st_mtime
+        except OSError:                         # a PC took it this very moment
+            return 0
     out, now = {}, time.time()
-    for p in sorted(_folder().glob("*.json"), key=lambda p: p.stat().st_mtime):
+    for p in sorted(_folder().glob("*.json"), key=age):
         row = _row(p.stem)
-        if row is None or now - float(row.get("at") or 0) > (KEEP_SECONDS if row.get("way") == "pc" else OFFER_SECONDS):
+        if row is None or now - float(row.get("at") or 0) > (OFFER_SECONDS if row.get("way") != "pc" else
+                                                            KEEP_LECTURE if row.get("lecture") else KEEP_SECONDS):
             _drop(p.stem)
         else:
             out[p.stem] = row
@@ -167,6 +182,66 @@ def keep_text(text: str) -> bool:
     return True
 
 
+def keep_lecture(d: dict) -> bool:
+    """The same data as lecture_notes.from_phone(). True once it is on disk here."""
+    if not (hub_role.is_hub() and hub_role.is_box()):
+        return False
+    if not str(d["words"]).strip() or float(d["started"]) <= 0:
+        raise ValueError("not a recording")
+    body = json.dumps(d, sort_keys=True).encode("utf-8")
+    fid = hashlib.sha256(body).hexdigest()              # the phone sends it again when only the answer got lost
+    if _row(fid) is None:
+        _bin(fid).write_bytes(body)
+        _put(fid, {"name": "lecture", "size": len(body), "to": "", "at": time.time(), "way": "pc", "lecture": True})
+    return True
+
+
+def _lines(turns) -> list[str]:
+    return [t[:500] for t in (turns if isinstance(turns, list) else []) if isinstance(t, str) and t.strip()][-12:]
+
+
+def keep_talk(turns) -> bool:
+    """The user told the phone to carry on at their PC. True when that is another one than this."""
+    if not hub_role.is_hub():
+        return False
+    now, idle = time.time(), 1e9
+    if not hub_role.is_box():
+        from plugins import phone_alerts
+        idle = phone_alerts.idle_seconds()
+    with _lock:
+        on = {m: p["idle"] for m, p in _pcs.items() if now - p["at"] < FRESH_SECONDS}
+        to = min(on, key=on.get, default="")
+        if not hub_role.is_box() and (idle < 120 or not to or on[to] > 60):
+            return False                            # they are at this one, or nobody is at another
+        _talk.clear()
+        if to:
+            _talk.update(id=secrets.token_urlsafe(24), turns=_lines(turns) or _own_lines(), to=tag(to), until=now + TALK_SECONDS)
+    if not to:
+        from core import addons
+        addons.notice("NO PC IS ON", "Turn on a PC and say it again, or carry on here.", "warn")
+    return True
+
+
+def _own_lines() -> list[str]:
+    """What was said to the hub's own Jarvis, which the phone was talking to."""
+    from core import addons, private_talk
+    return _lines(private_talk.shareable(list(getattr(addons.assistant(), "_session_log", None) or [])[-12:]))
+
+
+def move_talk(action: str, args: dict, answer: dict) -> dict:
+    """The phone did take_over or hand_back for another PC: this hub's own Jarvis keeps up."""
+    if not answer.get("ok"):
+        return answer
+    if action == "take_over":
+        from core import addons
+        a, turns = addons.assistant(), _lines(args.get("turns"))
+        if turns and hasattr(a, "heard_on_phone"):          # the phone talks to this Jarvis from now on
+            a.heard_on_phone(turns, where="another of their computers")
+        return answer
+    data = dict(answer.get("data") or {})
+    return {**answer, "data": {**data, "turns": _lines(data.get("turns")) or _own_lines()}}
+
+
 def _in_use(machine: str) -> bool:
     """Is this the PC the user is at? The one least idle among those that are on."""
     now = time.time()
@@ -180,8 +255,11 @@ def op_look(d: dict) -> dict:
     with _lock:
         _pcs[me] = {"at": time.time(), "idle": float(d.get("idle") or 0)}
     dash = _dashboard()
-    files = [{"id": i, "name": r["name"], "size": r["size"], **({"text": r["text"]} if "text" in r else {})} for i, r in _rows().items()
+    files = [{"id": i, "name": r["name"], "size": r["size"], **{k: r[k] for k in ("text", "lecture") if k in r}} for i, r in _rows().items()
              if r["way"] == "pc" and (r["to"] == tag(me) or (not r["to"] and _in_use(me)))]
+    with _lock:
+        if _talk and _talk["until"] > time.time() and _talk["to"] == tag(me):
+            files.insert(0, {"id": _talk["id"], "talk": _talk["turns"]})
     return {"phone": dash.phone_info() if dash is not None and hasattr(dash, "phone_info") else None, "files": files[:20]}
 
 
@@ -203,6 +281,10 @@ def op_get(d: dict) -> dict:
 
 
 def op_got(d: dict) -> dict:
+    with _lock:
+        if _talk and _talk["id"] == d.get("id"):
+            _talk.clear()
+            return {}
     try:
         _drop(_mine(d, "pc")[0])
     except ValueError:
@@ -306,7 +388,6 @@ def send(path: Path) -> dict:
 
 def _fetch(row: dict) -> None:
     """One file from the hub to this PC's folder for files from the phone. What came before a break isn't fetched twice."""
-    from core import phone_files
     from core.home import link
     from dashboard.server import UPLOADS_DIR
     name, size = _safe(row["name"]), int(row["size"])
@@ -323,6 +404,13 @@ def _fetch(row: dict) -> None:
                 raise RuntimeError("it came incomplete")
             f.write(raw)
             at += len(raw)
+    if row.get("lecture"):
+        from plugins import lecture_notes
+        lecture_notes.from_phone(json.loads(part.read_bytes()))
+        _have[row["id"]] = time.time()
+        part.unlink(missing_ok=True)
+        return
+    from core import phone_files
     to, n = UPLOADS_DIR / name, 1
     while to.exists():
         to, n = UPLOADS_DIR / f"{Path(name).stem}_{n}{Path(name).suffix}", n + 1
@@ -371,6 +459,13 @@ def look() -> None:
         _retry_at = time.monotonic() + 60
         phone_files.on_phone_linked()               # files that waited for it, or for the hub
     rows = [x for x in r.get("files") or [] if isinstance(x, dict)]
+    for row in [x for x in rows if "talk" in x]:        # at once, also while a large file is on its way
+        rows.remove(row)
+        if row["id"] not in _have:
+            _have[row["id"]] = time.time()
+            from core import addons
+            addons.assistant().carry_on_here(_lines(row["talk"]))
+        link.ask("phone_got", timeout=8, id=row["id"])
     if rows and _fetching.acquire(blocking=False):
         threading.Thread(target=_take, args=(rows,), name="phone-relay-files", daemon=True).start()
 

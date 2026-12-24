@@ -25,6 +25,9 @@ Notes said on the phone come as "notes" ([{"id", "at": ms, "text"}]) and are sav
 because Notion or Google Docs can take a while. "notes_saved" names the ones that are written down ("id-at"), in this
 answer or in the next news(); the phone keeps sending a note until it is named.
 
+The people in the user's life go like the lists: "people_changes" and "people_last" there, "people" and "people_ack" back
+(memory/people.py). The phone keeps its changes until a computer that knows about this has them.
+
 "noticed" goes both ways: which regular requests were already offered or turned down as a routine, as hashes
 (core/patterns.py). What was asked and when stays on the device where it was asked.
 
@@ -132,6 +135,23 @@ def _lists(data: dict) -> dict:
         return out
     except Exception as e:
         print(f"[Phone] shopping lists not shared: {type(e).__name__}: {e}")
+        return {}
+
+
+def _people(data: dict) -> dict:
+    """As _lists(). A hub that only looks after the home knows nobody, so it says nothing about people."""
+    try:
+        from core import hub_role
+        from memory import people
+        if hub_role.is_box():
+            return {}
+        people.from_phone(data.get("people_changes"))
+        out = {"people": people.for_phone()}
+        if isinstance(data.get("people_last"), int):
+            out["people_ack"] = data["people_last"]
+        return out
+    except Exception as e:
+        print(f"[Phone] people not shared: {type(e).__name__}: {e}")
         return {}
 
 
@@ -287,6 +307,7 @@ def _city() -> str:
 def exchange(data: dict) -> dict:
     """Take in what the phone learned and answer with what this PC knows."""
     _apply(data.get("changes"))
+    people = _people(data)                 # before the memory is read: a "forget" changes that too
     _ran(data.get("ran"))
     try:
         from core import patterns
@@ -298,7 +319,7 @@ def exchange(data: dict) -> dict:
         ack = int(data.get("last") or 0)
     except (TypeError, ValueError):
         ack = 0
-    return {**_known(), "ack": ack, "turns": turns, **_lists(data), **_notes(data), **_study(data)}
+    return {**_known(), "ack": ack, "turns": turns, **people, **_lists(data), **_notes(data), **_study(data)}
 
 
 def _known() -> dict:
@@ -314,6 +335,6 @@ def _known() -> dict:
 
 def news(seen: str = "") -> tuple[str, dict | None]:
     """(mark, message): the message for a linked phone when anything differs from what `seen` stood for, else None."""
-    now = {**_known(), "ack": 0, "turns": 0, **_lists({}), **_notes({}), **_study({})}
+    now = {**_known(), "ack": 0, "turns": 0, **_people({}), **_lists({}), **_notes({}), **_study({})}
     mark = hashlib.sha256(json.dumps(now, sort_keys=True, default=str).encode()).hexdigest()
     return mark, (now if mark != seen else None)

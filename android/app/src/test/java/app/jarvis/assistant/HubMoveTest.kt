@@ -105,9 +105,14 @@ class HubMoveTest {
         assertFalse(Solo.active(c))
         Hub.onPc(c, JSONObject().put("talks", false))
         assertTrue(Solo.active(c))
+        Hub.adopt(listOf(Protocol.Event.Said("user", "and the pump?"), Protocol.Event.Said("jarvis", "808 nm")))
+        val back = LinkActions.run(c, "hand_back", JSONObject())
+        val said = back.data!!.getJSONArray("turns"); val n = said.length()
+        assertEquals("User: and the pump?", said.getString(n - 2)); assertEquals("Jarvis: 808 nm", said.getString(n - 1))
         val r = PhoneTools.run(c, "leave_for_pc", JSONObject().put("command", "lock the PC"))
         assertEquals("failed", r.optString("status")); assertEquals(0, p.pcQueue.length())
         Hub.onPc(c, JSONObject())                       // a PC says nothing about it
         assertFalse(Solo.active(c))
+        assertFalse("a PC that talks knows it already", LinkActions.run(c, "hand_back", JSONObject()).data!!.has("turns"))
     }
 }

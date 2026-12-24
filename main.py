@@ -117,6 +117,7 @@ from core.home import store as home_store
 from core import closing
 from core import interpreting
 from core import quick_commands
+from core import names as taught_names
 from core import room_recorder
 from core import toolset
 from core import voicectl as _vc
@@ -1582,27 +1583,36 @@ class JarvisLive:
         finally:
             self._context_busy = False
 
-    def heard_on_phone(self, lines: list[str]) -> None:
+    def heard_on_phone(self, lines: list[str], where: str = "their phone") -> None:
         """What was said to Jarvis on the phone while this PC was away joins the conversation here."""
         self._session_log.extend(lines)
-        self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on their phone. "
+        self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on " + where + ". "
                           "The last lines there, oldest first. Carry on from them if they do; don't recap "
                           "unprompted.\n" + outcome.untrusted("conversation", "\n".join(lines)))
 
-    def carry_on_here(self) -> None:
-        """The user moved the conversation from the phone to this PC."""
+    def carry_on_here(self, turns: list[str] | None = None) -> None:
+        """The user moved the conversation from the phone to this PC. `turns`: its last lines, when it came through
+        the hub (core/home/phone_relay.py); a phone linked here has sent them already."""
         def go():
             # First the phone lets go: until then the answer would still come out of it.
             try:
-                self.phone_hand_back()
+                if turns is None:
+                    self.phone_hand_back()
+                else:
+                    from plugins.phone_control import phone
+                    phone("hand_back", {}, 8)
                 time.sleep(0.8)
             except Exception as e:
                 print(f"[Handoff] the phone didn't answer: {e}")
+            if turns:
+                self.heard_on_phone(turns)
             self.wake(reason="carrying on from the phone")
             self._last_user_speech = time.monotonic()
             self.ui.write_log("SYS: Carrying on here from the phone.")
             self.plugin_say("[SYSTEM] The user just moved this conversation from their phone to this PC and is "
-                            "listening here now. Say one short line that shows you have the thread, then wait.")
+                            "listening here now. Say one short line that shows you have the thread, then wait."
+                            + (" This PC has no microphone, so say too that they can type here."
+                               if turns is not None and not getattr(self, "_mic_open_at", 0.0) else ""))
         threading.Thread(target=go, daemon=True, name="carry_on_here").start()
 
     def phone_hand_back(self) -> dict:
@@ -2705,7 +2715,7 @@ class JarvisLive:
             f"Your name is {self._asst_name}. "
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n\n"
-            f"{_manners_block}"
+            f"{_manners_block}" + ("" if self._bare else taught_names.prompt_block() + "\n")
         )
 
         # Everything the model is told about *itself* is derived here, not
@@ -2817,7 +2827,8 @@ class JarvisLive:
         cfg = dict(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
-            input_audio_transcription={},
+            input_audio_transcription=({"custom_vocabulary": taught_names.vocabulary()}
+                                       if not self._bare and _gemini.live_takes(LIVE_MODEL, "custom_vocabulary") else {}),
             system_instruction="\n".join(parts),
             # strip_meta drops this project's own `tier` / `brief` keys, which
             # exist for the local-engine tool budget and are not part of the
@@ -3801,7 +3812,7 @@ class JarvisLive:
                                     self.ui.stop_camera_stream()
                                 continue
 
-                            full_in = " ".join(in_buf).strip()
+                            full_in = taught_names.fix(" ".join(in_buf).strip())
                             self._room_talk("")
                             _guest_turn = False
                             if full_in:
@@ -5493,6 +5504,14 @@ class JarvisLive:
                     print("[JARVIS] 🔗 Resumption handle rejected — starting a fresh session")
                     self.ui.write_log("SYS: Could not restore the conversation — starting fresh.")
                     self._resume_handle = None
+                    self._conn_backoff = 0
+                    continue
+
+                # The names to listen for are a new field: better without them than no conversation.
+                if bad_arg and at_setup and self._engine_caps is None and \
+                        _gemini.live_takes(live_model, "custom_vocabulary"):
+                    print("[JARVIS] The voice model refused the list of names; going on without it")
+                    _gemini.refuse_vocabulary()
                     self._conn_backoff = 0
                     continue
 

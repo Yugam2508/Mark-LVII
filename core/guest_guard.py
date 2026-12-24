@@ -133,6 +133,8 @@ def harmless_locked(name: str, args: Optional[dict]) -> bool:
         return bool(_LIGHT.search(str(a.get("target") or "")))
     if name == "phone_control":
         return action in _HARMLESS_PHONE
+    if name == "focus_guard":
+        return action in ("start", "stop")      # as on the phone itself; what was missed is left out (the plugin)
     return False
 
 

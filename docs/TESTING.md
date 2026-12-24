@@ -347,10 +347,10 @@ Set it up with `powershell -ExecutionPolicy Bypass -File hub-setup.ps1` in the J
 
 ## 7j. Messages and focus (Mark LXIV)
 
-- [ ] "Focus for 30 minutes on physics" → FOCUS panel with the end time; the phone goes to Do Not Disturb (needs
+- [ ] "Focus for 30 minutes on physics" → FOCUS panel with the end time; the phone goes quiet with a countdown (needs
       the phone linked and "Let Jarvis read notifications" on). Open YouTube for a minute → a short nudge.
 - [ ] "Focus for 30 minutes, strict" → YouTube in front twice → Jarvis minimises it and says so.
-- [ ] "Stop focusing" → the phone's Do Not Disturb goes back off. "What distracted me this week?" → a list with times.
+- [ ] "Stop focusing" → the phone is as it was before. "What distracted me this week?" → a list with times.
 - [ ] "WhatsApp <someone you've messaged before> in 2 minutes: test" → a confirm card with EDIT; confirm → it is
       sent two minutes later and Jarvis says so. "What messages are scheduled?" / "cancel the one to …" work.
 - [ ] Schedule one, close Jarvis until 40 minutes after it was due, reopen → it is NOT sent and Jarvis tells you.

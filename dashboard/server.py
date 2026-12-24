@@ -1678,9 +1678,12 @@ class DashboardServer:
             body = await req.body()
             if len(body) > 8 * 1024 * 1024:             # a day of talking is about 1 MB
                 return JSONResponse({"error": "Too large"}, status_code=413)
-            from plugins import lecture_notes
             try:
-                await asyncio.to_thread(lecture_notes.from_phone, json.loads(body))
+                from core.home import phone_relay
+                heard = json.loads(body)
+                if not await asyncio.to_thread(phone_relay.keep_lecture, heard):
+                    from plugins import lecture_notes       # needs more than a hub without a screen has
+                    await asyncio.to_thread(lecture_notes.from_phone, heard)
             except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
                 return JSONResponse({"error": "That isn't a recording"}, status_code=400)
             except OSError as exc:
@@ -1770,7 +1773,9 @@ class DashboardServer:
                             from core import addons
                             a = addons.assistant()
                             if a is not None:
-                                a.carry_on_here()
+                                from core.home import phone_relay
+                                if not await asyncio.to_thread(phone_relay.keep_talk, data.get("turns")):
+                                    a.carry_on_here()
                     elif data.get("type") == "watching":
                         if websocket in self._phones:
                             on = self._phones[websocket]["watching"] = bool(data.get("on"))
@@ -1798,7 +1803,9 @@ class DashboardServer:
                                 await asyncio.to_thread(phone_events.handle, {k: data.get(k) for k in
                                                                               ("type", "text", "event", "level",
                                                                                "wifi", "ip", "command", "at",
-                                                                               "device", "button", "code")})
+                                                                               "device", "button", "code", "state", "id",
+                                                                              "left", "minutes", "task", "people",
+                                                                              "by_pc", "how", "missed")})
                             except Exception as e:
                                 print(f"[Dashboard] phone event: {e}")
                     elif data.get("type") in ("pick_up", "pick_up_text"):

@@ -25,7 +25,7 @@ object Locked {
 /** Which actions are harmless. No Android types: unit-tested. */
 object LockRules {
     private val LOCAL = setOf("local:torch", "local:quiet", "local:dnd_on", "local:dnd_off", "local:silent", "local:ring",
-        "local:music", "local:ac", "local:ac_on", "local:ac_off")
+        "local:music", "local:ac", "local:ac_on", "local:ac_off") + Focus.BUTTONS
     private val SETTINGS = Regex("(?:volume|brightness|media)_.+|mute|unmute")
 
     /**
@@ -37,7 +37,7 @@ object LockRules {
         if (a.startsWith("local:")) return a in LOCAL
         val q = CommandRules.match(a) ?: return false
         return when (q.tool) {
-            "", "reminder", "aircon", "physics_calc" -> true
+            "", "reminder", "aircon", "physics_calc", "focus_guard" -> true
             "computer_settings" -> SETTINGS.matches(q.args["action"].toString())
             "home_assistant" -> Regex("\\b(?:lights?|lamps?)$", RegexOption.IGNORE_CASE).containsMatchIn(q.args["target"].toString())
             else -> false
@@ -50,7 +50,8 @@ object LockRules {
     /** The same line for the phone's own tools ([PhoneTools]). A reminder at a place would say where home is. */
     fun harmlessTool(tool: String, args: org.json.JSONObject): Boolean =
         tool.isEmpty() || tool in ANYONE || (tool == "world_clock" && !args.optString("action").trim().equals("home", true)) || (tool == "reminder_add" && args.optString("place").isBlank()) ||
-            (tool == "note" && args.optString("action") == "add") || (tool == "on_the_move" && args.optString("action") == "stop")
+            (tool == "note" && args.optString("action") == "add") || (tool == "on_the_move" && args.optString("action") == "stop") ||
+            (tool == "focus" && args.optString("action") in setOf("start", "stop"))
 }
 
 /** Asks for the unlock, then opens Jarvis listening: for the assistant button pressed on a locked phone. Shows nothing itself. */
