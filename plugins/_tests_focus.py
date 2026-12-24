@@ -99,6 +99,13 @@ def test_modes_of_the_user_stay():
     modes._set("music")
     fg.run({"action": "stop"})
     check("a mode chosen meanwhile stays", modes.current() == "music")
+    modes._set("work")
+    modes.study_on("paper")
+    fg.run({"action": "start"})
+    fg.run({"action": "stop"})
+    check("a practice paper that still runs keeps the alerts waiting", modes.current() == "study")
+    modes.study_off("paper")
+    check("and brings back the mode from before", modes.current() == "work")
 
 
 def test_the_end():

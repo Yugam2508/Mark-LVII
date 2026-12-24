@@ -278,18 +278,17 @@ def _hold(sess: dict) -> None:
     """Jarvis's own alerts wait for the end, as in study mode. A mode the user chose that holds them already stays."""
     try:
         from plugins import modes
-        if not modes.policy().get("hold"):
-            sess["mode"] = modes.current()
-            modes._set("study")
+        if modes.current() == "study" or not modes.policy().get("hold"):
+            modes.study_on(f"focus {sess['id']}")
     except Exception as e:
         print(f"[focus_guard] mode: {type(e).__name__}")
 
 
 def _release(sess: dict) -> None:
+    """The mode from before comes back, unless a study block or practice paper still needs this one."""
     try:
         from plugins import modes
-        if sess.get("mode") and modes.current() == "study":      # else the user has changed it since
-            modes._set(sess["mode"])                             # core/attention.py sums up what waited
+        modes.study_off(f"focus {sess['id']}")                   # core/attention.py sums up what waited
     except Exception as e:
         print(f"[focus_guard] mode: {type(e).__name__}")
 
