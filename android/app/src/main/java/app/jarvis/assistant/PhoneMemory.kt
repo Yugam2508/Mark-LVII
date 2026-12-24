@@ -70,6 +70,7 @@ object PhoneMemory {
         PhoneNotes.onPc(c, o)
         Noticed.share(c, o.optJSONObject("noticed"))
         o.optJSONArray("reminders")?.let { Reminders.fromPc(c, it, o.optString("pc")) }
+        o.optJSONArray("trips")?.let { Trips.fromPc(c, it) }
         o.optString("city").takeIf { it.isNotBlank() }?.let { p.homeCity = it }
         p.memorySyncedAt = System.currentTimeMillis()
         p.pcHeardAt = p.memorySyncedAt

@@ -65,6 +65,7 @@ TRANSIT_FACTOR, TRANSIT_EXTRA = 1.6, 8
 RAIN_EXTRA = 5
 FLIGHT_EARLY = 120                # minutes to be at the airport before a flight
 RAIN_PROB = 50
+TOO_FAR_KM = 400
 
 _lock = threading.Lock()
 
@@ -116,7 +117,7 @@ def buffer_minutes() -> int:
 
 def _early(ev: dict) -> int:
     """Spare minutes for this event: a flight needs you at the airport long before it leaves."""
-    flight = re.search(r"\bflight\b", ev["title"], re.I) and re.search(
+    flight = ev.get("flight") or re.search(r"\bflight\b", ev["title"], re.I) and re.search(
         r"(?i:\b(?:airport|terminal|T\d)\b)|\b[A-Z]{3}$", ev["location"])
     return max(FLIGHT_EARLY, buffer_minutes()) if flight else buffer_minutes()
 
@@ -339,9 +340,28 @@ def parse_arrive(text: str, now: dt.datetime | None = None) -> dt.datetime:
 
 # ── Calendar-driven helpers (importable) ──────────────────────────────────────
 
-def _event_plan(ev: dict, origin: str, mode: str = "") -> dict | None:
+def _away(when: dt.datetime):
+    """(address, time zone) you set out from while a trip has you elsewhere, or None at home."""
+    try:
+        from plugins import _trip_plan, trips
+        return _trip_plan.staying(store.load(trips.FILE, trips.EMPTY)["trips"], when)
+    except Exception as e:
+        print(f"[travel_advisor] trips not read: {e}")
+        return None
+
+
+def _event_plan(ev: dict, origin: str, mode: str = "", said: bool = False) -> dict | None:
+    """The way to an event. `said`: the user named the origin, so a trip doesn't change it."""
+    away = None if said else _away(ev["start"])
+    if away:                                            # from the hotel, in the time there
+        origin, tz = away
+        ev = {**ev, "start": ev["start"].astimezone(tz)}
+    if not origin:
+        return None
     try:
         p = plan(origin, ev["location"], ev["start"], mode, _early(ev))
+        if p["travel"]["km"] > TOO_FAR_KM:              # an event in another country: no road gets you there
+            return None
     except Exception as e:
         print(f"[travel_advisor] no plan for an event: {e}")
         return None
@@ -351,12 +371,19 @@ def _event_plan(ev: dict, origin: str, mode: str = "") -> dict | None:
 
 
 def _located(now: dt.datetime, hours: float) -> list[dict]:
+    """Events with a place still ahead, and flights and trains of your trips the calendar doesn't have."""
+    end, evs, rides = now + dt.timedelta(hours=hours), [], []
     try:
-        evs = calendar_events(now, now + dt.timedelta(hours=hours))
+        evs = [e for e in calendar_events(now, end) if e.get("location") and e["start"] > now]
     except Exception as e:
         print(f"[travel_advisor] calendar unavailable: {e}")
-        return []
-    return [e for e in evs if e.get("location") and e["start"] > now]
+    try:
+        from plugins import _trip_plan, trips
+        rides = _trip_plan.departures(store.load(trips.FILE, trips.EMPTY)["trips"], now, end)
+    except Exception as e:
+        print(f"[travel_advisor] trips not read: {e}")
+    evs += [r for r in rides if not any(abs(e["start"] - r["start"]) <= dt.timedelta(minutes=15) for e in evs)]
+    return sorted(evs, key=lambda e: e["start"])
 
 
 def next_leave(now: dt.datetime | None = None, hours: float = 12) -> dict | None:
@@ -366,14 +393,12 @@ def next_leave(now: dt.datetime | None = None, hours: float = 12) -> dict | None
     try:
         now = now or _now()
         origin = home()
-        if not origin:
-            return None
         for ev in _located(now, hours):
             p = _event_plan(ev, origin)
             if p:
                 return {"title": ev["title"], "leave_at": p["leave_at"], "minutes": p["minutes"],
                         "mode": p["mode"], "rain": p["rain"], "location": ev["location"],
-                        "start": ev["start"], "label": label(p["travel"])}
+                        "start": p["event"]["start"], "label": label(p["travel"])}
     except Exception as e:
         print(f"[travel_advisor] next_leave: {e}")
     return None
@@ -395,8 +420,6 @@ def briefing_lines(now: dt.datetime | None = None, limit: int = 3) -> list[str]:
     try:
         now = now or _now()
         origin = home()
-        if not origin:
-            return []
         end_of_day = now.replace(hour=23, minute=59, second=0, microsecond=0)
         hours = max(0.1, (end_of_day - now).total_seconds() / 3600)
         out = []
@@ -428,8 +451,6 @@ def check_once(now: dt.datetime | None = None) -> int:
         if not _bool_setting("leave_alerts", True):
             return 0
         origin = home()
-        if not origin:
-            return 0
         now = now or _now()
         lead = max(1, _int_setting("alert_minutes", 10))
         with _lock:
@@ -547,13 +568,16 @@ def _show(player, title: str, text: str) -> None:
 
 def _leave_by(p: dict, player) -> str:
     dest = str(p.get("destination") or "").strip()
-    origin = str(p.get("origin") or "").strip() or home()
+    given, now = str(p.get("origin") or "").strip(), _now()
+    away = None if given else _away(now)
+    if away:
+        now = now.astimezone(away[1])
+    origin = given or (away[0] if away else home())
     mode = norm_mode(p.get("mode")) or ""
     if p.get("mode") and not mode:
         return outcome.ask("leave_by", "Transit, drive, walk or cycle?", given=str(p.get("mode")))
     if not origin:
         return outcome.ask("leave_by", "Where are you starting from? (Or tell me your home address once.)")
-    now = _now()
     if not dest:
         evs = _located(now, 24)
         if not evs:
@@ -564,10 +588,10 @@ def _leave_by(p: dict, player) -> str:
             return outcome.failed("leave_by", "no destination given and no upcoming calendar event with a "
                                               "location in the next 24 hours")
         ev = evs[0]
-        pl = _event_plan(ev, origin, mode)
+        pl = _event_plan(ev, origin, mode, bool(given))
         if not pl:
             return outcome.failed("leave_by", "I couldn't place the event's location on the map")
-        facts = _facts(pl)
+        facts, ev = _facts(pl), pl["event"]
         _show(player, "WHEN TO LEAVE", _brief(pl) + f"\nStarts {ev['start'].strftime('%H:%M')} @ {ev['location']}")
         return (outcome.done("leave_by", source="calendar", **facts) + "\n"
                 + outcome.untrusted("calendar", f"{ev['title']} @ {ev['location']} at {ev['start'].strftime('%H:%M')}"))
@@ -599,7 +623,9 @@ def _eta(p: dict, player) -> str:
     dest = str(p.get("destination") or "").strip()
     if not dest:
         return outcome.ask("eta", "Where to?")
-    origin = str(p.get("origin") or "").strip() or home()
+    now = _now()
+    away = None if p.get("origin") else _away(now)
+    origin = str(p.get("origin") or "").strip() or (away[0] if away else home())
     if not origin:
         return outcome.ask("eta", "Where are you starting from? (Or tell me your home address once.)")
     mode = norm_mode(p.get("mode")) or default_mode()
@@ -609,7 +635,7 @@ def _eta(p: dict, player) -> str:
     if not b:
         return outcome.failed("eta", f"I couldn't find '{dest}' on the map, or the map service is offline")
     t = travel(a, b, mode)
-    arrive = _now() + dt.timedelta(minutes=t["minutes"])
+    arrive = (now.astimezone(away[1]) if away else now) + dt.timedelta(minutes=t["minutes"])
     _show(player, "TRAVEL TIME", f"{b.get('name') or dest}: {label(t)}, {t['km']} km — arrive ~{arrive.strftime('%H:%M')}")
     return outcome.done("eta", destination=b.get("name") or dest, mode=t["mode"], travel_min=t["minutes"],
                         km=t["km"], arrive_if_leaving_now=arrive.strftime("%H:%M"),

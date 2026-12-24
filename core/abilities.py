@@ -155,6 +155,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("check my working in the photo I sent", "problem_coach"), ("where did I go wrong?", "problem_coach"),
         ("check my matrix multiplication", "problem_coach"),
         ("give me a problem on something I'm weak at", "problem_coach"),
+        ("let's do last year's mechanics paper against the clock", "study_coach"),
         ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),
         ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"), ("read my notes from Tuesday's lecture", "lecture_notes"),
         ("what grade do I need on the final?", "grade_tracker"), ("mock interview", "mock_interview"),
@@ -170,7 +171,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("plan my meals this week", "meal_planner"), ("what's expiring soon?", "renewals"),
         ("whose birthday is next?", "important_dates"), ("who should I catch up with?", "keep_in_touch"),
         ("tell me about Priya before I see her", "long_term_memory"), ("~Priya wants a film camera, remember that for a present", "important_dates"),
-        ("what trips are coming up?", "trips"), ("save a bit: …", "comedy_notebook"),
+        ("what trips are coming up?", "trips"), ("put my trip together from my emails", "trips"), ("when's my flight?", "trips"),
+        ("save a bit: …", "comedy_notebook"),
     ]),
     ("LOOKING BACK & MARKETS", [
         ("how did my week go?", "weekly_review"), ("my year in review", "weekly_review"),
