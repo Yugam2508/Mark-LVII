@@ -1,0 +1,3 @@
+- "Quiz me on my last lecture" works on the phone alone, by voice or on a quiz screen of its own ("open my quizzes")
+- Say "put chapter 3 on my phone for a quiz" to the PC and the phone can ask about it anywhere; the text goes straight to the phone, never through the sync
+- Weak topics and revision dates are the same on the PC and the phone: what you get wrong on the phone comes back on the PC too

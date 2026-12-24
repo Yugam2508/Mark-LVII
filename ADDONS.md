@@ -744,6 +744,13 @@ of a planned revision session picks its subject.
 - **"What should I study now?"** adds what the other study tools know: flashcards due, coming
   exams and the mark you need, and your study time.
 
+**On the phone, without the PC**: "quiz me on my last lecture" uses the notes the phone made itself. For
+anything else, say **"put chapter 3 on my phone for a quiz"** to the PC once; the text goes straight
+to the phone, or as soon as it links, and stays there until you say "remove chapter 3 from my phone".
+Quizzes work by voice or on a screen of their own ("open my quizzes", or PROTOCOLS → *Quizzes from
+your notes*), where you can change a mark. Weak topics and revision dates are the same on both: what
+you got wrong on the bus counts on the PC at the next link. The PC still makes and changes the plan.
+
 Questions, answers and passages are never written down. The names of topics, their files and
 dates are kept in `JARVIS Life/` in your knowledge folder. With the Gemini voice on, the
 passages a quiz is made from do go to Gemini. Chapters are found by a heading or a file name such as
