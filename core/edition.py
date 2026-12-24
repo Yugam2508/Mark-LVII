@@ -27,12 +27,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 198                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 199                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CXCIX", "date": "2026-12-24", "items": [
+        "\"Tell me about Priya before I see her\" works on the phone without a PC: how you know her, what was last talked about, promises both ways, birthday, gift ideas",
+        "Tell the phone about a promise, a birthday, a gift idea or a catch-up, and your PCs know it the next time the phone links up with one",
+        "\"What's my day\" on the phone names birthdays coming up this week and promises that are due",
+        "\"Forget everything about ...\" on the phone asks first, then removes it there and on your PCs",
+        "Your PCs don't have to be updated at the same time: promises, birthdays and gift ideas stay in OneDrive until every PC is ready, and only then move into the encrypted memory",
+        "Closing the memory list on the PC while it was still being checked could, rarely, crash Jarvis: fixed",
+    ]},
     {"version": "CXCVIII", "date": "2026-12-24", "items": [
         "Say \"it's pronounced shiv-awn\" or \"no, I said Siobhan\" once: Jarvis then says and recognises that name, place or word properly on every PC and the phone, with his own voice and the backup voices",
         "The backup voices sound alike on every device: British, and a man or a woman like the voice you chose",
