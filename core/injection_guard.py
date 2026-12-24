@@ -336,6 +336,7 @@ RISKY: dict[str, Callable[[dict, str], bool]] = {
     "promises": _in("drop"),
     "knowledge_base": _in("add_folder"),
     "lecture_notes": _in("start"),          # nothing Jarvis reads may switch on a recording
+    "talk_coach": _in("rehearse"),
     "mission_control": _in("launch", "add_objective"),
     # An email must not switch off what guards the user, the home or this PC.
     "proactive_alerts": _in("mute", "turn_off"),

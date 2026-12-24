@@ -1268,6 +1268,29 @@ undo leaves it alone if you have typed in it since. Page numbers are the PDF's o
 
 Files: `plugins/co_writer.py`, `plugins/_draft.py`.
 
+## 49. Preparing and rehearsing a talk
+
+"Make a ten minute talk out of my essay" plans the slides from an essay you wrote with Jarvis, a paper or any of your files. Then:
+
+- **"Drop slide 4"**, **"move slide 2 to the end"**, **"make the second slide simpler"**, **"undo that"**.
+- **"Make the slides"** gives you a PowerPoint with speaker notes under each slide and your references at the end. A second one never
+  replaces the first, so changes you made in PowerPoint stay.
+- **"Let me rehearse"**, also with a PowerPoint of your own. Start the slide show with F5 if you like, and talk. Jarvis says nothing until
+  "end rehearsal" or STOP on the red bar. Then you hear how long it took, how long each slide was up, what you skipped, which points on
+  the slides weren't heard, and how it compares with last time.
+- **"Ask me what the audience will ask"** gives you likely questions one at a time. Where your own text has the answer, Jarvis holds yours
+  against it; where it hasn't, it tells you to prepare that one.
+
+**What to check.** The speaker notes are Jarvis's writing from your text, so read them through. A number that isn't in your text has
+`[check]` behind it, in red on the slide.
+
+**The sound** stays on this PC and is deleted once the rehearsal is worked out. The words are kept in `Talks/Rehearsals/` in your
+knowledge folder and go to the writing model once, to think of questions. Without a speech model on the PC (`pip install faster-whisper`)
+the live voice listens instead. When PowerPoint's slide show isn't running on the same PC, the times come from comparing your words with
+the slides, so they are right to within a sentence or two.
+
+Files: `plugins/talk_coach.py`, `plugins/_talk.py`; the outlines are text files in `Talks/`.
+
 ## Credits and licence
 
 Mark LVII is by FatihMakes, licensed CC BY-NC 4.0 (personal, non-commercial use). These

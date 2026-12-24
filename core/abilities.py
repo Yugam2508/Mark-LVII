@@ -141,6 +141,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("explain equation 3", "read_paper"),
         ("~let's write my essay on…", "co_writer"), ("read that paragraph back", "co_writer"), ("make that paragraph shorter", "co_writer"),
         ("which of my papers backs that up?", "co_writer"),
+        ("~make a ten minute talk from my essay", "talk_coach"), ("let me rehearse my talk", "talk_coach"), ("what will the audience ask me?", "talk_coach"),
         ("which papers have I read?", "reading_list"), ("watch arXiv for…", "arxiv_watch"),
         ("check the references in my draft", "reference_check"), ("cite it in APA", "citations"),
         ("log a run: …", "lab_notebook"), ("check my LaTeX paper", "latex_doctor"),

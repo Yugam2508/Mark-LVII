@@ -115,6 +115,7 @@ class Recording:
         self._drop_rest = False
         self._heard_at = time.monotonic()       # when the last words that were recognised were said
         self.samples = 0
+        self.piece = (0, 0, self._heard_at)     # while hear() runs: from which sample to which, and when it ended
         self._wav = wave.open(str(self.path), "wb")
         self._wav.setnchannels(1)
         self._wav.setsampwidth(2)
@@ -210,6 +211,7 @@ class Recording:
                 return                          # `done` stays here; the rest is read later
             if text.strip():
                 self._heard_at = at
+                self.piece = piece
                 self._hear(text)
             self.note["done"] = end
             self.save_note()
@@ -280,8 +282,8 @@ def finish_text(path: Path, note: dict, hear: Callable[[str], None],
         save_note(path, note)
 
 
-def leftovers() -> list[tuple[Path, dict]]:
-    """Recordings whose notes were never made, oldest first."""
+def leftovers(kind: str = "") -> list[tuple[Path, dict]]:
+    """Recordings whose notes were never made, oldest first. kind="rehearsal": the user's own talks instead (plugins/talk_coach.py)."""
     out = []
     mine = _current.path if _current is not None else None
     for j in sorted(FOLDER.glob("*.json")) if FOLDER.is_dir() else []:
@@ -290,6 +292,8 @@ def leftovers() -> list[tuple[Path, dict]]:
             continue
         try:
             note = {"done": 0, **json.loads(j.read_text(encoding="utf-8"))}
+            if (note.get("kind") == "rehearsal") != (kind == "rehearsal"):
+                continue
             if wav.exists() or note.get("text_only"):       # that one never had a sound file
                 out.append((wav, note))
         except (OSError, ValueError) as e:

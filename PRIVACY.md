@@ -35,6 +35,8 @@ email or deleting an event always needs a confirmation the owner presses on scre
   into text there, with a red bar on screen the whole time. The file is never synced or backed up, and is deleted once
   the notes are made unless the owner keeps it. The text is sent to the AI model above to write the notes, and stays in
   the owner's knowledge folder. On a computer without a speech model of its own, the live voice hears the room instead.
+- When the owner rehearses a talk, the sound is treated the same way and always deleted afterwards. The words, the slides and the
+  text the talk was made from are sent to the writing model to think of questions the audience may ask.
 - If the owner sets up phone alerts, short notifications (for example "Email from
   Sarah: Project meeting?") and the replies to phone commands pass through the ntfy
   server the owner chose (ntfy.sh by default, or their own), on private topics.
