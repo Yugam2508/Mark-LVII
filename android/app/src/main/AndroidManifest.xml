@@ -280,6 +280,15 @@
             </intent-filter>
         </activity>
 
+        <!-- On the screen for a moment to read the clipboard when asked: Android hides it from everything else -->
+        <activity
+            android:name=".PickUpActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".SendTapService"
             android:exported="true"

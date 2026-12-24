@@ -177,6 +177,12 @@ def note_not_addressed() -> None:
         _not_addressed_at = time.time()
 
 
+def _taken() -> str:
+    """Why nothing Jarvis says would be heard: the notes stay silent, and an interpreter only translates."""
+    from core import dictation, interpreting
+    return "taking notes" if dictation.active() else "interpreting" if interpreting.active() else ""
+
+
 def state() -> tuple[str, str]:
     """('free' | 'busy' | 'away', why)."""
     away_after = float(_setting("away_minutes", 10)) * 60
@@ -185,6 +191,9 @@ def state() -> tuple[str, str]:
     if idle >= away_after:
         return "away", f"no input for {int(idle // 60)} min"
     now = time.time()
+    writing = _taken()
+    if writing:
+        return "busy", writing
     with _lock:
         if now < _busy_until:
             return "busy", _busy_reason or "busy"
