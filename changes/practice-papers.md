@@ -1,3 +1,0 @@
-- Practice papers: drop a past paper on Jarvis and say "let's do this paper". He runs the clock, gives a hint only when you ask, and marks it when you hand in photos or typed answers
-- He uses the mark scheme when there is one and otherwise says that the marking is his own, and he names the marks he isn't sure of
-- Topics that went badly in a paper join your weak topics and the next revision plan
