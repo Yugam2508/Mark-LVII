@@ -280,12 +280,25 @@ def _voice_parts():
         "pip install " + " ".join(c.fix.removeprefix("pip install ") for c in missing)
 
 
+def _open_now():
+    """Only that it can look: what is open stays out of the list and the report."""
+    import sys
+    if not sys.platform.startswith("win"):
+        return SKIPPED, "only on a Windows PC"
+    from core import open_now
+    try:
+        open_now.look()
+    except open_now.NotOpen:
+        pass
+    return WORKS, "for \"send this page to my phone\""
+
+
 QUIET = [("Internet", _internet), ("Gemini key", _gemini)] + \
         [(v[0], _doctor(k)) for k, v in _DOCTOR.items()] + \
         [("Screenshot", _probe("Screenshot")), ("Notes folder", _probe("Notes folder")),
          ("Dictation folder", _probe("Dictation")), ("Notion", _notion), ("Google", _google), ("Device sync", _sync),
          ("Backups", _backup), ("Tailscale", _tailscale), ("Home Assistant", _home_assistant),
-         ("Knows your voice", _voiceprint), ("Speed of spoken answers", _reply_speed), ("Voice parts", _voice_parts)]
+         ("Knows your voice", _voiceprint), ("Seeing what is open", _open_now), ("Speed of spoken answers", _reply_speed), ("Voice parts", _voice_parts)]
 
 
 def _guard(name: str, fn: Callable, limit: float = LIMIT_S) -> Optional[Result]:
