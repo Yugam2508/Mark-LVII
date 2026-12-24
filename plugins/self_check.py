@@ -23,13 +23,11 @@ from core import addons, check_yourself as cy, outcome
 PLUGIN = {
     "name": "self_check",
     "description": (
-        "Checks Jarvis itself on this PC and the linked phone: microphone, speakers, Gemini key, sync, phone link, "
-        "permissions, widgets, AC remote, accounts, notes, screenshots. start = 'check yourself', 'run a self-check', "
-        "'is everything working': it tries everything, then asks short questions one at a time. answer = the user's "
-        "answer to the question the check just asked (yes, no or skip, in `answer`); only what the user said, never "
-        "your own guess. status = carry on, repeat the question, or say what was found. report = the text without "
-        "personal data that the user can paste to somebody. stop = end the questions. quick = only the screenshot, notes, "
-        "Notion, dictation, phone and key, when a tool just failed in a way you can't explain."
+        "Checks Jarvis itself on this PC and the linked phone. start = 'check yourself', 'is everything working': tries "
+        "everything, then asks short questions one at a time. answer = the user's own answer to the question just asked, "
+        "never your guess. status = carry on, or what was found. report = text without personal data to paste to somebody. "
+        "stop = end the questions. quick = only screenshot, notes, Notion, dictation, phone and key, when a tool just "
+        "failed in a way you can't explain."
     ),
     "parameters": {
         "type": "OBJECT",

@@ -23,8 +23,7 @@ from core import addons, check_yourself as cy, first_day as fd, outcome
 PLUGIN = {
     "name": "first_day",
     "description": (
-        "Walks the user through setting Jarvis up and testing it on this PC and their phone, one step at a time, and "
-        "collects what fails in one report. start = 'walk me through the setup', 'carry on with the setup' (it goes on "
+        "Guided setup and testing of Jarvis on this PC and the phone, step by step, with a report of what fails. start = 'walk me through the setup', 'carry on with the setup' (it goes on "
         "where they stopped). answer = how the step that was just asked about went: yes, no or skip in `answer`, only as "
         "the user said it, and for a no what happened, in their words, in `note`. status = repeat the step. more = more "
         "things to try, with `topic` for one area ('test the lecture notes with me'). retry = the failed ones again. "
@@ -41,7 +40,7 @@ PLUGIN = {
         },
         "required": [],
     },
-    "brief": "Setup and testing on the real PC and phone, step by step, with a report of what fails.",
+    "brief": "Guided setup and tests, step by step.",
 }
 
 _WAIT_S = 20 * 60                # how long a step is watched for ending by itself
