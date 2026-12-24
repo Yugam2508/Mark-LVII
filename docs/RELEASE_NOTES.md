@@ -25,7 +25,8 @@ curl -fsSL https://raw.githubusercontent.com/Yugam2508/Mark-LVII/main/hub-setup.
 These lines install the newest version, which after today can be newer than this release. The files below are this release's own,
 and `SHA256SUMS.txt` has their checksums.
 
-**Updating several devices:** update them all, PCs and phone, on the same day if you can. Some features only work once both sides are new.
+**Several PCs** can be updated one at a time. What Jarvis keeps about people stays where the older version finds it until every PC
+used in the last 60 days is updated and has synced. Features that use two devices need both of them updated.
 
 ## What's in it
 
@@ -35,6 +36,8 @@ and `SHA256SUMS.txt` has their checksums.
   looking at things through the camera, and a hands-free mode on the move.
 - **Your day:** email into calendar and to-dos, trips from booking emails, parcels, subscriptions, meeting notes, and moving a whole
   afternoon with one yes.
+- **Focus time** on the phone and PC together: only the people you name get through, and you hear what you missed.
+- **People:** promises, birthdays and what you last talked about, and names said and heard right once you have taught them.
 - **Study and research:** quizzes from your notes, problems checked step by step, practice papers with marking, reading and writing
   papers together, a daily research brief.
 - **The home:** AC and remotes through the phone, routines, presence, and a hub that runs on a Raspberry Pi.

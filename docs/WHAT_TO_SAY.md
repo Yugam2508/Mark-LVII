@@ -46,6 +46,7 @@ This page is written from `core/abilities.py`; don't edit it by hand.
 - speak faster
 - be briefer
 - call me Yugam
+- it's pronounced shiv-awn
 - learn my voice
 - set up my voice
 - how is the wake word doing?
@@ -274,7 +275,8 @@ This page is written from `core/abilities.py`; don't edit it by hand.
 - give me a problem on something I'm weak at
 - let's do last year's mechanics paper against the clock
 - start a 25 minute study session on…
-- block distractions for 90 minutes
+- focus for 50 minutes
+- let Sarah through while I focus
 - quiz me on my cards
 - take notes of this lecture
 - read my notes from Tuesday's lecture
