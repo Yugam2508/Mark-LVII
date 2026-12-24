@@ -50,7 +50,9 @@ object PhoneMemory {
         val now = System.currentTimeMillis()
         fresh.forEach { turns.put(JSONObject().put("who", it.who).put("text", it.toShare().take(500)).put("ago", (now - it.at).coerceAtLeast(0) / 1000)) }
         JSONObject().put("type", "phone_memory").put("changes", b.outbox).put("last", b.nextId - 1).put("turns", turns).put("ran", Routines.report(c)).put("noticed", Noticed.settled(c)).put("notes", PhoneNotes.forPc(c))
-            .also { o -> PhoneLists.use(c) { l -> o.put("list_changes", l.outbox).put("list_last", l.nextId - 1) }; o.put("study", Study.message(c)) }.toString()
+            .also { o -> PhoneLists.use(c) { l -> o.put("list_changes", l.outbox).put("list_last", l.nextId - 1) } }
+            .also { o -> People.use(c) { p -> o.put("people_changes", p.outbox).put("people_last", p.nextId - 1) } }
+            .also { o -> o.put("study", Study.message(c)) }.toString()
     }
 
     /** The PC's answer: its memory now, and how far it has heard ours. */
@@ -63,6 +65,8 @@ object PhoneMemory {
         o.optJSONObject("ir")?.let { mergeIr(p, it) }
         // A PC from before Mark CVII says nothing about lists: the changes wait here until one does.
         o.optJSONObject("lists")?.let { l -> PhoneLists.use(c, change = true) { it.acknowledged(o.optInt("list_ack", 0)); it.replace(l) } }
+        // The same for people: a PC that isn't updated yet, or a hub that only does the home, doesn't mention them.
+        o.optJSONObject("people")?.let { l -> People.use(c, change = true) { it.acknowledged(o.optInt("people_ack", 0)); it.replace(l) } }
         Study.onPc(c, o)
         Routines.onPc(c, o.optJSONObject("timed"))
         PhoneNotes.onPc(c, o)
@@ -140,7 +144,7 @@ object PhoneMemory {
             if (old) p.memorySyncedAt = System.currentTimeMillis()
             val mem = if (old) null else raw("long_term.enc")?.let { SyncVault.open(it, passphrase) } ?: if (old) null else raw("long_term.json")
             val facts = try { mem?.let { JSONObject(it) } } catch (e: org.json.JSONException) { null }   // a stub, not memory
-            if (facts != null) { use(c, change = true) { it.replaceFromCopy(facts) }; got += "memory"; p.memorySyncedAt = System.currentTimeMillis() }
+            if (facts != null) { use(c, change = true) { it.replaceFromCopy(facts) }; People.use(c, change = true) { it.replaceFromCopy(facts) }; got += "memory"; p.memorySyncedAt = System.currentTimeMillis() }
         } catch (e: SyncVault.WrongPassphrase) {
             return Pulled(false, "That passphrase doesn't open the sync copy.")
         } catch (e: java.io.IOException) {

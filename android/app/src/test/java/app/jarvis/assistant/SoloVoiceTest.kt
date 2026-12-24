@@ -128,13 +128,15 @@ class SoloVoiceTest {
     private fun hears(s: String) = says("""{"serverContent":{"inputTranscription":{"text":"$s"}}}""")
     private fun answers(s: String) { says("""{"serverContent":{"outputTranscription":{"text":"$s"}}}"""); says("""{"serverContent":{"turnComplete":true}}""") }
     private fun sent(s: String) = got.any { s in it }
+    /** Sound, a picture or words. The setup, which always goes, has a "realtimeInputConfig". */
+    private fun sentInput() = sent("\"realtimeInput\":")
 
     // ── conversations ────────────────────────────────────────────────────────
 
     @Test fun aQuestionGoesToGeminiAndTheAnswerIsWrittenDown() {
         gemini(); recogniser(false)
         SoloVoice.wake(); connected()
-        speak(); quiet(); until("sound") { sent("realtimeInput") }
+        speak(); quiet(); until("sound") { sentInput() }
         hears("what is a photon"); answers("A quantum of light.")
         until("answer") { "jarvis: A quantum of light." in said() }
         assertTrue("user: what is a photon" in said())
@@ -142,10 +144,10 @@ class SoloVoiceTest {
 
     @Test fun aClearCommandNeverReachesGemini() {
         gemini()
-        SoloVoice.wake(); speak(); quiet(); recognised("set the volume to 40 percent")
+        SoloVoice.wake(); connected(); speak(); quiet(); recognised("set the volume to 40 percent")
         until("done") { over() }
         assertEquals("user: Set the volume to 40 percent", said().dropLast(1).last())
-        assertFalse(sent("realtimeInput")); assertFalse(LiveAudio.awake)
+        assertFalse(sentInput()); assertFalse(LiveAudio.awake)
     }
 
     @Test fun aQuestionAfterTheWakePhraseIsHandedOverWhole() {
@@ -393,6 +395,14 @@ class SoloVoiceTest {
         tool("p1", "recall", """{"query":"locker"}"""); until("refused") { got.any { "p1" in it && "NOT done: the phone is locked" in it } }
         tool("h1", "volume", """{"level":40}"""); until("harmless") { got.any { "h1" in it && "functionResponses" in it } }
         assertFalse(got.any { "h1" in it && "phone is locked" in it })
+    }
+
+    @Test fun aLockedPhoneSaysNothingAboutPeople() {
+        People.use(c, change = true) { it.promise("Priya", "the tent", null, true, java.time.LocalDate.now()) }
+        lockedTalk(); assertFalse("the tent" in setups().last())
+        tool("p1", "person", """{"who":"Priya"}"""); tool("p2", "person_note", """{"action":"gift","who":"Priya","what":"a mug"}""")
+        for (id in listOf("p1", "p2")) until("refused $id") { got.any { id in it && "NOT done: the phone is locked" in it } }
+        assertFalse(got.any { "the tent" in it }); assertEquals(1, People.use(c) { it.records.length() })
     }
 
     @Test fun theUnlockLetsItDoWhatItRefused() {

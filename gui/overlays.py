@@ -1568,8 +1568,6 @@ class MemoryOverlay(_HudOverlay):
     or removed here. The rules are in memory/browse.py; this class only draws them."""
 
     _OW, _LIST_H, _SHOWN = 640, 430, 60
-    _origin_sig = pyqtSignal(str, str, object)      # category, key, {"said", "lines"}
-    _todo_sig = pyqtSignal(object)                  # what deserves a look (memory/review.py)
 
     def __init__(self, parent=None, search: str = ""):
         super().__init__(parent)
@@ -1585,9 +1583,7 @@ class MemoryOverlay(_HudOverlay):
         self._open: tuple[str, str] | None = None   # the fact that is unfolded
         self._mode = ""                             # "", "edit" or "forget" for that fact
         self._origin: dict | None = None
-        self._origin_sig.connect(self._on_origin)
         self._todo: list[dict] = []
-        self._todo_sig.connect(self._on_todo)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 16, 20, 16)
@@ -1656,6 +1652,21 @@ class MemoryOverlay(_HudOverlay):
         """Redraw on the next turn of the event loop: a redraw destroys the button that was clicked."""
         QTimer.singleShot(0, fn)
 
+    def _beside(self, work, done, name: str) -> None:
+        """work() in a thread, then done(result) in the window. The thread never touches the panel: a signal sent
+        while Qt is deleting the panel crashes the whole program, and no except catches that."""
+        result = []
+        threading.Thread(target=lambda: result.append(work()), name=name, daemon=True).start()
+        look = QTimer(self)                         # goes with the panel
+
+        def check():
+            if result:
+                look.stop()
+                look.deleteLater()
+                done(result[0])
+        look.timeout.connect(check)
+        look.start(30)
+
     # ── the list ──
     def show_search(self, search: str) -> None:
         self._search.setText(search)
@@ -1706,15 +1717,11 @@ class MemoryOverlay(_HudOverlay):
         def look():
             from memory import review
             try:
-                todo = review.items()
+                return review.items()
             except Exception as e:
                 print(f"[Memory] review: {e}")
-                todo = []
-            try:
-                self._todo_sig.emit(todo)
-            except RuntimeError:
-                pass                                # the panel was closed meanwhile
-        threading.Thread(target=look, name="memory-review", daemon=True).start()
+                return []
+        self._beside(look, self._on_todo, "memory-review")
 
     def _on_todo(self, todo: list) -> None:
         if todo != self._todo:
@@ -1850,15 +1857,11 @@ class MemoryOverlay(_HudOverlay):
             def look():
                 from memory import browse
                 try:
-                    found = browse.origin(*ref)
+                    return browse.origin(*ref)
                 except Exception as e:
                     print(f"[Memory] origin: {e}")
-                    found = {"said": "", "lines": 0}
-                try:
-                    self._origin_sig.emit(*ref, found)
-                except RuntimeError:
-                    pass                            # the panel was closed meanwhile
-            threading.Thread(target=look, name="memory-origin", daemon=True).start()
+                    return {"said": "", "lines": 0}
+            self._beside(look, lambda found: self._on_origin(*ref, found), "memory-origin")
         self._later(self._fill)
 
     def _on_origin(self, cat: str, key: str, found: dict) -> None:
