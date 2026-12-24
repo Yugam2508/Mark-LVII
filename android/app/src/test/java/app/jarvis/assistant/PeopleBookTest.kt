@@ -10,9 +10,9 @@ import java.io.File
 import java.time.LocalDate
 import java.time.MonthDay
 
-/** What the phone knows about people: the PC's cards (memory/people_cases.json), and staying in step with the PCs. */
+/** What the phone knows about people: the PC's cards (core/people_cases.json), and staying in step with the PCs. */
 class PeopleBookTest {
-    private val shared = JSONObject(File("../../memory/people_cases.json").readText())
+    private val shared = JSONObject(File("../../core/people_cases.json").readText())
     private val today = LocalDate.parse(shared.getString("today"))
     private val facts = shared.getJSONObject("facts")
 

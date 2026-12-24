@@ -364,8 +364,8 @@ def test_forgetting_while_the_old_file_is_still_there():
 
 
 def test_the_same_card_as_on_the_phone():
-    """memory/people_cases.json: PeopleBookTest.kt runs it on the phone's side."""
-    t = json.loads((pathlib.Path(__file__).parent / "people_cases.json").read_text(encoding="utf-8"))
+    """core/people_cases.json: PeopleBookTest.kt runs it on the phone's side."""
+    t = json.loads((pathlib.Path(__file__).parents[1] / "core" / "people_cases.json").read_text(encoding="utf-8"))
     today = dt.date.fromisoformat(t["today"])
     fresh(**t["facts"])
     m = mm.load_memory()

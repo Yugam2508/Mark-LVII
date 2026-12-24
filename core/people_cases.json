@@ -1,0 +1,56 @@
+{
+ "note": "One person's card, worked out by memory/people.py on the PC and PeopleBook.kt on the phone. `how` and `know` are compared without their order. `lines` are what a PC sends along: what was said and noted about people.",
+ "today": "2026-12-24",
+ "facts": {
+  "relationships": {
+   "priya_relation": {"value": "friend from the climbing club"}, "priya_job": {"value": "architect"},
+   "ayse_relation": {"value": "older sister"}, "ayse_city": {"value": "Izmir"},
+   "tom_relation": {"value": "has a sister in Delft"}
+  },
+  "notes": {"best_ramen": {"value": "Priya says the place on Keong Saik"}, "locker": {"value": "number 12"}, "priyanka_gym": {"value": "opens at six"}},
+  "core_user": {"focus": {"value": "climbing with Priya"}}
+ },
+ "records": {
+  "touch:priya": {"name": "Priya", "added": "2026-10-01", "every": 14, "last": "2026-12-04", "notes": [{"date": "2026-11-20", "text": "moving to Berlin"}, {"date": "2026-12-04", "text": "nervous about her exam"}]},
+  "touch:dev": {"name": "Dev", "added": "2026-12-01", "every": 0, "notes": [], "last": "2026-12-23"},
+  "touch:prof. mehta": {"name": "Prof. Mehta", "added": "2026-12-20", "every": 91, "about": "runs the optics lab", "notes": []},
+  "promise:a1": {"id": "a1", "dir": "mine", "who": "Priya", "what": "lend her the tent", "made": "2026-12-01", "by": "2026-12-25"},
+  "promise:a2": {"id": "a2", "dir": "theirs", "who": "priya", "what": "send the route map", "made": "2026-12-02"},
+  "promise:a3": {"id": "a3", "dir": "mine", "who": "Priya", "what": "book the hut", "made": "2026-12-02", "closed": "2026-12-10", "result": "kept"},
+  "promise:a4": {"id": "a4", "dir": "mine", "who": "Dev", "what": "pay him", "made": "2026-12-03", "by": "2026-12-20"},
+  "lent:b1": {"id": "b1", "dir": "out", "person": "Priya", "thing": "headlamp", "date": "2026-12-01"},
+  "lent:b2": {"id": "b2", "dir": "out", "person": "Dev", "amount": 50.0, "currency": "$", "date": "2026-12-01"},
+  "lent:b3": {"id": "b3", "dir": "in", "person": "Dev", "amount": 12.5, "currency": "$", "date": "2026-12-05"},
+  "lent:b4": {"id": "b4", "dir": "in", "person": "Dev", "amount": 300, "currency": "INR", "date": "2026-12-05"},
+  "lent:b5": {"id": "b5", "dir": "in", "person": "Dev", "thing": "drill", "date": "2026-12-22"},
+  "date:c1": {"id": "c1", "person": "Priya", "occasion": "birthday", "date": "03-14", "year": 1999, "notes": "likes sketching; hates coriander"},
+  "date:c2": {"id": "c2", "person": "Ayse", "occasion": "birthday", "date": "12-25", "year": null},
+  "date:c3": {"id": "c3", "person": "James", "occasion": "anniversary", "date": "02-29", "year": 2004},
+  "date:c4": {"id": "c4", "person": "Riya Shah", "occasion": "birthday", "date": "06-01"},
+  "date:c5": {"id": "c5", "person": "Riya Nair", "occasion": "birthday", "date": "07-01"},
+  "gift:d1": {"id": "d1", "person": "Priya", "idea": "a film camera", "made": "2026-11-01"},
+  "gift:d2": {"id": "d2", "person": "Priya", "idea": "chalk bag", "made": "2026-11-02", "given": "2026-12-01"}
+ },
+ "lines": [
+  {"date": "2026-12-21", "text": "you said: Priya passed her exam and wants to go to Krabi"},
+  {"date": "2026-12-16", "text": "Trip planning: Priya books the ferry."},
+  {"date": "2026-12-20", "text": "you said: Priyanka is back"}
+ ],
+ "open": [{"value": "call Ayse about the flat", "line": "I'll call Ayse about the flat", "said": "2026-12-22"}],
+ "cards": [
+  {"ask": "Priya", "name": "Priya",
+   "how": ["friend from the climbing club"],
+   "last": ["2026-12-21 (on Monday): you said: Priya passed her exam and wants to go to Krabi", "2026-12-16 (on 16 Dec): Trip planning: Priya books the ferry.", "2026-12-04 (on 4 Dec): you caught up: nervous about her exam", "2026-11-20 (on 20 Nov): you caught up: moving to Berlin", "You wanted to keep in touch every 2 weeks, and it's time"],
+   "yours": ["lend her the tent (tomorrow)"], "theirs": ["send the route map", "Priya has your headlamp, 23 days"],
+   "dates": ["Priya's birthday — Sun 14 Mar (in 80 days, turns 28)"], "gifts": ["a film camera", "already given: chalk bag (2026-12-01)"],
+   "know": ["architect", "best ramen: Priya says the place on Keong Saik", "likes sketching; hates coriander"]},
+  {"ask": "dev's", "name": "Dev", "last": ["2026-12-23 (yesterday): you caught up"],
+   "yours": ["pay him (4 days late)", "You owe Dev 300 INR", "You have Dev's drill"], "theirs": ["Dev owes you $37.5"]},
+  {"ask": "my sister", "name": "my sister", "how": ["older sister"], "know": ["Izmir"], "yours": ["call Ayse about the flat (you said so on Tuesday)"], "dates": ["Ayse's birthday — Fri 25 Dec (tomorrow)"]},
+  {"ask": "Professor Mehta", "name": "Prof. Mehta", "how": ["runs the optics lab"], "last": ["You wanted to keep in touch every 13 weeks, and it's time"]},
+  {"ask": "James", "name": "James", "dates": ["James' anniversary — Sun 28 Feb (in 66 days, 23rd anniversary)"]},
+  {"ask": "Riya", "which": ["Riya Nair", "Riya Shah"]},
+  {"ask": "Tom", "name": "Tom", "how": ["has a sister in Delft"]},
+  {"ask": "Zoe", "name": "Zoe"}
+ ]
+}

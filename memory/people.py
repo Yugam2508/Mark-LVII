@@ -27,7 +27,7 @@ WHERE IT IS KEPT
 
 THE PHONE
     for_phone() and from_phone() are its share of this (core/phone_brain.py). The app works out the same card by
-    itself (PeopleBook.kt); both sides run memory/people_cases.json, so change them together.
+    itself (PeopleBook.kt); both sides run core/people_cases.json, so change them together.
 """
 from __future__ import annotations
 

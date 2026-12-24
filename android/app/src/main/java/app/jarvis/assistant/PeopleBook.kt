@@ -14,7 +14,7 @@ import java.util.Locale
 /**
  * The people in the user's life, on the phone: promises both ways, birthdays, gift ideas, catch-ups and loans, one record
  * each in the PC's own shape (memory/people.py), and what was last said about them. [card] works out the same answer as
- * the PC's card(); both run memory/people_cases.json, so change them together.
+ * the PC's card(); both run core/people_cases.json, so change them together.
  *
  * Like [MemoryBook], changes made here wait in [outbox] until a PC that knows about this says it has them, and stay in
  * [heard] for two days, because the encrypted sync copy can be older than the last talk with a PC. No Android types.
