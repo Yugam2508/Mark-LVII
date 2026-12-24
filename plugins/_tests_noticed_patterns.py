@@ -174,7 +174,7 @@ def test_yes_makes_an_ordinary_routine():
     fresh()
     weeks()
     g = next(g for g in P.groups() if len(g.steps) == 2)
-    N._offer.update(id=g.id, at=time.monotonic())
+    N._offer.update(id=g.id, at=time.perf_counter())
     # Without a word from the user it only asks, on the banner.
     shown, real = [], confirm.request
     confirm.request = lambda key, title, detail, run, **k: shown.append((detail, run)) or "[CONFIRMATION_PENDING]"
