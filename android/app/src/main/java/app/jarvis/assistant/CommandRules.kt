@@ -322,6 +322,7 @@ object CommandRules {
         Places.rule(asWritten)?.let { return it }
         GoRules.rule(t, GoMode.on, GoMode.heard())?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
+        LookRules.rule(t, Looking.on)?.let { return it }
         LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
         NoteRules.rule(t, asWritten)?.let { return it }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }

@@ -350,7 +350,7 @@ object LiveAudio {
     }
 
     /** The conversation is moving to this phone: when the microphone opens in the next minutes, no "Hey Jarvis" is needed. */
-    fun wakeSoon() { wakeUntil = System.currentTimeMillis() + WAKE_SOON_MS }
+    fun wakeSoon(within: Long = WAKE_SOON_MS) { wakeUntil = System.currentTimeMillis() + within }
     const val WAKE_SOON_MS = 10 * 60_000L
     @Volatile private var wakeUntil = 0L
 

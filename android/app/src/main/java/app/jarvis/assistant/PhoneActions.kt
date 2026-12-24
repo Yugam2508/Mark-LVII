@@ -201,6 +201,19 @@ object PhoneActions {
         }
     }
 
+    fun showCamera(context: Context): Result = guarded(context, LookActivity.intent(context))
+
+    /** Android's own page for a new contact, filled in: pressing Save there is what adds it. */
+    fun newContact(context: Context, a: JSONObject): Result {
+        val i = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+        fun put(extra: String, name: String) = a.optString(name).trim().takeIf { it.isNotEmpty() }?.let { i.putExtra(extra, it.take(500)) }
+        put(ContactsContract.Intents.Insert.NAME, "name"); put(ContactsContract.Intents.Insert.PHONE, "phone"); put(ContactsContract.Intents.Insert.EMAIL, "email")
+        put(ContactsContract.Intents.Insert.COMPANY, "company"); put(ContactsContract.Intents.Insert.JOB_TITLE, "job"); put(ContactsContract.Intents.Insert.POSTAL, "address")
+        put(ContactsContract.Intents.Insert.NOTES, "notes")
+        if (i.extras == null) return Result(false, "Who is it? Give at least a name or a number")
+        return guarded(context, i)
+    }
+
     fun showMemory(context: Context, search: String): Result = guarded(context, MemoryPage.intent(context, search))
 
     private fun openApp(context: Context, name: String): Result {
@@ -260,6 +273,7 @@ object PhoneActions {
     }
 
     private fun flashlight(context: Context, on: Boolean): Result {
+        Looking.light(on)?.let { return if (it) Result(true, if (on) "Flashlight on" else "Flashlight off") else Result(false, "This camera has no light") }
         val cm = service(context, android.hardware.camera2.CameraManager::class.java)
         val id = cm.cameraIdList.firstOrNull {
             cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
