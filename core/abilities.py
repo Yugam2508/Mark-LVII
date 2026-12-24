@@ -137,6 +137,8 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("when's the next CPI?", "markets"), ("remind me before the next jobs report", "deadline_radar"),
         ("who cites number 2?", "paper_finder"), ("save the second one", "paper_finder"), ("let's read the second one", "read_paper"),
         ("explain equation 3", "read_paper"),
+        ("~let's write my essay on…", "co_writer"), ("read that paragraph back", "co_writer"), ("make that paragraph shorter", "co_writer"),
+        ("which of my papers backs that up?", "co_writer"),
         ("which papers have I read?", "reading_list"), ("watch arXiv for…", "arxiv_watch"),
         ("check the references in my draft", "reference_check"), ("cite it in APA", "citations"),
         ("log a run: …", "lab_notebook"), ("check my LaTeX paper", "latex_doctor"),

@@ -1,0 +1,3 @@
+- Write an essay, report or paper together: "let's write my essay on…". You talk it through section by section, Jarvis keeps the outline and draft in a file, reads parts back and changes them as you say ("make that paragraph shorter", "undo that")
+- Your own wording stays, and any sentence Jarvis added is marked until you accept it
+- "Which of my papers backs that up?" suggests only papers you saved, with the passage and page. A sentence without a source is marked. "Give me a Word version" adds the reference list
