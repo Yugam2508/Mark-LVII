@@ -187,7 +187,7 @@ object PhoneTools {
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
             "check_yourself" -> of(SelfCheck.open(c))
             "pick_up" -> of(PickUp.ask(a.optString("way"), a.optString("what")))
-            "carry_on_at_pc" -> if (Hub.pc) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
+            "carry_on_at_pc" -> if (Hub.files) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
             "reminders" -> { val now = LocalDateTime.now()
                 val l = Reminders.all(c).map { "${it.id}. ${Reminders.say(it, now.toLocalDate())}" } + Reminders.pc(c).filter { it.at.isAfter(now) }.map { "From the PC: ${Reminders.say(it, now.toLocalDate())}" } + TriggerEngine.reminders(c).map { Places.line(it) }

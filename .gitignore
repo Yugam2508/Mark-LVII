@@ -36,6 +36,7 @@ memory/conversations/
 memory/screen_time/
 # the memory search cache (memory/semantic.py): vectors of your facts and conversations
 memory/embeddings/
+cache/phone_relay/
 
 # ── Python build noise ────────────────────────────────────────────────────────
 __pycache__/
