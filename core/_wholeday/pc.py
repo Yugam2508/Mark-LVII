@@ -443,6 +443,11 @@ def main() -> None:
     clock.install()
     net.install()
     fake_sound(clock)
+    import traceback                             # in one piece, or another thread's line lands in the middle of it
+
+    def print_exc(limit=None, file=None, chain=True):
+        (file or sys.stderr).write(traceback.format_exc(limit, chain))
+    traceback.print_exc = print_exc
     import platform
     import socket
     platform.node = socket.gethostname = lambda: spec["name"]
