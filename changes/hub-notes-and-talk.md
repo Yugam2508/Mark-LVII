@@ -1,2 +1,0 @@
-- Lecture notes recorded on the phone reach your PC when the phone is linked to a Raspberry Pi hub, even if the PC is turned on weeks later.
-- "Carry on on my phone" and "carry on at my PC" work while the phone is linked to the hub. The other side knows what was just said.

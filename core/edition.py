@@ -27,12 +27,16 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 195                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 196                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CXCVI", "date": "2026-12-24", "items": [
+        "Lecture notes recorded on the phone reach your PC when the phone is linked to a Raspberry Pi hub, even if the PC is turned on weeks later.",
+        "\"Carry on on my phone\" and \"carry on at my PC\" work while the phone is linked to the hub. The other side knows what was just said.",
+    ]},
     {"version": "CXCV", "date": "2026-12-24", "items": [
         "Focus time now covers your phone and PC together: say \"focus for 50 minutes\" on either, and only calls, alarms, your Jarvis reminders and the people you name make a sound on the phone, while Jarvis's own alerts on the PC wait",
         "It works on the phone without the PC too, from the Focus 60 button, tile or your voice, with the time left in a notification and on the widget",
