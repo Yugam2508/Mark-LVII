@@ -26,6 +26,10 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- "Look at this" (LookActivity.kt): the camera runs only while its page is open -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -226,6 +230,17 @@
         <receiver
             android:name=".GoReceiver"
             android:exported="false" />
+
+        <!-- Looking at something through the camera. Not exported, and not shown over the lock screen: the camera is on while it is open -->
+        <activity
+            android:name=".LookActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|fontScale|density|uiMode"
+            android:excludeFromRecents="true"
+            android:label="Look"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Jarvis" />
 
         <!-- What Jarvis remembers: search it, correct it, forget it -->
         <activity
