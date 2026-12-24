@@ -20,6 +20,7 @@ import datetime as dt
 import json
 import re
 import threading
+import time
 from pathlib import Path
 
 KEEP_DAYS = 400
@@ -53,7 +54,8 @@ def _blank() -> dict:
 
 def load() -> dict:
     try:
-        d = json.loads(_path().read_text(encoding="utf-8"))
+        with _lock:                           # not while it is being replaced
+            d = json.loads(_path().read_text(encoding="utf-8"))
         if isinstance(d, dict):
             b = _blank()
             b.update(d)
@@ -68,7 +70,14 @@ def _save(d: dict) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
-    tmp.replace(p)
+    for left in range(10, -1, -1):
+        try:
+            tmp.replace(p)
+            return
+        except PermissionError:               # Windows: something is reading the old one for a moment
+            if not left:
+                raise
+            time.sleep(0.05)
 
 
 def _iso(t: dt.datetime) -> str:

@@ -57,6 +57,11 @@ object PhoneTools {
             listOf(s("action", "What to do", true, "start", "stop", "status", "read", "keep_sound", "retry"), s("title", "What it is, only if the user said it, e.g. 'Thermodynamics week 6'; for read: words from the title", false),
                 s("kind", "What is recorded", false, "lecture", "class", "meeting", "call"), b("keep_sound", "For start: true only if the user wants to keep the sound, which is deleted otherwise", false),
                 b("use_gemini", "For retry: true if the user says Gemini may turn the sound into words", false))),
+        Tool(Study.TOOL, "Quiz the user from their OWN notes on this phone: lectures recorded here and chapters put here from the PC. For 'quiz me on the last lecture', 'test me on diffraction', 'what am I weak at', 'what should I study'. " +
+            "start gives one question at a time: ask it, wait, then answer, which marks it and gives the next.",
+            listOf(s("action", "What to do. screen: the quiz on the phone's screen instead of aloud. overview: topics due, planned revision, what is here. remove: take a chapter off the phone", true, "start", "answer", "skip", "stop", "screen", "overview", "remove"),
+                s("about", "For start and remove: the lecture, chapter or topic as they said it; 'weak' for topics that went badly; 'revision' for what is planned next", false), i("count", "For start: how many questions, 5 if not said", false),
+                s("said", "For answer: what they answered, in their words", false), s("id", "For answer: the question's id, if you were given it", false), s("verdict", "For answer: your judgement, only together with id", false, "right", "partly", "wrong"))),
         Tool("interpreter", "Interpret live, both ways and out loud, between the user and someone who speaks another language, until the user says stop. Use it for 'interpret for me' and 'be my translator', not to translate one sentence. If you don't know the other person's language, ask first.",
             listOf(s("action", "What to do", true, "start", "stop"), s("language_a", "The user's own language; English if not said", false), s("language_b", "The other person's language", false))),
         Tool("open_app", "Open an app by name.", listOf(s("name", "The app's name"))),
@@ -180,7 +185,8 @@ object PhoneTools {
             "trip" -> Trips.tool(c, a).let { (text, ok) -> if (ok) done(text) else failed(text) }
             "shopping" -> shopping(c, a)
             "look_at_photo" -> look(c, a)
-            "lecture_notes" -> of(Lecture.run(c, a))
+            "lecture_notes" -> of(Lecture.run(c, a)).also { if (a.optString("action") == "read") Solo.readPrivate() }
+            Study.TOOL -> of(Study.run(c, a))
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
             "noticed" -> Noticed.tool(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
@@ -318,6 +324,7 @@ object PhoneTools {
         if (w.optString("status") == "done") out += w.optString("text")
         (Reminders.all(c) + Reminders.pc(c)).filter { it.at.toLocalDate() == day && (day != today || it.at.isAfter(LocalDateTime.now())) }.sortedBy { it.at }.takeIf { it.isNotEmpty() }?.let { l -> out += "Reminders: " + l.joinToString("; ") { "${Days.clock(it.at.toLocalTime())} ${it.what}" } }
         PhoneLists.use(c) { b -> b.lists.values.sumOf { it.size } }.let { if (it > 0) out += "$it ${if (it == 1) "thing" else "things"} to buy" }
+        if (day == today) Study.dueToday(c).let { if (it.isNotEmpty()) out += it }
         return done(out.joinToString("\n"))
     }
 

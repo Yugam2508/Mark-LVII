@@ -56,9 +56,14 @@ object Solo {
     fun said(who: String, text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        turns(change = true) { it.add(who, t, System.currentTimeMillis()) }
+        turns(change = true) { it.add(who, t, System.currentTimeMillis(), who == "jarvis" && android.os.SystemClock.elapsedRealtime() < privateUntil) }
         Hub.publish(Protocol.Event.Said(who, t))
     }
+
+    @Volatile private var privateUntil = 0L
+
+    /** Jarvis has read from your own notes: what he says for a while quotes them, so the PC, which passes conversations on, is only told that he did. */
+    fun readPrivate() { privateUntil = android.os.SystemClock.elapsedRealtime() + 10 * 60_000L }
 
     fun note(text: String) = Hub.publish(Protocol.Event.Card("", text, "notice"))
 
@@ -206,7 +211,7 @@ object Solo {
 
         companion object {
             /** Tools that bring in text somebody else wrote. */
-            val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "now_playing", "calendar", "my_day", "trip", "look_at_photo", "pc_conversation", "lecture_notes")
+            val READS = setOf("web_search", "notifications", "notification_digest", "texts", "screen_read", "now_playing", "calendar", "my_day", "trip", "look_at_photo", "pc_conversation", "lecture_notes", Study.TOOL)
             val ACTS = setOf("open_url", "note", "trigger_add", "trigger_remove", "calendar_add", "reminder_remove", "leave_for_pc", "remember", "forget", "save_remote", "dismiss_notification", "dnd", "ringer", "home_routine", "lecture_notes")
             val HANDS = setOf("tap", "type_text")
         }
@@ -220,7 +225,7 @@ object Solo {
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
         if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
-        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() } + Noticed.forPrompt(c), if (spoken) recent() else "", spoken)
+        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() } + Noticed.forPrompt(c) + Study.note(), if (spoken) recent() else "", spoken)
     }
 
     private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +

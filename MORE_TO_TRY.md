@@ -44,6 +44,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
 - [ ] Study coach, with real notes: "quiz me on chapter 3" → one question at a time out loud, no hint of the answer, and
       the page named after each. Say "I don't know" once: that topic is in "quiz me on what I'm weak at" afterwards.
+- [ ] On the phone alone (mobile data, PC unlinked), after a lecture was recorded there: "quiz me on my last lecture" → one question at
+      a time, "I don't know" gives the answer, "stop the quiz" ends it. Then the same from "open my quizzes", typing two answers and changing one mark.
+- [ ] "Put chapter 3 on my phone for a quiz" to the PC, then unlink it and ask the phone for a quiz on chapter 3. After linking again,
+      a topic that went badly on the phone is in "quiz me on what I'm weak at" on the PC.
 - [ ] A real textbook PDF (two columns, a contents page): "chapter 3" starts and ends in the right place.
 - [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
       a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
