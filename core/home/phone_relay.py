@@ -113,8 +113,13 @@ def _drop(fid: str) -> None:
 
 def _rows() -> dict[str, dict]:
     """What waits here, without what is too old."""
+    def age(p: Path) -> float:
+        try:
+            return p.stat().st_mtime
+        except OSError:                         # a PC took it this very moment
+            return 0
     out, now = {}, time.time()
-    for p in sorted(_folder().glob("*.json"), key=lambda p: p.stat().st_mtime):
+    for p in sorted(_folder().glob("*.json"), key=age):
         row = _row(p.stem)
         if row is None or now - float(row.get("at") or 0) > (OFFER_SECONDS if row.get("way") != "pc" else
                                                             KEEP_LECTURE if row.get("lecture") else KEEP_SECONDS):
