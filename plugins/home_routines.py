@@ -204,7 +204,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 "ALEXA → JARVIS\n"
                 "1. developer.amazon.com → Alexa → Create skill: Custom, 'Provision your own', invocation 'jarvis'.\n"
                 "2. JSON editor: paste docs/alexa-skill.json from the Jarvis folder. Build.\n"
-                "3. Endpoint: HTTPS, your Tailscale Funnel address + /api/home/alexa (HOME.md, step 3).\n"
+                "3. Endpoint: HTTPS, your Tailscale Funnel address + /api/home/alexa (docs/HOME.md, step 3).\n"
                 "4. Copy the skill id into ⚙ → PLUGIN SETTINGS → HOME ROUTINES.\n"
                 "5. Test tab → Development. Then: 'Alexa, tell Jarvis goodnight'.\n\n"
                 "JARVIS → ECHO\n"
@@ -215,7 +215,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             )
             if player is not None:
                 player.show_content("HOME ROUTINES — SETUP", text)
-            return outcome.done("home_setup", note="the steps are on screen; the full guide is HOME.md")
+            return outcome.done("home_setup", note="the steps are on screen; the full guide is docs/HOME.md")
 
         with store._lock:
             routines = store.load()

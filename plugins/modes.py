@@ -75,6 +75,7 @@ KNOWN_GAMES = {"valorant-win64-shipping.exe", "cs2.exe", "r5apex.exe", "fortnite
 
 _lock = threading.Lock()
 _state = {"mode": None, "auto_from": None, "since": time.time()}
+_studying: dict[str, str] = {}       # who needs study mode now, and the mode from before the first of them
 
 
 # ── state ─────────────────────────────────────────────────────────────────────
@@ -116,6 +117,25 @@ def _set(mode: str, *, auto: bool = False, take: bool = False) -> list[str]:
         released = addons.take_missed()
     addons.log(f"SYS: {mode.upper()} MODE")
     return released
+
+
+def study_on(who: str) -> None:
+    """Study mode for as long as `who` (a study block, a practice paper) needs it. They can overlap."""
+    now = current()
+    with _lock:
+        _studying[who] = next(iter(_studying.values()), now)
+    if now != "study":
+        _set("study")
+
+
+def study_off(who: str) -> None:
+    """`who` is done. The last one brings back the mode from before, unless the user has chosen another meanwhile."""
+    with _lock:
+        back = _studying.pop(who, None)
+        if back is None or _studying or _state["mode"] != "study":
+            return
+    if back != "study":
+        _set(back)
 
 
 # ── automatic gaming mode ─────────────────────────────────────────────────────

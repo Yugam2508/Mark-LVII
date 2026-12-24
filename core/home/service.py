@@ -15,7 +15,7 @@ THE AC NEEDS THE PHONE IN THE ROOM
     the settings — for when a Wi-Fi IR blaster or the Raspberry Pi with an IR LED does it instead.
 
 WHERE THIS RUNS
-    Today: the PC in hub mode (HUB.md). Later: the Raspberry Pi. Everything under core/home is standard
+    Today: the PC in hub mode (docs/HUB.md). Later: the Raspberry Pi. Everything under core/home is standard
     library apart from this file's Host, which is the one piece the Pi swaps for a networked one.
 """
 from __future__ import annotations

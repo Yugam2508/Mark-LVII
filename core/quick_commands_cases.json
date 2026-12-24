@@ -231,6 +231,42 @@
    }
   },
   {
+   "text": "wake me up tomorrow at 7",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "07:00",
+    "message": "Alarm"
+   }
+  },
+  {
+   "text": "remind me tomorrow at 7:30 to water the plants",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "07:30",
+    "message": "water the plants"
+   }
+  },
+  {
+   "text": "remind me tomorrow at 3 to call the bank",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "15:00",
+    "message": "call the bank"
+   }
+  },
+  {
+   "text": "remind me at 07:30 to water the plants",
+   "tool": "reminder",
+   "args": {
+    "date": "2026-12-23",
+    "time": "07:30",
+    "message": "water the plants"
+   }
+  },
+  {
    "text": "remind me to stretch tomorrow at 7:15 am",
    "tool": "reminder",
    "args": {
@@ -970,6 +1006,119 @@
   },
   {
    "text": "send this page to my phone and my laptop",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus for 50 minutes",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 50
+   }
+  },
+  {
+   "text": "Jarvis, focus for an hour",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 60
+   }
+  },
+  {
+   "text": "help me focus on the essay for 90 minutes",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 90,
+    "task": "the essay"
+   }
+  },
+  {
+   "text": "Focus for 45 minutes on the physics problem set.",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 45,
+    "task": "the physics problem set"
+   }
+  },
+  {
+   "text": "start a 60 minute focus session",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 60
+   }
+  },
+  {
+   "text": "start focusing",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 60
+   }
+  },
+  {
+   "text": "focus mode",
+   "tool": "focus_guard",
+   "args": {
+    "action": "start",
+    "minutes": 60
+   }
+  },
+  {
+   "text": "stop focus",
+   "tool": "focus_guard",
+   "args": {
+    "action": "stop"
+   },
+   "say": "Focus is over.",
+   "voice": true
+  },
+  {
+   "text": "stop focusing",
+   "tool": "focus_guard",
+   "args": {
+    "action": "stop"
+   },
+   "voice": true
+  },
+  {
+   "text": "end my focus session",
+   "tool": "focus_guard",
+   "args": {
+    "action": "stop"
+   },
+   "voice": true
+  },
+  {
+   "text": "focus for 2 minutes",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus for 50 minutes and only let Mum through",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus on the essay every morning for 50 minutes",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus on me",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "what should I focus on",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "focus for 50 minutes at 3pm",
    "tool": null,
    "args": {}
   }

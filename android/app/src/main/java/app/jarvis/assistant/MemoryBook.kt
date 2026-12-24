@@ -139,7 +139,7 @@ class MemoryBook(var facts: JSONObject = JSONObject(), var outbox: JSONArray = J
 
     /** The memory part of the instructions: the two core boxes and identity in full, then the newest facts, then a list of the rest. */
     fun forPrompt(budget: Int = 2500): String {
-        val e = all()
+        val e = all().filter { !Names.isWord(it.category, it.key) }                     // those have their own part: [Names.block]
         if (e.isEmpty()) return ""
         fun line(x: Entry) = "- ${x.key.replace('_', ' ')}: ${x.value}"
         val out = StringBuilder()

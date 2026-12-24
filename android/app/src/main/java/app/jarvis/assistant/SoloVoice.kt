@@ -20,6 +20,7 @@ import org.json.JSONObject
  */
 object SoloVoice : LiveTalk.Events {
     private const val FOLLOW_UP_MS = 20_000L
+    private const val FOLLOW_UP_LOOKING_MS = 60_000L             // you walk up to the next thing before you ask about it
     private const val LONGEST_WITHOUT_ANSWER_MS = 5 * 60_000L
     private const val LONGEST_SENTENCE_MS = 60_000L
     private const val KEEP_CONVERSATION_MS = 30 * 60_000L
@@ -141,6 +142,7 @@ object SoloVoice : LiveTalk.Events {
         LiveAudio.hold(hold)
         val line = if (newVoice() && !bare && VoiceLock.withholds(c)) lockedTalk(t) else t
         if (!playing) voice.add(frame, level)
+        if (Looking.on) Looking.follow(speaking) { line.picture(it) }
         s.send.forEach { line.audio(it) }
         if (s.end) line.audioEnd()
         // A long sentence is not silence, even if its words only come at the end. A television is not a long sentence.
@@ -187,7 +189,7 @@ object SoloVoice : LiveTalk.Events {
     fun expire() {
         val now = System.currentTimeMillis()
         if ((talk != null || first != null) && tools == 0 && Solo.approvals.byWords() == null &&
-            (now - activeAt > FOLLOW_UP_MS || now - answeredAt > LONGEST_WITHOUT_ANSWER_MS)) sleep()
+            (now - activeAt > (if (Looking.on) FOLLOW_UP_LOOKING_MS else FOLLOW_UP_MS) || now - answeredAt > LONGEST_WITHOUT_ANSWER_MS)) sleep()
     }
 
     // ── the first sentence, held for the rules ───────────────────────────────
@@ -197,7 +199,7 @@ object SoloVoice : LiveTalk.Events {
         // A yes or no is Gemini's to hear, unless there is no Gemini.
         if (!Prefs(c).quickVoice || (Solo.approvals.byWords() != null && pendingTrouble == null)) return false
         val f = FirstWords()
-        val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f, it) }, done = { judged(c, f, it) }) ?: return false
+        val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f, it) }, done = { judged(c, f, it?.let { t -> Names.fix(t, Names.taught(c)) }) }) ?: return false
         ear = e; first = f
         return true
     }
@@ -285,7 +287,8 @@ object SoloVoice : LiveTalk.Events {
         Solo.guard.userSpoke()
         PhoneMemory.refreshIfStale(c)
         talk = LiveTalk(Hub.client, key, Prefs(c).voice, PhoneTools.declarations, { Solo.instructions(c, spoken = true, locked = bare) }, h, this, liveUrl,
-            wait = { ms, go -> main.postDelayed({ Solo.background(go) }, ms) }, resting = resting).also { it.open() }
+            wait = { ms, go -> main.postDelayed({ Solo.background(go) }, ms) }, resting = resting,
+            listenFor = { if (bare) emptyList() else Names.vocabulary(c) }).also { it.open() }
         if (Prefs(c).wakeWord) LiveAudio.onWake(nowAwake = true, available = LiveAudio.wakeAvailable)
     }
 
@@ -300,7 +303,8 @@ object SoloVoice : LiveTalk.Events {
         synchronized(turns) { turns.listen(); voiceTurn = turns.turn }          // the wake phrase counts as part of it
         LiveAudio.hold(false)
         if (!fresh) return
-        if (talk != null) { listenFirst(c); return }
+        // With the camera open nearly everything is about what it sees, and that is Gemini's from the first word.
+        if (talk != null) { if (!Looking.on) listenFirst(c); return }
         if (Solo.online(c) || !Prefs(c).hasKey) return
         // The phone still understands and carries out commands by itself.
         pendingTrouble = Gemini.Trouble.OFFLINE
@@ -330,16 +334,16 @@ object SoloVoice : LiveTalk.Events {
     fun cut() { if (Interpreter.active) { InterpreterVoice.cut(); return }; dropAudio = true; activeAt = System.currentTimeMillis() }
 
     /** Typed while a talk is open: it goes into the same conversation. False when there is none. */
-    fun say(text: String): Boolean {
+    fun say(text: String, looking: Boolean = true): Boolean {
         val t = talk ?: return false
         first?.let { release(it) }
         activeAt = System.currentTimeMillis(); answeredAt = activeAt; dropAudio = false; noReply = false
-        t.text(text)
+        if (looking && Looking.on) Looking.glance({ t.picture(it) }) { t.text(text) } else t.text(text)
         return true
     }
 
     /** Something Jarvis should know or say. False when no talk is open. */
-    fun tell(note: String): Boolean = talk?.up == true && say(note).also { if (it) Solo.guard.appSpoke() }
+    fun tell(note: String): Boolean = talk?.up == true && say(note, looking = false).also { if (it) Solo.guard.appSpoke() }
 
     // ── what comes back ──────────────────────────────────────────────────────
 
@@ -388,7 +392,7 @@ object SoloVoice : LiveTalk.Events {
 
     private fun showHeard() {
         val t = synchronized(this) { heard.toString().also { heard.clear() } }
-        Solo.said("user", t)
+        Solo.said("user", ctx?.let { Names.fix(t, Names.taught(it)) } ?: t)
     }
 
     private fun flushWords() {

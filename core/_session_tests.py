@@ -224,9 +224,13 @@ def test_bad_key_asks_for_a_key():
 
 
 def test_invalid_argument_is_not_a_bad_key():
-    j, _, ok = drive([api_error(1007, "Request contains an invalid argument."), Session()],
-                     lambda j, o: len(o) >= 2)
+    refused = api_error(1007, "Request contains an invalid argument.")
+    try:
+        j, opened, ok = drive([refused, refused, Session()], lambda j, o: len(o) >= 3 and j.session)
+    finally:
+        without, gemini._vocabulary_refused = gemini._vocabulary_refused, False
     assert ok and not j._seen_ui.prompt_reconfig.called
+    assert without and opened[0][0] == opened[1][0], "first the same model without the list of names"
 
 
 def test_retired_models_are_stepped_over():
@@ -250,6 +254,83 @@ def test_go_away_reconnects_with_the_conversation():
                           prepare=lambda j: setattr(j, "_last_user_speech", 0.0))
     assert ok and opened[1][1] == "H1", opened
     assert said(j).count("online") == 1 and "Applying" not in said(j), said(j)
+
+
+def test_a_turn_lost_with_the_connection_is_asked_again():
+    """The line dies after taking a reminder and before answering it: once more, and only once."""
+    async def ask():
+        box[0].plugin_say("remind them about the stretch")
+        while not first.sent:
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+
+    async def drop():
+        while not second.sent:
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+    box = []
+    first, second, third = Session(ask), Session(drop), Session()
+    _, opened, ok = drive([first, second, third], lambda j, o: len(o) >= 3, prepare=box.append, seconds=30)
+    assert ok, opened
+    assert ["stretch" in str(x.sent) for x in (first, second, third)] == [True, True, False], (
+        first.sent, second.sent, third.sent)
+
+
+def test_an_announcement_is_no_answer():
+    """The backup's "my usual voice isn't available" came out just after the reminder went in."""
+    async def ask():
+        box[0].plugin_say("remind them about the stretch")
+        while not first.sent:
+            await asyncio.sleep(0.02)
+
+    async def drop():
+        await asyncio.sleep(0.3)
+        raise OSError("connection reset")
+    said = msg(server_content=content(output_transcription=NS(text="I'm using a backup"), turn_complete=True))
+    said.announced = True
+    box = []
+    first, second = Session(ask, said, drop), Session()
+    _, opened, ok = drive([first, second], lambda j, o: "stretch" in str(second.sent), prepare=box.append, seconds=30)
+    assert ok, (opened, first.sent, second.sent)
+
+
+def test_the_same_answer_twice_is_shown_twice():
+    """Asked again, or announced again, the same words are no echo of the last answer."""
+    async def asked(n):
+        while len(s.sent) < n:
+            await asyncio.sleep(0.02)
+
+    def answer(announced=False):
+        m = msg(server_content=content(output_transcription=NS(text="Nothing on your calendar today"), turn_complete=True))
+        m.announced = announced
+        return m
+    shown = []
+
+    def prepare(j):
+        log = j.ui.write_log
+        j.ui.write_log = lambda t: (shown.append(t), log(t))
+
+        async def go():
+            while j.session is None:
+                await asyncio.sleep(0.02)
+            await j._answer_text("what do I have on")
+            await later(lambda: len(said()) == 1)
+            await j._answer_text("what do I have on")
+        run = j.run
+
+        async def both():
+            t = asyncio.create_task(go())
+            try:
+                await run()
+            finally:
+                t.cancel()
+        j.run = both
+
+    def said():
+        return [t for t in shown if "Nothing on your calendar" in t]
+    s = Session(lambda: asked(1), answer(), lambda: asked(2), answer(), answer(), answer(True))
+    drive([s], lambda j, o: len(said()) >= 3, prepare=prepare, seconds=20)
+    assert len(said()) == 3, f"two answers and an announcement, but not the echo: {shown}"
 
 
 def test_an_outage_and_back():
@@ -446,6 +527,7 @@ def test_a_locked_phone_gets_a_talk_that_knows_nothing():
     assert [h for _, h in opened] == [None, None, "MINE"], opened
     assert len(mine.audio) == 1 and [a[0] for a in bare.audio] == [2, 3, 4], "nothing lost, nothing overheard"
     assert "ASHA" in prompts[0] and "ASHA" not in prompts[1] and "4417" not in prompts[1]
+    assert "[NAMES AND WORDS]" in prompts[0] and "[NAMES AND WORDS]" not in prompts[1]
     assert "[LOCKED PHONE]" in prompts[1] and "[LOCKED PHONE]" not in prompts[2] and "ASHA" in prompts[2]
     assert "unlocked" in text_of(back) and not bare.sent
     assert j._session_log[-1] == "Guest: what is on my calendar"
@@ -471,6 +553,28 @@ def test_typed_words_go_to_the_users_own_talk():
     assert [h for _, h in opened] == [None, None, "MINE", None], opened
     assert not getattr(back, "audio", None), "the user's talk must not hear the locked phone"
     assert "ASHA" in prompts[2] and "ASHA" not in prompts[3]
+
+
+def test_a_lost_question_waits_for_the_unlock():
+    """The user's talk died before answering, and the next one is the locked phone's: not for that one."""
+    async def drop():
+        while "sister" not in text_of(mine):
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+    mine, bare, back = Heard(handle("MINE"), drop), Heard(), Heard()
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        lock[0] = "unlock"
+        j._want_bare = True
+        await j._answer_text("tell me about my sister")
+        await later(lambda: j._bare and j.session is not None, 15)
+        await asyncio.sleep(0.3)
+        assert not bare.sent, bare.sent
+        lock[0] = ""
+    _, opened, _, ok = locked_phone([mine, bare, back], script, lambda j, o: "sister" in text_of(back), 30)
+    assert ok, (opened, text_of(back))
+    assert not bare.sent
 
 
 def test_a_phone_trigger_on_a_locked_phone_is_not_the_users_word():

@@ -24,6 +24,9 @@ object Missed {
 
     private fun isGroup(n: Note) = " in " in n.title
 
+    /** [who], as a whole word, is the sender or the group of this one. */
+    fun named(n: Note, who: String): Boolean = who.isNotBlank() && Regex("(?<![\\p{L}\\d])${Regex.escape(who.trim())}(?![\\p{L}\\d])", RegexOption.IGNORE_CASE).containsMatchIn(plain(n.title))
+
     // ── most important first ─────────────────────────────────────────────────
 
     private val URGENT = Regex("\\b(?:urgent|urgently|asap|emergency|call me|right now|hospital|as soon as (?:you can|possible))\\b", RegexOption.IGNORE_CASE)

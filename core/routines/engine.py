@@ -7,6 +7,8 @@ TRIGGERS
     time     a rule from rules.py. Due when its next moment has passed.
     startup  once per run of the app, the first time the assistant can speak.
     idle     when the user has been quiet for N minutes, at most every M minutes.
+             Each one that gets no reply doubles the wait for the next: an always-on
+             PC would otherwise talk to an empty room every M minutes, all day.
 
 DELIVERY, AND WHAT HAPPENS WHEN IT CANNOT HAPPEN NOW
     A routine that speaks needs a connected, awake assistant that is not
@@ -15,7 +17,9 @@ DELIVERY, AND WHAT HAPPENS WHEN IT CANNOT HAPPEN NOW
     hours late, a spoken instruction forty-five minutes late, a background task
     six hours late. Past that it is skipped, said so in the log, and moved on
     to its next time. That is also how a routine that fell due while the
-    computer was off is handled when it comes back.
+    computer was off is handled when it comes back. The exception is a one-off
+    reminder: there is no next time, so it is said whenever it can be, with the
+    moment it was due.
 
     A background task needs nobody listening, so it never waits for that.
 
@@ -81,6 +85,7 @@ class RoutineEngine:
         self._startup_awake = False
         self._startup_done: set[str] = set()
         self._idle_last: dict[str, float] = {}
+        self._idle_unanswered: dict[str, int] = {}
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = None
@@ -352,8 +357,13 @@ class RoutineEngine:
                 if idle < trig["minutes"] * 60:
                     continue
                 last = self._idle_last.get(r["id"])
-                if last is not None and self._mono() - last < trig["cooldown"] * 60:
-                    continue
+                if last is not None:
+                    since, alone = self._mono() - last, self._idle_unanswered.get(r["id"], 0)
+                    if idle < since:                    # they spoke after the last one
+                        alone = 0
+                    if since < trig["cooldown"] * 60 * 2 ** min(alone, 5):
+                        continue
+                    self._idle_unanswered[r["id"]] = alone + 1
                 self._idle_last[r["id"]] = self._mono()
                 self._fire(r)
             elif t == "time":
@@ -371,6 +381,12 @@ class RoutineEngine:
             self._advance(r["id"], dt, note="held back by quiet hours")
             return
         if late > self.grace(r):
+            if r["kind"] == "say" and R.next_fire(r["trigger"]["rule"], dt) is None:
+                if ready:
+                    due = self.local_dt(nxt)
+                    self._fire({**r, "text": f"{r['text']} (this was due {due:%A %d %B, %H:%M})"})
+                    self._advance(r["id"], dt)
+                return
             self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
             return
         if r["kind"] != "task" and not ready:

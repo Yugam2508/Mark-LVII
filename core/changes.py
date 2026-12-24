@@ -2,12 +2,15 @@
 core/changes.py — gives every merged change its Mark.
 
     python -m core.changes            number what is waiting in changes/
+    python -m core.changes --pages    write CHANGELOG.md and docs/WHAT_TO_SAY.md again
     python -m core.changes --check    only say what is waiting; exit 1 if a file is empty
 
 Each pull request brings its own changes/<name>.md, a few bullets (see
 changes/README.md). On main, .github/workflows/mark.yml runs this: every file
 becomes one entry at the top of CHANGELOG in core/edition.py, MARK_NUMBER goes up
 by one for each, and the file is deleted. The order is the order they were merged.
+It also writes the two pages that come from the code: CHANGELOG.md, from that list,
+and docs/WHAT_TO_SAY.md, from core/abilities.py. `--pages` writes only those.
 Needs nothing but Python and git.
 """
 from __future__ import annotations
@@ -93,13 +96,45 @@ def apply(root: Path = ROOT) -> list[str]:
     return [p.stem for p in named]
 
 
+def changelog_page(entries: list[dict]) -> str:
+    """CHANGELOG as Markdown, newest first."""
+    out = ["# Changelog", "", "Every update raises the Mark by one. This page is written by `core/changes.py`; don't edit it by hand.", ""]
+    for e in entries:
+        name = e["version"] if e["version"][:1].isdigit() else f"Mark {e['version']}"
+        out += [f"## {name} ({e['date']})", "", *(f"- {i}" for i in e["items"]), ""]
+    return "\n".join(out)
+
+
+def phrases_page() -> str:
+    """What Jarvis can do, as things to say: the F1 list as Markdown."""
+    from core.abilities import ABILITIES, KEYS
+    out = ["# What to say", "", "Say these, or type them. An ellipsis is yours to fill in, and other words for the same thing work too.",
+           "In Jarvis, F1 shows this list and \"what can you do with …?\" searches it. Some lines need setting up first:",
+           "see [ADDONS.md](ADDONS.md).", "", f"Keys: {KEYS}", "",
+           "This page is written from `core/abilities.py`; don't edit it by hand.", ""]
+    for topic, rows in ABILITIES:
+        out += [f"## {topic.capitalize().replace('pc', 'PC')}", "", *(f"- {phrase}" for phrase, _ in rows), ""]
+    return "\n".join(out)
+
+
+def write_pages(root: Path = ROOT) -> None:
+    source = (root / "core" / "edition.py").read_text(encoding="utf-8")
+    ns: dict = {}
+    exec(compile(source, "core/edition.py", "exec"), ns)        # the file as it is now, not the one already imported
+    (root / "CHANGELOG.md").write_text(changelog_page(ns["CHANGELOG"]), encoding="utf-8", newline="\n")
+    if (root / "docs").is_dir():
+        (root / "docs" / "WHAT_TO_SAY.md").write_text(phrases_page(), encoding="utf-8", newline="\n")
+
+
 def main(argv: list[str]) -> int:
     if "--check" in argv:
         bad = [p.name for p in waiting() if not items(p.read_text(encoding="utf-8", errors="replace"))]
         for p in waiting():
             print(f"{p.name}: {'empty' if p.name in bad else 'ok'}")
         return 1 if bad else 0
-    print(", ".join(apply()) or "nothing waiting")
+    if "--pages" not in argv:
+        print(", ".join(apply()) or "nothing waiting")
+    write_pages()
     return 0
 
 
