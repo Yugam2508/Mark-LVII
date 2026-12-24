@@ -27,12 +27,26 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 199                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 200                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CC", "date": "2026-12-24", "items": [
+        "Reminders, briefings and typed questions no longer get lost when the connection to Gemini drops or is renewed (about every ten minutes): Jarvis asks again on the next connection, and says a reminder word for word if there is no model",
+        "Two PCs: one that stayed on now hears what you said on the other, so \"where were we?\" works on either, also when one of them just made a remark by itself",
+        "Check-ins back off when nobody answers, instead of talking to an empty room all day",
+        "A one-off reminder that fell due while the PC was off is said when it is back, with the time it was due",
+        "\"Wake me up tomorrow at 7\", said during the day, means 7 in the morning again (it was set for 7 in the evening), on the PC and the phone",
+        "A used-up Gemini quota is called that, not a billing problem",
+        "Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change",
+        "When the voice quota runs out and the backup model fails too, a reminder is still said in its own words, and a question is asked again once the voice is back.",
+        "A reminder that came up while you were away from the PC is mentioned once more when you're back",
+        "When Google's voice service is overloaded, reminders and simple commands go on with the backup instead of waiting until it recovers, and the \"can't connect\" warning no longer comes back every two minutes",
+        "With the backup voice, a reminder no longer goes missing when it comes up just as Jarvis says it is using the backup",
+        "An answer or reminder in the same words as an earlier one is shown again; it could be missing on screen",
+    ]},
     {"version": "CXCIX", "date": "2026-12-24", "items": [
         "\"Tell me about Priya before I see her\" works on the phone without a PC: how you know her, what was last talked about, promises both ways, birthday, gift ideas",
         "Tell the phone about a promise, a birthday, a gift idea or a catch-up, and your PCs know it the next time the phone links up with one",

@@ -256,6 +256,83 @@ def test_go_away_reconnects_with_the_conversation():
     assert said(j).count("online") == 1 and "Applying" not in said(j), said(j)
 
 
+def test_a_turn_lost_with_the_connection_is_asked_again():
+    """The line dies after taking a reminder and before answering it: once more, and only once."""
+    async def ask():
+        box[0].plugin_say("remind them about the stretch")
+        while not first.sent:
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+
+    async def drop():
+        while not second.sent:
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+    box = []
+    first, second, third = Session(ask), Session(drop), Session()
+    _, opened, ok = drive([first, second, third], lambda j, o: len(o) >= 3, prepare=box.append, seconds=30)
+    assert ok, opened
+    assert ["stretch" in str(x.sent) for x in (first, second, third)] == [True, True, False], (
+        first.sent, second.sent, third.sent)
+
+
+def test_an_announcement_is_no_answer():
+    """The backup's "my usual voice isn't available" came out just after the reminder went in."""
+    async def ask():
+        box[0].plugin_say("remind them about the stretch")
+        while not first.sent:
+            await asyncio.sleep(0.02)
+
+    async def drop():
+        await asyncio.sleep(0.3)
+        raise OSError("connection reset")
+    said = msg(server_content=content(output_transcription=NS(text="I'm using a backup"), turn_complete=True))
+    said.announced = True
+    box = []
+    first, second = Session(ask, said, drop), Session()
+    _, opened, ok = drive([first, second], lambda j, o: "stretch" in str(second.sent), prepare=box.append, seconds=30)
+    assert ok, (opened, first.sent, second.sent)
+
+
+def test_the_same_answer_twice_is_shown_twice():
+    """Asked again, or announced again, the same words are no echo of the last answer."""
+    async def asked(n):
+        while len(s.sent) < n:
+            await asyncio.sleep(0.02)
+
+    def answer(announced=False):
+        m = msg(server_content=content(output_transcription=NS(text="Nothing on your calendar today"), turn_complete=True))
+        m.announced = announced
+        return m
+    shown = []
+
+    def prepare(j):
+        log = j.ui.write_log
+        j.ui.write_log = lambda t: (shown.append(t), log(t))
+
+        async def go():
+            while j.session is None:
+                await asyncio.sleep(0.02)
+            await j._answer_text("what do I have on")
+            await later(lambda: len(said()) == 1)
+            await j._answer_text("what do I have on")
+        run = j.run
+
+        async def both():
+            t = asyncio.create_task(go())
+            try:
+                await run()
+            finally:
+                t.cancel()
+        j.run = both
+
+    def said():
+        return [t for t in shown if "Nothing on your calendar" in t]
+    s = Session(lambda: asked(1), answer(), lambda: asked(2), answer(), answer(), answer(True))
+    drive([s], lambda j, o: len(said()) >= 3, prepare=prepare, seconds=20)
+    assert len(said()) == 3, f"two answers and an announcement, but not the echo: {shown}"
+
+
 def test_an_outage_and_back():
     """Online, the line drops, the offline engine takes over, the internet returns."""
     down, plans = [False], []
@@ -476,6 +553,28 @@ def test_typed_words_go_to_the_users_own_talk():
     assert [h for _, h in opened] == [None, None, "MINE", None], opened
     assert not getattr(back, "audio", None), "the user's talk must not hear the locked phone"
     assert "ASHA" in prompts[2] and "ASHA" not in prompts[3]
+
+
+def test_a_lost_question_waits_for_the_unlock():
+    """The user's talk died before answering, and the next one is the locked phone's: not for that one."""
+    async def drop():
+        while "sister" not in text_of(mine):
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+    mine, bare, back = Heard(handle("MINE"), drop), Heard(), Heard()
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        lock[0] = "unlock"
+        j._want_bare = True
+        await j._answer_text("tell me about my sister")
+        await later(lambda: j._bare and j.session is not None, 15)
+        await asyncio.sleep(0.3)
+        assert not bare.sent, bare.sent
+        lock[0] = ""
+    _, opened, _, ok = locked_phone([mine, bare, back], script, lambda j, o: "sister" in text_of(back), 30)
+    assert ok, (opened, text_of(back))
+    assert not bare.sent
 
 
 def test_a_phone_trigger_on_a_locked_phone_is_not_the_users_word():

@@ -127,3 +127,6 @@ a small built-in fallback — instead of crashing.
 - A pull request whose checks pass and that has no conflict with main can be merged as it
   is. Merge main in only when there is a conflict or main changed something it relies on.
 - `python run_tests.py --jobs 4` runs the suites four at a time.
+- Before a change to the conversation loop, reminders, sync or handoff, run
+  `python run_tests.py`; `python -m core._wholeday._tests` alone plays whole simulated
+  days with two PCs, the hub and the phone (add a day there for a fault only time shows).
