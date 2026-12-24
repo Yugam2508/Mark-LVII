@@ -111,6 +111,9 @@ This page is written from `core/abilities.py`; don't edit it by hand.
 - remind me to buy milk when I leave work
 - driving mode
 - send this to my phone
+- send this page to my phone
+- open what I had on my phone
+- send what I copied to my phone
 - send my last download to my phone
 - open what I just sent
 - get my last three photos off my phone
@@ -262,6 +265,7 @@ This page is written from `core/abilities.py`; don't edit it by hand.
 
 - quiz me on chapter 3 of my notes
 - plan my revision for the exam on…
+- put chapter 3 on my phone for a quiz
 - what should I study now?
 - help me with this problem
 - check my working in the photo I sent
