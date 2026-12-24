@@ -76,8 +76,9 @@ d._phones[1] = PHONE
 """
 
 
-def until(c, code: str, want=True, seconds: float = 15):
-    got = None
+def until(c, code: str, want=True, seconds: float = 15, look: bool = False):
+    """`look`: this PC keeps looking at the hub, as it does by itself. One look can find it still busy with the last file."""
+    got, code = None, code if not look else f"(phone_relay.look(), {code})[1]"
     for _ in range(int(seconds * 10)):
         got = c.do("out = " + code)
         if got == want:
@@ -195,7 +196,7 @@ def test_from_phone(hub, laptop, desk) -> None:
     check("the hub passes it on", r.get("passed") == "coming" and hub.do("out = " + FILES) == [], r)
     desk.do("phone_relay.look()")
     laptop.do("phone_relay.look()")
-    check("it lands on the PC that asked", until(laptop, FILES, ["trip.jpg"]) == ["trip.jpg"] and desk.do("out = " + FILES) == [],
+    check("it lands on the PC that asked", until(laptop, FILES, ["trip.jpg"], look=True) == ["trip.jpg"] and desk.do("out = " + FILES) == [],
           (laptop.do("out = " + FILES), desk.do("out = " + FILES)))
     check("whole", laptop.do("out = (S.UPLOADS_DIR / 'trip.jpg').stat().st_size") == 2500000)
     check("and 'that file' means it", until(laptop, "bool(phone_files.arrived())") is True)
@@ -210,12 +211,12 @@ def test_from_phone(hub, laptop, desk) -> None:
     hub.do("upload('shared.pdf', b'x' * 10, '1-1-2')")
     laptop.do("phone_relay.look()")
     desk.do("phone_relay.look()")
-    check("something shared goes to the PC in use", until(desk, FILES, ["shared.pdf"]) == ["shared.pdf"]
+    check("something shared goes to the PC in use", until(desk, FILES, ["shared.pdf"], look=True) == ["shared.pdf"]
           and laptop.do("out = " + FILES) == ["trip.jpg"], laptop.do("out = " + FILES))
     desk.do("phone_events._share = lambda t: shared.append(t)")
     hub.do("phone_events.handle({'type': 'share', 'text': 'https://example.com/a'})")
     desk.do("phone_relay.look()")
-    check("so does a shared link", until(desk, "shared", ["https://example.com/a"]) == ["https://example.com/a"], desk.do("out = shared"))
+    check("so does a shared link", until(desk, "shared", ["https://example.com/a"], look=True) == ["https://example.com/a"], desk.do("out = shared"))
 
     r = hub.do("""
 upload('half.bin', b'h' * 3000000, '1-1-3@laptop'); out = 1
@@ -231,7 +232,7 @@ phone_relay.look()
 """)
     check("a break in the middle leaves no half file", until(laptop, "n[0]", 2) == 2 and "half.bin" not in laptop.do("out = " + FILES))
     laptop.do("time.sleep(0.3); phone_relay._later.clear(); phone_relay.look()")
-    check("and it goes on from there", until(laptop, "'half.bin' in " + FILES) is True and laptop.do("out = n[0]") == 4
+    check("and it goes on from there", until(laptop, "'half.bin' in " + FILES, look=True) is True and laptop.do("out = n[0]") == 4
           and laptop.do("out = (S.UPLOADS_DIR / 'half.bin').stat().st_size") == 3000000, laptop.do("out = n[0]"))
     laptop.do("link.ask = real")
     r = desk.do("""
@@ -265,7 +266,7 @@ out = [lecture(LECTURE), lecture(LECTURE), lecture({"words": "x"}), sum("lecture
     check("the hub keeps one, once, and refuses nonsense", r == [200, 200, 400, 1], r)
     desk.do("phone_relay.look()")
     laptop.do("phone_relay.look()")
-    check("the PC in use files it", until(laptop, "[n['title'] for n in notes]", ["Lasers"]) == ["Lasers"]
+    check("the PC in use files it", until(laptop, "[n['title'] for n in notes]", ["Lasers"], look=True) == ["Lasers"]
           and laptop.do("out = notes[0]['words']") == "gain medium" and desk.do("out = notes") == [], laptop.do("out = notes"))
     check("then the hub has none of it", until(hub, "any(b'gain' in p.read_bytes() for p in phone_relay._folder().iterdir())", False) is False)
     check("and it is not among the files from the phone", not [n for n in laptop.do("out = " + FILES) if "lecture" in n or n.endswith(".part")])
