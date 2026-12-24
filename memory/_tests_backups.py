@@ -454,7 +454,7 @@ def test_a_new_passphrase_everywhere():
             b.learn(later="learnt while locked out")
             with mock.patch("core.addons.notice") as card:
                 assert "Nothing was changed" in b.sync() and "Nothing was changed" in b.sync()
-                assert card.call_count == 1
+                assert [c.args[0] for c in card.call_args_list].count("New sync passphrase needed") == 1    # others may speak too
             assert change(b, "a wrong new passphrase") == 1
             assert change(b, new) == 0
             a.sync()
