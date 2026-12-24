@@ -27,12 +27,20 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 196                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 198                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CXCVIII", "date": "2026-12-24", "items": [
+        "Say \"it's pronounced shiv-awn\" or \"no, I said Siobhan\" once: Jarvis then says and recognises that name, place or word properly on every PC and the phone, with his own voice and the backup voices",
+        "The backup voices sound alike on every device: British, and a man or a woman like the voice you chose",
+        "Fixed: numbers and symbols in many English sentences were read out raw by the backup voices",
+    ]},
+    {"version": "CXCVII", "date": "2026-12-24", "items": [
+        "A locked phone linked to the PC now gets a conversation of its own there, which knows nothing about you. After the unlock Jarvis goes on with yours and does what was asked",
+    ]},
     {"version": "CXCVI", "date": "2026-12-24", "items": [
         "Lecture notes recorded on the phone reach your PC when the phone is linked to a Raspberry Pi hub, even if the PC is turned on weeks later.",
         "\"Carry on on my phone\" and \"carry on at my PC\" work while the phone is linked to the hub. The other side knows what was just said.",
