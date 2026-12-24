@@ -71,6 +71,19 @@ class GeminiTalkTest {
         assertEquals("KEY", seen.ends.next())
     }
 
+    @Test fun aRefusedListOfNamesIsLeftOutAndTheModelStays() {
+        val got = LinkedBlockingQueue<String>(); val seen = Seen()
+        socket(got) { ws, m -> if (m.has("setup")) ws.close(1007, "Request contains an invalid argument.") }
+        socket(got) { ws, m -> if (m.has("setup")) ws.say("""{"setupComplete":{}}""") }
+        val t = LiveTalk(http, "k-test", "Charon", JSONArray(), { "hi" }, null, seen, server.url("/live").toString(), wait = { _, go -> go() }, listenFor = { listOf("Siobhan") })
+        try {
+            t.open()
+            assertTrue(got.next().contains("Siobhan"))
+            val second = got.next()
+            assertTrue(second.contains(Gemini.LIVE_MODELS[0])); assertTrue(!second.contains("Siobhan"))
+        } finally { LiveTalk.namesRefused = false; t.close() }
+    }
+
     @Test fun aModelThatRefusesTheSetupIsLeftAloneNextTime() {
         val got = LinkedBlockingQueue<String>(); val seen = Seen(); val resting = HashMap<String, Long>()
         socket(got) { ws, m -> if (m.has("setup")) ws.close(1007, "Request contains an invalid argument.") }

@@ -224,9 +224,13 @@ def test_bad_key_asks_for_a_key():
 
 
 def test_invalid_argument_is_not_a_bad_key():
-    j, _, ok = drive([api_error(1007, "Request contains an invalid argument."), Session()],
-                     lambda j, o: len(o) >= 2)
+    refused = api_error(1007, "Request contains an invalid argument.")
+    try:
+        j, opened, ok = drive([refused, refused, Session()], lambda j, o: len(o) >= 3 and j.session)
+    finally:
+        without, gemini._vocabulary_refused = gemini._vocabulary_refused, False
     assert ok and not j._seen_ui.prompt_reconfig.called
+    assert without and opened[0][0] == opened[1][0], "first the same model without the list of names"
 
 
 def test_retired_models_are_stepped_over():
@@ -446,6 +450,7 @@ def test_a_locked_phone_gets_a_talk_that_knows_nothing():
     assert [h for _, h in opened] == [None, None, "MINE"], opened
     assert len(mine.audio) == 1 and [a[0] for a in bare.audio] == [2, 3, 4], "nothing lost, nothing overheard"
     assert "ASHA" in prompts[0] and "ASHA" not in prompts[1] and "4417" not in prompts[1]
+    assert "[NAMES AND WORDS]" in prompts[0] and "[NAMES AND WORDS]" not in prompts[1]
     assert "[LOCKED PHONE]" in prompts[1] and "[LOCKED PHONE]" not in prompts[2] and "ASHA" in prompts[2]
     assert "unlocked" in text_of(back) and not bare.sent
     assert j._session_log[-1] == "Guest: what is on my calendar"

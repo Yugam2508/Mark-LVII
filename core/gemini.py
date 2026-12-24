@@ -380,11 +380,23 @@ def _old_live(model: str) -> bool:
     return model.split("/")[-1].startswith(_OLD_LIVE)
 
 
+_vocabulary_refused = False
+
+
+def refuse_vocabulary() -> None:
+    """The server didn't take the list of names: leave it out until Jarvis starts again."""
+    global _vocabulary_refused
+    _vocabulary_refused = True
+
+
 def live_takes(model: str, field: str) -> bool:
     """Whether this Live model accepts an optional setup field.
 
     From 3.8 on proactive audio is always on and no longer a setting, and a
-    thinking config closes the session with a 1007."""
+    thinking config closes the session with a 1007. The words to listen for
+    ("custom_vocabulary" of the input transcription) only came with 3.8."""
+    if field == "custom_vocabulary":
+        return not _old_live(model) and not _vocabulary_refused
     return _old_live(model) or field not in ("proactivity", "thinking_config")
 
 

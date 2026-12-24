@@ -52,7 +52,7 @@ def _rows(memory: dict) -> list[tuple[str, str, str, str]]:
     for cat in STALE_DAYS:
         for key, e in (memory.get(cat) or {}).items():
             v = mm._entry_value(e)
-            if v:
+            if v and not (cat == "notes" and key.startswith("word_")):      # how a name is said doesn't age (core/names.py)
                 out.append((cat, key, v, e.get("updated", "") if isinstance(e, dict) else ""))
     return out
 

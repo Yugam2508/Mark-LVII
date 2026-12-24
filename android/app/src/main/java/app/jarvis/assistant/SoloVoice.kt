@@ -199,7 +199,7 @@ object SoloVoice : LiveTalk.Events {
         // A yes or no is Gemini's to hear, unless there is no Gemini.
         if (!Prefs(c).quickVoice || (Solo.approvals.byWords() != null && pendingTrouble == null)) return false
         val f = FirstWords()
-        val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f, it) }, done = { judged(c, f, it) }) ?: return false
+        val e = QuickEar.open(c, partial = { if (first === f && pendingTrouble == null && !FirstWords.mayBeCommand(it)) release(f, it) }, done = { judged(c, f, it?.let { t -> Names.fix(t, Names.taught(c)) }) }) ?: return false
         ear = e; first = f
         return true
     }
@@ -287,7 +287,8 @@ object SoloVoice : LiveTalk.Events {
         Solo.guard.userSpoke()
         PhoneMemory.refreshIfStale(c)
         talk = LiveTalk(Hub.client, key, Prefs(c).voice, PhoneTools.declarations, { Solo.instructions(c, spoken = true, locked = bare) }, h, this, liveUrl,
-            wait = { ms, go -> main.postDelayed({ Solo.background(go) }, ms) }, resting = resting).also { it.open() }
+            wait = { ms, go -> main.postDelayed({ Solo.background(go) }, ms) }, resting = resting,
+            listenFor = { if (bare) emptyList() else Names.vocabulary(c) }).also { it.open() }
         if (Prefs(c).wakeWord) LiveAudio.onWake(nowAwake = true, available = LiveAudio.wakeAvailable)
     }
 
@@ -391,7 +392,7 @@ object SoloVoice : LiveTalk.Events {
 
     private fun showHeard() {
         val t = synchronized(this) { heard.toString().also { heard.clear() } }
-        Solo.said("user", t)
+        Solo.said("user", ctx?.let { Names.fix(t, Names.taught(it)) } ?: t)
     }
 
     private fun flushWords() {
