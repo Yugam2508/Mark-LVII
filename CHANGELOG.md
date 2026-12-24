@@ -2,6 +2,14 @@
 
 Every update raises the Mark by one. This page is written by `core/changes.py`; don't edit it by hand.
 
+## Mark CCII (2026-12-24)
+
+- Say "walk me through the setup" on the PC, or pick it under Ctrl+K: Jarvis takes you through setting up and testing this PC and your phone, one step at a time. What he can see is done already is left out, and he goes on by himself when your phone links or a key is in
+- You can skip a step, close Jarvis and carry on another day. Steps that need a restart continue once he is open again
+- At the end there is one report to paste to Claude: what failed, what you said about it, and which tool went wrong at that moment, without names, keys or addresses
+- After an update, "try the failed ones again" repeats only those. "Let's test the big screen" goes through more things to try, by topic
+- A photo shared from the phone through the hub no longer gets lost when Windows holds a file for a moment
+
 ## Mark CCI (2026-12-24)
 
 - The guides now live in one place: the front page on GitHub says how to install Jarvis on a PC, a phone or a hub and links the rest, with a full list of what you can say

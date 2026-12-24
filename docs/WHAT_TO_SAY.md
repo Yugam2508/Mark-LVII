@@ -322,6 +322,7 @@ This page is written from `core/abilities.py`; don't edit it by hand.
 - what's new?
 - update yourself
 - roll back the update
+- walk me through the setup
 - check yourself
 - back up Jarvis
 - put my memory back to how it was on Monday
