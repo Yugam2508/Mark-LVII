@@ -353,6 +353,14 @@ class SoloVoiceTest {
         assertFalse(got.any { "h1" in it && "phone is locked" in it })
     }
 
+    @Test fun aLockedPhoneSaysNothingAboutPeople() {
+        People.use(c, change = true) { it.promise("Priya", "the tent", null, true, java.time.LocalDate.now()) }
+        lockedTalk(); assertFalse("the tent" in setups().last())
+        tool("p1", "person", """{"who":"Priya"}"""); tool("p2", "person_note", """{"action":"gift","who":"Priya","what":"a mug"}""")
+        for (id in listOf("p1", "p2")) until("refused $id") { got.any { id in it && "NOT done: the phone is locked" in it } }
+        assertFalse(got.any { "the tent" in it }); assertEquals(1, People.use(c) { it.records.length() })
+    }
+
     @Test fun theUnlockLetsItDoWhatItRefused() {
         lockedTalk(); tool("p1", "recall", """{"query":"locker"}"""); until("refused") { got.any { "p1" in it } }
         SoloVoice.unlocked(); idle(100); assertFalse("still locked", sent("Do now what they asked"))
