@@ -306,6 +306,7 @@ This page is written from `core/abilities.py`; don't edit it by hand.
 - what trips are coming up?
 - put my trip together from my emails
 - when's my flight?
+- is my flight on time?
 - save a bit: …
 
 ## Looking back & markets

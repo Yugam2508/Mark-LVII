@@ -2,6 +2,12 @@
 
 Every update raises the Mark by one. This page is written by `core/changes.py`; don't edit it by hand.
 
+## Mark CCIII (2026-12-24)
+
+- On the day of a flight or train, Jarvis follows delays, gate changes and cancellations from the airline's emails and its app's notifications, tells you, and works out again when to leave
+- Ask "is my flight on time?" or "which gate?" from about a day before
+- A message that may not really be from the airline is told as unconfirmed and never moves your leave-by time. Switch it off under TRAVEL ADVISOR
+
 ## Mark CCII (2026-12-24)
 
 - Say "walk me through the setup" on the PC, or pick it under Ctrl+K: Jarvis takes you through setting up and testing this PC and your phone, one step at a time. What he can see is done already is left out, and he goes on by himself when your phone links or a key is in

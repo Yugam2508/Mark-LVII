@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 202                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 203                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CCIII", "date": "2026-12-24", "items": [
+        "On the day of a flight or train, Jarvis follows delays, gate changes and cancellations from the airline's emails and its app's notifications, tells you, and works out again when to leave",
+        "Ask \"is my flight on time?\" or \"which gate?\" from about a day before",
+        "A message that may not really be from the airline is told as unconfirmed and never moves your leave-by time. Switch it off under TRAVEL ADVISOR",
+    ]},
     {"version": "CCII", "date": "2026-12-24", "items": [
         "Say \"walk me through the setup\" on the PC, or pick it under Ctrl+K: Jarvis takes you through setting up and testing this PC and your phone, one step at a time. What he can see is done already is left out, and he goes on by himself when your phone links or a key is in",
         "You can skip a step, close Jarvis and carry on another day. Steps that need a restart continue once he is open again",

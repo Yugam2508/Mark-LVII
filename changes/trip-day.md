@@ -1,3 +1,0 @@
-- On the day of a flight or train, Jarvis follows delays, gate changes and cancellations from the airline's emails and its app's notifications, tells you, and works out again when to leave
-- Ask "is my flight on time?" or "which gate?" from about a day before
-- A message that may not really be from the airline is told as unconfirmed and never moves your leave-by time. Switch it off under TRAVEL ADVISOR
