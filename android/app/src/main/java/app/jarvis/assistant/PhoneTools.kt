@@ -50,6 +50,9 @@ object PhoneTools {
         Tool("look_at_photo", "Look at a photo or screenshot on this phone and answer a question about it: read text, say what it shows, translate a sign.", listOf(s("question", "What to find out from it"), s("kind", "Which pictures", false, "camera", "screenshots", "any"), i("index", "1 for the newest, 2 for the one before", false))),
         Tool("note", "Quick notes on this phone, copied to the notes on the PC. Keep the user's own words.", listOf(s("action", "What to do", true, "add", "read", "search", "remove"), s("text", "add: the note; read: 'last', 'today' or 'yesterday'; search: words; remove: 'that', 'last' or words", false))),
         Tool("on_the_move", "Hands-free mode for walking, running, cycling or driving: reads out messages and says when to leave. leave: when to leave for the next event with a place, also while the mode is off.", listOf(s("action", "What to do", true, "start", "stop", "status", "read", "leave"), s("how", "For start", false, "walk", "run", "cycle", "drive"))),
+        Tool("focus", "Focus time: makes this phone quiet for a while except for calls, alarms and the people the user names, counts down, and says what was missed at the end. For 'focus for 50 minutes', 'stop focus', 'how long left', 'let Sarah through'. A linked PC joins in.",
+            listOf(s("action", "What to do", true, "start", "stop", "status", "allow", "disallow"), i("minutes", "For start: 5 to 480; 60 if not said", false), s("task", "For start: what they focus on, if they said it", false),
+                s("people", "Who may get through, as the names are in their messages, separated by commas", false), b("always", "For allow: true if it is for every focus time from now on", false))),
         Tool("lecture_notes", "Record a lecture, class, meeting or call around the phone and make notes of it, ONLY when the user asks for it. start stops this conversation until it is over, so say nothing after it. stop ends it and makes the notes. read gives earlier notes.",
             listOf(s("action", "What to do", true, "start", "stop", "status", "read", "keep_sound", "retry"), s("title", "What it is, only if the user said it, e.g. 'Thermodynamics week 6'; for read: words from the title", false),
                 s("kind", "What is recorded", false, "lecture", "class", "meeting", "call"), b("keep_sound", "For start: true only if the user wants to keep the sound, which is deleted otherwise", false),
@@ -100,7 +103,7 @@ object PhoneTools {
         Tool("photos_to_pc", "Send the phone's latest photos or screenshots to the PC in full quality. They wait if the PC is away. Other files: the user shares them to Jarvis from any app.", listOf(i("count", "How many, 1-20", false), s("kind", "Which", false, "camera", "screenshots"))),
         Tool("carry_on_at_pc", "Move this conversation to the PC when the user asks to carry on there. Only works while the PC is reachable.", listOf()),
         Tool("pc_conversation", "What was said between the user and you on their PC in the last half hour. Use it when they carry on with something you know nothing about, or ask where you were.", listOf()),
-        Tool("leave_for_pc", "Leave something only the PC can do (files, PC apps, email, focus sessions). It runs when the PC is next reachable. Offer this; use it when the user agrees or asks.", listOf(s("command", "The request, complete in itself"))),
+        Tool("leave_for_pc", "Leave something only the PC can do (files, PC apps, email). It runs when the PC is next reachable. Offer this; use it when the user agrees or asks.", listOf(s("command", "The request, complete in itself"))),
     )
 
     val names: Set<String> = TOOLS.map { it.name }.toSet()
@@ -128,7 +131,7 @@ object PhoneTools {
     /** Runs a tool. Never throws. Slow ones (search, fares) take seconds, so call it off the main thread. */
     fun run(c: Context, name: String, a: JSONObject): JSONObject = try {
         val guard = Solo.guard                                     // the yes comes on another thread
-        if (guard.asks(name)) {
+        if (guard.asks(name) && !(name == "focus" && a.optString("action") in setOf("stop", "status"))) {
             val hands = name in Solo.Guard.HANDS
             val what = a.keys().asSequence().joinToString("\n") { "$it: ${a.opt(it)}" }.take(400)
             ask(if (hands) "Operate the app on screen" else name.replace('_', ' ').replaceFirstChar { it.uppercase() }, "After reading outside text, Jarvis wants to do this:\n$what") {
@@ -178,6 +181,7 @@ object PhoneTools {
             "noticed" -> Noticed.tool(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
             "leave_for_pc" -> if (!Prefs(c).hubTalks) failed("This phone is linked to the home hub, which only does the AC, remotes and routines, so nothing here reaches a PC. It has to be asked on the PC") else { Hub.leaveForPc(c, a.optString("command"), if (Solo.automatic) Hub.By.TRIGGER else Hub.By.WORDS); done("Waiting for the PC") }
+            "focus" -> PhoneActions.run(c, name, a).let { if (it.ok) done(it.text) else failed(it.text) }      // without what was missed: other people wrote that
             in names -> of(PhoneActions.run(c, name, a))
             else -> failed("There is no tool called $name on the phone")
         }

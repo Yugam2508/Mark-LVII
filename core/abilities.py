@@ -155,7 +155,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("check my working in the photo I sent", "problem_coach"), ("where did I go wrong?", "problem_coach"),
         ("check my matrix multiplication", "problem_coach"),
         ("give me a problem on something I'm weak at", "problem_coach"),
-        ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),
+        ("start a 25 minute study session on…", "study_timer"), ("focus for 50 minutes", "focus_guard"), ("let Sarah through while I focus", "focus_guard"),
         ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"), ("read my notes from Tuesday's lecture", "lecture_notes"),
         ("what grade do I need on the final?", "grade_tracker"), ("mock interview", "mock_interview"),
     ]),

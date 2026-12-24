@@ -31,7 +31,7 @@ object PhoneActions {
         "notifications", "reply_notification", "dismiss_notification", "recent_calls",
         "send_to_phone", "location", "dnd", "texts", "alarm", "screenshot", "lock", "answer_call", "decline_call",
         "screen_read", "tap", "scroll", "type_text", "nav", "ringer", "cab_fare", "ir_info", "ir_send",
-        "notification_digest", "triggers", "trigger_add", "trigger_remove", "on_the_move") + PhoneVitals.abilities + LinkActions.abilities + PlaceActions.abilities + SelfCheck.ABILITY + Lecture.ABILITY
+        "notification_digest", "triggers", "trigger_add", "trigger_remove", "on_the_move", "focus") + PhoneVitals.abilities + LinkActions.abilities + PlaceActions.abilities + SelfCheck.ABILITY + Lecture.ABILITY
 
     class Result(val ok: Boolean, val text: String, val data: JSONObject? = null)
 
@@ -88,6 +88,7 @@ object PhoneActions {
             "whatsapp" -> whatsapp(context, args.optString("number"), args.optString("message"))
             "navigate" -> navigate(context, args.optString("where"))
             "on_the_move" -> GoMode.tool(context, args)
+            "focus" -> Focus.tool(context, args)
             "note" -> PhoneNotes.tool(context, args)
             "ir_info" -> IrBlaster.info(context)
             "notification_digest" -> digest(context, args.optBoolean("clear", false), args.optBoolean("post", false), args.optString("app"))

@@ -187,6 +187,27 @@ def _answer(fn: Callable) -> Callable:
     return go
 
 
+_TASK = r"[\w' -]{2,60}?"
+_NOT_A_TASK = re.compile(r"\b(?:and|then|but|let|except|only|strict|strictly|with|without|no|if|this|that|it|me|you|"
+                         r"what|today)\b", re.I)
+_FOCUS = (rf"(?:(?:start|begin|help me) )?(?:to )?focus(?:ing)?(?: time| session| mode)?(?: on (?P<task>{_TASK}))? "
+          rf"for {ob._N}[\s-]?{ob._UNIT}(?: on (?P<task2>{_TASK}))?"
+          rf"|(?:(?:start|begin|do) )?(?:a |an )?(?P<n2>{ob._NUM[1:-1]})[\s-]?(?P<unit2>{ob._UNIT[8:-1]}) "
+          rf"(?:of )?focus(?: time| session)?(?: on (?P<task3>{_TASK}))?"
+          r"|(?:start|begin) (?:a |my )?focus(?:ing| time| session| mode)?|focus (?:time|mode)(?: on)?")
+_FOCUS_OVER = (r"(?:stop|end|cancel|finish|quit) (?:the |my |this )?focus(?:ing)?(?: time| session| mode)?(?: now)?"
+               r"|focus (?:time|mode) off|(?:i'?m|i am) done focus(?:ing|sing)")
+
+
+def _focus(m, now):
+    task = (m["task"] or "").strip()
+    mins = 60 if not m["n"] else ob.duration_minutes(m["n"], m["unit"])
+    if (not mins or not 5 <= mins <= 480 or mins != int(mins) or _NOT_A_TASK.search(task)
+            or _REPEATS.search(task) or _OTHER_DAY.search(task)):
+        return None
+    return Quick("focus_guard", {"action": "start", "minutes": int(mins), **({"task": task} if task else {})})
+
+
 from core.closing import GOODNIGHT  # noqa: E402
 
 _AC = r"(?:the |my )?(?:ac|a\.c\.|a/c|air ?con|air ?conditioner|air ?conditioning)"
@@ -244,6 +265,9 @@ _RULES: list[tuple[str, Callable]] = [
     # Jarvis itself
     (r"(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)",
      lambda m, now: Quick("self_check", {"action": "start"}, "Checking myself. You'll hear a short sound.")),
+    # focus time, on this PC and the phone. Stopping twice changes nothing, so the voice rule may do it at once.
+    (_FOCUS, _focus),
+    (_FOCUS_OVER, lambda m, now: Quick("focus_guard", {"action": "stop"}, "Focus is over.", True)),
     # sums, then apps last
     (r"convert (?P<a>.+?) (?:to|into|in) (?P<b>.+)", _answer(ob._convert)),
     (r"(?:what(?:'s| is)|calculate|how much is) (?P<e>.+)", _answer(ob._sum)),

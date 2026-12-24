@@ -1796,7 +1796,9 @@ class DashboardServer:
                                 await asyncio.to_thread(phone_events.handle, {k: data.get(k) for k in
                                                                               ("type", "text", "event", "level",
                                                                                "wifi", "ip", "command", "at",
-                                                                               "device", "button", "code")})
+                                                                               "device", "button", "code", "state", "id",
+                                                                              "left", "minutes", "task", "people",
+                                                                              "by_pc", "how", "missed")})
                             except Exception as e:
                                 print(f"[Dashboard] phone event: {e}")
                     elif data.get("type") == "phone_memory":

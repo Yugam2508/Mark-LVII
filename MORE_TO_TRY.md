@@ -76,7 +76,7 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Taking turns on the phone without the PC, with the loudspeaker and again with earphones: "What's the time?" is answered quickly;
       "Open Spotify and..." waits for the rest; "stop" while he speaks silences him at once with no "okay"; a cough only pauses him.
       If he keeps pausing himself, that is his own echo: turn *Talk over Jarvis* off and say so. Only tried with synthetic voices.
-- [ ] Lock the phone. From the lock screen: the AC tile and Pause PC work at once; Focus 60, CONFIRM and "text mum hello" in
+- [ ] Lock the phone. From the lock screen: the AC tile, Focus 60 and Pause PC work at once; CONFIRM and "text mum hello" in
       the Ask box ask for an unlock. The assistant button (long-press power) asks for the unlock, then Jarvis listens.
 - [ ] After two days: "how much battery do you use on my phone?" gives a figure with and without listening.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
@@ -317,6 +317,16 @@ never reached from here.
 - [ ] "Read my last email" with it open: his voice reads it, the wall says "Private, not shown here".
 - [ ] Left, Right and the small arrows: he drops his sentence and goes on from the part you picked.
 
+## Focus time
+
+Checked with a pretend phone and a pretend PC only. The quiet itself is Android's, so the first two matter most.
+
+- [ ] On the phone, with your own Do Not Disturb off and the ringer on vibrate: "focus for 5 minutes". Have someone message you (no sound, but it's in the
+      list) and call you (it rings). At the end the ringer is still on vibrate, Do Not Disturb is off, and the notification says what you missed.
+- [ ] "Let <name> through", then a message from them: it sounds, once. In Android's settings, Do Not Disturb, there is a "Jarvis focus time" entry.
+- [ ] Restart the phone in the middle: the countdown is back. Restart it and wait until after the end: the phone isn't quiet.
+- [ ] With the PC linked, start it on one and say "stop focus" on the other. Close and reopen Jarvis on the PC in the middle: SYSTEMS still shows the time left.
+
 ## Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
@@ -332,3 +342,5 @@ never reached from here.
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see "a new PC finds your other copies".
 - "Goodnight" running the routine, and Jarvis asking before it closes by itself, were tested with a scripted model. The real voice was not tried: say "goodnight" with Gemini and once offline.
+- **Focus time** can't silence other Windows programs: Microsoft only lets approved apps switch Windows' own Do Not Disturb. Jarvis's own alerts wait. If the phone is on the
+  hub's link, stopping on the phone doesn't stop another PC's session early; say it on that PC.

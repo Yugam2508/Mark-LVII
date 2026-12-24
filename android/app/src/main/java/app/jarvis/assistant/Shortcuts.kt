@@ -16,7 +16,7 @@ object Shortcuts {
     private val LIST = listOf(
         Triple("talk", "Talk", ""),
         Triple("type", "Ask", ""),
-        Triple("focus", "Focus 60", "Start a 60 minute focus session"),
+        Triple("focus", "Focus 60", "local:focus"),
         Triple("day", "My day", "Show me my day"),
         Triple("digest", "Signal digest", "local:digest"),
     )

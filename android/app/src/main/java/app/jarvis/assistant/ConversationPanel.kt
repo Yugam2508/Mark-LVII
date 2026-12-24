@@ -23,7 +23,7 @@ import kotlin.math.sin
 
 /** The quick-protocol chips on CORE: label to the command sent to the PC as if typed. */
 val QUICK_PROTOCOLS = listOf(
-    "Focus 60" to "Start a 60 minute focus session",
+    "Focus 60" to "Focus for 60 minutes",
     "My day" to "Show me my day",
     "Training" to "How's my training going this week?",
     "Trips" to "What trips are coming up?",

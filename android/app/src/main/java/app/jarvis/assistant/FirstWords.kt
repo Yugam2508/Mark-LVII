@@ -53,10 +53,10 @@ class FirstWords {
         /** Commands that show for themselves that they were done. What needs a spoken answer is left to Gemini's voice. */
         val SILENT = setOf("flashlight", "dnd", "ringer", "volume", "media", "remote", "open_app", "lock", "screenshot", "timer", "alarm", "reminder_add", "interpreter")
 
-        fun command(text: String): CommandRules.Hit? = CommandRules.onPhone(text)?.takeIf { (it.tool in SILENT && !it.args.has("place")) || (it.tool == "note" && it.args.optString("action") == "add") || (it.tool == "on_the_move" && (GoMode.on || it.args.optString("action") != "leave")) || (it.tool == "shopping" && it.args.optString("action") == "add") }
+        fun command(text: String): CommandRules.Hit? = CommandRules.onPhone(text)?.takeIf { (it.tool in SILENT && !it.args.has("place")) || (it.tool == "note" && it.args.optString("action") == "add") || (it.tool == "on_the_move" && (GoMode.on || it.args.optString("action") != "leave")) || (it.tool == "focus" && it.args.optString("action") in setOf("start", "stop")) || (it.tool == "shopping" && it.args.optString("action") == "add") }
 
         private val STARTS = ("set add start turn switch put volume sound raise increase lower reduce decrease mute play pause resume next previous last skip go take " +
-            "screenshot lock timer alarm a an wake remind open launch torch flashlight flash dnd do ac air aircon the my phone silent vibrate change make note jot read walking running cycling driving hands end interpret interpreter translate be begin").split(" ").toSet()
+            "screenshot lock timer alarm a an wake remind open launch torch flashlight flash dnd do ac air aircon the my phone silent vibrate change make note jot read walking running cycling driving hands end interpret interpreter translate be begin focus focusing stop finish cancel quit").split(" ").toSet()
 
         /** False once the opening words show that no rule can fit, so there is nothing to wait for. */
         fun mayBeCommand(partial: String): Boolean {
