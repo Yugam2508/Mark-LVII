@@ -276,6 +276,24 @@ def test_a_turn_lost_with_the_connection_is_asked_again():
         first.sent, second.sent, third.sent)
 
 
+def test_an_announcement_is_no_answer():
+    """The backup's "my usual voice isn't available" came out just after the reminder went in."""
+    async def ask():
+        box[0].plugin_say("remind them about the stretch")
+        while not first.sent:
+            await asyncio.sleep(0.02)
+
+    async def drop():
+        await asyncio.sleep(0.3)
+        raise OSError("connection reset")
+    said = msg(server_content=content(output_transcription=NS(text="I'm using a backup"), turn_complete=True))
+    said.announced = True
+    box = []
+    first, second = Session(ask, said, drop), Session()
+    _, opened, ok = drive([first, second], lambda j, o: "stretch" in str(second.sent), prepare=box.append, seconds=30)
+    assert ok, (opened, first.sent, second.sent)
+
+
 def test_an_outage_and_back():
     """Online, the line drops, the offline engine takes over, the internet returns."""
     down, plans = [False], []

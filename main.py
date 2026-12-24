@@ -3807,8 +3807,9 @@ class JarvisLive:
                             self._resume_handle = _sru.new_handle
 
                     _sc = response.server_content
-                    if response.data or response.tool_call or (_sc is not None and (
-                            _sc.output_transcription or _sc.turn_complete)):
+                    if not getattr(response, "announced", False) and (
+                            response.data or response.tool_call or (_sc is not None and (
+                                _sc.output_transcription or _sc.turn_complete))):
                         self._owed_turns = []      # it did arrive
 
                     if response.data:

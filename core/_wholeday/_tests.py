@@ -412,7 +412,9 @@ def day_overloaded(w: World) -> None:
         w.minutes(20)
         w.gemini.refuse = {}
         w.minutes(6)
-        assert "I heard" in pc.ask(f"hello again at {hour}"), pc.shown[-6:]
+        pc.ask(f"hello again at {hour}")        # the stand-in may fail this; the voice then answers it
+        w.live_until(lambda: [s for _, s in pc.spoken if "I heard" in s and f"hello again at {hour}" in s],
+                     "the voice to answer")
     assert near(pc.reminded("call the bank"), 8, 0, 5), pc.shown
     assert near(pc.reminded("stretch"), 12, 0, 5), pc.shown
     warned = [t for t, k, _ in pc.shown if k == "notice" and "can't connect" in _]
@@ -475,7 +477,8 @@ def play(name: str, day) -> str:
                 healthy(w)
             except Exception:
                 for pc in w.pcs.values():
-                    print(f"--- the last lines of {pc.name} in {name}\n{pc.tail(30)}", flush=True)
+                    print(f"--- the last lines of {pc.name} in {name}\n{pc.tail(30)}\n"
+                          + "\n".join(f"{t:%a %H:%M:%S} {k}: {s[:200]}" for t, k, s in pc.shown[-15:]), flush=True)
                 raise
         print(f"PASS  {name}  ({time.monotonic() - t0:.0f}s)", flush=True)
         return ""

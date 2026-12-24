@@ -445,9 +445,9 @@ def main() -> None:
     fake_sound(clock)
     import traceback                             # in one piece, or another thread's line lands in the middle of it
 
-    def print_exc(limit=None, file=None, chain=True):
-        (file or sys.stderr).write(traceback.format_exc(limit, chain))
-    traceback.print_exc = print_exc
+    def print_exception(*error, file=None, **kw):       # print_exc goes through it too
+        (file or sys.stderr).write("".join(traceback.format_exception(*error, **kw)))
+    traceback.print_exception = print_exception
     import platform
     import socket
     platform.node = socket.gethostname = lambda: spec["name"]

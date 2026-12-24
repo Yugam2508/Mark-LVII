@@ -43,6 +43,7 @@ NO LANGUAGE LOGIC ANYWHERE IN THIS FILE
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import re
 import sys
@@ -51,6 +52,8 @@ from typing import Any, AsyncIterator, Optional
 
 from . import schema, tool_choice
 from .base import DEFAULT_CAPS, FunctionCall, Msg, ServerContent
+
+_announcing = contextvars.ContextVar("announcing", default=False)       # Msg.announced for what is sent now
 
 # How much conversation to carry. Gemini Live compresses its own context with a
 # sliding window server-side; a stateless chat API has no such thing, so the
@@ -651,6 +654,13 @@ class PipelineEngine:
 
     async def announce(self, text: str) -> None:
         """Say a fixed sentence without asking a model for it."""
+        _announcing.set(True)
+        try:
+            await self._announce(text)
+        finally:
+            _announcing.set(False)
+
+    async def _announce(self, text: str) -> None:
         await self._emit(Msg.said(text))
         await self._speak(text)
         await self._emit(Msg.turn_end())
@@ -1319,6 +1329,7 @@ class PipelineEngine:
 
     async def _emit(self, msg: Msg) -> None:
         if not self._closed:
+            msg.announced = _announcing.get()
             await self._queue.put(msg)
 
     # ── conversion ───────────────────────────────────────────────────────────
