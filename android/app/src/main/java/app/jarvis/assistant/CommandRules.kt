@@ -347,7 +347,9 @@ object CommandRules {
         GoRules.rule(t, GoMode.on, GoMode.heard())?.let { return it }
         FocusRules.rule(t, asWritten, Focus.session != null)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
+        LookRules.rule(t, Looking.on)?.let { return it }
         LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
+        if (StudyRules.opens(t)) return Hit(Study.TOOL, args("action" to "screen"), "Your quizzes are on the screen.")
         NoteRules.rule(t, asWritten)?.let { return it }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null

@@ -283,6 +283,45 @@ class SoloVoiceTest {
         until("over") { !read<Boolean>(SoloVoice, "noReply") }; assertFalse(LiveAudio.playing)
     }
 
+    // ── with the camera open ─────────────────────────────────────────────────
+
+    private class Eye : Looking.Eye {
+        var taken = 0
+        override fun picture(side: Int, got: (ByteArray?) -> Unit) { taken++; got("P$taken".toByteArray()) }
+        override fun light(on: Boolean) = false
+        override fun close() = Looking.closed(this)
+    }
+    private fun looking(body: (Eye) -> Unit) { val e = Eye(); Looking.opened(e); try { body(e) } finally { Looking.closed(e) } }
+    private fun pictures() = got.filter { "image/jpeg" in it }.map { String(java.util.Base64.getDecoder().decode(JSONObject(it).getJSONObject("realtimeInput").getJSONObject("video").getString("data"))) }
+
+    @Test fun picturesGoAlongOnlyWhileYouSpeak() = looking { eye ->
+        gemini(); SoloVoice.wake(); until("setup") { sent("setup") }                  // the recogniser is there, but Gemini hears from the first word
+        quiet(50); assertEquals(0, eye.taken)
+        speak(100); until("pictures") { pictures().size == 2 }                       // 4 s: at once, then every two seconds
+        quiet(100); val n = eye.taken; quiet(200); assertEquals(n, eye.taken)
+        hears("what is this"); answers("A valve."); until("answer") { "jarvis: A valve." in said() }
+        quiet(600); assertTrue(SoloVoice.talking); quiet(1000); assertFalse(SoloVoice.talking)            // a minute, not twenty seconds
+    }
+
+    @Test fun onlyTheNewestPictureWaitsForTheLine() = looking { eye ->
+        gemini { ws, m -> if (m.has("setup")) Thread.sleep(300) }; SoloVoice.wake()
+        speak(60); assertEquals(2, eye.taken); quiet(40); until("sound") { got.count { "audio/pcm" in it } >= 60 }
+        assertEquals("P2", pictures().single()); assertTrue(got.indexOfFirst { "image/jpeg" in it } < got.indexOfFirst { "audio/pcm" in it })
+    }
+
+    @Test fun aButtonDuringATalkBringsItsPicture() = looking {
+        gemini(); SoloVoice.wake(); until("setup") { sent("setup") }
+        assertTrue(SoloVoice.say(LookActivity.READ)); until("asked") { sent("Read out the words") }
+        assertEquals(1, pictures().size); assertTrue(got.indexOfFirst { "image/jpeg" in it } < got.indexOfFirst { "Read out the words" in it })
+        assertTrue(SoloVoice.tell("[SYSTEM] Something the app says")); until("told") { sent("Something the app says") }; assertEquals(1, pictures().size)
+    }
+
+    @Test fun aReminderFromASignWaitsForYourYes() = looking {
+        gemini(); SoloVoice.wake(); until("setup") { sent("setup") }
+        hears("remind me of that"); says("""{"toolCall":{"functionCalls":[{"id":"r1","name":"reminder_add","args":{"what":"Bin day","date":"tomorrow","time":"07:00"}}]}}""")
+        until("asked") { sent("functionResponses") }; assertEquals("Remind you: Bin day", Solo.approvals.waiting()?.title); assertTrue(Reminders.all(c).isEmpty())
+    }
+
     // ── awkward moments ──────────────────────────────────────────────────────
 
     @Test fun aCommandThatFailsHereIsHandedToGemini() {
