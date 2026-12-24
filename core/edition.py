@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 187                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 188                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXXVIII", "date": "2026-12-24", "items": [
+        "Write an essay, report or paper together: \"let's write my essay on…\". You talk it through section by section, Jarvis keeps the outline and draft in a file, reads parts back and changes them as you say (\"make that paragraph shorter\", \"undo that\")",
+        "Your own wording stays, and any sentence Jarvis added is marked until you accept it",
+        "\"Which of my papers backs that up?\" suggests only papers you saved, with the passage and page. A sentence without a source is marked. \"Give me a Word version\" adds the reference list",
+    ]},
     {"version": "CLXXXVII", "date": "2026-12-24", "items": [
         "Practice papers: drop a past paper on Jarvis and say \"let's do this paper\". He runs the clock, gives a hint only when you ask, and marks it when you hand in photos or typed answers",
         "He uses the mark scheme when there is one and otherwise says that the marking is his own, and he names the marks he isn't sure of",
