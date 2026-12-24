@@ -115,10 +115,9 @@ def _run(sess: dict) -> None:
     threading.Thread(target=_guard, args=(sess,), name="study_focus_guard", daemon=True).start()
     try:
         from plugins import modes
-        sess["prev_mode"] = modes.current()
-        modes._set("study")
+        modes.study_on(f"block {sess['id']}")
     except Exception:
-        sess["prev_mode"] = None
+        pass
     for r in range(1, sess["rounds"] + 1):
         sess.update(round=r, phase="focus", ends=time.time() + sess["minutes"] * 60)
         started = time.time()
@@ -142,8 +141,7 @@ def _run(sess: dict) -> None:
                    f"on {subject} starts now.")
     try:
         from plugins import modes
-        if sess.get("prev_mode"):
-            modes._set(sess["prev_mode"])
+        modes.study_off(f"block {sess['id']}")
     except Exception:
         pass
     with _lock:

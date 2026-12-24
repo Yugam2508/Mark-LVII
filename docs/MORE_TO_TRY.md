@@ -44,6 +44,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Study timer focus guard: opening a distracting site during a focus block should nudge you.
 - [ ] Study coach, with real notes: "quiz me on chapter 3" → one question at a time out loud, no hint of the answer, and
       the page named after each. Say "I don't know" once: that topic is in "quiz me on what I'm weak at" afterwards.
+- [ ] On the phone alone (mobile data, PC unlinked), after a lecture was recorded there: "quiz me on my last lecture" → one question at
+      a time, "I don't know" gives the answer, "stop the quiz" ends it. Then the same from "open my quizzes", typing two answers and changing one mark.
+- [ ] "Put chapter 3 on my phone for a quiz" to the PC, then unlink it and ask the phone for a quiz on chapter 3. After linking again,
+      a topic that went badly on the phone is in "quiz me on what I'm weak at" on the PC.
 - [ ] A real textbook PDF (two columns, a contents page): "chapter 3" starts and ends in the right place.
 - [ ] "Plan my revision for the <subject> exam on the 12th" → one card; after "yes" the sessions are in Google Calendar with
       a reminder, none over a lecture. Move one by hand, ask to plan again: it stays. "Cancel my revision plan" removes the rest.
@@ -121,6 +125,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] The same with the PC on: the phone does nothing.
 - [ ] Say "goodnight" to the phone with the PC off.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] A web page in front on the PC: "send this page to my phone". It opens there, or a note opens it with one tap. The same with a
+      Word file or PDF, saying "document". On the phone: "open what I had on my PC".
+- [ ] A page in the phone's browser: say on the PC "open what I had on my phone" (needs Jarvis on in Accessibility).
+- [ ] Copy something on the phone, say on the PC "get what I copied on my phone", then paste on the PC. A note may ask for one tap.
+      The other way: "send what I copied to my phone". The text itself must not show in any note, card or in Win+V.
+- [ ] Take a photo, say "open the photo I just took on my PC".
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.

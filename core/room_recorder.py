@@ -242,11 +242,16 @@ def _free(path: Path) -> Path:
     return p
 
 
+_note_lock = threading.Lock()
+
+
 def save_note(path: Path, note: dict) -> None:
+    """The recording and the writing-up both save it, each on its own thread."""
     p = path.with_suffix(".json")
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(note, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, p)
+    with _note_lock:
+        tmp.write_text(json.dumps(note, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, p)
 
 
 def read(path: Path, start: int, end: int) -> bytes:

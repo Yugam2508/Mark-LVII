@@ -57,6 +57,11 @@ object PhoneTools {
             listOf(s("action", "What to do", true, "start", "stop", "status", "read", "keep_sound", "retry"), s("title", "What it is, only if the user said it, e.g. 'Thermodynamics week 6'; for read: words from the title", false),
                 s("kind", "What is recorded", false, "lecture", "class", "meeting", "call"), b("keep_sound", "For start: true only if the user wants to keep the sound, which is deleted otherwise", false),
                 b("use_gemini", "For retry: true if the user says Gemini may turn the sound into words", false))),
+        Tool(Study.TOOL, "Quiz the user from their OWN notes on this phone: lectures recorded here and chapters put here from the PC. For 'quiz me on the last lecture', 'test me on diffraction', 'what am I weak at', 'what should I study'. " +
+            "start gives one question at a time: ask it, wait, then answer, which marks it and gives the next.",
+            listOf(s("action", "What to do. screen: the quiz on the phone's screen instead of aloud. overview: topics due, planned revision, what is here. remove: take a chapter off the phone", true, "start", "answer", "skip", "stop", "screen", "overview", "remove"),
+                s("about", "For start and remove: the lecture, chapter or topic as they said it; 'weak' for topics that went badly; 'revision' for what is planned next", false), i("count", "For start: how many questions, 5 if not said", false),
+                s("said", "For answer: what they answered, in their words", false), s("id", "For answer: the question's id, if you were given it", false), s("verdict", "For answer: your judgement, only together with id", false, "right", "partly", "wrong"))),
         Tool("interpreter", "Interpret live, both ways and out loud, between the user and someone who speaks another language, until the user says stop. Use it for 'interpret for me' and 'be my translator', not to translate one sentence. If you don't know the other person's language, ask first.",
             listOf(s("action", "What to do", true, "start", "stop"), s("language_a", "The user's own language; English if not said", false), s("language_b", "The other person's language", false))),
         Tool("open_app", "Open an app by name.", listOf(s("name", "The app's name"))),
@@ -101,6 +106,8 @@ object PhoneTools {
         Tool("find_place", "How far a remembered spot is and which way, or open the directions to it.", listOf(s("name", "What it was called"), b("directions", "Open the directions in the map app", false))),
         Tool("now_playing", "What is playing on this phone: app, title, artist.", listOf()),
         Tool("photos_to_pc", "Send the phone's latest photos or screenshots to the PC in full quality. They wait if the PC is away. Other files: the user shares them to Jarvis from any app.", listOf(i("count", "How many, 1-20", false), s("kind", "Which", false, "camera", "screenshots"))),
+        Tool("pick_up", "Open or copy on one device what the user has open or copied on the other, only when they ask: from_pc = 'open what I had on my PC', to_pc = 'open this page on my PC'. Copied text is never shown to you. Only while the PC is reachable.",
+            listOf(s("way", "Which way", true, "from_pc", "to_pc"), s("what", "any, page, document (from_pc only), copied, or photo (the newest one, to_pc only)", false, "any", "page", "document", "copied", "photo"))),
         Tool("carry_on_at_pc", "Move this conversation to the PC when the user asks to carry on there. Only works while the PC is reachable.", listOf()),
         Tool("pc_conversation", "What was said between the user and you on their PC in the last half hour. Use it when they carry on with something you know nothing about, or ask where you were.", listOf()),
         Tool("leave_for_pc", "Leave something only the PC can do (files, PC apps, email, focus sessions). It runs when the PC is next reachable. Offer this; use it when the user agrees or asks.", listOf(s("command", "The request, complete in itself"))),
@@ -161,6 +168,7 @@ object PhoneTools {
             "find_place" -> offering(c, PlaceStore.find(c, a.optString("name"), a.optBoolean("directions")))
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
             "check_yourself" -> of(SelfCheck.open(c))
+            "pick_up" -> of(PickUp.ask(a.optString("way"), a.optString("what")))
             "carry_on_at_pc" -> if (Hub.pc) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
             "reminders" -> { val now = LocalDateTime.now()
@@ -177,7 +185,8 @@ object PhoneTools {
             "trip" -> Trips.tool(c, a).let { (text, ok) -> if (ok) done(text) else failed(text) }
             "shopping" -> shopping(c, a)
             "look_at_photo" -> look(c, a)
-            "lecture_notes" -> of(Lecture.run(c, a))
+            "lecture_notes" -> of(Lecture.run(c, a)).also { if (a.optString("action") == "read") Solo.readPrivate() }
+            Study.TOOL -> of(Study.run(c, a))
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))
             "noticed" -> Noticed.tool(c, a)
             "pc_conversation" -> of(PhoneMemory.pcConversation(c))
@@ -315,6 +324,7 @@ object PhoneTools {
         if (w.optString("status") == "done") out += w.optString("text")
         (Reminders.all(c) + Reminders.pc(c)).filter { it.at.toLocalDate() == day && (day != today || it.at.isAfter(LocalDateTime.now())) }.sortedBy { it.at }.takeIf { it.isNotEmpty() }?.let { l -> out += "Reminders: " + l.joinToString("; ") { "${Days.clock(it.at.toLocalTime())} ${it.what}" } }
         PhoneLists.use(c) { b -> b.lists.values.sumOf { it.size } }.let { if (it > 0) out += "$it ${if (it == 1) "thing" else "things"} to buy" }
+        if (day == today) Study.dueToday(c).let { if (it.isNotEmpty()) out += it }
         return done(out.joinToString("\n"))
     }
 

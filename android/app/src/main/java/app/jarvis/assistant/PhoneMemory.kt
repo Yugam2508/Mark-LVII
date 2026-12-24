@@ -48,9 +48,9 @@ object PhoneMemory {
         val turns = JSONArray()
         val fresh = Solo.unsentTurns()
         val now = System.currentTimeMillis()
-        fresh.forEach { turns.put(JSONObject().put("who", it.who).put("text", it.text.take(500)).put("ago", (now - it.at).coerceAtLeast(0) / 1000)) }
+        fresh.forEach { turns.put(JSONObject().put("who", it.who).put("text", it.toShare().take(500)).put("ago", (now - it.at).coerceAtLeast(0) / 1000)) }
         JSONObject().put("type", "phone_memory").put("changes", b.outbox).put("last", b.nextId - 1).put("turns", turns).put("ran", Routines.report(c)).put("noticed", Noticed.settled(c)).put("notes", PhoneNotes.forPc(c))
-            .also { o -> PhoneLists.use(c) { l -> o.put("list_changes", l.outbox).put("list_last", l.nextId - 1) } }.toString()
+            .also { o -> PhoneLists.use(c) { l -> o.put("list_changes", l.outbox).put("list_last", l.nextId - 1) }; o.put("study", Study.message(c)) }.toString()
     }
 
     /** The PC's answer: its memory now, and how far it has heard ours. */
@@ -63,6 +63,7 @@ object PhoneMemory {
         o.optJSONObject("ir")?.let { mergeIr(p, it) }
         // A PC from before Mark CVII says nothing about lists: the changes wait here until one does.
         o.optJSONObject("lists")?.let { l -> PhoneLists.use(c, change = true) { it.acknowledged(o.optInt("list_ack", 0)); it.replace(l) } }
+        Study.onPc(c, o)
         Routines.onPc(c, o.optJSONObject("timed"))
         PhoneNotes.onPc(c, o)
         Noticed.share(c, o.optJSONObject("noticed"))

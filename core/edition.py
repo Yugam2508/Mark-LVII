@@ -27,12 +27,32 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 188                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 192                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CXCII", "date": "2026-12-24", "items": [
+        "\"Quiz me on my last lecture\" works on the phone alone, by voice or on a quiz screen of its own (\"open my quizzes\")",
+        "Say \"put chapter 3 on my phone for a quiz\" to the PC and the phone can ask about it anywhere; the text goes straight to the phone, never through the sync",
+        "Weak topics and revision dates are the same on the PC and the phone: what you get wrong on the phone comes back on the PC too",
+    ]},
+    {"version": "CXCI", "date": "2026-12-24", "items": [
+        "A locked phone linked to the PC now gets a conversation of its own there, which knows nothing about you. After the unlock Jarvis goes on with yours and does what was asked",
+    ]},
+    {"version": "CXC", "date": "2026-12-24", "items": [
+        "\"Send this page to my phone\", or on the phone \"open what I had on my PC\": the web page or document you have open opens on the other device",
+        "\"Send what I copied to my phone\" and \"get what I copied on my phone\" put it on the other clipboard. The text is never shown, saved or read by the AI, and it stays out of the clipboard history",
+        "\"Open the photo I just took on my PC\" brings the newest photo over and opens it",
+        "Text that a password manager copies no longer shows up in Jarvis's clipboard panel or its list of what you copied",
+    ]},
+    {"version": "CLXXXIX", "date": "2026-12-24", "items": [
+        "Typing \"stop taking notes\" while the PC is still writing down a lecture no longer loses the last part of it.",
+        "Reminders wait while Jarvis is taking notes, taking dictation or interpreting, instead of being said when nobody would hear them.",
+        "Moving the home to a new hub leaves routines that open your own apps or use your screen on the PC they belong to.",
+        "A command from a guest or a phone automation is no longer counted as one of your habits.",
+    ]},
     {"version": "CLXXXVIII", "date": "2026-12-24", "items": [
         "Write an essay, report or paper together: \"let's write my essay on…\". You talk it through section by section, Jarvis keeps the outline and draft in a file, reads parts back and changes them as you say (\"make that paragraph shorter\", \"undo that\")",
         "Your own wording stays, and any sentence Jarvis added is marked until you accept it",
