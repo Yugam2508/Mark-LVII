@@ -235,6 +235,16 @@ _RULES: list[tuple[str, Callable]] = [
      _reminder(ob._at_reminder)),
     # lists
     (r"(?:add|put) (?P<i>.+?) (?:to|on) (?:the|my) (?:shopping|grocery|groceries)(?: list)?", _shopping),
+    # trips: read from what is kept here, so they work on a plane too
+    (r"(?:what|which) trips (?:are|do i have) (?:coming up|planned)|(?:show me |what are )?my trips",
+     lambda m, now: Quick("trips", {"action": "list"})),
+    (r"(?:when(?:'s| is)|what time is|what(?:'s| is)|show me) my (?:next )?(?:flight|train)(?: home)?",
+     lambda m, now: Quick("trips", {"action": "plan", "ask": "flight"})),
+    (r"where (?:am i|are we) (?:staying|sleeping)(?: tonight)?|(?:what(?:'s| is)|where(?:'s| is)|show me) (?:my|the) "
+     r"hotel(?:'s)?(?: address)?",
+     lambda m, now: Quick("trips", {"action": "plan", "ask": "stay"})),
+    (r"(?:show me |what(?:'s| is) )?(?:my|the) (?:trip|travel) plan|(?:show me )?my (?:trip|itinerary)",
+     lambda m, now: Quick("trips", {"action": "plan"})),
     # the whole request is goodnight: the user's own routine, whatever is in it (core/closing.py). Not by
     # the voice rule: it may lock or switch off the PC, and the room may hear "goodnight" meant for someone else.
     (GOODNIGHT, lambda m, now: Quick("home_routines", {"action": "run", "name": "goodnight"})),
