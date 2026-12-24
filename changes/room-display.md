@@ -1,0 +1,3 @@
+- A calm room display: say "use the big screen as a room display when I'm away" and, once nobody has used the PC for five minutes, the big screen shows the time, the weather, what is next and the home. A word to Jarvis wakes it, a key or the mouse closes it. Off until you ask for it, dim at night, never during calls, videos or games, and without people's names.
+- The phone is the big screen's remote (SYSTEMS, "Big screen"): back, stop, next, open, close and room view.
+- Put a picture from the phone on the big screen: share it to "Jarvis (big screen)", or say "put my last photo on the big screen".

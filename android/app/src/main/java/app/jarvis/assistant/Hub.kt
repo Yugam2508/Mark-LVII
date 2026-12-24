@@ -64,7 +64,7 @@ object Hub {
     private fun emitConnection(ok: Boolean, detail: String) {
         connected = ok
         if (!ok) {
-            NowPlaying.unlinked()
+            NowPlaying.unlinked(); BigRemote.unlinked()
             fromPc?.let { asked(it.copy(kind = "confirm_done")) }        // nothing pressed here would reach it
         }
         main.post {
@@ -263,6 +263,7 @@ object Hub {
                             shareMemory()
                             flushPcQueue(webSocket)
                             NowPlaying.linked()
+                            BigRemote.linked()
                             appContext?.let { c -> main.postDelayed({ FileDrop.flush(c); Lecture.goOn(c) }, 1500) }
                         }
 
@@ -272,6 +273,10 @@ object Hub {
                             if (text.startsWith("{") && text.contains("\"pc_media\"")) {
                                 val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
                                 if (o?.optString("type") == "pc_media") { NowPlaying.fromPc(o); return }
+                            }
+                            if (text.startsWith("{") && text.contains("\"big_state\"")) {
+                                val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }
+                                if (o?.optString("type") == "big_state") { BigRemote.fromPc(o); return }
                             }
                             if (text.startsWith("{") && text.contains("\"phone_memory\"")) {
                                 val o = try { org.json.JSONObject(text) } catch (e: Exception) { null }

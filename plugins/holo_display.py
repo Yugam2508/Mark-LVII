@@ -8,6 +8,8 @@ plugins/holo_display.py — the big screen on this PC, and the holo page for eve
     "Show me the way to the airport" / "page 4" / "the chart"     show    (core/bigscreen_pictures.py)
     "Next" / "go back" / "tell me more about that" / "go on"      next / back / more / go_on
     "Take that down"                                              stop_showing
+    "Go to the room view" / "do that by itself when I'm away"     room / room_auto (core/room_display.py)
+    "Put my last photo on the big screen"                         show, picture=phone
     "Open the holo page" / "how do I get it on the tablet?"       page / how_to
 
 The holo page is a full-screen, Stark-workshop style situation display in the browser: a slowly
@@ -108,6 +110,8 @@ PLUGIN = {
         "scenes ('brief me on the big screen'). show: one picture full size ('show me a map of ...', 'put that chart up'), when "
         "the big screen is open or they ask for it there. While something is shown: next, back ('go back'), more ('tell me "
         "more about that'), go_on (after a stop), stop_showing ('take that down'). "
+        "room: the calm view with only time, weather, what's next and the home, now. room_auto: on or off whether that comes "
+        "up by itself when nobody uses the PC ('use it as a room display when I'm away'). "
         "'page' opens the situation board in the browser instead (sitrep, missions, PC vitals); 'how_to' says how "
         "to open that on a tablet or TV. For a spoken status use sitrep."
     ),
@@ -115,12 +119,15 @@ PLUGIN = {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING", "enum": ["open", "close", "hide_panel", "present", "show", "next", "back", "more",
-                                                  "go_on", "stop_showing", "page", "how_to"],
+                                                  "go_on", "stop_showing", "room", "room_auto", "page", "how_to"],
                        "description": "open is the default; it also moves the screen or adds a panel"},
             "about": {"type": "STRING", "description": "present: day (default), research, situation, mission, or a mission's name. "
                       "show: what to show, e.g. 'home to the airport', 'page 4', 'Nvidia this year', 'my photo of the harbour'"},
-            "picture": {"type": "STRING", "enum": ["chart", "map", "page", "photo"], "description": "show: which kind"},
+            "picture": {"type": "STRING", "enum": ["chart", "map", "page", "photo", "phone"],
+                        "description": "show: which kind; phone = the picture just sent from the phone, or its newest photo"},
             "private": {"type": "BOOLEAN", "description": "true ONLY if they asked to see names, messages or money on it"},
+            "on": {"type": "BOOLEAN", "description": "room_auto: true or false"},
+            "minutes": {"type": "INTEGER", "description": "room_auto: idle minutes before it comes up, only if they said how many"},
             "panel": {"type": "STRING", "enum": ["today", "home", "tasks", "research", "music"],
                       "description": "a panel to bring up, or to take away with hide_panel (none = all)"},
             "monitor": {"type": "STRING", "description": "only if they named one: main, second, other, left, right, this"},
@@ -215,6 +222,28 @@ def _big_screen(action: str, panel: str, monitor: str, player) -> str:
     return outcome.done("big_screen", result=msg)
 
 
+def _room(action: str, p: dict, player) -> str:
+    win = _window(player)
+    if win is None:
+        return outcome.failed("big_screen", NO_WINDOW)
+    if action == "room":
+        msg = _ask_window(win, "big_room", "")["msg"]
+        return outcome.failed("big_screen", msg) if msg.startswith(("no ", "failed", "unknown")) else \
+            outcome.done("big_screen", result=msg, note="a word is enough")
+    from core import room_display
+    if not isinstance(p.get("on"), bool):
+        s = room_display.settings()
+        return outcome.done("room_display", on=s["on"], minutes=s["minutes"])
+    s = room_display.save(p["on"], p.get("minutes"))
+    if not s["on"]:
+        return outcome.done("room_display", on=False)
+    if room_display.idle() is None:
+        return outcome.unverified("room_display", "saved, but it can't tell when this computer is idle; that works on Windows only")
+    return outcome.done("room_display", on=True, minutes=s["minutes"], tell_them="it opens by itself after that many idle minutes, not on battery "
+                        "or during calls, videos and games; meanwhile the monitor stays on, so this PC doesn't lock itself by the monitor "
+                        "going dark; any key or the mouse closes it")
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         p = parameters if isinstance(parameters, dict) else {}
@@ -223,6 +252,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _big_screen(action, str(p.get("panel") or "").lower(), str(p.get("monitor") or ""), player)
         if action in ("present", "show"):
             return _present(p, player)
+        if action in ("room", "room_auto"):
+            return _room(action, p, player)
         if action in SHOW_STEPS:
             return _step(action, player)
         d = _dashboard()

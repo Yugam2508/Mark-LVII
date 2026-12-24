@@ -921,7 +921,9 @@ class _Run:
     def launch(self, now: float) -> None:
         for name, (_kind, _every, _keep, fn) in self.feed._sources.items():
             s = self.state[name]
-            if now < s["due"]:
+            if self.feed.calm and _kind not in ("today", "home"):
+                continue
+            if now < s["due"] + (min(240, 3 * self._every(name)) if self.feed.calm and s["good"] else 0):
                 continue
             if not self.feed._claim(name):           # still hanging from the last time the screen was open
                 s["due"] = now + 1
@@ -1019,14 +1021,22 @@ class _Run:
     def loop(self) -> None:
         player = None
         self._safe_turn()
+        watching = False
         try:
             player = self.feed._player(lambda rows: self.post("player", rows))
-            player.watch("big screen", True)
         except Exception as e:
             print(f"[BigScreen] what is playing: {type(e).__name__}: {e}")
         try:
             while not self.stop.is_set():
-                self.wake.wait(max(0.05, min([1.0] + [s["due"] - self.feed._clock() for s in self.state.values() if "due" in s])))
+                if player is not None and watching == self.feed.calm:
+                    watching = not watching
+                    try:
+                        player.watch("big screen", watching)
+                    except Exception as e:
+                        print(f"[BigScreen] what is playing: {type(e).__name__}: {e}")
+                        player = None
+                self.wake.wait(1.0 if self.feed.calm else
+                               max(0.05, min([1.0] + [s["due"] - self.feed._clock() for s in self.state.values() if "due" in s])))
                 self.wake.clear()
                 if not self.stop.is_set():
                     self._safe_turn()
@@ -1048,6 +1058,7 @@ class Feed:
         self._run: _Run | None = None
         self._thread: threading.Thread | None = None
         self.latest: dict = {}
+        self.calm = False                  # only today and home are looked at, and seldom (core/room_display.py)
 
     def _once(self, text: str) -> None:
         if text not in self._said:

@@ -1178,7 +1178,7 @@ first one that fails (the usual one: Windows treating Tailscale as a "Public" ne
 - **Panels** (today, home, tasks, research, music) slide in when they are talked about, when Jarvis uses the matching tool, or
   when something happens: a task finishes, a new song, the AC changes, the next event is 15 minutes away. "Show my tasks on
   the big screen" keeps one up, a click sends it away.
-- **It stays out of the way.** It never opens by itself, other windows go in front of it, and it closes when its monitor is unplugged.
+- **It stays out of the way.** It never opens by itself unless you turn the room display on, other windows go in front of it, and it closes when its monitor is unplugged.
 - **Power.** Full HD, measured on a 4-core test machine: about a quarter of one core while resting, half of one while
   Jarvis speaks, under a tenth once nobody has been there for two minutes, next to nothing while covered. The main window draws less meanwhile.
 - **Motion** follows Windows' *Animation effects*.
@@ -1199,6 +1199,25 @@ and a chart a tool draws while the big screen is open goes up by itself. At any 
 - Scenes come from `core/bigscreen_show.py`, pictures from `core/bigscreen_pictures.py` (maps: OpenStreetMap, routes: OSRM, public
   photos: Wikipedia; your own photos are searched first and nothing with "my" goes to the web), drawing is `gui/bigscreen_stage.py`.
 - A new kind of scene needs a maker in `bigscreen_show.py` and a layout in `bigscreen_stage.py`.
+
+**The room display.** "Use the big screen as a room display when I'm away" (or Ctrl+K → *Room display*): after five minutes, or
+"after ten minutes", without keyboard, mouse or talk the big screen comes up almost black, with the time, the weather, what is
+next and the home. "Go to the room view" shows it at once.
+
+- A word to Jarvis brings the full big screen, and a minute after the talk it is calm again. Sound in the room doesn't wake it.
+  A key or the mouse closes it when it opened by itself, and wakes it when you had opened it.
+- It stays away on battery, on the lock screen, during calls, videos, games and full-screen programs. While it is on, it keeps the
+  monitor from switching off, so Windows doesn't lock the PC that way.
+- From 22:30 to 07:00 it is dim and stands still (`room_dim` in the `big_screen` settings). Everything moves a little each minute, against burn-in.
+- It says less than the panels: people Jarvis knows and "with ..." are cut out of appointments, private ones have no title, places
+  aren't shown, and it never tells whether anyone is home.
+- Full HD, measured on a 4-core test machine: about 6 % of one core by day, under 1 % at night. Calendar, mail and home are read less often.
+
+**The phone as remote.** SYSTEMS → *Big screen* shows what is up, with back, stop, next, open, close and room view. Share a picture to
+*Jarvis (big screen)*, or press *Put a photo up*: it is made smaller on the phone, loses its place, goes straight to the screen and is
+kept nowhere. The phone must be linked to the PC with the screen, not to a Raspberry Pi hub.
+
+Files: `core/room_display.py`, `gui/bigscreen_room.py`, `core/bigscreen_remote.py`, on the phone `BigRemote.kt` and `BigRemotePanel.kt`.
 
 ## Credits and licence
 

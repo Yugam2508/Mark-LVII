@@ -13,24 +13,30 @@ Esc stops Jarvis talking, or closes the screen when he is quiet. Click a panel t
 "Brief me on the big screen" and "show me ..." put full-size scenes up (gui/bigscreen_stage.py); the core moves aside for
 them, and core/bigscreen_present.py keeps them in step with his voice. Left and Right go through them by hand.
 
+When nobody has been there for a while it can settle into a calm room display (core/room_display.py, gui/bigscreen_room.py).
+Words wake it; a touch wakes it too, or closes it when it had opened by itself.
+
 Drawing is software QPainter. Only what changed is repainted, the frame rate follows what is happening, the
 detail follows how fast this PC draws, and nothing at all is drawn while other windows cover it.
 """
 from __future__ import annotations
 
+import datetime as dt
 import math
 import re
 import sys
 import time
 
 from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont, QFontMetricsF, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient, QRegion
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient, QRegion
 from PyQt6.QtWidgets import QApplication, QWidget
 
 from core import bigscreen as data
+from core import room_display
 from core.bigscreen_present import PRIVATE_TOOLS, Lag, Presenter
 from gui.bigscreen_core import LivingCore
 from gui.bigscreen_panels import Deck
+from gui.bigscreen_room import RoomView, drift
 from gui.bigscreen_stage import Stage
 from gui.style import blend, px_font, with_alpha
 from gui.theme import C
@@ -41,6 +47,7 @@ STATE_WORD = {"idle": "STANDING BY", "listening": "LISTENING", "thinking": "THIN
 STATE_COL = {"idle": "TEXT_MED", "listening": "GREEN", "thinking": "ACC2", "speaking": "PRI", "muted": "MUTED_C",
              "sleeping": "TEXT_DIM", "offline": "TEXT_DIM"}
 GLIDE_S = 0.7                     # the core moving aside for a scene, and back
+ROOM_GAP = 0.2                    # seconds between frames of the small core in the room display
 SLOW_MS, FAST_MS = 13.0, 5.0      # a frame slower than this loses detail, one faster may get it back
 
 
@@ -118,6 +125,7 @@ class BigScreen(QWidget):
     toggle_mute = pyqtSignal()
     open_window = pyqtSignal()
     scene_picked = pyqtSignal()        # by hand: he should talk about the one that is up now
+    changed = pyqtSignal(object)       # what is up now, for the phone (core/bigscreen_remote.py)
     _data_sig = pyqtSignal(str, object)
 
     def __init__(self, source, name: str = "JARVIS", live: bool = True):
@@ -144,6 +152,16 @@ class BigScreen(QWidget):
         self._glide_from = (0.0, 0.0, 1.0)
         self._hush = 0                             # 1: he is about to read private messages out, 2: he is; no words on the wall
         self._run = 0                              # which opening this is
+        self.room = RoomView()
+        self.calm = False                          # the room display is up
+        self.auto = False                          # it opened by itself, so a touch closes it
+        self._rest = False                         # it goes back to the room display soon after a talk
+        self._talk_at = time.monotonic()           # words, or a hand on this window; mere sound doesn't count
+        self._calm_at = self._today_at = -1e9
+        self._dim = 0.0
+        self._minute = 0
+        self._hand = None                          # where the mouse was when it settled
+        self._told = None
         self.feed = None
         self._data_sig.connect(self._on_data)
 
@@ -172,8 +190,14 @@ class BigScreen(QWidget):
 
     # ── opening and closing ──────────────────────────────────────────────────
 
-    def open_on(self, screen, active: bool = False) -> None:
-        """Fill `screen`. `active` takes the keyboard too; otherwise whatever the user is typing in keeps it."""
+    def open_on(self, screen, active: bool = False, auto: bool = False) -> None:
+        """Fill `screen`. `active` takes the keyboard too; otherwise whatever the user is typing in keeps it.
+        `auto`: nobody asked, the PC is idle; it starts as the room display."""
+        if auto and not self.isVisible():
+            self.auto = True
+            self.settle()
+        elif not auto:
+            self._mine()
         self._home_screen = screen
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, not active)
         if self.isVisible():
@@ -192,13 +216,14 @@ class BigScreen(QWidget):
         now = time.monotonic()
         if e.spontaneous() or self._tmr.isActive():
             return
-        self._opened_at = self._last = self._core_at = self._mouse_at = self._active_at = now
+        self._opened_at = self._last = self._core_at = self._mouse_at = self._active_at = self._talk_at = now
         app = QApplication.instance()
         app.screenRemoved.connect(self._screen_gone)
         self._run += 1
         if self._live:
             if self.feed is None:
-                self.feed = data.Feed(self._data_sig.emit)         # comes from its thread
+                self.feed = data.Feed(self._send_data)
+            self.feed.calm = self.calm
             self.feed.start()
         self._tmr.start(33)
 
@@ -217,6 +242,7 @@ class BigScreen(QWidget):
         self.unsetCursor()
         self.director.dismiss("")
         self.deck.set_wanted([])
+        self.calm = self.auto = self._rest = False
         self.end_show()
         self._mode, self._glide = "", 1.0
         self._lag.clear()
@@ -227,6 +253,92 @@ class BigScreen(QWidget):
         if screen is self._home_screen:
             self.close()
 
+    # ── the room display ─────────────────────────────────────────────────────
+
+    def _mine(self) -> None:
+        """The user is here and wants the full screen: it is no longer the one that came by itself."""
+        self.auto = self._rest = False
+        self.wake()
+
+    def settle(self, asked: bool = False) -> None:
+        """`asked`: he is about to say that he did, which must not wake it again."""
+        self._rest = True
+        self._deaf_until = time.monotonic() + (10.0 if asked else 0.0)
+        if self.calm:
+            return
+        self.calm, self._calm_at, self._hand = True, time.monotonic(), None
+        self._minute = 0
+        self.end_show()
+        self._set_mode("room")
+        self._room_step(self._calm_at)
+        if self.feed is not None:
+            self.feed.calm = True
+
+    def wake(self, sure: bool = True) -> None:
+        """Back to the full screen. It settles again when the talk is over, unless somebody touched it."""
+        if self.calm and not sure and time.monotonic() < self._deaf_until:
+            return
+        self._talk_at = time.monotonic()
+        if not self.calm:
+            return
+        self.calm = False
+        if self.feed is not None:
+            self.feed.calm = False
+            self.feed.refresh()
+        if self._mode == "room":
+            self._set_mode("")
+
+    def resting(self) -> bool:
+        """The room display is up and can be seen, or will be again in a minute."""
+        return (self.calm or self._rest) and not self._covered
+
+    def touched(self) -> None:
+        """A hand on the keyboard, the mouse or this window while the room display is (or was just) up."""
+        if self.auto and not self.show_.active:
+            self.close()
+        else:
+            self._mine()
+
+    def _rested(self, now: float) -> None:
+        """Once a second: go in or out."""
+        if not self._live:
+            return
+        idle = room_display.idle()
+        if self.auto and idle is not None and idle < 2:
+            self.touched()
+        elif not self.calm and not self.show_.active and not self._alert and self.state not in ("speaking", "thinking"):
+            quiet = now - self._talk_at
+            if self._rest:
+                if quiet > room_display.AGAIN_S:
+                    self.settle()
+            elif quiet > 60 and idle is not None and idle > 60:
+                cfg = room_display.settings()
+                if cfg["on"] and min(idle, quiet) >= cfg["minutes"] * 60:
+                    self.settle()
+
+    def _room_step(self, now: float) -> None:
+        """What the room display says, and how bright."""
+        if not (self.calm or self._rest):
+            if self._dim:
+                self._dim = 0.0
+                self.update()
+            return
+        clock = dt.datetime.now()
+        night = room_display.dimmed(clock, room_display.settings()["dim"]) if self._live else self._night
+        dim = (0.62 if self.calm else 0.3) if night and (self.calm or self._rest) else 0.0
+        self.room.lines = room_display.lines(self._today, self._home, now - self._today_at)
+        key, minute = (self.room.key(clock), dim), int(clock.timestamp() // 60)
+        if key != self._room_key or minute != self._minute:
+            self._room_key, self._dim, self._minute = key, dim, minute
+            if self._mode == "room" and self._glide >= 1.0:
+                self._place()
+            self.update()
+
+    _deaf_until = -1e9
+    _night = False                                       # for tests and pictures
+    _room_key = None
+    _today = _home = None
+
     # ── what Jarvis tells it (GUI thread) ────────────────────────────────────
 
     def heard(self, who: str, text: str) -> None:
@@ -234,6 +346,7 @@ class BigScreen(QWidget):
         text = " ".join(str(text).split())
         if not text:
             return
+        self.wake(sure=False)
         if who == "you":
             self._hush = self._hush % 2                           # until the next question
             self.show_.heard_user(time.monotonic())
@@ -264,6 +377,7 @@ class BigScreen(QWidget):
 
     def used(self, name: str) -> None:
         """Jarvis is using this tool, or put up a panel with this title."""
+        self.wake(sure=False)
         if name in PRIVATE_TOOLS:
             self._hush = 1
         self.director.tool(name)
@@ -277,6 +391,7 @@ class BigScreen(QWidget):
                 QTimer.singleShot(ms, lambda: feed.refresh(kind) if run == self._run else None)
 
     def ask(self, kind: str) -> None:
+        self.wake()
         self.director.ask(kind)
         self._wanted_at = -1e9
 
@@ -287,6 +402,7 @@ class BigScreen(QWidget):
     # ── scenes ───────────────────────────────────────────────────────────────
 
     def present(self, scenes: list[dict], name: str = "") -> None:
+        self.wake()
         self.show_.start(scenes, time.monotonic(), name)
         self._lag.clear()
         self._put_up()
@@ -326,17 +442,26 @@ class BigScreen(QWidget):
         if self.turn_to(n):
             self.scene_picked.emit()
 
+    def _set_mode(self, mode: str) -> None:
+        if mode != self._mode:
+            if self._glide > 0:                              # two changes at once are one move
+                self._was = self._mode
+            self._glide_from, self._glide = (self._cx, self._cy, self._r), 1.0 if self.reduced else 0.0
+            self._mode = mode
+            self._place()
+            self._wanted_at = -1e9
+            self.update()
+
+    _was = ""
+
     def _put_up(self) -> None:
         if self._shown == self.show_.version:
             return
         self._shown = self.show_.version
         sc = self.show_.scene()
         self._said["ai"] = re.split(r"(?<=[.!?]) ", self._said["ai"])[-1]         # the last part's words leave with it
-        mode = "" if sc is None else "image" if sc.get("kind") == "image" or self.width() < self.height() else "scene"
-        if mode != self._mode:
-            self._glide_from, self._glide = (self._cx, self._cy, self._r), 1.0 if self.reduced else 0.0
-            self._mode = mode
-            self._place()
+        self._set_mode(("room" if self.calm else "") if sc is None
+                       else "image" if sc.get("kind") == "image" or self.width() < self.height() else "scene")
         self.stage.set_scene(sc, self.show_.index, len(self.show_.scenes), self.show_.forward)
         self._wanted_at = -1e9
         self.update()
@@ -344,11 +469,23 @@ class BigScreen(QWidget):
     def set_alert(self, text: str) -> None:
         """Something waits for the user's OK; the buttons are in the main window, which this may be covering."""
         self._alert = " ".join(str(text or "").split())
+        if self._alert:
+            self.wake()
 
     def set_data(self, kind: str, d: dict | None) -> None:
         self.deck.set_data(kind, d)
         self.director.update(kind, d)
         self._wanted_at = -1e9
+        if kind == "today":
+            self._today, self._today_at = d, time.monotonic()
+        elif kind == "home":
+            self._home = d
+
+    def _send_data(self, kind: str, d) -> None:
+        """On the feed's thread."""
+        if kind == "today":
+            room_display.load_names()
+        self._data_sig.emit(kind, d)
 
     def _on_data(self, kind: str, d) -> None:
         if self.isVisible():
@@ -390,6 +527,12 @@ class BigScreen(QWidget):
         self._places["image"] = (m + spark / 2, H - m / 2 - spark / 2, spark / (2 * reach),
                                  QRectF(m + spark + 8 * s, foot + 8 * s, W - 2 * (m + spark + 8 * s), words - 14 * s),
                                  QRectF(m, head, W - 2 * m, H - m / 2 - spark - 6 * s - head))
+        if W >= H:
+            wide = W * 0.27                                      # the core on the left, the time and the lines beside it
+            self._places["room"] = (W * 0.25, H * 0.5, wide / (2 * reach), QRectF(), QRectF(W * 0.45, H * 0.12, W * 0.48, H * 0.76))
+        else:
+            wide = min(W * 0.5, H * 0.28)
+            self._places["room"] = (W / 2, H * 0.27, wide / (2 * reach), QRectF(), QRectF(W * 0.08, H * 0.42, W * 0.84, H * 0.45))
         self._glide = 1.0
         self.deck.set_area(QRectF(m, 104 * s, W - 2 * m, H - 104 * s - m), keep, s)
         self._clock_box = QRectF(m, 24 * s, min(420 * s, W * 0.45), 72 * s)
@@ -403,13 +546,17 @@ class BigScreen(QWidget):
     def _place(self) -> None:
         """Put the core where this mode wants it, or on its way there."""
         cx, cy, r, words, area = self._places[self._mode]
+        if self._mode == "room":
+            dx, dy = drift(self._minute, self._scale)
+            cx, cy = cx + dx, cy + dy
+            self.room.set_area(area.translated(dx, dy), self._scale, self.width() < self.height())
         t = self._glide * self._glide * (3 - 2 * self._glide)
         self._cx, self._cy, self._r = (a + (b - a) * t for a, b in zip(self._glide_from, (cx, cy, r)))
         e = self._r * LivingCore.EXTENT + 2
         self._core_box = QRectF(self._cx - e, self._cy - e, 2 * e, 2 * e)
         self._words_box = words
         self._texts.pop("words", None)
-        if area.isValid():
+        if area.isValid() and self._mode != "room":
             self.stage.set_area(area, self._scale)
 
     def resizeEvent(self, e):
@@ -443,6 +590,12 @@ class BigScreen(QWidget):
         busy = self.state in ("speaking", "thinking", "listening")
         if busy:
             self._active_at, self._away = now, 0.0
+        if self.state in ("speaking", "thinking"):
+            self.wake(sure=False)
+        if self.calm:                                             # a sound in the room is no reason to move
+            busy = False
+            if self.state == "listening":
+                self.state = "idle"
 
         speaking = self.state == "speaking"
         for text in self._lag.step(dt, speaking, float(src.get("ahead") or 0.0)):
@@ -451,7 +604,7 @@ class BigScreen(QWidget):
         self._put_up()
         if now - self._wanted_at >= 0.25:
             self._wanted_at = now
-            self.deck.set_wanted([] if self.show_.active else self.director.wanted())
+            self.deck.set_wanted([] if self.show_.active or self.calm else self.director.wanted())
         moving = self.deck.step(dt)
         moving = self.stage.step(dt) or moving
         region = self.deck.dirty().united(self.stage.dirty())
@@ -465,15 +618,29 @@ class BigScreen(QWidget):
 
         entering = now - self._opened_at < 1.2 and not self.reduced
         gap = 1 / 30 if entering else frame_gap(self.state, moving, self._away)
+        still = self.calm and self._glide >= 1.0
+        if still:
+            gap = 1.0 if self._dim else ROOM_GAP
         since = now - self._core_at
         if since >= gap - 0.004:
             self._core_at = now
-            if self.core.step(min(since, 0.25), self.state, level if busy else 0.0) or entering:
+            if still and self._dim:                               # at night it stands
+                pass
+            elif self.core.step(min(since, 0.25), self.state, level if busy else 0.0) or entering:
                 self.update(self._core_box.toAlignedRect())
             self._words(now)
         music = self.deck.playing()
+        self._report()
         wait = min(gap, (1 / 30 if self._glide < 1.0 else 1 / 60) if moving else 1.0, 0.125 if music else 1.0, 0.25)
         self._pace(wait)
+
+    def _report(self) -> None:
+        sc = self.show_.scene()
+        now = {"up": True, "view": "show" if sc else "room" if self.calm else "core", "index": self.show_.index,
+               "count": len(self.show_.scenes), "title": str(sc.get("title") or "")[:120] if sc else "", "speaking": self.state == "speaking"}
+        if now != self._told:
+            self._told = now
+            self.changed.emit(now)
 
     def _pace(self, seconds: float) -> None:
         ms = max(12, int(seconds * 1000))
@@ -493,11 +660,16 @@ class BigScreen(QWidget):
             reduced = data.reduced_motion()
             if reduced != self.reduced:
                 self.set_reduced(reduced)
-        if now - self._mouse_at > 3.0 and self.cursor().shape() != Qt.CursorShape.BlankCursor and self.underMouse():
+        up = self.isVisible()
+        self._rested(now)
+        if up and not self.isVisible():                           # a hand elsewhere closed it
+            return
+        self._room_step(now)
+        if (self.calm or now - self._mouse_at > 3.0) and self.cursor().shape() != Qt.CursorShape.BlankCursor and self.underMouse():
             self.setCursor(Qt.CursorShape.BlankCursor)
         # Detail follows the real cost of a frame. After losing some, wait before trying more again.
         q = self.core.quality
-        if self._frame_ms and now - self._quality_at > 4:
+        if self._frame_ms and not self.calm and now - self._quality_at > 4:
             if self._frame_ms > SLOW_MS and q > 0:
                 self.core.quality, self._quality_at, self._frame_ms = q - 1, now, 0.0
                 self._quality_floor_until = now + 120
@@ -548,6 +720,8 @@ class BigScreen(QWidget):
         }
         boxes = {"clock": self._clock_box, "state": self._state_box, "words": self._words_box, "alert": self._alert_box}
         for k, v in new.items():
+            if self.calm and self._glide >= 1.0:
+                break
             if self._texts.get(k) != v:
                 self._texts[k] = v
                 self.update(boxes[k].toAlignedRect().adjusted(-2, -2, 2, 2))
@@ -617,7 +791,13 @@ class BigScreen(QWidget):
             return
         region: QRegion = e.region()
         s = self._scale
+        t = self._glide * self._glide * (3 - 2 * self._glide)
+        room = t if self._mode == "room" else 1 - t if self._was == "room" else 0.0
+        if room > 0:
+            p.fillRect(self.rect(), QColor("#010306"))
+            p.setOpacity(1 - 0.85 * room)
         p.drawPixmap(0, 0, self._background())            # Qt clips it to what is being repainted
+        p.setOpacity(1.0)
         if region.intersects(self._core_box.toAlignedRect()):
             t0 = time.perf_counter()
             enter = 1.0 if self.reduced else min(1.0, (time.monotonic() - self._opened_at) / 0.9)
@@ -637,12 +817,17 @@ class BigScreen(QWidget):
             p.fillRect(QRectF(x - w, self._core_box.bottom(), 2 * w, max(1.0, s)), lg)
         self.deck.paint(p, QRectF(region.boundingRect()))
         self.stage.paint(p, QRectF(region.boundingRect()))
+        if room > 0:
+            self.room.paint(p, dt.datetime.now(), self.devicePixelRatioF(), max(0.0, 2 * room - 1))
         for name, box in (("clock", self._clock_box), ("state", self._state_box), ("words", self._words_box),
                           ("alert", self._alert_box)):
-            if name in self._texts and region.intersects(box.toAlignedRect()):
+            if room < 0.5 and name in self._texts and region.intersects(box.toAlignedRect()):
                 p.save()
+                p.setOpacity(1 - 2 * room)
                 getattr(self, f"_paint_{name}")(p, box, self._texts[name])
                 p.restore()
+        if self._dim:
+            p.fillRect(self.rect(), QColor(0, 0, 0, round(255 * self._dim * (room if self.calm else 1.0))))
         p.end()
 
     def _paint_clock(self, p, b: QRectF, v) -> None:
@@ -711,6 +896,10 @@ class BigScreen(QWidget):
     # ── hands ────────────────────────────────────────────────────────────────
 
     def keyPressEvent(self, e):
+        if self.calm:                                       # any key; what it means elsewhere is not meant now
+            self.touched()
+            return
+        self._talk_at = time.monotonic()
         if e.key() == Qt.Key.Key_Escape:
             if self.state == "speaking":
                 self.stop_talking.emit()
@@ -731,7 +920,13 @@ class BigScreen(QWidget):
             super().keyPressEvent(e)
 
     def mouseMoveEvent(self, e):
-        self._mouse_at = time.monotonic()
+        if self.calm:                                       # Qt also reports a "move" when a window opens under a still mouse
+            here = e.globalPosition()
+            self._hand = self._hand or here
+            if (here - self._hand).manhattanLength() > 12:
+                self.touched()
+            return
+        self._mouse_at = self._talk_at = time.monotonic()
         if self.stage.hover(e.position()):
             self.update(self.stage.dirty())
         on = self.stage.hit(e.position())
@@ -739,6 +934,9 @@ class BigScreen(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor)
 
     def mousePressEvent(self, e):
+        if self.calm:
+            self.touched()
+            return
         if self._alert and self._alert_box.contains(e.position()):
             self.open_window.emit()
             return

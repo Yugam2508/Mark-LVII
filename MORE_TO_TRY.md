@@ -317,6 +317,20 @@ never reached from here.
 - [ ] "Read my last email" with it open: his voice reads it, the wall says "Private, not shown here".
 - [ ] Left, Right and the small arrows: he drops his sentence and goes on from the part you picked.
 
+## The room display and the phone as remote
+
+Checked with drawn pictures, a pretend clock and a stand-in for the phone. Never on real Windows: whether it notices that nobody is there,
+that a video plays or that the PC is locked, and whether the monitor stays on.
+
+- [ ] Say "use the big screen as a room display when I'm away, after one minute", then touch nothing. It comes up after a minute. Move the
+      mouse: it is gone and your windows are as they were.
+- [ ] Say something to Jarvis from across the room: the full screen comes back, and is calm again a minute after the talk.
+- [ ] Play a video, then a call, then lock the PC, two minutes each without touching anything: it must not come up.
+- [ ] Leave it for an hour: the monitor stays on. After 22:30 it is dim enough to sleep next to.
+- [ ] Look at what is next: no names and no place. If one shows, write down the kind of appointment.
+- [ ] Phone, SYSTEMS, *Big screen*: during "brief me on the big screen" press next, back and stop.
+- [ ] In the phone's gallery share a photo to *Jarvis (big screen)*. Then say "put my last photo on the big screen".
+
 ## Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.

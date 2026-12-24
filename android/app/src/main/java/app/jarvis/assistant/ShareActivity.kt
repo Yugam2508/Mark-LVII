@@ -11,15 +11,17 @@ import org.json.JSONObject
  * "Share → Jarvis" from any app. Text and links go to your PC, where Jarvis puts them on the clipboard and opens
  * links in the browser; photos, documents and any other files land in its uploads folder ([FileDrop]). Nothing is
  * shown here but a short note. Opened from inside the app with [ACTION_PICK] it asks which files to send.
+ * "Jarvis (big screen)" in the share menu, and [pickForScreen], put one picture up on the PC instead ([BigRemote]).
  */
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!Prefs(this).paired) { bye("Open Jarvis and connect to your PC first"); return }
         if (intent?.action == ACTION_PICK) {
+            val type = if (forScreen) "image/*" else "*/*"
             if (savedInstanceState == null) try {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
-                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 1)
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !forScreen), 1)
             } catch (e: Exception) { bye("This phone has no file picker") }
             return
         }
@@ -32,6 +34,8 @@ class ShareActivity : Activity() {
         if (!sent) reach()
         bye(if (sent) "Sent to your PC" else "Sending when your PC is reachable")
     }
+
+    private val forScreen: Boolean get() = intent?.getBooleanExtra(FOR_SCREEN, false) == true || intent?.component?.className.orEmpty().endsWith(".ShareToScreen")
 
     @Suppress("DEPRECATION")
     private fun shared(i: Intent?): List<Uri> = when (i?.action) {
@@ -49,6 +53,7 @@ class ShareActivity : Activity() {
 
     /** Opens them here, while this screen may read them, and leaves the copying and sending to [FileDrop]. */
     private fun send(uris: List<Uri>) = Thread {
+        if (forScreen) { val say = BigRemote.put(this, uris[0]); runOnUiThread { bye(say) }; return@Thread }
         val files = FileDrop.open(this, uris)
         FileDrop.send(this, files)
         runOnUiThread {
@@ -66,6 +71,9 @@ class ShareActivity : Activity() {
 
     companion object {
         const val ACTION_PICK = "app.jarvis.assistant.PICK_FILES"
+        private const val FOR_SCREEN = "for_screen"
+        fun pickForScreen(c: android.content.Context) = c.startActivity(Intent(c, ShareActivity::class.java).setAction(ACTION_PICK).putExtra(FOR_SCREEN, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         fun pick(c: android.content.Context) = c.startActivity(Intent(c, ShareActivity::class.java).setAction(ACTION_PICK).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

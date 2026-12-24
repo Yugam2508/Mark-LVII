@@ -55,6 +55,7 @@ class SystemsPanel(context: Context, private val shell: HudShell? = null) : Scro
 
         val playing = NowPlayingPanel(context)
         col.addView(playing, lp(10))
+        col.addView(BigRemotePanel(context), lp(10))
 
         val ops = HudPanel(context, Hud.AMBER)
         ops.addView(hrow(context, Hud.label(context, "Active missions", Hud.AMBER), spacer(context), Hud.label(context, "From PC", Hud.AMBER_DIM, 8f)))

@@ -836,6 +836,9 @@ class DashboardServer:
         # What this PC is playing, for phones that are showing it (core/pc_media.py).
         from core.pc_media import Watcher
         self._media = Watcher(self._send_media)
+        self._big_watchers: set[WebSocket] = set()     # phones with the big screen's remote open (core/bigscreen_remote.py)
+        from core import bigscreen_remote
+        bigscreen_remote.listen(self._send_big)
         self._uploaded: dict[str, dict]   = {}   # X-File-Id → the answer it got, for a phone that asks again
         self._presses: set                = set()
         self._run_id, self._sent          = secrets.token_hex(4), 0
@@ -991,6 +994,27 @@ class DashboardServer:
                 except Exception:
                     await asyncio.to_thread(self._media.watch, ws, False)
         asyncio.run_coroutine_threadsafe(go(), loop)
+
+    def _send_big(self, state: dict) -> None:
+        """What the big screen shows, from the window's thread, to the phones that asked."""
+        loop = self._loop
+        if loop is None or not self._big_watchers:
+            return
+
+        async def go():
+            for ws in list(self._big_watchers):
+                try:
+                    await asyncio.wait_for(ws.send_json(state), _PHONE_SEND_SECONDS)
+                except Exception:
+                    self._big_watchers.discard(ws)
+        asyncio.run_coroutine_threadsafe(go(), loop)
+
+    async def _big_key(self, key: str) -> None:
+        from core import bigscreen_remote
+        try:
+            print(f"[BigScreen] {key} from the phone: {await asyncio.to_thread(bigscreen_remote.press, key)}")
+        except Exception as e:
+            print(f"[BigScreen] {type(e).__name__}: {e}")
 
     async def _media_press(self, data: dict) -> None:
         from core import pc_media
@@ -1670,6 +1694,20 @@ class DashboardServer:
                     status_code=503,
                 )
 
+        @app.post("/api/big-screen")
+        async def big_screen(req: Request):
+            """A picture from the phone for the big screen. It is shown and not kept."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core import bigscreen_remote
+            raw = bytearray()
+            async for part in req.stream():
+                raw += part
+                if len(raw) > bigscreen_remote.MAX_BYTES:
+                    return JSONResponse({"error": "That picture is too large"}, status_code=413)
+            why = await asyncio.to_thread(bigscreen_remote.picture, bytes(raw))
+            return JSONResponse({"error": why}, status_code=409) if why else JSONResponse({"ok": True})
+
         @app.post("/api/lecture")
         async def lecture(req: Request):
             """The words and notes of a lecture the phone recorded. 200 means they are on disk here."""
@@ -1763,6 +1801,19 @@ class DashboardServer:
                             press = asyncio.create_task(self._media_press(data))
                             self._presses.add(press)
                             press.add_done_callback(self._presses.discard)
+                    elif data.get("type") == "big_watch":
+                        if websocket in self._phones:
+                            if data.get("on"):
+                                from core import bigscreen_remote
+                                self._big_watchers.add(websocket)
+                                await websocket.send_json(bigscreen_remote.state())
+                            else:
+                                self._big_watchers.discard(websocket)
+                    elif data.get("type") == "big_key":
+                        if websocket in self._phones:
+                            press = asyncio.create_task(self._big_key(str(data.get("key") or "")[:20]))
+                            self._presses.add(press)
+                            press.add_done_callback(self._presses.discard)
                     elif data.get("type") == "carry_on_here":
                         if websocket in self._phones:
                             from core import addons
@@ -1831,6 +1882,7 @@ class DashboardServer:
                 self._socket_tokens.pop(websocket, None)
                 self._clients.discard(websocket)
                 self._phones.pop(websocket, None)
+                self._big_watchers.discard(websocket)
                 if news is not None:
                     news.cancel()
                 await asyncio.to_thread(self._media.watch, websocket, False)

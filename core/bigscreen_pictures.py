@@ -957,6 +957,48 @@ def _lead_image(d: dict, end: float) -> bytes:
     raise NoPicture("That Wikipedia article has no picture I can show. Try a related subject.")
 
 
+# ── from the phone ────────────────────────────────────────────────────────────
+
+def _phones(image: bytes) -> dict:
+    return _scene("photo", image, "From your phone", "The picture from your phone.", label="YOUR PHONE")
+
+
+def from_phone(raw: bytes) -> dict:
+    """A picture put up with the phone's share menu or its remote. It is not kept."""
+    try:
+        return _phones(_fit(io.BytesIO(raw)))
+    except Exception as e:
+        print(f"[bigscreen_pictures] from the phone: {type(e).__name__}")
+        return {"error": "That isn't a picture I can open"}
+
+
+def _phone(end: float) -> dict:
+    """The picture that just came from the phone, else its newest photo."""
+    from core import phone_files
+    from plugins import phone_control
+    path = phone_files.just_arrived()
+    if not _opens(path):
+        old, info = {r["path"] for r in phone_files.arrived(30)}, phone_control.phone_info()
+        if not info:
+            raise NoPicture("Your phone isn't linked, and no picture came from it in the last few minutes.")
+        if "photo_files" not in (info.get("abilities") or ()):
+            raise NoPicture("The Jarvis app on the phone is too old for this. Update it first.")
+        try:
+            r = phone_control.phone("photo_files", {"count": 1}, max(1.0, _left(end) - 2))
+        except NoPicture:
+            raise
+        except Exception:
+            raise NoPicture("The phone didn't answer. Try again in a moment.") from None
+        if not r.get("ok"):
+            raise NoPicture(_clean(r.get("text")) or "The phone didn't send a picture.")
+        path = ""
+        while not path:
+            _left(end)                                  # says so itself when the time is up
+            time.sleep(0.2)
+            path = next((r["path"] for r in phone_files.arrived(5) if r["path"] not in old and _opens(r["path"])), "")
+    return _phones(_fit(path))
+
+
 # ── which kind ────────────────────────────────────────────────────────────────
 
 def _kind(what: str) -> str:
@@ -981,6 +1023,8 @@ def _kind(what: str) -> str:
 def _find(kind: str, what: str, private: bool, end: float) -> dict:
     what = _plain(what)
     kind = str(kind or "").strip().lower()
+    if kind == "phone":
+        return _phone(end)
     kind = kind if kind in ("chart", "map", "page", "photo") else _kind(what)
     if kind == "map":
         what = re.sub(r"^where(?: is|'s| are) ", "", what, flags=re.I)

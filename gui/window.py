@@ -431,6 +431,10 @@ class MainWindow(QMainWindow):
         self._tick_clock()
 
         # Metric update timer
+        self._room_tmr = QTimer(self)
+        self._room_tmr.timeout.connect(self._room_tick)
+        self._room_tmr.start(5000)
+
         self._metric_tmr = QTimer(self)
         self._metric_tmr.timeout.connect(self._update_metrics)
         self._metric_tmr.start(2000)
@@ -1305,9 +1309,11 @@ class MainWindow(QMainWindow):
         else:
             self._open_big_screen()
 
-    def _open_big_screen(self, where: str = "") -> str:
-        """Open it, or move it. `where` is what the user called the monitor. Returns a sentence."""
+    def _open_big_screen(self, where: str = "", auto: bool = False) -> str:
+        """Open it, or move it. `where` is what the user called the monitor. `auto`: nobody asked, the PC is idle.
+        Returns a sentence."""
         from core import bigscreen as data
+        from core import bigscreen_remote
         from gui.bigscreen import BigScreen, pick_screen
         screens = QApplication.screens()
         rows = [{"name": s.name(), "x": s.geometry().x(), "y": s.geometry().y(),
@@ -1328,10 +1334,11 @@ class MainWindow(QMainWindow):
             big.toggle_mute.connect(self._toggle_mute)
             big.open_window.connect(self._tray.show_window)
             big.scene_picked.connect(self._big_scene_picked)
+            big.changed.connect(bigscreen_remote.tell)
             self._big = big
         ov = getattr(self, "_confirm_overlay", None)
         self._big.set_alert(getattr(ov, "big_title", "") if ov is not None else "")
-        self._big.open_on(screens[i], active=i == busy)
+        self._big.open_on(screens[i], active=i == busy, auto=auto)
         over = self.isVisible() and self.screen() is screens[i]
         self.hud.big_screen = "over" if over else "beside"
         from core import presence
@@ -1340,9 +1347,72 @@ class MainWindow(QMainWindow):
 
     def _big_screen_closed(self) -> None:
         from core import presence
+        from core import bigscreen_remote
         presence.big_screen_up = False
+        bigscreen_remote.tell(None)
+        self._room_shut = True
         self.hud.big_screen = ""
         self.hud.update()
+
+    # The room display (core/room_display.py): the big screen opens by itself while nobody uses this PC, if that is on.
+
+    _room_shut = False                 # it was closed; not again before somebody has been here
+
+    def _room_tick(self) -> None:
+        from core import presence
+        from core import room_display as room
+        try:
+            idle, on = room.idle(), room.settings()["on"]
+            if self._big_up():
+                room.hold(self._big.resting() and not room.busy())
+                return
+            if idle is None or idle < room.HOLD_FROM:
+                self._room_shut = False
+            if not on or idle is None or idle < room.HOLD_FROM or self._room_shut or getattr(self, "_confirm_overlay", None) is not None \
+                    or room.busy():
+                room.hold(False)
+                return
+            room.hold(True)
+            if min(idle, presence._speech_idle()) >= room.settings()["minutes"] * 60 and self.hud.state not in ("SPEAKING", "THINKING"):
+                self._open_big_screen(auto=True)
+        except Exception as e:
+            print(f"[RoomDisplay] {type(e).__name__}: {e}")
+
+    def _toggle_room_display(self) -> None:
+        from core import room_display as room
+        on = room.save(not room.settings()["on"])
+        self._log.append_log(f"SYS: The room display is {'on: the big screen opens by itself after ' + str(on['minutes']) + ' idle minutes' if on['on'] else 'off'}.")
+
+    def _big_key(self, key: str) -> str:
+        """A button on the phone (core/bigscreen_remote.py)."""
+        up = self._big_up()
+        if key == "close":
+            if up:
+                self._big.close()
+            return "closed"
+        if key == "stop":                                      # him first, then what is shown, as with Esc
+            if self.hud.state in ("SPEAKING", "THINKING") or self._speech_ahead() > 0:
+                self._do_interrupt()
+                return "he is quiet"
+            if up and self._big.show_.active:
+                self._big.end_show()
+                return "taken down"
+            return "nothing to stop"
+        if key in ("next", "back"):
+            if not up or not self._big.show_.active:
+                return "nothing is being shown"
+            self._big._by_hand(1 if key == "next" else -1)
+            return "done"
+        if not up:
+            msg = self._open_big_screen()
+            if not self._big_up():
+                return msg
+        if key == "room":
+            self._big.auto = False
+            self._big.settle()
+        else:
+            self._big._mine()
+        return "done"
 
     @staticmethod
     def _speech_ahead() -> float:
@@ -1366,6 +1436,16 @@ class MainWindow(QMainWindow):
                              daemon=True).start()
 
     def _big_command(self, action: str, target: str, box: dict | None = None) -> str:
+        if action == "big_remote":
+            return self._big_key(target)
+        if action == "big_room":
+            if not self._big_up():
+                msg = self._open_big_screen()
+                if not self._big_up():
+                    return msg
+            self._big.auto = False
+            self._big.settle(asked=True)
+            return "the room display is up"
         if action == "big_present":
             if not self._big_up():
                 msg = self._open_big_screen("")
@@ -3425,6 +3505,8 @@ class MainWindow(QMainWindow):
         act("Type to Jarvis", self._focus_input, "Ctrl+L", "input text box")
         act("Big screen (a whole monitor)", self._toggle_big_screen, "Ctrl+Shift+B",
             "cinematic full screen second monitor holo display tv")
+        act("Room display when this PC is idle: on / off", self._toggle_room_display, "",
+            "clock weather ambient calm screensaver standby big screen", "SETTINGS")
         act("Mini mode (small bar, always on top)", self._enter_mini, "Ctrl+Shift+M",
             "compact floating small overlay minimise corner")
         act("What can you do?", lambda: self._open_palette(help_mode=True), "F1", "help phrases")
