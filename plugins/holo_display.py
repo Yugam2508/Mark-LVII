@@ -4,6 +4,10 @@ plugins/holo_display.py — the big screen on this PC, and the holo page for eve
     "Show me the big screen" / "put it on the second monitor"     open  (gui/bigscreen.py)
     "Show my tasks on the big screen" / "take the music off it"   open with a panel / hide_panel
     "Close the big screen"                                        close
+    "Brief me on the big screen" / "present the research brief"   present (core/bigscreen_show.py)
+    "Show me the way to the airport" / "page 4" / "the chart"     show    (core/bigscreen_pictures.py)
+    "Next" / "go back" / "tell me more about that" / "go on"      next / back / more / go_on
+    "Take that down"                                              stop_showing
     "Open the holo page" / "how do I get it on the tablet?"       page / how_to
 
 The holo page is a full-screen, Stark-workshop style situation display in the browser: a slowly
@@ -98,18 +102,25 @@ def local_link() -> str:
 PLUGIN = {
     "name": "holo_display",
     "description": (
-        "Jarvis's big screen: a full-screen cinematic display on this PC with a living core and panels for "
-        "today, home, running tasks, research and music that come and go by themselves. Open it, move it to "
-        "another monitor, bring one panel up or take it away, close it. Use for 'show me the big screen', "
-        "'holo mode', 'put it on the other monitor', 'show my tasks on the big screen', 'close the big screen'. "
+        "Jarvis's big screen, a full-screen display on this PC: open it, present a briefing on it, show a chart, map, "
+        "paper page or photo full size. Use for 'show me the big screen', 'put it on the other monitor', 'show my tasks on the "
+        "big screen', 'close the big screen'. present: talk through the day, the research brief, a mission or the situation as "
+        "scenes ('brief me on the big screen'). show: one picture full size ('show me a map of ...', 'put that chart up'), when "
+        "the big screen is open or they ask for it there. While something is shown: next, back ('go back'), more ('tell me "
+        "more about that'), go_on (after a stop), stop_showing ('take that down'). "
         "'page' opens the situation board in the browser instead (sitrep, missions, PC vitals); 'how_to' says how "
         "to open that on a tablet or TV. For a spoken status use sitrep."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["open", "close", "hide_panel", "page", "how_to"],
-                       "description": "open (default; also moves it or adds a panel), close, hide_panel, page, how_to"},
+            "action": {"type": "STRING", "enum": ["open", "close", "hide_panel", "present", "show", "next", "back", "more",
+                                                  "go_on", "stop_showing", "page", "how_to"],
+                       "description": "open is the default; it also moves the screen or adds a panel"},
+            "about": {"type": "STRING", "description": "present: day (default), research, situation, mission, or a mission's name. "
+                      "show: what to show, e.g. 'home to the airport', 'page 4', 'Nvidia this year', 'my photo of the harbour'"},
+            "picture": {"type": "STRING", "enum": ["chart", "map", "page", "photo"], "description": "show: which kind"},
+            "private": {"type": "BOOLEAN", "description": "true ONLY if they asked to see names, messages or money on it"},
             "panel": {"type": "STRING", "enum": ["today", "home", "tasks", "research", "music"],
                       "description": "a panel to bring up, or to take away with hide_panel (none = all)"},
             "monitor": {"type": "STRING", "description": "only if they named one: main, second, other, left, right, this"},
@@ -117,25 +128,88 @@ PLUGIN = {
         "required": [],
     },
     "tier": "extra",
-    "brief": "Big screen: full-screen cinematic display, its panels and monitor; holo page for other screens.",
+    "brief": "Big screen: present briefings, show charts, maps, pages and photos full size, its panels and monitor.",
 }
 
 
-def _big_screen(action: str, panel: str, monitor: str, player) -> str:
+NO_WINDOW = "Jarvis has no window here; the holo page works on any screen (action page)"
+SHOW_STEPS = ("next", "back", "more", "go_on", "stop_showing")
+
+
+def _window(player):
     from core import addons
-    from core.bigscreen import KINDS
     ui = player or getattr(addons.assistant(), "ui", None)
     win = getattr(ui, "_win", None)
-    if win is None or not hasattr(win, "_big_command"):
-        return outcome.failed("big_screen", "Jarvis has no window here; the holo page works on any screen (action page)")
+    return win if hasattr(win, "_big_command") else None
+
+
+def _ask_window(win, command: str, target: str, **given) -> dict:
+    box = {"done": threading.Event(), "msg": "", **given}
+    win._display_sig.emit(command, target, box)
+    if not box["done"].wait(5.0):
+        box["msg"] = "failed: the screen didn't answer in time"
+    return box
+
+
+def _scenes(about: str, private: bool) -> list[dict]:
+    from core import bigscreen_show as show
+    word = about.strip().lower().removeprefix("the ").removeprefix("my ")
+    if word in ("", "day", "today", "briefing", "daily briefing", "morning briefing"):
+        return show.day(private)
+    if word in ("research", "research brief", "papers", "markets"):
+        return show.research(private)
+    if word in ("situation", "sitrep", "status"):
+        return show.situation(private)
+    return show.mission("" if word in ("mission", "missions") else about, private)
+
+
+def _present(p: dict, player) -> str:
+    win = _window(player)
+    if win is None:
+        return outcome.failed("big_screen", NO_WINDOW)
+    about, private = str(p.get("about") or ""), p.get("private") is True
+    if str(p.get("action")) == "show":
+        from core import bigscreen_pictures
+        found = bigscreen_pictures.find(str(p.get("picture") or "").lower(), about, private)
+        if "error" in found:
+            return outcome.failed("big_screen_show", "see below") + "\n" + outcome.untrusted("picture", found["error"])
+        scenes = [found["scene"]]
+    else:
+        scenes = _scenes(about, private)
+    msg = _ask_window(win, "big_present", about, scenes=scenes)["msg"]
+    if msg.startswith(("no ", "failed", "unknown")):
+        return outcome.failed("big_screen", msg)
+    from core.bigscreen_present import narration
+    return outcome.done("big_screen_present", parts=len(scenes)) + "\n" + narration(scenes)
+
+
+def _step(action: str, player) -> str:
+    win = _window(player)
+    if win is None:
+        return outcome.failed("big_screen", NO_WINDOW)
+    box = _ask_window(win, "big_scene", action)
+    show = box.get("show")
+    if not show or not show["scenes"]:
+        return outcome.failed("big_screen", "nothing is being shown on the big screen")
+    from core.bigscreen_present import detail, narration
+    if action == "stop_showing":
+        return outcome.done("big_screen", result="taken down", note="a word is enough")
+    if not show["moved"]:
+        return outcome.failed("big_screen", "that was the last part" if action == "next" else "this is the first part")
+    if action == "more":
+        return outcome.done("big_screen_more") + "\n" + detail(show["scenes"][show["index"]])
+    return outcome.done(f"big_screen_{action}") + "\n" + narration(show["scenes"], show["index"])
+
+
+def _big_screen(action: str, panel: str, monitor: str, player) -> str:
+    from core.bigscreen import KINDS
+    win = _window(player)
+    if win is None:
+        return outcome.failed("big_screen", NO_WINDOW)
     if panel and panel not in KINDS:
         return outcome.failed("big_screen", f"no panel called {panel}; there are {', '.join(KINDS)}")
-    box = {"done": threading.Event(), "msg": ""}
     target = f"{monitor.replace('|', ' ')}|{panel}" if action == "open" else panel
-    win._display_sig.emit({"open": "big_open", "close": "big_close", "hide_panel": "big_hide"}[action], target, box)
-    if not box["done"].wait(5.0):
-        return outcome.unverified("big_screen", "the screen didn't answer in time")
-    msg = box["msg"]
+    msg = _ask_window(win, {"open": "big_open", "close": "big_close", "hide_panel": "big_hide"}[action], target)["msg"]
     if msg.startswith(("no ", "failed", "unknown")):
         return outcome.failed("big_screen", msg)
     return outcome.done("big_screen", result=msg)
@@ -147,6 +221,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         action = str(p.get("action") or "open").lower()
         if action in ("open", "close", "hide_panel"):
             return _big_screen(action, str(p.get("panel") or "").lower(), str(p.get("monitor") or ""), player)
+        if action in ("present", "show"):
+            return _present(p, player)
+        if action in SHOW_STEPS:
+            return _step(action, player)
         d = _dashboard()
         if d is None:
             return outcome.failed("holo_display", "the phone dashboard server is not running, and the holo "
