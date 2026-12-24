@@ -20,12 +20,15 @@ from __future__ import annotations
 import json
 import os
 import socket
+import threading
 import time
 from pathlib import Path
 
 KEEP_TURNS = 12
 FRESH_SECONDS = 30 * 60
 _PREFIX = "handoff_"
+_writing = threading.Lock()
+_written: dict[Path, float] = {}  # when the turns in each file were said
 _here: dict[str, dict] = {}       # what a phone linked to this PC left, so it needs no shared folder
 
 
@@ -90,8 +93,12 @@ def publish(turns: list[str], folder: Path | None = None, name: str | None = Non
             body["sealed"] = vault.seal(kept, pw)
         else:
             body["turns"] = kept
-        tmp.write_text(json.dumps(body), encoding="utf-8")
-        os.replace(tmp, path)
+        with _writing:                        # one thread per turn: a slow one must not put back older turns
+            if 0 < _written.get(path, 0.0) - at < 60:      # more is a clock set back
+                return False
+            tmp.write_text(json.dumps(body), encoding="utf-8")
+            os.replace(tmp, path)
+            _written[path] = at
         return True
     except OSError:
         return False

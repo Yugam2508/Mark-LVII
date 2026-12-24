@@ -294,6 +294,49 @@ def test_an_announcement_is_no_answer():
     assert ok, (opened, first.sent, second.sent)
 
 
+def test_a_quiet_note_survives_a_new_connection():
+    """A resumed conversation knows what it knew at its last handle, not what came after."""
+    async def told(s):
+        while "the oven is on" not in text_of(s):
+            await asyncio.sleep(0.02)
+
+    async def note():
+        await later(lambda: box[0]._resume_handle == "A")
+        box[0].note_context("the oven is on")
+
+    async def drop():
+        raise OSError("connection reset")
+    box = []
+    first = Session(handle("A"), note, lambda: told(first), drop)
+    second = Session(lambda: told(second), handle("B"), lambda: asyncio.sleep(0.1), drop)
+    third = Session()
+
+    def prepare(j):
+        async def quiet(*a, **k):
+            return True
+        j._wait_quiet = quiet
+        box.append(j)
+    _, opened, ok = drive([first, second, third], lambda j, o: len(o) >= 3 and j.session is not None,
+                          prepare=prepare, seconds=30)
+    assert ok, opened
+    assert [text_of(s).count("the oven is on") for s in (first, second, third)] == [1, 1, 0], opened
+
+
+def test_the_newest_turns_stay_for_the_other_device():
+    """Each turn is left there by its own thread, and the first may finish last."""
+    import json
+    import tempfile
+    from pathlib import Path
+    from core import handoff
+    with tempfile.TemporaryDirectory() as d:
+        now = time.time()
+        kw = {"folder": Path(d), "name": "g14", "passphrase": ""}
+        with mock.patch.object(handoff, "_must_seal", lambda: False):
+            assert handoff.publish(["User: make it Osaka"], at=now, **kw)
+            assert not handoff.publish(["User: where were we"], at=now - 1, **kw)
+        assert "Osaka" in json.loads(next(Path(d).glob("*.json")).read_text(encoding="utf-8"))["turns"][0]
+
+
 def test_the_same_answer_twice_is_shown_twice():
     """Asked again, or announced again, the same words are no echo of the last answer."""
     async def asked(n):
