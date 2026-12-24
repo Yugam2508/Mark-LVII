@@ -52,6 +52,8 @@ email or deleting an event always needs a confirmation the owner presses on scre
   forgotten by voice; "forget X" also removes X from the conversation log and stops
   it being learned again. Memory search runs locally (no text is sent to a search or
   embedding service; Ollama, if used, runs on the same computer).
+- Marked practice papers, with their questions, the owner's answers and the mark scheme, are kept in
+  `config/practice_papers/` on that computer only. They are in no sync and no backup, and can be deleted by asking.
 - The text of files in the folders the owner chose to search is indexed in `config/documents.db` on that
   computer only. It is not synced or backed up. The passages that answer a question go to the AI model in
   use, like any other request; with a model on the owner's own computer they go nowhere.

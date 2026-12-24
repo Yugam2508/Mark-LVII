@@ -24,12 +24,13 @@ store.folder = lambda: LIFE
 
 from PIL import Image                                                                      # noqa: E402
 
-from core import addons, gemini, phone_files                                               # noqa: E402
-from memory import documents as docs                                                       # noqa: E402
+from core import addons, confirm, gemini, phone_files                                               # noqa: E402
+from memory import backups, config_manager, documents as docs                                                       # noqa: E402
 from plugins import _paper as rd, _paper_marks as mk, _paper_sitting as ps, _problem as pr  # noqa: E402
 from plugins import _revision as revision, _study_quiz as sq, knowledge_base as kb, modes, study_timer    # noqa: E402
 from plugins import problem_coach as pc, study_coach as sc                                 # noqa: E402
 
+config_manager.CONFIG_DIR = TMP / "config"
 docs.DB_FILE = TMP / "documents.db"
 docs._engine = lambda: None
 kb._folder = lambda: NOTES
@@ -386,8 +387,46 @@ check("not beyond the question's marks", "status=failed" in run("mark", which="3
 check("one entry per paper", len(ps.done()) == 1 and ps.done()[0]["got"] == 10)
 check("the overview names it", "Last practice paper" in sc.run({"action": "overview"}, panel))
 run("stop")
-check("after that only the marks are left", "10/12" in run("result") and "only the marks were kept" in run("result"))
 check("nothing is held back any more", "status=failed" in pc.run({"action": "hint"}, panel))
+
+# Jarvis was closed in between
+shelf()
+m = model()
+counts = json.dumps(store.load(sq.FILE, sq.EMPTY)["topics"])
+out = run("result")
+check("the papers so far", "10/12" in out and "only the marks)" not in out, out)
+out = run("result", which="2")
+check("a question of an old paper", "They wrote" in out and "a = m / F" in out and "F = ma" in out, out)
+ps._open = None
+out = run("result", file="mechanics 2023")
+check("the whole old paper by its name", "marks=10 of=12" in out and "minutes_used=65" in out, out)
+ps._open = None
+out = run("review", which="question 2", file="the mechanics paper")
+check("going through it step by step again", "first_mistake=" in out and pc._work is not None, out)
+check("and the steps are checked", "verdict=right" in pc.run({"action": "step", "said": "a is F over m", "line": "a = F / m"}, panel))
+pc.run({"action": "stop"}, panel)
+out = run("mark", which="1b", marks=1)
+check("a mark in an old paper can be changed", "of 12" in out and "not counted again" in out and ps.done()[0]["got"] == 9, out)
+check("the topics aren't counted a second time", json.dumps(store.load(sq.FILE, sq.EMPTY)["topics"]) == counts)
+check("no model is needed for any of it", not m.prompts, [k for k, _p in m.prompts])
+check("another name", "no marked paper like that" in run("result", file="chemistry 2020"))
+kept = list((TMP / "config" / "practice_papers").iterdir())
+check("one file on this PC", len(kept) == 1 and "falls 20" in kept[0].read_text(encoding="utf-8"), kept)
+check("in no backup", not any("practice" in arc for _p, arc in backups._files()), backups._files())
+check("and nothing of it in the shared folder", not any(w in (LIFE / ps.FILE).read_text(encoding="utf-8") for w in ("falls 20", "SECRETWORD", "Drag acts")))
+sitting_now = Panel()
+model()
+run("open", file="mechanics 2023")
+run("begin")
+check("no old paper while one is being sat", all("being sat" in run(d, which="2", file="mechanics") for d in ("result", "review")))
+run("stop")
+parked = []
+confirm.request = lambda key, title, detail, run, **kw: parked.append((title, detail, run)) or "ASK"
+check("deleting asks first", run("delete", file="mechanics 2023") == "ASK" and "Mechanics 2023" in parked[0][1] and kept[0].exists())
+check("then it is gone", "deleted=1" in parked[0][2]() and not kept[0].exists())
+check("the marks are still there", "9/12" in run("result") and "only the marks)" in run("result"), run("result"))
+check("and it says why it can't be opened", "only its marks are here" in run("review", which="2", file="mechanics 2023"), run("review", which="2", file="mechanics 2023"))
+check("nothing left to delete", "status=failed" in run("delete", file="all"))
 
 # without a mark scheme, typed, no time printed
 shelf()
@@ -424,6 +463,16 @@ modes.study_off("paper")
 check("a mode the user chose meanwhile stays", modes.current() == "normal")
 
 # things that go wrong
+shelf()
+run_delete = run("delete", file="all")
+check("all of them can be deleted", run_delete == "ASK" and "deleted=" in parked[-1][2]() and not list((TMP / "config" / "practice_papers").iterdir()))
+old_setting, config_manager.get_plugin_setting = config_manager.get_plugin_setting, lambda ns, key, default=None: False if key == "keep_papers" else default
+model(marked=MARKED)
+run("open", file="waves sheet")
+run("begin")
+run("hand_in", text="3: B")
+check("with the setting off nothing is kept", not list((TMP / "config" / "practice_papers").iterdir()))
+config_manager.get_plugin_setting = old_setting
 shelf()
 check("nothing open", all("status=failed" in run(d) for d in ("begin", "time", "pause", "hint", "hand_in", "scheme", "stop")))
 check("no such file", "no file with that name" in run("open", file="zebra crossing"))

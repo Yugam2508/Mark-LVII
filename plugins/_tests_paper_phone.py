@@ -88,6 +88,8 @@ def test_papers() -> None:
     check("no list at all", phone.papers(None) == [] and phone.papers({"a": 1}) == [])
     said = sitting.run({"do": "result"}, None)
     check("how the last papers went", "Mechanics 2023" in said and "8" in said, said)
+    said += sitting.run({"do": "review", "file": "Mechanics 2023", "which": "1"}, None)
+    check("going through one points to the phone, where its answers are", "(on the phone)" in said and "Practice papers in the phone app" in said, said)
 
     with mock.patch.object(hub_role, "is_box", lambda: False):
         out = phone_brain._study({"study": {"from": "abc", "last": 1, "papers": [row(id="77777777")], "marks": [

@@ -68,6 +68,7 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Then link the PC: "how did my last papers go?" names the paper from the phone, and its weak topics are in "what am I weak at".
 - [ ] "I'm done", then a photo of each handwritten page: count how many marks you'd have given differently, and whether he had
       said he wasn't sure of those. Then "go through question 2 with me", and "what am I weak at?" names the right topics.
+- [ ] Close Jarvis, open it again: "go through question 2 of the <name> paper" still has your answers. "Delete that paper" asks first.
 - [ ] "Help me prove that ..." → he says at the start that he can only comment on a proof, and never calls it correct.
 
 ## Phone (OnePlus 13), after installing the app
