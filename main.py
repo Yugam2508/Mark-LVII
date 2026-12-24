@@ -2473,6 +2473,18 @@ class JarvisLive:
                 pass
         self.ui.write_log("SYS: Interrupted — listening...")
 
+    def speech_ahead(self) -> float:
+        """Seconds of the answer that have arrived but were not played yet. Any thread; the big screen
+        holds its words and scenes back by this much, or they would run ahead of the voice."""
+        q = self.audio_in_queue
+        if q is None:
+            return 0.0
+        try:
+            size = sum(len(piece) for piece in tuple(q._queue))
+        except (AttributeError, RuntimeError):          # it changed while being read
+            size = q.qsize() * 2400
+        return size / (2 * RECEIVE_SAMPLE_RATE)
+
     def _abort_playback(self) -> None:
         """Silence the speakers now, not when the device's buffer runs dry.
 
