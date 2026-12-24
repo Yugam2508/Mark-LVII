@@ -4,6 +4,9 @@ Nothing here is urgent. `UNTESTED.md` has the fifteen minutes that matter, and "
 work at all. These are the finer points, checked so far only with fakes: tick a line when it worked, or write what
 happened. `TESTING.md` has longer step-by-step versions of some of them.
 
+Jarvis can go through this list with you: "let's test the big screen", or TRY MORE at the end of the guided setup. It reads the lines
+below as they are, so write each one as something to do, and what should happen.
+
 ## First: the things that went wrong before
 
 - [ ] **Notion.** "Add a long note to Notion" (more than 100 lines). It reports how many blocks it wrote; open the page and count.

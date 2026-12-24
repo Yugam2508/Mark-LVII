@@ -252,6 +252,8 @@ _RULES: list[tuple[str, Callable]] = [
     (_CLEAR_DAY, _clear_day),
     (_ON_A_CALL, _on_a_call),
     # Jarvis itself
+    (r"(?:walk|guide|take) me through (?:the |your )?(?:set ?up|setting (?:you )?up|testing)(?: and testing)?"
+     r"|(?:carry on|continue|go on) with (?:the |my )?(?:guided )?set ?up", lambda m, now: Quick("first_day", {"action": "start"})),
     (r"(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)",
      lambda m, now: Quick("self_check", {"action": "start"}, "Checking myself. You'll hear a short sound.")),
     # what is open or copied, on the other device (plugins/pick_up.py)

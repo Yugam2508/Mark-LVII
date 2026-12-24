@@ -577,6 +577,25 @@
    }
   },
   {
+   "text": "walk me through the setup",
+   "tool": "first_day",
+   "args": {
+    "action": "start"
+   },
+   "voice": false
+  },
+  {
+   "text": "carry on with the setup",
+   "tool": "first_day",
+   "args": {
+    "action": "start"
+   }
+  },
+  {
+   "text": "walk me through the setup of my printer",
+   "tool": null
+  },
+  {
    "text": "check yourself in the mirror",
    "tool": null
   },

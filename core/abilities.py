@@ -185,7 +185,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("JARVIS ITSELF", [
         ("what's new?", "about_jarvis"), ("update yourself", "updater"), ("roll back the update", "updater"),
-        ("check yourself", "self_check"), ("back up Jarvis", "backup"), ("~put my memory back to how it was on Monday", "backup"), ("sync now", "device_sync"),
+        ("walk me through the setup", "first_day"), ("check yourself", "self_check"), ("back up Jarvis", "backup"), ("~put my memory back to how it was on Monday", "backup"), ("sync now", "device_sync"),
         ("this PC is my hub", "hub"), ("can you work offline?", "offline_mode"), ("get ready to work offline", "offline_mode"),
         ("which commands run instantly?", "quick_commands"),
     ]),
