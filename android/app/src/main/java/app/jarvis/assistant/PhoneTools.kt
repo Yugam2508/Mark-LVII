@@ -46,6 +46,9 @@ object PhoneTools {
                 s("date", "For convert: yyyy-MM-dd, if not the next time that clock time comes round", false), s("from", "For convert: where that time is; 'here' if not said", false),
                 s("to", "For convert: where to convert it to; 'here' if not said", false))),
         Tool("my_day", "Everything about one day at once: calendar, weather, reminders and shopping. Pick out what matters when you answer.", listOf(s("date", "yyyy-MM-dd, today or tomorrow", false))),
+        Tool("trip", "The user's coming trips: flights, trains, hotels, tickets and what is left to pack, as last heard from the PC. Works without internet. Times are local at each place. Bookings are added and changed on the PC only.",
+            listOf(s("ask", "flight: the next flight or train; stay: the hotel now or next; next: whatever comes next; pack: what is left to pack; list: all trips; plan: everything about one trip", true, "flight", "stay", "next", "pack", "list", "plan"),
+                s("trip", "Which trip, by where it goes; the next one if not said", false))),
         Tool("shopping", "The user's shopping lists, shared with the PC.", listOf(s("action", "'off' when something was bought or isn't needed", true, "add", "off", "show"), s("items", "The items with amounts, separated by commas; 'all' with off empties the list", false), s("list", "Which list; groceries if not said", false))),
         Tool("look_at_photo", "Look at a photo or screenshot on this phone and answer a question about it: read text, say what it shows, translate a sign.", listOf(s("question", "What to find out from it"), s("kind", "Which pictures", false, "camera", "screenshots", "any"), i("index", "1 for the newest, 2 for the one before", false))),
         Tool("note", "Quick notes on this phone, copied to the notes on the PC. Keep the user's own words.", listOf(s("action", "What to do", true, "add", "read", "search", "remove"), s("text", "add: the note; read: 'last', 'today' or 'yesterday'; search: words; remove: 'that', 'last' or words", false))),
@@ -171,6 +174,7 @@ object PhoneTools {
             "my_day" -> myDay(c, a.optString("date"))
             "world_clock" -> WorldTime.tool(a, LocalDateTime.now(), java.time.ZoneId.systemDefault(), TravelNote.home(c)).let { (text, save) ->
                 if (save != null && !TravelNote.setHome(c, save)) failed("I couldn't save your home time zone") else done(text) }
+            "trip" -> Trips.tool(c, a).let { (text, ok) -> if (ok) done(text) else failed(text) }
             "shopping" -> shopping(c, a)
             "look_at_photo" -> look(c, a)
             "lecture_notes" -> of(Lecture.run(c, a))

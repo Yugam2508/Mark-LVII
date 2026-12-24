@@ -286,6 +286,15 @@ Windows by hand, or with Julia.
 - [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
 - [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
 
+## Trips from your booking emails
+
+Checked so far with made-up emails and a stand-in for Google and Gemini only.
+
+- [ ] With a real flight or hotel booking in Gmail: "put my trip together from my emails". Compare every day, time and terminal on the card with the ticket before you confirm.
+- [ ] Look in Google Calendar: the flight is at the right moment, also when it lands in another time zone. "Undo that" removes it again.
+- [ ] "When's my flight?" and "where am I staying?" on the PC. Then link the phone once, close the PC, put the phone in airplane mode and type the same there.
+- [ ] "When do I leave for the airport?" gives a sensible time (your home address must be set).
+
 ## The big screen
 
 Checked with drawn pictures, a pretend conversation and one pretend monitor. Never on a real Windows PC, a graphics
