@@ -4,6 +4,9 @@ Nothing here is urgent. `UNTESTED.md` has the fifteen minutes that matter, and "
 work at all. These are the finer points, checked so far only with fakes: tick a line when it worked, or write what
 happened. `TESTING.md` has longer step-by-step versions of some of them.
 
+Jarvis can go through this list with you: "let's test the big screen", or TRY MORE at the end of the guided setup. It reads the lines
+below as they are, so write each one as something to do, and what should happen.
+
 ## First: the things that went wrong before
 
 - [ ] **Notion.** "Add a long note to Notion" (more than 100 lines). It reports how many blocks it wrote; open the page and count.
@@ -73,6 +76,8 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
+- [ ] Say a name Jarvis gets wrong, then "it's pronounced ..." on the phone alone. He says it right at once; a few minutes after
+      the PC is linked he says it right there too. Then ask to message that person: the name is understood.
 - [ ] Locked phone, by voice: "Hey Jarvis, set a timer for five minutes" works; "what's on my calendar?" gets "Unlock your phone
       first", and is answered after the unlock. Try it with the PC linked and without.
 - [ ] PROTOCOLS → Personal requests by voice while locked → My voice: read the three sentences, lock the phone, ask for your
@@ -84,7 +89,7 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Taking turns on the phone without the PC, with the loudspeaker and again with earphones: "What's the time?" is answered quickly;
       "Open Spotify and..." waits for the rest; "stop" while he speaks silences him at once with no "okay"; a cough only pauses him.
       If he keeps pausing himself, that is his own echo: turn *Talk over Jarvis* off and say so. Only tried with synthetic voices.
-- [ ] Lock the phone. From the lock screen: the AC tile and Pause PC work at once; Focus 60, CONFIRM and "text mum hello" in
+- [ ] Lock the phone. From the lock screen: the AC tile, Focus 60 and Pause PC work at once; CONFIRM and "text mum hello" in
       the Ask box ask for an unlock. The assistant button (long-press power) asks for the unlock, then Jarvis listens.
 - [ ] After two days: "how much battery do you use on my phone?" gives a figure with and without listening.
 - [ ] Text size Large in every tab, with the phone's own font size turned up too.
@@ -219,6 +224,8 @@ Tried on a Linux test machine and with emulated ARM only. HUB.md has the one lin
 - [ ] With the phone linked to the hub, say "read my texts" on the laptop, then "text <name> that I'm testing": it asks on the laptop, and one text goes out.
 - [ ] Say "send this file to my phone" on the laptop, and "send me my last photo". Both arrive; the photo comes to the laptop.
 - [ ] Share a web page from the phone to Jarvis with every PC off. It opens on the PC you turn on first (Raspberry Pi as the hub).
+- [ ] With the phone linked to the hub, talk to Jarvis on the laptop, say "carry on on my phone", and ask the phone something about it. Then tell the phone "carry on at my PC": the laptop speaks up within a few seconds and knows the thread.
+- [ ] Record a short lecture on the phone while it's linked to a Raspberry Pi. The notes are in "Lectures and meetings" on the PC you turn on next.
 - [ ] Say "this PC is my hub" on the desktop: everything is back there, and the phone follows.
 
 ## The MEMORY panel
@@ -247,13 +254,16 @@ Tried on a Linux test machine and with emulated ARM only. HUB.md has the one lin
 
 Checked with made-up people only. Never with your own lists, a real Gemini key or OneDrive.
 
-- [ ] After the update, with the sync passphrase set: "what did I promise people?" and "whose birthday is next?" still know everything, and the files
-  Promises, Important Dates, Keep In Touch and Lent and Owed are gone from `JARVIS Life` in OneDrive (they are in the encrypted memory now).
+- [ ] Update one PC, with the sync passphrase set: "what did I promise people?" and "whose birthday is next?" still know everything on both PCs. The files
+  Promises, Important Dates, Gift Ideas, Keep In Touch and Lent and Owed stay in `JARVIS Life` in OneDrive, and the sync status names the PC they wait for.
+- [ ] Update the other PC too. A few minutes later the files are gone (they are in the encrypted memory now), and both PCs still know everything.
 - [ ] "Tell me about <someone> before I see them": how you know them, what was last talked about, what is open between you. Is it short enough to listen to?
 - [ ] "Priya wants a film camera, remember that for a present", then "gift ideas for Priya". "I gave Priya the camera": it isn't suggested again.
 - [ ] "Keep in touch with <a friend> every two weeks". Later say in passing "I called <them> yesterday"; after that conversation, "when did I last talk to <them>?"
 - [ ] "Forget everything about <a made-up person>" lists promises, dates and meeting notes too, and after your yes nothing about them comes back.
 - [ ] Ask about someone on a locked phone: only "Unlock your phone first."
+- [ ] With the PCs off, on the phone: "tell me about <someone> before I see them", and "what's coming up with people?".
+- [ ] Still without a PC: "I promised <them> the notes by Friday", "I talked to <them> about the trip". Start a PC, link the phone, and ask the PC the same.
 
 ## World clock and home time while travelling
 
@@ -347,6 +357,16 @@ never reached from here.
 - [ ] "Read my last email" with it open: his voice reads it, the wall says "Private, not shown here".
 - [ ] Left, Right and the small arrows: he drops his sentence and goes on from the part you picked.
 
+## Focus time
+
+Checked with a pretend phone and a pretend PC only. The quiet itself is Android's, so the first two matter most.
+
+- [ ] On the phone, with your own Do Not Disturb off and the ringer on vibrate: "focus for 5 minutes". Have someone message you (no sound, but it's in the
+      list) and call you (it rings). At the end the ringer is still on vibrate, Do Not Disturb is off, and the notification says what you missed.
+- [ ] "Let <name> through", then a message from them: it sounds, once. In Android's settings, Do Not Disturb, there is a "Jarvis focus time" entry.
+- [ ] Restart the phone in the middle: the countdown is back. Restart it and wait until after the end: the phone isn't quiet.
+- [ ] With the PC linked, start it on one and say "stop focus" on the other. Close and reopen Jarvis on the PC in the middle: SYSTEMS still shows the time left.
+
 ## Known gaps, so nobody is surprised
 
 - A Spotify Jam can't be started from outside Spotify. Liked songs and playlists work.
@@ -362,4 +382,6 @@ never reached from here.
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see "a new PC finds your other copies".
 - "Goodnight" running the routine, and Jarvis asking before it closes by itself, were tested with a scripted model. The real voice was not tried: say "goodnight" with Gemini and once offline.
+- **Focus time** can't silence other Windows programs: Microsoft only lets approved apps switch Windows' own Do Not Disturb. Jarvis's own alerts wait. If the phone is on the
+  hub's link, stopping on the phone doesn't stop another PC's session early; say it on that PC.
 - Writing an essay together was tested with made-up papers and a scripted model. Not tried: a real spoken session (whether your sentences are recognised as yours when the transcript mishears you), Word itself, and a large library of saved papers. Best first try: "let's write an essay on…", say two sentences, then "read that back".

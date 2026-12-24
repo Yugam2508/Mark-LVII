@@ -7,6 +7,8 @@ core/phone_events.py — things the phone tells the PC on its own.
                  network: the phone's Wi-Fi changed (wifi + ip) — home/away for home routines (core/home).
                  ac_sent: the phone sent the AC a code by itself (command, at = epoch seconds; it can arrive
                  later, when the link is back), so the AC's state and energy log stay right.
+                 focus: focus time began or ended on the phone, or how it stands when the phone links
+                 (plugins/focus_guard.py runs this PC's half).
                  ir_saved: an IR code was saved on the phone (device, button, code); it is kept here too.
 
 The shared text is the user's own, but it is still treated as data: nothing in it is acted on except opening
@@ -46,6 +48,12 @@ def handle(data: dict) -> str:
             return f"home presence: {e}"
     if kind == "phone_event" and str(data.get("event")) == "ac_sent":
         return ac_sent(str(data.get("command") or "")[:40], data.get("at"))
+    if kind == "phone_event" and str(data.get("event")) == "focus":
+        from core import hub_role
+        if hub_role.is_box():
+            return ""                               # nobody sits at the hub
+        from plugins import focus_guard
+        return focus_guard.from_phone(data)
     if kind == "phone_event" and str(data.get("event")) == "ir_saved":
         return _ir_saved(data)
     return ""

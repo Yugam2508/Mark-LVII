@@ -118,6 +118,11 @@ def user_vocabulary(extra: str = "") -> list[str]:
     except Exception:
         words.append("JARVIS")
     words += re.split(r"[,;\n]", extra or "")
+    try:
+        from core import names
+        words += [w["word"] for w in names.words()]
+    except Exception:
+        pass
     words += contact_names()
     return words
 

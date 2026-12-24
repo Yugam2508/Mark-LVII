@@ -61,7 +61,7 @@ SECRET = re.compile(r"(token|secret|password|passwd|passphrase|api_?key|key$|_ke
 # Bookkeeping of one moment. An old device_sync_base.json put back made sync undo the restore.
 # And what stays on this PC: its Google sign-in (one click brings it back), and the prices and parcels
 # read from email (reading them again does). phone_study.json can name the user's own files.
-_NOT_KEPT = ("config/device_sync_base.json", "config/backup_state.json", "memory/file_index.db",
+_NOT_KEPT = ("config/device_sync_base.json", "config/backup_state.json", "config/focus_session.json", "memory/file_index.db",
              "config/token_google.json", "config/token_google.new.json", "memory/bills.json", "memory/deliveries.json",
              "memory/noticed.json", "memory/trip_mail.json", "memory/trip_day.json", "memory/phone_study.json")
 _NAME = re.compile(r"jarvis-backup-(\d{4}-\d\d-\d\d)-(\d{6})(?:-(\d{3}))?(?:~\d+)?(-before)?(?:-([a-z0-9_]+))?\.(zip|enc)$")
@@ -581,7 +581,7 @@ def apply(p: dict) -> int:
                 box[key] = entry
         for key, entry in (p["old"].get("people") or {}).items():      # promises, birthdays, catch-ups
             box = memory.setdefault("people", {})
-            if key not in box and isinstance(entry, dict) and allowed(json.dumps(entry.get("data"), ensure_ascii=False)):
+            if key not in box and not key.startswith(("ready:", "moved:")) and isinstance(entry, dict) and allowed(json.dumps(entry.get("data"), ensure_ascii=False)):
                 box[key] = entry
         have = [s for s in memory.get("sessions") or [] if isinstance(s, dict)]
         lost = [s for s in p["old"].get("sessions") or [] if isinstance(s, dict) and s not in have

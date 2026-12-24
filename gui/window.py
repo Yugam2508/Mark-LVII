@@ -129,6 +129,7 @@ class MainWindow(QMainWindow):
     _clipboard_sig  = pyqtSignal(str)        # clipboard text changed (thread-safe)
     _confirm_sig    = pyqtSignal(str, str)   # (title, detail) — irreversible-action gate
     _confirm_hide_sig = pyqtSignal()
+    _setup_sig      = pyqtSignal(str)            # one part of the setup, by name (open_setup)
     _edit_sig       = pyqtSignal(object)   # spec dict — an editable draft panel
     _quit_sig       = pyqtSignal()         # close the app from another thread (updater)
     _recording_sig  = pyqtSignal(object)          # the red "recording" bar: a dict, or None to hide it
@@ -450,6 +451,7 @@ class MainWindow(QMainWindow):
         self._confirm_sig.connect(self._show_confirm_banner)
         self._confirm_hide_sig.connect(self._hide_confirm_banner)
         self._edit_sig.connect(self._show_edit_panel)
+        self._setup_sig.connect(self._open_setup_part)
         self._quit_sig.connect(self._quit_for_real)
         self._notice_sig.connect(self._add_notice)
         self._recording_sig.connect(self._show_recording)
@@ -530,6 +532,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(120_000, self._mark_update_healthy)
         QTimer.singleShot(4_000, self._show_rollback_notice)
         QTimer.singleShot(8_000, lambda: self._open_welcome(auto=True))
+        QTimer.singleShot(12_000, self._first_day_at_start)
         self._caption_sig.connect(lambda who, text: self._flow.caption(who, text))
         self._caption_sig.connect(lambda who, text: self._mini.caption(who, text)
                                   if getattr(self, "_mini", None) is not None else None)
@@ -3437,6 +3440,8 @@ class MainWindow(QMainWindow):
             "SETUP")
         act("Bring Jarvis over from another PC", self._open_join, "",
             "sync passphrase memory settings keys new computer connect", "SETUP")
+        act("Walk me through setting up and trying Jarvis", self._walk_through, "",
+            "first day guided step by step test report what fails", "SETUP")
         act("Get started (first steps)", lambda: self._open_welcome(), "",
             "welcome tour onboarding intro tutorial", "SETUP")
         act("Wake word on / off", g("_toggle_wake_word"), "", "hey jarvis listen", "SETTINGS")
@@ -3511,6 +3516,8 @@ class MainWindow(QMainWindow):
 
     def _welcome_base_steps(self, g) -> list:
         return [
+            ("walk", "One step at a time, with me", "I walk you through the setup and the first tests on this PC and your "
+             "phone, and keep a list of what fails.", g("_walk_through")),
             ("audio", "Pick your mic and speakers",
              "No mic on this PC? Use a headset, or the phone: phone app → Protocols → Desk mic.",
              g("_open_audio_devices")),
@@ -3545,6 +3552,36 @@ class MainWindow(QMainWindow):
         ov.closed.connect(lambda: setattr(self, "_welcome_overlay", None))
         self._centre_overlay(ov)
         self._welcome_overlay = ov
+
+    # ── Setting up step by step (plugins/first_day.py) ───────────────────────
+
+    def _walk_through(self) -> None:
+        def work():
+            from plugins import first_day
+            first_day.run({"action": "start"})
+        threading.Thread(target=work, daemon=True, name="first-day").start()
+
+    def _first_day_at_start(self) -> None:
+        if not getattr(self, "_ready", True):               # the first-run card is still open
+            QTimer.singleShot(20_000, self._first_day_at_start)
+            return
+
+        def work():
+            from plugins import first_day
+            first_day.at_start()
+        threading.Thread(target=work, daemon=True, name="first-day-start").start()
+
+    def _open_setup_part(self, part: str) -> None:
+        """The button of a step. Only these."""
+        if part == "wake":
+            st = self._wake_state()
+            if not (st["ready"] and st["enabled"]):         # it is a switch: never switch it off here
+                self._toggle_wake_word()
+            return
+        fn = {"key": self._show_setup, "join": self._open_join, "audio": self._open_audio_devices,
+              "phone": self._open_remote}.get(part)
+        if fn is not None:
+            fn()
 
     # ── Setup checklist ──────────────────────────────────────────────────────
 

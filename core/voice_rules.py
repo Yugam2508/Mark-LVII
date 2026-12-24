@@ -231,14 +231,18 @@ def _whisper() -> Callable[[np.ndarray], str]:
     from faster_whisper import WhisperModel
     model = WhisperModel(MODEL, device="cpu", compute_type="int8")
 
+    from core import names
+
     def run(audio: np.ndarray) -> str:
+        taught = [w["word"] for w in names.words()[:20]]
+        hint = _HINT + (" Call " + ", ".join(taught) + "." if taught else "")
         segments, _ = model.transcribe(audio, language="en", beam_size=1, vad_filter=False,
-                                       condition_on_previous_text=False, initial_prompt=_HINT)
+                                       condition_on_previous_text=False, initial_prompt=hint)
         segments = list(segments)
         # Whisper invents words for noise; it also says when it doubts there was speech.
         if any(s.no_speech_prob > 0.5 or s.avg_logprob < -1.0 for s in segments):
             return ""
-        return " ".join(s.text.strip() for s in segments)
+        return names.fix(" ".join(s.text.strip() for s in segments))
     return run
 
 

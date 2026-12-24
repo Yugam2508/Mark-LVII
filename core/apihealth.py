@@ -13,11 +13,12 @@ _RULES = (
      "Your Gemini API key was rejected as invalid. Re-enter it in settings."),
     (("api key expired", "key expired"), "key",
      "Your Gemini API key has expired. Create a new one and enter it in settings."),
-    (("billing", "payment required", "402"), "billing",
-     "Google says billing is the problem. Check the billing status of the project the key belongs to."),
+    # Before billing: the quota error itself says "check your plan and billing details".
     (("resource_exhausted", "quota", "429", "rate limit", "too many requests"), "quota",
      "You've hit the Gemini usage limit (free-tier quota or rate limit). It usually resets "
      "within a minute or by tomorrow; adding billing to the key lifts it."),
+    (("billing", "payment required", "402"), "billing",
+     "Google says billing is the problem. Check the billing status of the project the key belongs to."),
     (("permission_denied", "403", "forbidden", "has been suspended", "blocked"), "blocked",
      "Google is refusing this key (permission denied, blocked or suspended). Check it in "
      "Google AI Studio, or make a new key."),

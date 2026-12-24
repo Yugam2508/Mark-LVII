@@ -3,17 +3,20 @@ one person, where it is stored, two computers, forgetting. Everything goes to a 
 
     python -m memory._tests_people
 """
+import contextlib
 import datetime as dt
 import json
+import os
 import pathlib
 import sys
 import tempfile
+import time
 import traceback
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from core import gemini, guest_guard, transcript  # noqa: E402
+from core import gemini, guest_guard, handoff, phone_brain, transcript  # noqa: E402
 from memory import backups, graph, memory_manager as mm, mentions, people, recall, semantic  # noqa: E402
 from plugins import (_life_store as store, important_dates as idates, keep_in_touch as kit, lent_owed,  # noqa: E402
                      long_term_memory as ltm, meeting_brief as mb, promises)
@@ -29,7 +32,7 @@ transcript.DIR.mkdir()
 semantic.engine = lambda: semantic._BUILTIN
 store.folder = lambda: LIFE
 gemini.as_json = lambda *a, **k: None
-_real_sealed = people._sealed
+_real_sealed, _real_shared = people._sealed, people._is_shared
 TODAY = dt.date.today()
 
 
@@ -40,8 +43,10 @@ def ago(n: int) -> str:
 def fresh(sealed=True, **cats):
     for p in [*TMP.glob("long_term*"), *LIFE.glob("*"), *transcript.DIR.glob("*")]:
         p.unlink()
-    people._sealed = lambda: sealed
+    people._sealed, people._is_shared = lambda: sealed, lambda keys, box: True
     mm.save_memory({**mm._empty_memory(), **cats})
+    if sealed:
+        mm.save_memory(people.announced(mm.load_memory()))
 
 
 def fact(v, days=0):
@@ -162,6 +167,8 @@ def test_files_move_into_the_memory():
     before = {n: store.load(n, {}) for n in people.FILES}
     assert (LIFE / "Promises.json").exists() and "people" not in mm.load_memory()
     people._sealed = lambda: True
+    assert not people.in_memory("Promises.json")                                         # no round of the sync finished yet
+    mm.save_memory(people.announced(mm.load_memory()))
     for n in people.FILES:
         now = store.load(n, lent_owed.EMPTY if n == lent_owed.FILE else {})
         assert json.dumps(now, sort_keys=True) == json.dumps(before[n], sort_keys=True), n
@@ -211,7 +218,9 @@ def test_full_memory_drops_the_digests_first():
 
 
 def _two(passphrase):
-    people._sealed = _real_sealed
+    for p in LIFE.glob("*"):
+        p.unlink()
+    people._sealed, people._is_shared = _real_sealed, _real_shared
     return pair(passphrase)
 
 
@@ -258,6 +267,196 @@ def test_without_a_passphrase_it_stays_here():
             assert not mm.load_memory().get("people")
 
 
+class Named:
+    """A computer of pair() with its own name. An `old` one runs Jarvis from before the lists were in the memory."""
+    def __init__(self, pc, name, old=False):
+        self.pc, self.name, self.old = pc, name, old
+
+    @contextlib.contextmanager
+    def on(self):
+        with contextlib.ExitStack() as st:
+            st.enter_context(self.pc.on())
+            st.enter_context(mock.patch.object(handoff, "device_name", lambda: self.name))
+            if self.old:
+                st.enter_context(mock.patch.object(people, "in_memory", lambda n: False))
+                st.enter_context(mock.patch.object(people, "announced", lambda m: m))
+            yield
+
+    def sync(self):
+        with self.on():
+            mm.update_memory({"episodes": {}})
+            m = mm.load_memory()
+            m.setdefault("episodes", {})[f"{ago(0)}@{self.name}"] = {"value": "talked", "updated": ago(0), "day": ago(0), "device": self.name}
+            mm.save_memory(m)
+            return self.pc.sync()
+
+    def owes(self):
+        with self.on():
+            return sorted(promises.to("Priya"))
+
+
+def test_the_lists_wait_for_a_computer_that_is_not_updated():
+    with _two("correct horse battery staple") as (a, b, shared):
+        a, b = Named(a, "laptop"), Named(b, "desktop", old=True)
+        with a.on():
+            handoff.publish(["User: hi"])
+        with b.on():
+            handoff.publish(["User: hi"])
+            promises.run({"action": "add", "who": "Priya", "what": "tent"})
+        b.sync(); a.sync(); b.sync(); a.sync()
+        with a.on():
+            assert people.waiting_for() == ["desktop"] and "desktop" in people.held_up()
+            promises.run({"action": "add", "who": "Priya", "what": "map"})
+        assert a.owes() == b.owes() == ["map", "tent"] and (LIFE / "Promises.json").exists()   # both see everything
+        b.old = False                                                                          # now it is updated
+        for pc in (b, a, b, a):
+            pc.sync()
+        assert a.owes() == ["map", "tent"] and (LIFE / "Promises.json").exists()               # in the memory, not yet in the sync
+        with a.on():
+            assert not people.held_up() and people.in_memory("Promises.json")
+        a.sync(); assert a.owes() == ["map", "tent"] and not (LIFE / "Promises.json").exists()
+        b.sync(); assert b.owes() == ["map", "tent"]
+        with b.on():
+            promises.run({"action": "done", "who": "Priya", "what": "map"})
+        b.sync(); a.sync()
+        assert a.owes() == b.owes() == ["tent"]
+
+
+def test_an_old_computer_that_turns_up_later_loses_nothing():
+    """It was away too long to be waited for, or never synced: only the OneDrive folder connects it."""
+    with _two("correct horse battery staple") as (a, b, _shared):
+        a, b = Named(a, "laptop"), Named(b, "desktop", old=True)
+        with a.on():
+            kit.run({"action": "add", "person": "Priya", "every": "weekly", "notes": "from climbing"})
+            for w in ("tent", "map", "rope"):
+                promises.run({"action": "add", "who": "Priya", "what": w})
+        full = (LIFE / "Promises.json").read_text()
+        a.sync(); a.owes(); a.sync()
+        assert a.owes() == ["map", "rope", "tent"] and not (LIFE / "Promises.json").exists()
+        with a.on():
+            promises.run({"action": "done", "who": "Priya", "what": "map"})
+        with b.on():                                                                           # sees no file, begins new ones
+            assert promises.to("Priya") == []
+            promises.run({"action": "add", "who": "Priya", "what": "book"})
+            kit.run({"action": "add", "person": "Priya"}); kit.run({"action": "talked", "person": "Priya", "notes": "on b"})
+        assert a.owes() == ["book", "rope", "tent"]
+        with a.on():
+            p = store.load(kit.FILE, kit.EMPTY)["people"]["Priya"]
+            assert p["about"] == "from climbing" and [n["text"] for n in p["notes"]] == ["on b"]
+        a.sync(); a.owes()
+        # it was offline, and brings back the whole old file with one thing added and one done
+        old = json.loads(full)
+        old["items"][2]["closed"] = ago(0)
+        old["items"].append({"id": "new1", "dir": "mine", "who": "Priya", "what": "stove", "made": ago(0)})
+        (LIFE / "Promises.json").write_text(json.dumps(old, indent=1))
+        os.utime(LIFE / "Promises.json", (time.time() + 10,) * 2)
+        assert a.owes() == ["book", "stove", "tent"], a.owes()                                 # "map" stays done
+
+
+def test_forgetting_while_the_old_file_is_still_there():
+    fresh(sealed=False); priya()
+    people._sealed, people._is_shared = lambda: True, lambda keys, box: False
+    mm.save_memory(people.announced(mm.load_memory()))
+    assert promises.to("Priya") and (LIFE / "Promises.json").exists()
+    promises.run({"action": "add", "who": "Dev", "what": "pay him"})
+    recall.forget("Priya")
+    assert "riya" not in "".join(p.read_text() for p in LIFE.glob("*")) and promises.to("Priya") == [] and promises.to("Dev") == ["pay him"]
+
+
+def test_the_same_card_as_on_the_phone():
+    """core/people_cases.json: PeopleBookTest.kt runs it on the phone's side."""
+    t = json.loads((pathlib.Path(__file__).parents[1] / "core" / "people_cases.json").read_text(encoding="utf-8"))
+    today = dt.date.fromisoformat(t["today"])
+    fresh(**t["facts"])
+    m = mm.load_memory()
+    for n, (k, r) in enumerate(t["records"].items()):
+        kind = k.partition(":")[0]
+        m["people"][k] = people._entry(r, next(w for kd, _b, w in people.FILES.values() if kd == kind), n)
+    mm.save_memory(m)
+    lines = lambda names: [(l["date"], l["text"]) for l in t["lines"] if any(people._in(n, l["text"]) for n in names)]
+    with mock.patch.object(people, "_met", lines), mock.patch.object(people, "_said", lambda *a, **k: []), \
+            mock.patch.object(mentions, "open_followups", lambda: t["open"]), mock.patch.object(lent_owed, "_today", lambda: today):
+        for want in t["cards"]:
+            got = people.card(want["ask"], today)
+            assert got["which"] == want.get("which", []), got
+            if got["which"]:
+                continue
+            assert got["name"] == want["name"], got
+            for k in ("how", "know"):
+                assert sorted(got[k]) == sorted(want.get(k, [])), (want["ask"], k, got[k])
+            for k in ("last", "yours", "theirs", "dates", "gifts"):
+                assert got[k] == want.get(k, []), (want["ask"], k, got[k])
+
+
+# ── the phone ─────────────────────────────────────────────────────────────────
+def _phone(*changes):
+    got = phone_brain.exchange({"people_changes": list(changes), "people_last": 7})
+    assert got["people_ack"] == 7
+    return got["people"]
+
+
+def test_what_the_phone_gets():
+    for sealed in (True, False):
+        fresh(sealed); priya()
+        p = _phone()
+        assert {k.partition(":")[0] for k in p["records"]} == {"touch", "date", "promise", "gift", "lent"}
+        assert p["records"]["touch:priya"]["name"] == "Priya" and any("Krabi" in l["text"] for l in p["lines"])
+        assert any("books the ferry" in l["text"] for l in p["lines"]) and not any("owes me money" in l["text"] for l in p["lines"])
+        json.dumps(p)
+
+
+def test_what_the_phone_changes():
+    for sealed in (True, False):
+        fresh(sealed); priya()
+        now = time.time()
+        was = _phone()["records"]
+        pr = next(k for k, r in was.items() if r.get("what") == "lend her the tent")
+        t = was["touch:priya"]
+        kit.run({"action": "talked", "person": "Priya", "notes": "on the PC", "date": ago(1)})          # meanwhile, here
+        changes = [
+            {"op": "set", "key": pr, "was": was[pr], "data": {**was[pr], "closed": ago(0), "result": "kept"}, "at": now},
+            {"op": "set", "key": "touch:priya", "was": t, "data": {**t, "last": ago(2), "notes": t["notes"] + [{"date": ago(2), "text": "on the phone"}]}, "at": now},
+            {"op": "set", "key": "gift:ph1", "data": {"id": "ph1", "person": "Dev", "idea": "a mug", "made": ago(0)}, "at": now}]
+        for _again in range(2):
+            rec = _phone(*changes)["records"]
+            assert rec[pr]["result"] == "kept" and rec["gift:ph1"]["idea"] == "a mug"
+            assert [n["text"] for n in rec["touch:priya"]["notes"]] == ["nervous about her exam", "on the phone", "on the PC"]
+            assert rec["touch:priya"]["last"] == ago(1) and rec["touch:priya"]["every"] == 14
+        # taken out here: a change to it that comes later doesn't bring it back
+        kit.run({"action": "remove", "person": "Priya"})
+        assert "touch:priya" not in _phone(changes[1])["records"]
+        assert "gift:ph1" not in _phone({"op": "del", "key": "gift:ph1", "was": changes[2]["data"], "at": now + 1})["records"]
+
+
+def test_nonsense_from_a_phone_changes_nothing():
+    fresh(); priya()
+    before = _phone()["records"]
+    bad = [{"op": "set", "key": k, "data": d} for k, d in (
+        ("date:x", {"id": "x", "person": "A", "occasion": "birthday", "date": "13-45"}), ("promise:x", {"id": "x", "who": "A", "what": "b", "dir": "up"}),
+        ("promise:x", {"id": "x", "who": "A", "what": "b", "dir": "mine", "by": "soon"}), ("touch:x", {"name": "X", "notes": ["a"]}), ("gift:../x", {"id": "../x", "person": "A", "idea": "b"}),
+        ("moved:gift", {"person": "A"}), ("lent:x", {"id": "x", "person": "A"}), ("gift:_", {"person": "A", "idea": "b"}), ("gift:x", None))]
+    assert _phone(*bad, "x", None, {"op": "set"}, {"op": "drop all"})["records"] == before
+
+
+def test_forget_on_the_phone():
+    fresh(); priya()
+    promises.run({"action": "add", "who": "Dev", "what": "pay him"})
+    p = _phone({"op": "forget", "name": "Priya", "at": time.time() + 1})
+    assert "riya" not in json.dumps(p) and promises.to("Dev") == ["pay him"]
+    assert "riya" not in mm.MEMORY_PATH.read_text() + "".join(f.read_text() for f in [*LIFE.glob("*"), *transcript.DIR.glob("*")])
+    # what the user told Jarvis after asking that is kept when the request arrives late
+    fresh(); asked = time.time() - 5
+    promises.run({"action": "add", "who": "Priya", "what": "tent"})
+    _phone({"op": "forget", "name": "Priya", "at": asked})
+    assert promises.to("Priya") == ["tent"]
+
+
+def test_a_home_hub_says_nothing_about_people():
+    fresh()
+    with mock.patch("core.hub_role.is_box", lambda: True):
+        assert "people" not in phone_brain.exchange({"people_changes": [], "people_last": 1})
+
+
 # ── forgetting, guests, backups ───────────────────────────────────────────────
 def test_forget_removes_a_person_everywhere():
     for sealed in (True, False):
@@ -288,11 +487,11 @@ def test_an_old_file_cannot_bring_back_a_forgotten_person():
     fresh(sealed=False); priya()
     old = (LIFE / "Promises.json").read_text()
     people._sealed = lambda: True
+    mm.save_memory(people.announced(mm.load_memory()))
     store.load(promises.FILE, promises.EMPTY)
     recall.forget("Priya")
     p = LIFE / "Promises.json"
     p.write_text(old + " ")
-    import os
     os.utime(p, (p.stat().st_mtime - 3600,) * 2)
     assert promises.to("Priya") == [] and not p.exists()
 

@@ -1,0 +1,24 @@
+{
+  "taught": [
+    {"word": "Siobhan", "say": "shiv-awn", "heard": ["shovel", "Chevonne"], "key": "word_siobhan",
+     "line": "Siobhan: say \"shiv-awn\"; heard as \"shovel\", \"Chevonne\""},
+    {"word": "Bükit Timah", "say": "boo-kit tee-mah", "heard": ["bucket Tima"], "key": "word_bukit_timah",
+     "line": "Bükit Timah: say \"boo-kit tee-mah\"; heard as \"bucket Tima\""},
+    {"word": "Will", "say": "", "heard": [], "key": "word_will", "line": "Will: spelled like this"},
+    {"word": "யுகம்", "say": "yoo-gum", "heard": [], "key": "word_16c7161d", "line": "யுகம்: say \"yoo-gum\""}
+  ],
+  "fix": [
+    ["call shovel", "call Siobhan"],
+    ["I had lunch with Chevonne.", "I had lunch with Siobhan."],
+    ["Tell Shovel I'm late", "Tell Siobhan I'm late"],
+    ["buy a shovel", "buy a shovel"],
+    ["Shovel the snow", "Shovel the snow"],
+    ["Done. Shovel the snow", "Done. Shovel the snow"],
+    ["Is Chevonne's party today?", "Is Siobhan's party today?"],
+    ["directions to bucket tima", "directions to Bükit Timah"],
+    ["it will rain", "it will rain"],
+    ["text will I'm late", "text Will I'm late"],
+    ["the shovels are here", "the shovels are here"],
+    ["say yes to me", "say yes to me"]
+  ]
+}

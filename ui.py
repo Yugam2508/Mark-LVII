@@ -219,6 +219,10 @@ class JarvisUI:
         (session summary saved, engines stopped). Used by the updater."""
         self._win._quit_sig.emit()
 
+    def open_setup(self, part: str) -> None:
+        """Thread-safe: open one part of the setup: key, join, audio, phone or wake."""
+        self._win._setup_sig.emit(str(part))
+
     def show_editable(self, title: str, fields: list, actions: list,
                       note: str = "", copy: str = "") -> None:
         """Thread-safe: a draft the person can edit, with action buttons.

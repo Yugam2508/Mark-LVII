@@ -88,7 +88,7 @@ class HudWidget : AppWidgetProvider() {
                             else -> "PC ${pc.mark.ifBlank { "online" }}" + if (pc.battery >= 0) " · ${pc.battery}%${if (pc.charging) " charging" else ""}" else ""
                         },
                         next = NextUp.current(c) { refresh(c) },
-                        missions = pc?.missions.orEmpty().take(2),
+                        missions = Focus.line(c).let { f -> if (f.isEmpty()) pc?.missions.orEmpty() else listOf(f) + pc?.missions.orEmpty().filter { !it.startsWith("Focus") } }.take(2),
                         reply = Hub.history.lastOrNull { it.speaker == "jarvis" }?.text?.take(300)
                             ?: if (digest.isNotEmpty()) "Notifications: $digest" else "Tap Talk, or type to me.",
                         keys = keys, lit = keys.map { Deck.lit(c, it) },

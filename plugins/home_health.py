@@ -182,7 +182,7 @@ def jarvis_checks() -> list[dict]:
                 uses_echo = True
         if uses_echo and not get_plugin_setting("home_routines", "vm_token", ""):
             out.append({"key": "echo:vm", "level": "warn", "what": "Echo",
-                        "problem": "a routine uses the Echo but Voice Monkey isn't set up (HOME.md)"})
+                        "problem": "a routine uses the Echo but Voice Monkey isn't set up (docs/HOME.md)"})
     except Exception:
         pass
     return out

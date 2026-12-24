@@ -61,6 +61,13 @@ def test_the_updater_can_read_it():
     assert found["MARK_NUMBER"] == edition.MARK_NUMBER + 1 and found["CHANGELOG"][0]["items"] == ["x"]
 
 
+def test_the_pages():
+    log = changes.changelog_page(edition.CHANGELOG)
+    assert log.count("\n## ") == len(edition.CHANGELOG) and f"## Mark {edition.MARK} (" in log
+    said = changes.phrases_page()
+    assert "- brief me\n" in said and "\n- ~" not in said
+
+
 def test_merge_order_decides():
     if not shutil.which("git"):
         print("      (no git here)")

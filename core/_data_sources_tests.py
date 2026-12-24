@@ -166,7 +166,7 @@ def test_welcome_step() -> None:
         check("its button asks for the sync passphrase", called == ["join"], called)
         doctor.memory_is_fresh = lambda: False
         steps = MainWindow._welcome_steps(stub)
-        check("a PC that knows you gets the usual tour", "memory" not in [s[0] for s in steps] and steps[0][0] == "audio",
+        check("a PC that knows you gets the usual tour", "memory" not in [s[0] for s in steps] and steps[0][0] == "walk",
               [s[0] for s in steps])
     finally:
         doctor.memory_is_fresh = real

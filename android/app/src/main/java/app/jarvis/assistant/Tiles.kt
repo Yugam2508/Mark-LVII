@@ -29,14 +29,12 @@ abstract class HudTile : TileService() {
     }
 }
 
-/** Starts a 60-minute focus session on the PC (phone Do Not Disturb, strict minimise; see focus_guard). */
+/** Starts an hour of focus time on this phone and a linked PC, or ends the one that runs ([Focus]). */
 class FocusTile : HudTile() {
-    private var said = ""
-    override fun onClick() = "Start a 60 minute focus session".let { act(it) { said = Quick.run(this, it, "Focus 60"); refresh() } }
-    override fun onStopListening() { said = "" }           // next time the panel opens it says how things are
+    override fun onClick() = act("local:focus") { Quick.run(this, "local:focus", "Focus 60"); refresh() }
     override fun refresh() {
-        val focusing = Telemetry.pc?.missions.orEmpty().any { it.contains("focus", ignoreCase = true) }
-        show("Focus 60", focusing, said.ifEmpty { if (focusing) "Engaged" else if (Hub.connected) "Tap to engage" else "PC offline · queues" })
+        val s = Focus.now(this)
+        show(if (s == null) "Focus 60" else "Focus", s != null, if (s == null) "Tap to start" else "Until ${Focus.clockAt(s.end)} · tap to stop")
     }
 }
 

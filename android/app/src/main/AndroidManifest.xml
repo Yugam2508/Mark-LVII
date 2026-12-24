@@ -329,6 +329,11 @@
             android:name=".LectureReceiver"
             android:exported="false" />
 
+        <!-- The end of focus time and of its break -->
+        <receiver
+            android:name=".FocusReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />

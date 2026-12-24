@@ -475,7 +475,7 @@ def render(checks: list[Check]) -> str:
             lines.append(f"         fix: {c.fix}")
     n_bad = sum(c.status in (WARN, FAIL) for c in checks)
     lines += ["", ("Everything looks good." if not n_bad else f"{n_bad} thing(s) to look at."),
-              "See VOICE.md for what each fix means."]
+              "See docs/VOICE.md for what each fix means."]
     return "\n".join(lines)
 
 

@@ -29,7 +29,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowSpeechRecognizer
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /**
  * Whole spoken conversations on the phone alone: the real [SoloVoice], [LiveTalk] and tools, with a pretend Gemini, a
@@ -106,16 +108,20 @@ class SoloVoiceTest {
         return shadowOf(tts).lastSpokenText
     }
 
+    /** Gemini has answered the setup. Before that, what is said waits in line, and of several pictures only the last. */
+    private fun connected() = until("connected") { read<LiveTalk?>(SoloVoice, "talk")?.up == true }
+
     /** Back to waiting, with everything said about it. */
     private fun over() = !SoloVoice.talking && !LiveAudio.awake
 
     // ── the pretend Gemini ───────────────────────────────────────────────────
 
-    private fun gemini(script: (WebSocket, JSONObject) -> Unit = { _, _ -> }) = server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+    private fun gemini(ready: CountDownLatch? = null, script: (WebSocket, JSONObject) -> Unit = { _, _ -> }) = server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) { line = webSocket }
         override fun onMessage(webSocket: WebSocket, text: String) {
             got.add(text)
             val m = JSONObject(text)
+            if (m.has("setup")) ready?.await(10, TimeUnit.SECONDS)          // the line stays "connecting" until the test says so
             if (m.has("setup")) webSocket.send("""{"setupComplete":{}}""".encodeUtf8())
             script(webSocket, m)
         }
@@ -125,13 +131,15 @@ class SoloVoiceTest {
     private fun hears(s: String) = says("""{"serverContent":{"inputTranscription":{"text":"$s"}}}""")
     private fun answers(s: String) { says("""{"serverContent":{"outputTranscription":{"text":"$s"}}}"""); says("""{"serverContent":{"turnComplete":true}}""") }
     private fun sent(s: String) = got.any { s in it }
+    /** Sound, a picture or words. The setup, which always goes, has a "realtimeInputConfig". */
+    private fun sentInput() = sent("\"realtimeInput\":")
 
     // ── conversations ────────────────────────────────────────────────────────
 
     @Test fun aQuestionGoesToGeminiAndTheAnswerIsWrittenDown() {
         gemini(); recogniser(false)
-        SoloVoice.wake(); until("setup") { sent("setup") }
-        speak(); quiet(); until("sound") { sent("realtimeInput") }
+        SoloVoice.wake(); connected()
+        speak(); quiet(); until("sound") { sentInput() }
         hears("what is a photon"); answers("A quantum of light.")
         until("answer") { "jarvis: A quantum of light." in said() }
         assertTrue("user: what is a photon" in said())
@@ -139,10 +147,10 @@ class SoloVoiceTest {
 
     @Test fun aClearCommandNeverReachesGemini() {
         gemini()
-        SoloVoice.wake(); speak(); quiet(); recognised("set the volume to 40 percent")
+        SoloVoice.wake(); connected(); speak(); quiet(); recognised("set the volume to 40 percent")
         until("done") { over() }
         assertEquals("user: Set the volume to 40 percent", said().dropLast(1).last())
-        assertFalse(sent("realtimeInput")); assertFalse(LiveAudio.awake)
+        assertFalse(sentInput()); assertFalse(LiveAudio.awake)
     }
 
     @Test fun aQuestionAfterTheWakePhraseIsHandedOverWhole() {
@@ -194,7 +202,7 @@ class SoloVoiceTest {
 
     private var ran = 0
     private fun asking(title: String = "Text Sam") {
-        gemini(); recogniser(false); SoloVoice.wake(); until("setup") { sent("setup") }
+        gemini(); recogniser(false); SoloVoice.wake(); connected()
         Solo.ask(title, "I'm late") { ran++; PhoneActions.Result(true, "Sent to Sam") }
         idle(100)
     }
@@ -233,7 +241,7 @@ class SoloVoiceTest {
 
     @Test fun aLineThatStaysDownIsToldAndLeavesNothingHanging() {
         gemini(); recogniser(false)
-        SoloVoice.wake(); until("setup") { sent("setup") }
+        SoloVoice.wake(); connected()
         hears("what is"); until("heard") { read<StringBuilder>(SoloVoice, "heard").isNotEmpty() }
         server.shutdown()
         until("given up") { idle(1000); over() }
@@ -251,21 +259,22 @@ class SoloVoiceTest {
     }
 
     @Test fun aSentenceSpokenWhileTheLineIsComingUpArrives() {
-        gemini { ws, m -> if (m.has("setup")) Thread.sleep(300) }; recogniser(false)
-        SoloVoice.wake(); speak(20); quiet(40)
+        val ready = CountDownLatch(1)
+        gemini(ready); recogniser(false)
+        SoloVoice.wake(); speak(20); ready.countDown(); quiet(40)
         until("sound") { got.count { "audio/pcm" in it } >= 20 }; until("end") { sent("audioStreamEnd") || sent("activityEnd") }
     }
 
     @Test fun aToolThatRunsIsAnsweredAndKeepsTheTalkOpen() {
         gemini(); recogniser(false)
-        SoloVoice.wake(); until("setup") { sent("setup") }
+        SoloVoice.wake(); connected()
         says("""{"toolCall":{"functionCalls":[{"id":"c1","name":"volume","args":{"level":40}}]}}""")
         until("result") { sent("functionResponses") && sent("c1") }; assertTrue(SoloVoice.talking)
     }
 
     @Test fun whatIsAskedAloudIsNoted() {
         val notes = java.io.File(c.filesDir, "noticed.json"); notes.delete()
-        noNotes(); gemini(); recogniser(false); SoloVoice.wake(); until("up") { got.any { "\"setup\"" in it } }
+        noNotes(); gemini(); recogniser(false); SoloVoice.wake(); connected()
         hears("make it forty percent"); says("""{"toolCall":{"functionCalls":[{"id":"n1","name":"volume","args":{"level":40}}]}}""")
         until("noted") { notes.exists() && "phone volume 40" in notes.readText() }
         assertTrue(SoloVoice.tell("[SYSTEM] Something the app says")); val had = notes.readText()
@@ -277,7 +286,7 @@ class SoloVoiceTest {
 
     @Test fun anAnswerIsSilentAfterStop() {
         gemini(); recogniser(false)
-        SoloVoice.wake(); until("setup") { sent("setup") }
+        SoloVoice.wake(); connected()
         hears("stop"); until("stop") { read<Boolean>(SoloVoice, "noReply") }
         says("""{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AAAA"}}]}}}"""); answers("Of course, stopping.")
         until("over") { !read<Boolean>(SoloVoice, "noReply") }; assertFalse(LiveAudio.playing)
@@ -295,7 +304,7 @@ class SoloVoiceTest {
     private fun pictures() = got.filter { "image/jpeg" in it }.map { String(java.util.Base64.getDecoder().decode(JSONObject(it).getJSONObject("realtimeInput").getJSONObject("video").getString("data"))) }
 
     @Test fun picturesGoAlongOnlyWhileYouSpeak() = looking { eye ->
-        gemini(); SoloVoice.wake(); until("setup") { sent("setup") }                  // the recogniser is there, but Gemini hears from the first word
+        gemini(); SoloVoice.wake(); connected()                  // the recogniser is there, but Gemini hears from the first word
         quiet(50); assertEquals(0, eye.taken)
         speak(100); until("pictures") { pictures().size == 2 }                       // 4 s: at once, then every two seconds
         quiet(100); val n = eye.taken; quiet(200); assertEquals(n, eye.taken)
@@ -304,20 +313,21 @@ class SoloVoiceTest {
     }
 
     @Test fun onlyTheNewestPictureWaitsForTheLine() = looking { eye ->
-        gemini { ws, m -> if (m.has("setup")) Thread.sleep(300) }; SoloVoice.wake()
-        speak(60); assertEquals(2, eye.taken); quiet(40); until("sound") { got.count { "audio/pcm" in it } >= 60 }
+        val ready = CountDownLatch(1)
+        gemini(ready); SoloVoice.wake()
+        speak(60); assertEquals(2, eye.taken); ready.countDown(); quiet(40); until("sound") { got.count { "audio/pcm" in it } >= 60 }
         assertEquals("P2", pictures().single()); assertTrue(got.indexOfFirst { "image/jpeg" in it } < got.indexOfFirst { "audio/pcm" in it })
     }
 
     @Test fun aButtonDuringATalkBringsItsPicture() = looking {
-        gemini(); SoloVoice.wake(); until("setup") { sent("setup") }
+        gemini(); SoloVoice.wake(); connected()
         assertTrue(SoloVoice.say(LookActivity.READ)); until("asked") { sent("Read out the words") }
         assertEquals(1, pictures().size); assertTrue(got.indexOfFirst { "image/jpeg" in it } < got.indexOfFirst { "Read out the words" in it })
         assertTrue(SoloVoice.tell("[SYSTEM] Something the app says")); until("told") { sent("Something the app says") }; assertEquals(1, pictures().size)
     }
 
     @Test fun aReminderFromASignWaitsForYourYes() = looking {
-        gemini(); SoloVoice.wake(); until("setup") { sent("setup") }
+        gemini(); SoloVoice.wake(); connected()
         hears("remind me of that"); says("""{"toolCall":{"functionCalls":[{"id":"r1","name":"reminder_add","args":{"what":"Bin day","date":"tomorrow","time":"07:00"}}]}}""")
         until("asked") { sent("functionResponses") }; assertEquals("Remind you: Bin day", Solo.approvals.waiting()?.title); assertTrue(Reminders.all(c).isEmpty())
     }
@@ -380,7 +390,7 @@ class SoloVoiceTest {
 
     private fun locked(yes: Boolean) = shadowOf(c.getSystemService(KeyguardManager::class.java)).setIsDeviceLocked(yes)
     private fun setups() = got.filter { "\"setup\"" in it }
-    private fun lockedTalk() { locked(true); gemini(); recogniser(false); SoloVoice.wake(); until("setup") { sent("setup") } }
+    private fun lockedTalk() { locked(true); gemini(); recogniser(false); SoloVoice.wake(); connected() }
     private fun tool(id: String, name: String, args: String = "{}") = says("""{"toolCall":{"functionCalls":[{"id":"$id","name":"$name","args":$args}]}}""")
 
     @Test fun aLockedPhoneTellsGeminiNothingPersonalAndRefusesIt() {
@@ -390,6 +400,14 @@ class SoloVoiceTest {
         tool("p1", "recall", """{"query":"locker"}"""); until("refused") { got.any { "p1" in it && "NOT done: the phone is locked" in it } }
         tool("h1", "volume", """{"level":40}"""); until("harmless") { got.any { "h1" in it && "functionResponses" in it } }
         assertFalse(got.any { "h1" in it && "phone is locked" in it })
+    }
+
+    @Test fun aLockedPhoneSaysNothingAboutPeople() {
+        People.use(c, change = true) { it.promise("Priya", "the tent", null, true, java.time.LocalDate.now()) }
+        lockedTalk(); assertFalse("the tent" in setups().last())
+        tool("p1", "person", """{"who":"Priya"}"""); tool("p2", "person_note", """{"action":"gift","who":"Priya","what":"a mug"}""")
+        for (id in listOf("p1", "p2")) until("refused $id") { got.any { id in it && "NOT done: the phone is locked" in it } }
+        assertFalse(got.any { "the tent" in it }); assertEquals(1, People.use(c) { it.records.length() })
     }
 
     @Test fun theUnlockLetsItDoWhatItRefused() {
@@ -436,7 +454,7 @@ class SoloVoiceTest {
         gemini(); recogniser(false)
         field(LiveAudio, "ctx").set(null, c); field(LiveAudio, "wanted").set(null, true); field(LiveAudio, "solo").set(null, true)
         try {
-            SoloVoice.wake(); until("setup") { sent("setup") }
+            SoloVoice.wake(); connected()
             Prefs(c).baseUrl = server.url("/pc").toString(); Prefs(c).deviceToken = "d-test"
             server.enqueue(MockResponse().setBody("""{"ok":true,"token":"t-test"}""")); gemini()              // the PC lets the phone in
             field(Hub, "connected").set(null, true); LiveAudio.routeCheck(); idle(100)
@@ -447,7 +465,7 @@ class SoloVoiceTest {
 
     @Test fun aSecondTalkRightAfterTheFirstStartsClean() {
         gemini(); gemini(); recogniser(false)
-        SoloVoice.wake(); until("setup") { sent("setup") }; hears("one"); until("heard") { read<StringBuilder>(SoloVoice, "heard").isNotEmpty() }
+        SoloVoice.wake(); connected(); hears("one"); until("heard") { read<StringBuilder>(SoloVoice, "heard").isNotEmpty() }
         SoloVoice.sleep(); SoloVoice.wake(); until("second") { got.count { "\"setup\"" in it } == 2 }
         hears("two"); answers("Two."); until("answer") { "jarvis: Two." in said() }
         assertEquals(listOf("user: one", "user: two", "jarvis: Two."), said().takeLast(3))

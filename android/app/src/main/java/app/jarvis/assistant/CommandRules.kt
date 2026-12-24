@@ -56,13 +56,16 @@ object CommandRules {
     private val TIME = Pattern.compile("(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?(?:\\s*o'?clock)?")
 
     /** The next time the clock shows this: "5pm", "17:30", "7" (the coming 7 o'clock). */
-    private fun clock(text: String, now: LocalDateTime): LocalDateTime? {
+    /** The next time the clock shows this. 07:30 is the morning; 1 to 6 [tomorrow] without am or pm is the afternoon. */
+    private fun clock(text: String, now: LocalDateTime, tomorrow: Boolean = false): LocalDateTime? {
         val m = TIME.matcher(text.trim().lowercase()); if (!m.matches()) return null
         var h = m.group(1)!!.toInt(); val mi = m.group(2)?.toInt() ?: 0; val half = m.group(3)?.replace(".", "") ?: ""
         if (mi > 59 || h > 23 || (half.isNotEmpty() && h !in 1..12)) return null
         if (half.isNotEmpty()) h = h % 12 + if (half == "pm") 12 else 0
+        val plain = half.isEmpty() && !m.group(1)!!.startsWith("0")
         val t = now.withHour(h).withMinute(mi).withSecond(0).withNano(0)
-        if (!t.isAfter(now) && half.isEmpty() && h < 12 && t.plusHours(12).isAfter(now)) return t.plusHours(12)
+        if (tomorrow) return t.plusDays(1).plusHours(if (plain && h in 1..6) 12 else 0)
+        if (!t.isAfter(now) && plain && h < 12 && t.plusHours(12).isAfter(now)) return t.plusHours(12)
         return if (t.isAfter(now)) t else t.plusDays(1)
     }
 
@@ -110,8 +113,7 @@ object CommandRules {
         }
     }
     private val atReminder = { m: Found, now: LocalDateTime ->
-        clock(m["at"]!!, now)?.let { t ->
-            val at = if (m["day"].equals("tomorrow", true)) t.with(now.toLocalDate()).plusDays(1) else t
+        clock(m["at"]!!, now, m["day"].equals("tomorrow", true))?.let { at ->
             reminder(at, (m["msg"] ?: "").trim(), "Alarm", now, 0)
         }
     }
@@ -174,6 +176,15 @@ object CommandRules {
         else if (n == null || n !in 1.0..480.0) null else Quick("conversation", why + ("minutes" to n.toInt()), "I'll be quiet.")
     }
 
+    private const val TASK = "[\\w' -]{2,60}?"
+    private val NOT_A_TASK = words("and|then|but|let|except|only|strict|strictly|with|without|no|if|this|that|it|me|you|what|today")
+    private val focus = { m: Found, _: LocalDateTime ->
+        val task = m["task"].orEmpty().trim()
+        val mins = if (m["n"] == null) 60.0 else (seconds(m["n"]!!, m["unit"]!!) ?: 0.0) / 60
+        if (mins !in 5.0..480.0 || mins % 1 != 0.0 || NOT_A_TASK.containsMatchIn(task) || REPEATS.containsMatchIn(task) || OTHER_DAY.containsMatchIn(task)) null
+        else Quick("focus_guard", mapOf<String, Any>("action" to "start", "minutes" to mins.toInt()) + if (task.isEmpty()) emptyMap() else mapOf("task" to task), "")
+    }
+
     private const val AC = "(?:the |my )?(?:ac|a\\.c\\.|a/c|air ?con|air ?conditioner|air ?conditioning)"
     private const val ON = "(?<on>on|off)"
     private const val PUT = "(?:turn|switch|put)"
@@ -229,6 +240,10 @@ object CommandRules {
         Rule("(?:get|copy|paste) what i(?: just)? copied on my phone") { _, _ -> Quick("pick_up", mapOf("action" to "from_phone", "what" to "copied")) },
         Rule("convert (?<a>.+?) (?:to|into|in) (?<b>.+)", convert),
         Rule("(?:what(?:'s| is)|calculate|how much is) (?<e>.+)", sum),
+        Rule("(?:(?:start|begin|help me) )?(?:to )?focus(?:ing)?(?: time| session| mode)?(?: on (?<task>$TASK))? for $N[\\s-]?$UNIT(?: on (?<task2>$TASK))?" +
+            "|(?:(?:start|begin|do) )?(?:a |an )?(?<n2>$NUM)[\\s-]?(?<unit2>$UNITS) (?:of )?focus(?: time| session)?(?: on (?<task3>$TASK))?" +
+            "|(?:start|begin) (?:a |my )?focus(?:ing| time| session| mode)?|focus (?:time|mode)(?: on)?", focus),
+        Rule("(?:stop|end|cancel|finish|quit) (?:the |my |this )?focus(?:ing)?(?: time| session| mode)?(?: now)?|focus (?:time|mode) off|(?:i'?m|i am) done focus(?:ing|sing)") { _, _ -> Quick("focus_guard", mapOf("action" to "stop"), "Focus is over.") },
         Rule("(?:close|quit|exit) (?<app>[\\w .+&'-]{2,40})") { m, _ -> app(m)?.let { Quick("computer_control", mapOf("action" to "close_app", "app_name" to it), "Closed $it.") } },
         Rule("(?:open|launch) (?:up )?(?:the )?(?<app>[\\w .+&'-]{2,40}?)(?: app)?") { m, _ -> app(m)?.let { Quick("open_app", mapOf("app_name" to it), "Opening $it.") } },
     ) }
@@ -332,6 +347,7 @@ object CommandRules {
         Missed.rule(t, asWritten, WHO)?.let { return it }
         Places.rule(asWritten)?.let { return it }
         GoRules.rule(t, GoMode.on, GoMode.heard())?.let { return it }
+        FocusRules.rule(t, asWritten, Focus.session != null)?.let { return it }
         MESSAGES.forEach { (rx, hit) -> rx.matchEntire(asWritten)?.let { return hit(it) } }
         LookRules.rule(t, Looking.on)?.let { return it }
         LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
@@ -347,6 +363,7 @@ object CommandRules {
             "reminder" -> remind(q, now)
             "trips" -> Hit("trip", args("ask" to if (q.args["action"] == "list") "list" else q.args["ask"] ?: "plan"))
             "home_routines" -> Hit("home_routine", args("name" to q.args["name"]!!))
+            "focus_guard" -> Hit("focus", JSONObject(q.args))
             "self_check" -> Hit("check_yourself", say = q.say)
             "shopping_list" -> Hit("shopping", args("action" to "add", "items" to q.args["items"]!!), q.say)
             "computer_settings" -> when (q.args["action"]) {

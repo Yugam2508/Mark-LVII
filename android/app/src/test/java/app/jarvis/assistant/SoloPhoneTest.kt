@@ -153,6 +153,35 @@ class SoloPhoneTest {
         assertTrue(Solo.instructions(c, spoken = false).contains("Asha"))
     }
 
+    @Test fun aboutAPersonWithoutThePcAndWhatYouTellReachesOneThatKnowsAboutPeople() {
+        PhoneMemory.onPc(c, JSONObject().put("memory", JSONObject("""{"relationships":{"priya_relation":{"value":"friend from climbing"}}}"""))
+            .put("people", JSONObject("""{"records":{"promise:a1":{"id":"a1","dir":"mine","who":"Priya","what":"lend her the tent","made":"2026-12-01"}},"lines":[],"open":[]}""")))
+        fresh()
+        gemini(call("person", "who" to "Priya")); gemini(words("You promised her the tent."))
+        Solo.send(c, "tell me about Priya before I see her"); heard("You promised her the tent.")
+        assertTrue(asked.last().toString(), asked.last().toString().let { "friend from climbing" in it && "lend her the tent" in it })
+        gemini(call("person_note", "action" to "promise_done", "who" to "Priya"), call("person_note", "action" to "talked", "who" to "Priya", "what" to "her new job")); gemini(words("Got it."))
+        Solo.send(c, "I gave Priya the tent, and we talked about her new job"); heard("Got it."); Thread.sleep(100)
+        fresh()
+        val m = JSONObject(PhoneMemory.message(c)); val told = m.getJSONArray("people_changes")
+        assertEquals(2, told.length()); assertEquals("kept", told.getJSONObject(0).getJSONObject("data").getString("result"))
+        // A PC from before this says nothing about people: the changes wait for the next one.
+        PhoneMemory.onPc(c, JSONObject().put("ack", m.getInt("last")).put("memory", JSONObject()))
+        assertEquals(2, JSONObject(PhoneMemory.message(c)).getJSONArray("people_changes").length())
+        PhoneMemory.onPc(c, JSONObject().put("memory", JSONObject()).put("people_ack", m.getInt("people_last")).put("people", People.use(c) { JSONObject().put("records", it.records) }))
+        assertEquals(0, JSONObject(PhoneMemory.message(c)).getJSONArray("people_changes").length())
+        assertTrue(People.about(c, "Priya").text.contains("her new job"))
+    }
+
+    @Test fun forgettingAPersonAsksFirst() {
+        People.use(c, change = true) { it.promise("Priya", "the tent", null, true, java.time.LocalDate.now()) }; PhoneMemory.remember(c, "relationships", "priya_job", "architect")
+        gemini(call("forget", "what" to "everything about Priya")); gemini(words("Shall I forget Priya?"))
+        Solo.send(c, "forget everything about Priya"); heard("Shall I forget Priya?")
+        assertEquals("Forget Priya", Solo.approvals.waiting()?.title); assertTrue(People.about(c, "Priya").ok)
+        idle(3_000); Thread.sleep(50); Solo.send(c, "yes"); heard("Everything about Priya is gone")
+        assertFalse(People.about(c, "Priya").ok); assertTrue(PhoneMemory.use(c) { it.recall("architect") }.isEmpty())
+    }
+
     @Test fun theConversationGoesOnAfterAndroidEndedTheApp() {
         gemini(words("Paris.")); Solo.send(c, "what is the capital of France"); heard("Paris."); Thread.sleep(100)
         fresh(); idle(60_000)

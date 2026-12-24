@@ -89,6 +89,7 @@ jobs:
           name: jarvis-android-${{ env.CODE }}
           path: ${{ runner.temp }}/jarvis-${{ env.CODE }}.apk
 
+      # Never "latest": that is the full release (release.yml). The app looks for its own tags.
       - name: Publish the update
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.SIGNED == '1'
         env:
@@ -98,4 +99,5 @@ jobs:
           gh release create "android-$CODE" "$RUNNER_TEMP/jarvis-$CODE.apk" \
             --title "Jarvis for Android · build $CODE" \
             --notes "$notes" \
+            --latest=false \
             --target "$GITHUB_SHA"

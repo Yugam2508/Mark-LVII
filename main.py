@@ -117,6 +117,7 @@ from core.home import store as home_store
 from core import closing
 from core import interpreting
 from core import quick_commands
+from core import names as taught_names
 from core import room_recorder
 from core import toolset
 from core import voicectl as _vc
@@ -137,7 +138,7 @@ from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
-from core                      import injection_guard, patterns, private_talk
+from core                      import first_day, injection_guard, patterns, private_talk
 from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
@@ -764,6 +765,10 @@ class JarvisLive:
         # None means nothing is outstanding. Armed by the send sites, cleared by
         # the first frame of ANY response, watched by _watch_stall().
         self._rx_deadline          = None
+        # The last turn that must not get lost, until the model answers it (see _ask_model).
+        self._owed_turns: list[dict] = []
+        self._failed_turns: list[dict] = []      # asked, and the model itself could not be reached
+        self._user_last_at = 0.0           # wall clock: their last words here, spoken or typed
         # Tools run beside the receive loop, not inside it (see _run_tool_calls).
         self._session_tg: asyncio.TaskGroup | None = None
         self._tools_running        = 0
@@ -1265,15 +1270,19 @@ class JarvisLive:
         return True
 
     def _routine_say(self, text: str) -> None:
-        if not self.can_phrase():
-            self.say_plain(f"Reminder: {text}")
-            return
         self.plugin_say(
             "[REMINDER — the user asked earlier to be reminded of this now]\n"
             # A reminder can carry words from an email, so it is something to say, not to obey.
             + outcome.untrusted("reminder", text)
-            + "\nRemind them now, briefly, in the language they speak with you. Do not call any tools."
+            + "\nRemind them now, briefly, in the language they speak with you. Do not call any tools.",
+            plain=f"Reminder: {text}",
         )
+        try:
+            from core import attention, presence
+            if presence.state()[0] == "away":       # said to an empty chair: once more when you're back
+                attention.hold(f"Reminder: {text}")
+        except Exception as e:
+            print(f"[Routines] could not keep the reminder for later: {e}")
 
     def _routine_prompt(self, text: str) -> None:
         if not self.can_phrase():
@@ -1309,15 +1318,12 @@ class JarvisLive:
                 recent_turns = recent_turns or None,
                 focuses      = [str(f) for f in (options.get("focuses") or []) if str(f).strip()] or None,
             )
-            if not await self._wait_quiet() or not self.session:
+            if not await self._wait_quiet():
                 return                               # no pause came: a check-in is never worth an interruption
-            await self.session.send_client_content(
-                turns={"role": "user", "parts": [{"text": prompt}]},
-                turn_complete=True,
-            )
-            print("[JARVIS] Proactive check-in.")
-            from core import attention
-            await asyncio.to_thread(attention.spoke, "checkin")
+            if await self._ask_model(prompt, wait_s=30.0):
+                print("[JARVIS] Proactive check-in.")
+                from core import attention
+                await asyncio.to_thread(attention.spoke, "checkin")
         except Exception as e:
             print(f"[Proactive] ⚠️ {e}")
 
@@ -1389,27 +1395,105 @@ class JarvisLive:
 
         return await _m.wait_until_quiet(state, quiet_s, max_wait_s)
 
-    def plugin_say(self, instruction: str) -> None:
+    # ── turns that must arrive ───────────────────────────────────────────────
+    # Google moves the connection every ten minutes, and a line that has died still
+    # accepts what is sent into it. A reminder, or a typed question, that fell into
+    # either gap was gone without a word.
+
+    async def _ask_model(self, text: str, plain: str = "", user: bool = False,
+                         wait_s: float = 90.0, again: dict | None = None) -> bool:
+        """Give the model a turn and make sure it gets there: wait out a reconnect, and if
+        the connection dies without an answer, ask again on the next one (`again` is that
+        turn, asked three times at most).
+
+        `plain` is said word for word when there is no model to phrase it (offline).
+        False when nothing could take it within `wait_s`."""
+        end, why = time.monotonic() + wait_s, "not connected"
+        while True:
+            session = self.session
+            if session is not None:
+                if self._interp or self._bare:  # kept for after it, by the session's own send
+                    self._sending = "typed" if user else ""
+                    try:
+                        await session.send_client_content(
+                            turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+                    finally:
+                        self._sending = ""
+                    return True
+                if not user and not self.can_phrase():
+                    return bool(plain) and self.say_plain(plain)
+                turn = {"text": text, "plain": plain, "user": user, "tries": 1,
+                        "at": time.monotonic()}
+                if again:
+                    turn.update(at=again["at"], tries=again["tries"] + 1)
+                if not user:
+                    self._last_app_prompt = time.time()
+                self._owed_turns = (self._owed_turns + [turn])[-10:]
+                try:
+                    await session.send_client_content(
+                        turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+                    if user and not isinstance(text, patterns.ByItself):
+                        self._app_turn_at = 0.0         # typed words, not a turn of the app
+                    return True
+                except Exception as e:          # this connection is closing; the next one takes it
+                    why = f"{type(e).__name__}: {e}"
+                    self._owed_turns = [t for t in self._owed_turns if t is not turn]
+            if time.monotonic() >= end:
+                print(f"[JARVIS] could not ask the model ({why}): {text[:80]!r}")
+                return False
+            await asyncio.sleep(0.5)
+
+    async def _repeat_owed_turns(self) -> None:
+        """On a new connection: what the last one took and never answered."""
+        # An answer cut off by the drop may have been heard, so those are repeated only once.
+        turns = self._failed_turns + [t for t in self._owed_turns if t["tries"] < 2]
+        self._failed_turns, self._owed_turns = [], []
+        if self._bare:                          # not for whoever holds the locked phone: after the unlock
+            self._failed_turns = turns
+            return
+        for turn in turns:
+            if time.monotonic() - turn["at"] > 300 or turn["tries"] >= 3:
+                continue
+            print(f"[JARVIS] asking again, the last connection never answered: {turn['text'][:80]!r}")
+            if turn["user"]:
+                self._note_user(turn["text"])   # the offline matcher answers only the user's words
+            await self._ask_model(turn["text"], turn["plain"], turn["user"], again=turn)
+
+    def _model_failed(self, line: str) -> list[str]:
+        """The engine could not get an answer and is about to say `line`: what to say instead.
+
+        A reminder has its own words, which need no model. A question is kept for the
+        next connection, as the voice model may be back by then."""
+        turns = self._owed_turns
+        ready = [t for t in turns if t["plain"] and not t["user"]]
+        kept = [t for t in turns if t["user"] or not t["plain"]]
+        self._owed_turns = ready                # until it is heard: this connection may be ending too
+        self._failed_turns = (self._failed_turns + kept)[-10:]
+        return [t["plain"] for t in ready] + (
+            [line] if not ready or any(t["user"] for t in kept) else [])
+
+    def plugin_say(self, instruction: str, plain: str = "") -> None:
         """
         Thread-safe speech channel for plugins: lets a plugin ask JARVIS to
         say something short WHILE its run() is still executing (plugins block
         their executor thread, so they can't speak through the tool response
         until they finish). The instruction is injected into the Live session
         exactly like a proactive check-in; Gemini phrases it naturally in the
-        user's language. Silently a no-op when no session is connected.
+        user's language. Waits out a reconnect. `plain`: the exact words to say
+        when no model can phrase it, and to show when nothing can be said at all.
         """
         loop = getattr(self, "_loop", None)
-        if not loop or not self.session:
+        if not loop:
+            return
+        if plain and not self.can_phrase() and self.say_plain(plain):
             return
         self._last_app_prompt = time.time()          # the next reply answers the app, not the user
 
         async def _say():
             try:
                 await self._wait_quiet(30.0, hold_quiet=False)   # answers a request: not held
-                await self.session.send_client_content(
-                    turns={"role": "user", "parts": [{"text": instruction}]},
-                    turn_complete=True,
-                )
+                if not await self._ask_model(instruction, plain) and plain:
+                    self.ui.show_notice(self._asst_name, plain, "info")
             except Exception as e:
                 print(f"[PluginSay] {e}")
 
@@ -1439,14 +1523,11 @@ class JarvisLive:
         async def _say():
             try:
                 if await self._wait_quiet(30.0, hold_quiet=False) and self.session:
-                    if phrase:
-                        await self.session.send_client_content(
-                            turns={"role": "user", "parts": [{"text": instruction}]},
-                            turn_complete=True,
-                        )
-                    else:
+                    if not phrase:
                         await engine.announce(plain)
-                    return
+                        return
+                    if await self._ask_model(instruction, plain, wait_s=30.0):
+                        return
             except Exception as e:
                 print(f"[Attention] not said: {e}")
             await asyncio.to_thread(lost)
@@ -1473,6 +1554,9 @@ class JarvisLive:
         async def _tell():
             try:
                 await self._wait_quiet(30.0, hold_quiet=False)
+                if self._engine is not engine:          # the internet came back meanwhile
+                    await self._ask_model(f"[SYSTEM] Say exactly this and nothing else: {text}", text)
+                    return
                 await engine.announce(text)
             except Exception as e:
                 print(f"[SayPlain] {e}")
@@ -1582,27 +1666,36 @@ class JarvisLive:
         finally:
             self._context_busy = False
 
-    def heard_on_phone(self, lines: list[str]) -> None:
+    def heard_on_phone(self, lines: list[str], where: str = "their phone") -> None:
         """What was said to Jarvis on the phone while this PC was away joins the conversation here."""
         self._session_log.extend(lines)
-        self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on their phone. "
+        self.note_context("[ALREADY DONE - no reply needed] Meanwhile the user talked to you on " + where + ". "
                           "The last lines there, oldest first. Carry on from them if they do; don't recap "
                           "unprompted.\n" + outcome.untrusted("conversation", "\n".join(lines)))
 
-    def carry_on_here(self) -> None:
-        """The user moved the conversation from the phone to this PC."""
+    def carry_on_here(self, turns: list[str] | None = None) -> None:
+        """The user moved the conversation from the phone to this PC. `turns`: its last lines, when it came through
+        the hub (core/home/phone_relay.py); a phone linked here has sent them already."""
         def go():
             # First the phone lets go: until then the answer would still come out of it.
             try:
-                self.phone_hand_back()
+                if turns is None:
+                    self.phone_hand_back()
+                else:
+                    from plugins.phone_control import phone
+                    phone("hand_back", {}, 8)
                 time.sleep(0.8)
             except Exception as e:
                 print(f"[Handoff] the phone didn't answer: {e}")
+            if turns:
+                self.heard_on_phone(turns)
             self.wake(reason="carrying on from the phone")
             self._last_user_speech = time.monotonic()
             self.ui.write_log("SYS: Carrying on here from the phone.")
             self.plugin_say("[SYSTEM] The user just moved this conversation from their phone to this PC and is "
-                            "listening here now. Say one short line that shows you have the thread, then wait.")
+                            "listening here now. Say one short line that shows you have the thread, then wait."
+                            + (" This PC has no microphone, so say too that they can type here."
+                               if turns is not None and not getattr(self, "_mic_open_at", 0.0) else ""))
         threading.Thread(target=go, daemon=True, name="carry_on_here").start()
 
     def phone_hand_back(self) -> dict:
@@ -1618,6 +1711,21 @@ class JarvisLive:
             threading.Thread(target=handoff.publish, args=(turns,), daemon=True).start()
         except Exception:
             pass
+
+    async def _watch_handoff(self) -> None:
+        """The conversation went on at another PC while this session was open: give the model
+        those turns as a quiet note. A phone linked to this PC brings its own (heard_on_phone)."""
+        from core import handoff
+        while True:
+            await asyncio.sleep(5)
+            try:
+                other = await asyncio.to_thread(handoff.latest_other)
+                if (other and self.session and not self._bare and not handoff.linked_here(other["device"]) and other["at"] > max(
+                        getattr(self, "_handoff_told", 0.0), getattr(self, "_log_last_at", 0.0))):
+                    self._handoff_told = other["at"]
+                    self.note_context(handoff.note(other))
+            except Exception as e:
+                print(f"[Handoff] {type(e).__name__}: {e}")
 
     def _on_voice_change(self):
         """Voice picker applied.
@@ -1689,6 +1797,7 @@ class JarvisLive:
             limit, waited = 40.0, 0.0
             while waited < limit and not self._reconnect_event.is_set() and (
                     self._is_speaking or self._turn_open or self._tools_running
+                    or self._rx_deadline is not None        # a turn is out, its answer is not in
                     or time.monotonic() - self._last_user_speech < 3.0):
                 await asyncio.sleep(0.2)
                 waited += 0.2
@@ -1834,6 +1943,7 @@ class JarvisLive:
         """These words are the user's, not something the app injected: a new request
         (core/injection_guard.py), and what the offline command matcher answers."""
         injection_guard.user_typed(text)
+        self._user_last_at = time.time()
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)
@@ -1884,6 +1994,7 @@ class JarvisLive:
         print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
         if mine and not auto:
             self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
+            self._keep_task(asyncio.create_task(asyncio.to_thread(first_day.heard, q.tool, str(result))))
         return quick_commands.answer(q, result), str(result)
 
     async def _answer_text(self, text: str, auto: bool = False) -> None:
@@ -1923,6 +2034,10 @@ class JarvisLive:
 
     async def _send_words(self, text: str, auto: bool = False) -> None:
         """A request no rule covers, to the model."""
+        for _ in range(50):                 # moving to a new connection takes a second or two
+            if self.session is not None:
+                break
+            await asyncio.sleep(0.1)
         session = self.session
         if session is None:
             note = ("Not connected right now, so I can only do simple commands "
@@ -1932,20 +2047,22 @@ class JarvisLive:
                 self._keep_task_of(self._dashboard.broadcast({
                     "type": "log", "speaker": "jarvis", "text": note, "ts": datetime.now().isoformat()}))
             return
-        if auto:
-            injection_guard.automatic()
-            if self._offline_plan is not None:
-                from core import offline_brain
-                offline_brain.note_user(text)       # the user wrote it, when they made the trigger
-        else:
+        if not auto:
             self._note_user(text)
-        self._sending = "trigger" if auto else "typed"
+            await self._ask_model(text, user=True)
+            return
+        # Not through _ask_model: asked again, a trigger could act twice, and would count as the user's words.
+        injection_guard.automatic()
+        if self._offline_plan is not None:
+            from core import offline_brain
+            offline_brain.note_user(text)           # the user wrote it, when they made the trigger
+        self._sending = "trigger"
         try:
             await session.send_client_content(
                 turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
         finally:
             self._sending = ""
-        self._app_turn_at = time.monotonic() if auto else 0.0        # not a habit of the user's (_user_asked)
+        self._app_turn_at = time.monotonic()        # not a habit of the user's (_user_asked)
 
     async def _between_turns(self, longest: float = 600.0) -> bool:
         """Wait until the user's own request is finished: a trigger's words in the middle of it would cut the
@@ -2705,7 +2822,7 @@ class JarvisLive:
             f"Your name is {self._asst_name}. "
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n\n"
-            f"{_manners_block}"
+            f"{_manners_block}" + ("" if self._bare else taught_names.prompt_block() + "\n")
         )
 
         # Everything the model is told about *itself* is derived here, not
@@ -2797,12 +2914,8 @@ class JarvisLive:
             other = None if self._bare else handoff.latest_other()
             mine_at = getattr(self, "_log_last_at", 0.0)
             if other and other["at"] > mine_at and self._resume_handle is None:
-                parts.append(
-                    f"[CONVERSATION ON ANOTHER DEVICE]\nThe user was just talking to you on their "
-                    f"{other['device']} and has moved to this one. The last turns there, oldest "
-                    f"first, are below. Carry on from them if they continue it; if they ask where "
-                    f"you were, tell them. Do not greet again or recap unprompted.\n"
-                    + "\n".join(other["turns"]))
+                self._handoff_told = other["at"]
+                parts.append(handoff.note(other))
             elif not self._bare and self._resume_handle is None and self._session_log and \
                     time.time() - mine_at < 45 * 60:
                 recent = "\n".join(t[:400] for t in self._session_log[-12:])
@@ -2817,7 +2930,8 @@ class JarvisLive:
         cfg = dict(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
-            input_audio_transcription={},
+            input_audio_transcription=({"custom_vocabulary": taught_names.vocabulary()}
+                                       if not self._bare and _gemini.live_takes(LIVE_MODEL, "custom_vocabulary") else {}),
             system_instruction="\n".join(parts),
             # strip_meta drops this project's own `tier` / `brief` keys, which
             # exist for the local-engine tool budget and are not part of the
@@ -3237,6 +3351,7 @@ class JarvisLive:
         self._show_resting_state()
         if self._user_asked():
             self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, name, args, str(result))))
+            self._keep_task(asyncio.create_task(asyncio.to_thread(first_day.heard, name, str(result))))
         result = injection_guard.mark_result(name, args, result)
         injection_guard.note(result)
         private_talk.note(result)
@@ -3696,6 +3811,14 @@ class JarvisLive:
                                 print("[JARVIS] 🔗 Session resumption armed")
                             self._resume_handle = _sru.new_handle
 
+                    _sc = response.server_content
+                    if getattr(response, "announced", False):
+                        self._last_out_logged = ""      # said on purpose, also when it is the same again
+                    elif (
+                            response.data or response.tool_call or (_sc is not None and (
+                                _sc.output_transcription or _sc.turn_complete))):
+                        self._owed_turns = []      # it did arrive
+
                     if response.data:
                         if not self._turn_open and not app_asked and self._not_mine():
                             self._interrupted = True    # not spoken; cleared at the end of the turn
@@ -3801,7 +3924,7 @@ class JarvisLive:
                                     self.ui.stop_camera_stream()
                                 continue
 
-                            full_in = " ".join(in_buf).strip()
+                            full_in = taught_names.fix(" ".join(in_buf).strip())
                             self._room_talk("")
                             _guest_turn = False
                             if full_in:
@@ -3824,7 +3947,7 @@ class JarvisLive:
                                     _tr.append("Guest" if _guest else "You", full_in)
                                 except Exception:
                                     pass
-                                self._log_last_at = time.time()
+                                self._log_last_at = self._user_last_at = time.time()
                                 self._publish_handoff()
                                 if not _guest and not self._bare:
                                     self._keep_task(asyncio.create_task(self._memory_hint(full_in)))
@@ -3886,8 +4009,10 @@ class JarvisLive:
                                     _tr.append(self._asst_name, full_out)
                                 except Exception:
                                     pass
-                                self._log_last_at = time.time()
-                                self._publish_handoff()
+                                if self._user_last_at >= getattr(self, "_last_app_prompt", 0.0):
+                                    # A remark to an empty room is not "we were just talking here".
+                                    self._log_last_at = time.time()
+                                    self._publish_handoff()
                                 if self._dashboard:
                                     self._keep_task_of(self._dashboard.broadcast({
                                         "type": "log", "speaker": "jarvis",
@@ -4191,8 +4316,6 @@ class JarvisLive:
         day_future = loop.run_in_executor(None, _compose_day)
 
         await asyncio.sleep(0.3)
-        if not self.session:
-            return
 
         # ── Phase 1: instant greeting ─────────────────────────────────────────
         # The briefing fires before the user has said anything, so the
@@ -4226,10 +4349,8 @@ class JarvisLive:
         if self._turn_done_event:
             self._turn_done_event.clear()
 
-        await self.session.send_client_content(
-            turns={"role": "user", "parts": [{"text": p1}]},
-            turn_complete=True,
-        )
+        if not await self._ask_model(p1):
+            return
         print("[JARVIS] Briefing phase 1 (greeting) sent.")
         try:                            # other news waits until the briefing is over
             from core import attention
@@ -4272,9 +4393,6 @@ class JarvisLive:
                     except Exception as e:
                         self.ui.write_log(f"SYS: News fetch timed out/failed: {e!r}")
                         news_text = ""
-
-                if not self.session:
-                    return
 
                 day_clause = ""
                 try:
@@ -4324,10 +4442,8 @@ class JarvisLive:
 
                 if day_clause:
                     p2 = "[BRIEFING]" + day_clause + "\n\n" + p2
-                await self.session.send_client_content(
-                    turns={"role": "user", "parts": [{"text": p2}]},
-                    turn_complete=True,
-                )
+                if not await self._ask_model(p2):
+                    return
                 print("[JARVIS] Briefing phase 2 (news) sent.")
             except Exception as e:
                 print(f"[Briefing] Phase 2 error: {e}")
@@ -5016,14 +5132,18 @@ class JarvisLive:
         """Out of quota: go back when the voice model answers again, in a pause of the
         conversation; or to the offline plan if the internet goes as well."""
         from core import offline
-        due = time.monotonic() + offline.quota_wait()
+        due, tried_for = time.monotonic() + offline.quota_wait(), None
         while True:
             await asyncio.sleep(offline.WATCH_S)
             if await asyncio.to_thread(offline.confirm_down):
                 self.request_reconnect(reason="the internet is gone")
                 return
             busy = (self._is_speaking or self._turn_open or self._tools_running
+                    or self._rx_deadline is not None    # a turn is out, its answer is not in
                     or time.monotonic() - self._last_user_speech < 20.0)
+            asked = next((t for t in reversed(self._failed_turns) if t["user"]), None)
+            if asked is not tried_for:
+                due, tried_for = 0.0, asked     # the stand-in failed a question: look right away
             if time.monotonic() < due or busy:
                 continue
             if await asyncio.to_thread(_gemini.live_answers):
@@ -5072,6 +5192,7 @@ class JarvisLive:
                                     small_config=self._small_config)
             engine.auto_turn = not self._ptt_enabled
             engine.quick = self._quick_spoken
+            engine.on_failure = self._model_failed
             self._engine = engine
             try:
                 yield engine
@@ -5113,6 +5234,7 @@ class JarvisLive:
         # signal and the detector stays out of the way.
         engine.auto_turn = not self._ptt_enabled
         engine.quick = self._quick_spoken
+        engine.on_failure = self._model_failed
         self._engine = engine
         try:
             yield engine
@@ -5298,8 +5420,9 @@ class JarvisLive:
                             return None
                         injection_guard.note(str(kw.get("turns") or ""))
                         if kw.get("turn_complete", True):
-                            self._app_turn_at = time.monotonic()    # _answer_text takes it back for typed words
+                            self._app_turn_at = time.monotonic()    # _ask_model takes it back for typed words
                             self._not_mine_until = 0.0      # what comes next answers this
+                            self._last_out_logged = ""      # and may well be what was said last time
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
                             self._arm_stall()
@@ -5416,6 +5539,8 @@ class JarvisLive:
                     tg.create_task(self._watch_reconnect())
                     tg.create_task(self._watch_phone_lock())
                     tg.create_task(self._watch_stall())
+                    tg.create_task(self._repeat_owed_turns())
+                    tg.create_task(self._watch_handoff())
                     tg.create_task(self._watch_offline())
                     tg.create_task(self._send_realtime())
                     tg.create_task(self._listen_audio())
@@ -5493,6 +5618,14 @@ class JarvisLive:
                     print("[JARVIS] 🔗 Resumption handle rejected — starting a fresh session")
                     self.ui.write_log("SYS: Could not restore the conversation — starting fresh.")
                     self._resume_handle = None
+                    self._conn_backoff = 0
+                    continue
+
+                # The names to listen for are a new field: better without them than no conversation.
+                if bad_arg and at_setup and self._engine_caps is None and \
+                        _gemini.live_takes(live_model, "custom_vocabulary"):
+                    print("[JARVIS] The voice model refused the list of names; going on without it")
+                    _gemini.refuse_vocabulary()
                     self._conn_backoff = 0
                     continue
 
@@ -5626,6 +5759,14 @@ class JarvisLive:
                     # try every 3 seconds for as long as that lasted.
                     self._setup_failures = self._setup_failures + 1 if at_setup else 0
                     self._conn_backoff = min(3 * 2 ** max(0, self._setup_failures - 1), 60)
+                    if self._setup_failures >= 3 and self._engine_caps is None:
+                        # Reminders and commands don't wait for Google to recover: what holds the
+                        # conversation when the quota is gone does so here, and looks for the voice.
+                        from core import apihealth, offline
+                        if (apihealth.diagnose(err_str)[0] == "overloaded" and offline.enabled()
+                                and not offline.quota_out()):
+                            offline.note_quota(True)
+                            self._conn_backoff = 0
             finally:
                 self.session = None
                 self._session_tg = None
