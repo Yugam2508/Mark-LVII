@@ -1,3 +1,0 @@
-- Phone app: look at things together. Say "look at this" or press LOOK, point the camera and talk: "what is this?", "read that sign", "how do I fix this?". It works without the PC.
-- What the camera sees can become a reminder, note, calendar event or shopping item. Jarvis shows you exactly what he would write and waits for your yes. For a contact, he opens your contacts page filled in, and you press Save.
-- The camera runs only while its page is open, says CAMERA ON, and goes off by itself after three quiet minutes. Pictures go to Gemini only while you talk or ask, and none are kept unless you press KEEP.
