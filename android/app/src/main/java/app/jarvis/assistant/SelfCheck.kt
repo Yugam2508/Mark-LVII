@@ -212,6 +212,7 @@ object SelfCheck {
         Triple("Default assistant", SetupPanel.isAssistant(c), false),
         Triple("Screen time", PhoneVitals.usageAllowed(c), false),
         Triple("Step counter", PhoneVitals.stepsAllowed(c), false),
+        Triple("Camera", granted(c, Manifest.permission.CAMERA), false),
         Triple("Photos", PhoneVitals.photosAllowed(c), false),
     )
 

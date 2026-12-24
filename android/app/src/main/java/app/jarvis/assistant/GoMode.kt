@@ -236,7 +236,7 @@ object GoMode {
         // While Jarvis listens the phone is in "communication" because of him: then a call shows by its own microphone.
         val calls = am?.activeRecordingConfigurations?.count { it.clientAudioSource == android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION } ?: 0
         val call = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE || (if (LiveAudio.running) calls > 1 else mode == AudioManager.MODE_IN_COMMUNICATION)
-        return !call && !Interpreter.active && !Lecture.active && !Announcer.talking && !SoloVoice.talking && LiveAudio.state != LiveAudio.State.SPEAKING &&
+        return !call && !Interpreter.active && !Lecture.active && !Looking.on && !Announcer.talking && !SoloVoice.talking && LiveAudio.state != LiveAudio.State.SPEAKING &&
             !(LiveAudio.running && !LiveAudio.solo && LiveAudio.wakeMode && LiveAudio.awake) && Hub.questions().isEmpty()
     }
 
