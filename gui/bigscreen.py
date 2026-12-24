@@ -208,8 +208,23 @@ class BigScreen(QWidget):
             self.windowHandle().setScreen(screen)
         self.showFullScreen()
         self.raise_()
+        self._to_front()
         if active:
             self.activateWindow()
+
+    def _to_front(self) -> None:
+        """Windows puts a window opened from the background behind the one in use. Above all for a moment, then an ordinary one again."""
+        if sys.platform != "win32" or QApplication.platformName() != "windows":
+            return
+        try:
+            import ctypes
+            from ctypes import wintypes
+            put = ctypes.windll.user32.SetWindowPos
+            put.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+            for where in (-1, -2):                               # HWND_TOPMOST, HWND_NOTOPMOST; not moved, sized or activated
+                put(int(self.winId()), where, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+        except Exception as e:
+            print(f"[BigScreen] to the front: {type(e).__name__}: {e}")
 
     def showEvent(self, e):
         super().showEvent(e)

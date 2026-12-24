@@ -379,6 +379,11 @@ def test_the_main_window():
         win._apply_state("SPEAKING")
         assert not tick(9999)
         win._apply_state("LISTENING")
+        looks = iter(["", "a video is playing"])
+        with mock.patch.object(room, "busy", lambda: next(looks)):
+            idle[0] = 301
+            win._room_tick()
+            assert not win._big_up() and held[-1] is False          # it began after the monitor was held on
         assert tick(301) and win._big.calm and win._big.auto and held[-1] is True
         win._big.keyPressEvent(KEY)
         assert not win._big_up() and not tick(9999)                 # closed: not again until somebody was here
@@ -407,6 +412,28 @@ def test_the_main_window():
         assert not win._big_up() and remote.state()["up"] is False
         win._toggle_room_display()
         assert not cfg["on"]
+
+def test_windows_answers():
+    """The real questions to Windows: they run on GitHub's Windows machine and must at least answer."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    from core import keepawake, presence
+    assert room.idle() >= 0 and isinstance(room._locked(), bool)
+    power = ctypes.windll.kernel32.SetThreadExecutionState
+    power.restype = ctypes.c_uint
+    before = room._video()
+    with mock.patch.object(keepawake, "on_mains", lambda: True), mock.patch.object(presence, "full_screen", lambda: False), \
+            mock.patch.object(presence, "mic_in_use_by", lambda: ""), mock.patch.object(room, "_locked", lambda: False), \
+            mock.patch.object(room, "_held", False):
+        assert room.busy() == ("a video is playing" if before else "")
+        room.hold(True)
+        assert room._video() and room.busy() == ""              # ours, not a video
+        room.hold(False)
+        assert room._video() == before
+        assert power(0x80000002) and room.busy() == "a video is playing"
+        power(0x80000000)
 
 
 def main() -> int:

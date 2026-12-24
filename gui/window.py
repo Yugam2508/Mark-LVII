@@ -1374,7 +1374,10 @@ class MainWindow(QMainWindow):
                 return
             room.hold(True)
             if min(idle, presence._speech_idle()) >= room.settings()["minutes"] * 60 and self.hud.state not in ("SPEAKING", "THINKING"):
-                self._open_big_screen(auto=True)
+                room.hold(False)                     # with ours in place a video that began meanwhile can't be told
+                if not room.busy():
+                    room.hold(True)
+                    self._open_big_screen(auto=True)
         except Exception as e:
             print(f"[RoomDisplay] {type(e).__name__}: {e}")
 
