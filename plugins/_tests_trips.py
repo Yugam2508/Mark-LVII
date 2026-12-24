@@ -14,12 +14,13 @@ import traceback
 from plugins import _tests_mail_actions as t                               # sets up the fakes
 from core import addons, confirm, gemini, outcome, undo, world_time        # noqa: E402
 from plugins import _google_auth as gauth, _life_store as store, _trip_mail as tm, _trip_plan as tp, _writing  # noqa: E402
-from plugins import travel_advisor as ta, trips                            # noqa: E402
+from plugins import _trip_day as td, travel_advisor as ta, trips           # noqa: E402
 
 SGT = dt.timezone(dt.timedelta(hours=8))
 NOW = dt.datetime(2026, 12, 22, 10, 0, tzinfo=SGT)
 CLOCK = [NOW]
-t.ma._now = trips._now = ta._now = lambda: CLOCK[0]
+t.ma._now = trips._now = ta._now = td._now = lambda: CLOCK[0]
+td._file = lambda: t._tmp / "pc_only" / "trip_day.json"
 tm._file = lambda: t._tmp / "pc_only" / "trip_mail.json"
 _writing._user_name = lambda: "Yugam"
 gauth.problem = lambda api="": ""
@@ -346,6 +347,158 @@ def test_leave_from_the_hotel_in_the_time_there():
     ta.geocode = lambda a: {"lat": 1.3, "lon": 103.8, "name": a} if "NUS" in a else {"lat": 35.0, "lon": 139.0, "name": a}
     ta.calendar_events = lambda a, b: [{"id": "x", "title": "Lecture", "start": CLOCK[0] + dt.timedelta(hours=1), "location": "NUS"}]
     assert ta.next_leave() is None
+
+
+# ── the day of the trip ───────────────────────────────────────────────────────
+
+DAY = dt.datetime(2027, 3, 3, 15, 0, tzinfo=SGT)            # the flight is booked for 23:55
+TOLD: list = []
+NEWS: dict = {}
+REAL = "mx.google.com; spf=pass; dmarc=pass (p=REJECT) header.from=skyair.com"
+
+
+def day_model(prompt, **k):
+    PROMPTS.append(prompt)
+    return {"items": [{"n": int(n), "leg": 1, "day": "", "start": "", "end": "", "gate": "", "terminal": "", "cancelled": False, **NEWS[s]}
+                      for n, s in re.findall(r'<message n="(\d+)">.*?Subject: (.*?)\n', prompt, re.S) if s in NEWS]}
+
+
+def on_the_day(by="skyair.com"):
+    fresh()
+    both()
+    ask()
+    yes()
+    CLOCK[0] = DAY
+    gemini.as_json = day_model
+    for x in (TOLD, NEWS, PROMPTS):
+        x.clear()
+    td._file().unlink(missing_ok=True)
+    td._looked = 0.0
+    addons.notify = lambda title, text, instruction, **k: TOLD.append((text, instruction, k)) or "said"
+    ta.geocode = lambda a: {"lat": 1.3, "lon": 103.9, "name": a}
+    ta.osrm = lambda a, b, profile="": (1800.0, 20_000.0)
+    ta.rain_prob = lambda *a: None
+    ta.home = lambda: "My street 1"
+    ta._setting = lambda k, d: "drive" if k == "mode" else d
+    ta.calendar_events = lambda a, b: [e for e in [
+        {"id": i, "title": e["summary"], "location": e.get("location") or "", "start": dt.datetime.fromisoformat(e["start"]["dateTime"])}
+        for i, e in t.G.events_.items() if "dateTime" in e["start"]] if a <= e["start"] < b]
+    data = store.load(trips.FILE, trips.EMPTY)
+    for x in data["trips"][0]["legs"]:
+        x["by"] = by
+    store.save(trips.FILE, data)
+
+
+def news(subject, body, at=DAY, auth=REAL, sender="SkyAir <no-reply@info.skyair.com>", **answer):
+    i = t.G.add_mail(body, sender=sender, subject=subject, Authentication_Results=auth)
+    t.G.mail[i]["internalDate"] = str(int(at.timestamp() * 1000))
+    NEWS[subject] = answer
+    td._looked = 0.0
+    return td.check()
+
+
+LATE = "Your flight SQ 638 to Tokyo is delayed. New departure time 02:10, was 23:55. Gate B12."
+
+
+def test_a_delay_moves_when_to_leave():
+    on_the_day()
+    before = ta.next_leave()
+    assert before["start"].astimezone(SGT).strftime("%d %H:%M") == "03 23:55", before
+    assert news("Delay", LATE, start="02:10", gate="B12", quote="SQ 638 to Tokyo is delayed") == 1
+    (text, how, k), = TOLD
+    assert "now leaves at 02:10 on Thursday (was 23:55), gate B12" in text and "Leave by" in text and "delay can shrink" in how, TOLD
+    after = ta.next_leave()
+    assert after["leave_at"] - before["leave_at"] == dt.timedelta(minutes=135), (before, after)
+    assert not any(e["start"].astimezone(SGT).hour == 23 for e in ta._located(DAY, 14)), "the calendar still has the old time"
+    trip, = saved()
+    assert trip["legs"][0]["start"] == "2027-03-03T23:55", "what was booked stays"
+    assert "02:10  Flight SQ638, Singapore to Tokyo (was 23:55)" in tp.text(trip) and "09:45  Arrive in Tokyo" in tp.text(trip), tp.text(trip)
+    assert "gate B12" in str(trips.for_phone(DAY)), "the phone's copy too"
+    td._looked = 0.0
+    n = len(PROMPTS)
+    assert td.check() == 0 and len(PROMPTS) == n, "an email is read once"
+
+
+def test_on_time_again_gate_change_and_an_old_message():
+    on_the_day()
+    news("Delay", LATE, start="02:10", gate="B12", quote="SQ 638 to Tokyo is delayed")
+    news("Better", "SQ638 will leave at 23:55 after all. Gate C3.", DAY + dt.timedelta(minutes=9), start="23:55", gate="C3", quote="SQ638 will leave")
+    assert "now leaves at 23:55 on Wednesday (was 02:10), gate C3 (was B12)" in TOLD[-1][0], TOLD[-1]
+    assert news("Older", "SQ638 now leaves at 01:00.", DAY + dt.timedelta(minutes=3), start="01:00", quote="SQ638 now leaves") == 0
+    assert news("Same", "SQ638 leaves at 23:55 from gate C3.", DAY + dt.timedelta(minutes=12), start="23:55", gate="C3", quote="SQ638 leaves") == 0
+    assert len(TOLD) == 2 and ta.next_leave()["start"].astimezone(SGT).hour == 23
+
+
+def test_what_may_be_forged_changes_nothing():
+    for auth, by, sender, text in (("mx.google.com; dmarc=fail", "skyair.com", "SkyAir <no-reply@skyair.com>", LATE + " Booking ABC123"),
+                                   (REAL, "skyair.com", "SkyAir <news@skyair-help.com>", LATE),
+                                   (REAL, "", "SkyAir <skyair@gmail.com>", LATE),
+                                   ("evil.example; dmarc=pass", "skyair.com", "SkyAir <no-reply@skyair.com>", LATE)):
+        on_the_day(by)
+        news("Delay", text, auth=auth, sender=sender, start="02:10", gate="B12", quote="SQ 638 to Tokyo is delayed")
+        assert ta.next_leave()["start"].astimezone(SGT).hour == 23 and not saved()[0]["legs"][0].get("live"), auth
+        assert len(TOLD) == 1 and "Not confirmed" in TOLD[0][0] and "Leave by" not in TOLD[0][0] and "airline's app" in TOLD[0][1], TOLD
+    on_the_day("")
+    news("Delay", LATE + " Booking ABC123", sender="Agent <x@agency.com>", start="02:10", quote="SQ 638 to Tokyo is delayed")
+    assert ta.next_leave()["start"].astimezone(SGT).hour == 2, "the booking reference counts too"
+
+
+def test_what_the_message_does_not_say_is_not_believed():
+    on_the_day()
+    assert news("A", LATE, start="03:40", gate="D7", quote="SQ 638 to Tokyo is delayed") == 0
+    assert news("B", "SQ 639 is delayed to 02:10", start="02:10", quote="is delayed to") == 0
+    assert news("C", "SQ638 on 4 March 2027 leaves at 02:10", day="2027-03-04", start="02:10", quote="leaves at 02:10") == 0
+    assert news("D", "SQ638: enjoy your flight", cancelled=True, quote="enjoy your flight") == 0
+    assert not TOLD and not saved()[0]["legs"][0].get("live")
+
+
+def test_a_cancelled_flight_has_no_time_to_leave():
+    on_the_day()
+    news("Sorry", "Flight SQ638 has been cancelled.", cancelled=True, quote="has been cancelled")
+    assert "CANCELLED" in TOLD[0][0] and "cannot rebook" in TOLD[0][1] and TOLD[0][2]["urgent"], TOLD
+    assert not [e for e in ta._located(DAY, 14) if "SQ638" in e["title"]]
+    assert "CANCELLED: Flight SQ638" in tp.text(saved()[0]) and "Arrive in Tokyo" not in tp.text(saved()[0])
+    assert tp.staying(saved(), dt.datetime(2027, 3, 4, 6, 0, tzinfo=SGT)) is None, "still at home"
+
+
+def test_only_near_a_flight_and_not_when_the_model_is_away():
+    on_the_day()
+    CLOCK[0] = DAY - dt.timedelta(days=3)
+    assert news("Early", LATE, CLOCK[0], start="02:10", quote="SQ 638 to Tokyo is delayed") == 0 and not PROMPTS
+    CLOCK[0] = DAY
+    gemini.as_json = lambda *a, **k: None
+    td._looked = 0.0
+    assert td.check() == 0 and not td._seen(), "read again when the model is back"
+    gemini.as_json = day_model
+    td._looked = 0.0
+    assert td.check() == 1
+    was, td._on = td._on, lambda: False
+    td._looked = 0.0
+    assert news("Off", "SQ638 leaves from gate A1.", DAY + dt.timedelta(minutes=5), gate="A1", quote="from gate A1") == 0
+    td._on = was
+
+
+def test_the_airlines_app_on_the_phone():
+    on_the_day()
+    NEWS["Gate change"] = {"gate": "A7", "quote": "now departs from gate A7"}
+    note = {"key": "1", "pkg": "com.skyair.app", "app": "SkyAir", "title": "Gate change", "text": "SQ638 now departs from gate A7"}
+    assert not td.on_notification({**note, "pkg": "com.google.android.gm"}) and not td.on_notification({**note, "text": "Gate A7, 20% off"})
+    from plugins import phone_messages
+    phone_messages.on_notification(note)
+    t.wait(lambda: TOLD, "the gate")
+    assert "leaves at 23:55, gate A7" in TOLD[0][0] and saved()[0]["legs"][0]["live"]["gate"] == "A7", TOLD
+
+
+def test_asked_whether_it_is_on_time():
+    on_the_day()
+    t.SAID.clear()
+    assert trips.run({"action": "status"}).startswith("status=started")
+    t.wait(lambda: t.SAID, "the answer")
+    assert "no news, booked for Wednesday 23:55; leave by" in t.SAID[0] and "not live tracking" in t.SAID[0], t.SAID
+    news("Delay", LATE, start="02:10", gate="B12", quote="SQ 638 to Tokyo is delayed")
+    assert "now leaves at 02:10 on Thursday (was 23:55), gate B12; leave by" in td.status(), td.status()
+    CLOCK[0] = DAY - dt.timedelta(days=9)
+    assert "no flight or train" in td.status()
 
 
 def main() -> int:

@@ -8,7 +8,8 @@ A booking ("leg") in a trip's "legs":
 
     {"id", "kind": flight|train|bus|ferry|stay|car|plan, "title", "from", "to": cities, "place": where to be,
      "start", "end": "2027-03-03T09:25" (or a bare date) AS THE PLACE'S OWN CLOCK SHOWS IT, "tz", "end_tz",
-     "ref", "note", "at": when the email that said so was sent, "event": its calendar event}
+     "ref", "note", "at": when the email that said so was sent, "by": its sender's domain, "event": its calendar event,
+     "live": what the airline said since, on the day (plugins/_trip_day.py)}
 
 Tickets and hotels print local times, so those are what is kept; the time zone beside them gives the moment.
 """
@@ -65,6 +66,21 @@ def over(leg: dict) -> dt.datetime:
     """The moment a leg is behind you."""
     return moment(leg, "end") or (moment(leg) or FAR) + dt.timedelta(
         hours=0 if timed(leg, "start") else 23)
+
+
+def live(leg: dict) -> dict:
+    """The leg as it stands now: with the new times, gate or cancellation of the day. The booked one is left alone."""
+    n = leg.get("live") or {}
+    if not n or n.get("for") != leg.get("start"):       # nothing said, or about a booking that was changed since
+        return leg
+    out = {**leg, **{k: n[k] for k in ("gate", "terminal", "cancelled") if n.get(k)}}
+    if n.get("start"):
+        out["start"] = n["start"]
+        if timed(leg, "end"):
+            out["end"] = (local(leg, "end") + (local(out, "start") - local(leg, "start"))).strftime("%Y-%m-%dT%H:%M")
+    if n.get("end"):
+        out["end"] = n["end"]
+    return out
 
 
 def _order(leg: dict) -> dt.datetime:
@@ -171,7 +187,7 @@ def _fit_dates(t: dict) -> None:
         t["start"], t["end"] = min(a, s[0]).isoformat(), max(b or a, s[1]).isoformat()
 
 
-_KEPT = ("kind", "title", "from", "to", "place", "start", "end", "tz", "end_tz", "ref", "note", "at")
+_KEPT = ("kind", "title", "from", "to", "place", "start", "end", "tz", "end_tz", "ref", "note", "at", "by")
 _TOLD = ("title", "start", "end", "place", "tz", "end_tz")
 
 
@@ -270,7 +286,8 @@ def way(leg: dict) -> str:
 
 
 def _more(leg: dict) -> str:
-    return "".join(f" · {x}" for x in (f"ref {leg['ref']}" if leg.get("ref") else "", leg.get("note")) if x)
+    return "".join(f" · {x}" for x in (f"now terminal {leg['terminal']}" if leg.get("terminal") else "", f"gate {leg['gate']}" if leg.get("gate") else "",
+                                       f"ref {leg['ref']}" if leg.get("ref") else "", leg.get("note")) if x)
 
 
 def entries(t: dict) -> list[dict]:
@@ -285,14 +302,17 @@ def entries(t: dict) -> list[dict]:
         out.append({"day": local(leg, key).date(), "time": _clock(leg, key), "text": text, "kind": kind, "at": when,
                     "until": until or when, "place": leg.get("place") or "", "leg": leg})
 
-    for x in t.get("legs") or []:
+    for booked in t.get("legs") or []:
+        x = live(booked)
         ride, stay = x["kind"] in RIDES, x["kind"] == "stay"
         there = f", {x['place']}" if x.get("place") else ""
         start_home = _at_home(moment(x)) if timed(x, "start") else ""
         end_home = _at_home(moment(x, "end")) if timed(x, "end") else ""
         if ride:
-            add(x, "start", way(x) + (f", from {x['place']}" if x.get("place") else "") + start_home + _more(x), x["kind"], over(x))
-            if timed(x, "end"):
+            moved = f" (was {_clock(booked, 'start')})" if x["start"] != booked["start"] else ""
+            add(x, "start", ("CANCELLED: " if x.get("cancelled") else "") + way(x) + moved + (f", from {x['place']}" if x.get("place") else "")
+                + start_home + _more(x), x["kind"], over(x))
+            if timed(x, "end") and not x.get("cancelled"):
                 add(x, "end", f"Arrive{' in ' + x['to'] if x.get('to') else ''}{end_home}", "arrive")
         elif stay:
             add(x, "start", f"Check in: {x['title']}{there}" + _more(x), "stay", over(x))
@@ -342,17 +362,29 @@ def say(e: dict, now: dt.datetime) -> str:
 # ── where you are, for "when should I leave" ──────────────────────────────────
 
 def departures(trips: list[dict], start: dt.datetime, end: dt.datetime) -> list[dict]:
-    """The rides that leave in [start, end) and say from where, shaped like calendar events."""
+    """The rides that leave in [start, end) and say from where, shaped like calendar events. As they stand now."""
     return [{"id": f"trip-{x['id']}", "title": way(x), "start": moment(x), "location": x["place"], "flight": x["kind"] == "flight"}
-            for t in trips for x in _rides(t.get("legs") or [])
-            if timed(x, "start") and x.get("place") and start <= moment(x) < end]
+            for t in trips for x in map(live, _rides(t.get("legs") or []))
+            if timed(x, "start") and x.get("place") and not x.get("cancelled") and start <= moment(x) < end]
+
+
+def outdated(trips: list[dict], ev: dict) -> bool:
+    """Is this calendar event a flight or train that has been moved or cancelled since?"""
+    for x in (x for t in trips for x in _rides(t.get("legs") or [])):
+        now = live(x)
+        if now.get("cancelled") or now["start"] != x["start"]:
+            number = flight_number(x["title"])
+            if (ev.get("id") and ev["id"] == x.get("event")) or (abs(ev["start"] - moment(x)) <= dt.timedelta(minutes=15) and (
+                    _city(way(x)) == _city(ev["title"]) or (number and number == flight_number(ev["title"])))):
+                return True
+    return False
 
 
 def staying(trips: list[dict], when: dt.datetime) -> tuple[str, object] | None:
     """Where you set out from at that moment: (address, time zone) while a trip has you elsewhere, with an
     empty address when no booking says where you sleep. None when you are at home."""
     for t in trips:
-        legs = t.get("legs") or []
+        legs = [x for x in map(live, t.get("legs") or []) if not x.get("cancelled")]
         rides = [x for x in _rides(legs) if over(x) <= when]
         last = rides[-1] if rides else None
         if last is None and _rides(legs):

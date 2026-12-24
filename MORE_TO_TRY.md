@@ -308,6 +308,8 @@ Checked so far with made-up emails and a stand-in for Google and Gemini only.
 - [ ] Look in Google Calendar: the flight is at the right moment, also when it lands in another time zone. "Undo that" removes it again.
 - [ ] "When's my flight?" and "where am I staying?" on the PC. Then link the phone once, close the PC, put the phone in airplane mode and type the same there.
 - [ ] "When do I leave for the airport?" gives a sensible time (your home address must be set).
+- [ ] On the day of a real flight: "is my flight on time?" says what the airline's emails say. If the airline writes about a delay or a gate, Jarvis tells you by himself within about 5 minutes in the last 6 hours, and "when do I leave?" follows. Compare it with the airline's app.
+- [ ] The same with the airline's own app on the phone, linked to the PC and with notification access: its message about a gate or delay is picked up.
 
 ## The big screen
 
