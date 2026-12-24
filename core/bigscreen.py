@@ -499,7 +499,7 @@ def _errands() -> list[str]:
 
 def _missed() -> list:
     from plugins import sitrep
-    return sitrep.src_missed()
+    return [(level, cat, text.partition(" — ")[0]) for level, cat, text in sitrep.src_missed()]
 
 
 def _systems() -> list:
@@ -517,7 +517,8 @@ def _weather() -> list:
 
 def _inbox() -> list:
     from plugins import sitrep
-    return sitrep.src_inbox()
+    # How many, not who or what: this is a whole wall, and not only the user looks at it.
+    return [(level, cat, text.partition(" — ")[0] if cat == "INBOX" else text) for level, cat, text in sitrep.src_inbox()]
 
 
 def _leave() -> dict | None:

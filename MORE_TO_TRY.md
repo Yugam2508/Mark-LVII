@@ -55,6 +55,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
 - [ ] The same with a cross product or a matrix problem from your notes: columns, arrows and hats are read right from the photo, and
       the matrices on the screen look like the ones in a book. Then say "tau equals r cross F".
+- [ ] A real past paper with its mark scheme next to it: "let's do the ... paper". The number of questions, the marks and the time
+      are right, and he says nothing about the questions. "I'm ready", then "a hint for 1b", then "how long left?".
+- [ ] "I'm done", then a photo of each handwritten page: count how many marks you'd have given differently, and whether he had
+      said he wasn't sure of those. Then "go through question 2 with me", and "what am I weak at?" names the right topics.
 - [ ] "Help me prove that ..." → he says at the start that he can only comment on a proof, and never calls it correct.
 
 ## Phone (OnePlus 13), after installing the app
@@ -286,6 +290,15 @@ Windows by hand, or with Julia.
 - [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
 - [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
 
+## Trips from your booking emails
+
+Checked so far with made-up emails and a stand-in for Google and Gemini only.
+
+- [ ] With a real flight or hotel booking in Gmail: "put my trip together from my emails". Compare every day, time and terminal on the card with the ticket before you confirm.
+- [ ] Look in Google Calendar: the flight is at the right moment, also when it lands in another time zone. "Undo that" removes it again.
+- [ ] "When's my flight?" and "where am I staying?" on the PC. Then link the phone once, close the PC, put the phone in airplane mode and type the same there.
+- [ ] "When do I leave for the airport?" gives a sensible time (your home address must be set).
+
 ## The big screen
 
 Checked with drawn pictures, a pretend conversation and one pretend monitor. Never on a real Windows PC, a graphics
@@ -302,6 +315,20 @@ card or two real monitors.
 - [ ] Unplug or switch off its monitor: it closes and does not land on your work.
 - [ ] With the big screen on the second monitor, Jarvis still speaks up by himself as usual (Windows calls it a full-screen program).
 - [ ] Windows Settings > Accessibility > Visual effects > Animation effects off: the core stands still and panels only fade.
+
+## Presenting on the big screen
+
+Checked with invented days, a pretend voice and drawn pictures. The real model, voice, map, route and Wikipedia services were
+never reached from here.
+
+- [ ] "Brief me on the big screen." Each picture must come up as he starts on it, not before and not a sentence late. If one is
+      late or skipped, write down what he said at that moment.
+- [ ] Say "stop" halfway: he is quiet and the picture stays. Then "go on", "go back", "next", "tell me more about that".
+- [ ] "Show me the way to the airport", "show me a map of <a town>": streets readable from across the room, right route.
+- [ ] With a paper open: "show me page 2 on the big screen". "Show me my photo of ..." finds one of yours, never one from the web.
+- [ ] "Plot ..." with the big screen open: the chart goes up full size by itself.
+- [ ] "Read my last email" with it open: his voice reads it, the wall says "Private, not shown here".
+- [ ] Left, Right and the small arrows: he drops his sentence and goes on from the part you picked.
 
 ## Known gaps, so nobody is surprised
 
