@@ -160,6 +160,8 @@ What to know:
   to move onto the phone only; "move my saved places to my phone" on the PC does the same.
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
+- **Looking together**: "look at this", or LOOK on the CORE tab, opens the camera. Point it and talk. Pictures go to Gemini
+  only while you speak or ask, none are kept unless you press KEEP, and the camera is off as soon as the page is gone.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.
 - **Home routines** go on without a PC: at their times this phone does the AC, remote, do not disturb, ringer, alarm and volume steps, and
   lists what needs the PC in a notification. "Goodnight" works by voice too. It never repeats what a PC did, or puts the AC on late.

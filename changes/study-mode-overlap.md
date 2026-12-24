@@ -1,1 +1,0 @@
-- A study block and a practice paper at the same time no longer leave Jarvis stuck in study mode, holding back your alerts; and alerts keep waiting if Jarvis restarts in the middle of a paper
