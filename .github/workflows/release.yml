@@ -1,0 +1,49 @@
+# Publishes one full release of Jarvis (PC, hub and phone) from main. Run it by hand: Actions, "Release", Run workflow.
+# docs/RELEASING.md has the steps around it.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Is everything numbered and written down?
+        run: |
+          waiting=$(python3 -m core.changes --check)
+          if [ -n "$waiting" ]; then echo "::error::Not numbered yet: $waiting"; exit 1; fi
+          python3 -m core.changes --pages
+          git diff --exit-code -- CHANGELOG.md docs/WHAT_TO_SAY.md
+          python3 -c 'from core.edition import MARK, MARK_NUMBER; print(f"MARK={MARK}\nTAG=mark-{MARK_NUMBER}")' >> "$GITHUB_ENV"
+
+      - name: The phone app that belongs to this code
+        run: |
+          app=$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(startswith("android-"))] | max_by(ltrimstr("android-") | tonumber)')
+          git fetch -q origin "refs/tags/$app:refs/tags/$app"
+          if ! git diff --quiet "$app" HEAD -- android; then
+            echo "::error::$app was built from an older android/. Wait for the Android app workflow, then run this again."; exit 1
+          fi
+          mkdir out
+          gh release download "$app" --pattern '*.apk' --dir out
+          cp install-windows.ps1 hub-setup.sh out/
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Publish
+        run: |
+          gh release create "$TAG" out/* --title "Jarvis Mark $MARK" --notes-file docs/RELEASE_NOTES.md --target "$GITHUB_SHA" --latest

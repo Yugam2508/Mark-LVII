@@ -1,4 +1,6 @@
-# The hub: one Jarvis, everywhere (design for v2)
+# The hub: one Jarvis, everywhere
+
+To set one up, go to **The desktop as the hub** or **The Raspberry Pi as the hub** below. The rest is the design behind it.
 
 Goal: Jarvis is **one mind that is always on**, and every device — laptops, phone, a speaker in
 the room — is a way to reach it. Not an operating system per device.

@@ -77,7 +77,7 @@ AGAIN = 'say "sign in to Google again", or press CONNECT GOOGLE in ⚙ → PLUGI
 SETUP_STEPS = (
     "Google is not connected on this PC. Open ⚙ → PLUGIN SETTINGS → GOOGLE and press "
     "CONNECT GOOGLE. The first time, you need a free OAuth client file from "
-    "console.cloud.google.com (ADDONS.md, section 2, has the steps)."
+    "console.cloud.google.com (docs/ADDONS.md, section 2, has the steps)."
 )
 NEEDS_YOU = ("expired", "client", "permission", "api_off", "admin")    # nothing gets better by waiting
 
@@ -154,7 +154,7 @@ def _refused(e) -> Trouble:
         return Trouble("admin", "The organisation behind this Google account doesn't allow Jarvis, so only its administrator can change that.")
     if any(w in text for w in ("invalid_client", "deleted_client", "unauthorized_client", "disabled_client")):
         return Trouble("client", "Google no longer knows the client file Jarvis signs in with, so it needs a new one from "
-                                 "console.cloud.google.com (ADDONS.md, section 2, has the steps) and then a new sign-in.")
+                                 "console.cloud.google.com (docs/ADDONS.md, section 2, has the steps) and then a new sign-in.")
     if "invalid_grant" in text or "invalid_scope" in text:
         week = ""
         try:
@@ -373,7 +373,7 @@ def connect(values: dict | None = None, also: str = "") -> tuple[bool, str]:
     secret = Path(typed).expanduser() if typed and Path(typed).expanduser().is_file() else find_client_secret()
     if secret is None:
         return False, (f"No file at {typed}" if typed else "No OAuth client file. Download it from Google Cloud Console "
-                                                          "and put it in the config folder (ADDONS.md, section 2).")
+                                                          "and put it in the config folder (docs/ADDONS.md, section 2).")
     try:
         kind = json.loads(secret.read_text(encoding="utf-8"))
         kind = "" if not isinstance(kind, dict) else "installed" if "installed" in kind else next(iter(kind), "")

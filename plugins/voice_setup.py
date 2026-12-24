@@ -145,7 +145,7 @@ def _wizard_run(p: dict, player) -> str:
         worked = bool(p.get("worked"))
         if w.step == "interrupt":
             w.results["interrupt"] = (worked, "stopped when told" if worked else
-                                      "did NOT stop — see VOICE.md 'Jarvis interrupts me / doesn't stop'")
+                                      "did NOT stop — see docs/VOICE.md 'Jarvis interrupts me / doesn't stop'")
             w.i += 1
         _show(player, "VOICE SETUP", w.summary())
         return outcome.done("voice_setup", summary=w.summary(),

@@ -1,0 +1,2 @@
+- The guides now live in one place: the front page on GitHub says how to install Jarvis on a PC, a phone or a hub and links the rest, with a full list of what you can say
+- Each release now has its own page with the phone app, the installers and what changed
