@@ -48,6 +48,8 @@ ROOT = Path(__file__).resolve().parent
 PACKAGES = ("core", "gui", "actions", "dashboard", "memory", "providers", "plugins")
 TOP_MODULES = ("ui", "main", "jarvis_sync", "setup")
 SUITE_TIMEOUT = 600
+DAYS_TIMEOUT = 1800                          # minutes of real work on a slow Windows machine
+ALONE = ("core._wholeday._tests",)          # keeps every core busy by itself, so it runs after the others
 _ENV = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONIOENCODING": "utf-8",
         "PYTHONUTF8": "1", "JARVIS_NO_LOG_FILE": "1", "JARVIS_TESTING": "1"}
 
@@ -362,10 +364,12 @@ def _run_suite(module: str, where: Path) -> tuple:
     t0 = time.monotonic()
     try:
         r = subprocess.run([sys.executable, "-m", module], cwd=where, env=_ENV, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace", timeout=SUITE_TIMEOUT)
+                           text=True, encoding="utf-8", errors="replace",
+                           timeout=DAYS_TIMEOUT if module in ALONE else SUITE_TIMEOUT)
         out, code = (r.stdout or "") + (r.stderr or ""), r.returncode
     except subprocess.TimeoutExpired as e:
-        out, code = str(e.stdout or "")[-3000:] if e.stdout else "", "timeout"
+        out = e.stdout or b""
+        out, code = (out if isinstance(out, str) else out.decode("utf-8", "replace"))[-9000:], "timeout"
     return code, out, time.monotonic() - t0
 
 
@@ -382,16 +386,19 @@ def _run_in_copy(module: str) -> tuple:
 def _report(module: str, code, out: str, secs: float) -> list[str]:
     if code == 0:
         _say("PASS", module, f"{_counts(out)} {secs:.0f}s".strip())
+        if module in ALONE:
+            print("\n".join("        " + l for l in out.splitlines() if l.startswith("PASS")))
         return []
-    fails = [l for l in out.splitlines() if re.search(r"\bFAIL|Error|Traceback|assert|^\s*[a-z_]\w*(\.\w+)+: ", l)]
+    fails = [l for l in out.splitlines() if re.search(r"\bFAIL|^PASS  day_|Error|Traceback|assert|^\s*[a-z_]\w*(\.\w+)+: ", l)]
     _say("FAIL", module, f"exit {code} after {secs:.0f}s")
     print("\n".join("        " + l for l in (fails[-25:] or out.splitlines()[-25:])))
     return [f"suite {module} ({code})"]
 
 
-def run_suites(filters: list[str], jobs: int = 1) -> list[str]:
+def run_suites(filters: list[str], jobs: int = 1, days: bool = True) -> list[str]:
     failures = []
-    mods = [m for m in suite_modules() if not filters or any(f in m for f in filters)]
+    mods = [m for m in suite_modules() if (not filters or any(f in m for f in filters))
+            and (days or m not in ALONE)]
     if not mods:
         _say("SKIP", "no suites match " + " ".join(filters))
     if jobs <= 1:
@@ -399,9 +406,12 @@ def run_suites(filters: list[str], jobs: int = 1) -> list[str]:
             failures += _report(m, *_run_suite(m, ROOT))
         return failures
     with ThreadPoolExecutor(jobs) as pool:
-        running = {pool.submit(_run_in_copy, m): m for m in mods}
+        running = {pool.submit(_run_in_copy, m): m for m in mods if m not in ALONE}
         for done in as_completed(running):
             failures += _report(running[done], *done.result())
+    for m in mods:
+        if m in ALONE:
+            failures += _report(m, *_run_in_copy(m))
     return failures
 
 
@@ -411,6 +421,7 @@ def main(argv=None) -> int:
     ap.add_argument("--quick", action="store_true", help="skip the test suites")
     ap.add_argument("--suites-only", action="store_true", help="only the test suites")
     ap.add_argument("--jobs", type=int, default=1, metavar="N", help="run N suites at a time, each in its own copy")
+    ap.add_argument("--no-days", action="store_true", help="leave out the simulated days (core/_wholeday)")
     a = ap.parse_args(argv)
     t0 = time.monotonic()
     failures: list[str] = []
@@ -418,7 +429,7 @@ def main(argv=None) -> int:
     if not a.suites_only and not a.filters:
         steps += [("compile", check_compile), ("imports", check_imports), ("tools", check_tools), ("keys", check_keys)]
     if not a.quick:
-        steps.append(("suites", lambda: run_suites(a.filters, a.jobs)))
+        steps.append(("suites", lambda: run_suites(a.filters, a.jobs, not a.no_days)))
     for name, fn in steps:
         print(f"\n── {name} " + "─" * (60 - len(name)))
         failures += fn()

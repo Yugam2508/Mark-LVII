@@ -1,4 +1,6 @@
-# The hub: one Jarvis, everywhere (design for v2)
+# The hub: one Jarvis, everywhere
+
+To set one up, go to **The desktop as the hub** or **The Raspberry Pi as the hub** below. The rest is the design behind it.
 
 Goal: Jarvis is **one mind that is always on**, and every device — laptops, phone, a speaker in
 the room — is a way to reach it. Not an operating system per device.
@@ -81,8 +83,8 @@ Assistant, reminders set on your PCs (passed on to the phone), device sync, and 
 **What it doesn't do** (the home page says so too): talk, touch a PC, read email or calendars, watch prices. Your PCs
 and the phone keep doing those. A timed routine leaves out steps such as "lock the PC". The AC still goes out through
 the phone. Your PCs use the phone through the Pi: its messages, calls (asked for on the PC you're at, as always), photos and
-files both ways. Something shared from the phone goes to the PC in use, or waits a week for one. Only moving a running
-conversation between a PC and the phone needs a link of their own.
+files both ways. Something shared from the phone goes to the PC in use, or waits a week for one; lecture notes recorded on the
+phone wait up to three months. "Carry on on my phone" and "carry on at my PC" work through the Pi too.
 The phone answers by itself then, so it needs its Gemini key (PROTOCOLS, Phone brain).
 
 **Moving the home.** On the Pi: `.venv/bin/python -m core.box take-over`. To move it back, say "this PC is my hub" on

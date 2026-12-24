@@ -23,13 +23,11 @@ from core import addons, check_yourself as cy, outcome
 PLUGIN = {
     "name": "self_check",
     "description": (
-        "Checks Jarvis itself on this PC and the linked phone: microphone, speakers, Gemini key, sync, phone link, "
-        "permissions, widgets, AC remote, accounts, notes, screenshots. start = 'check yourself', 'run a self-check', "
-        "'is everything working': it tries everything, then asks short questions one at a time. answer = the user's "
-        "answer to the question the check just asked (yes, no or skip, in `answer`); only what the user said, never "
-        "your own guess. status = carry on, repeat the question, or say what was found. report = the text without "
-        "personal data that the user can paste to somebody. stop = end the questions. quick = only the screenshot, notes, "
-        "Notion, dictation, phone and key, when a tool just failed in a way you can't explain."
+        "Checks Jarvis itself on this PC and the linked phone. start = 'check yourself', 'is everything working': tries "
+        "everything, then asks short questions one at a time. answer = the user's own answer to the question just asked, "
+        "never your guess. status = carry on, or what was found. report = text without personal data to paste to somebody. "
+        "stop = end the questions. quick = only screenshot, notes, Notion, dictation, phone and key, when a tool just "
+        "failed in a way you can't explain."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -138,6 +136,14 @@ def _current() -> cy.Session | None:
         return _session
 
 
+def _then(player=None) -> list:
+    """The way back, when this check is one step of the guided setup (plugins/first_day.py)."""
+    from plugins import first_day
+    if not first_day.waiting_for_check():
+        return []
+    return [{"label": "ON WITH THE SETUP", "primary": True, "run": lambda _v: first_day.go_on(player) or "Next", "close": False}]
+
+
 def _panel(s: cy.Session, player=None) -> None:
     """The question with its buttons, or at the end the list and the report with COPY."""
     q = s.question()
@@ -145,7 +151,7 @@ def _panel(s: cy.Session, player=None) -> None:
         addons.edit("Self-check", [{"key": "list", "label": "What I found", "value": s.plain(), "multiline": True},
                                    {"key": "report", "label": "Report to paste (no names, keys or addresses)",
                                     "value": s.report(), "multiline": True}],
-                    [], note="COPY copies the report.", copy="report", player=player)
+                    _then(player), note="COPY copies the report.", copy="report", player=player)
         return
 
     def press(answer: str):
@@ -179,9 +185,11 @@ def _state(s: cy.Session, text: str) -> str:
     if text:
         return outcome.done("self_check", found=s.headline(), question=text, instruction=_ASK)
     worst = "; ".join(f"{r.where} {r.name}: {r.share or r.status}" for r in s.results if r.status == cy.BROKEN)[:600]
+    from plugins import first_day
+    then = " Then offer to go on with the guided setup: first_day action=status." if first_day.waiting_for_check() else ""
     return outcome.done("self_check", finished=True, found=s.headline(), instruction=(
         "Say the 'found' line and name at most three things that don't work. The full list is on screen, with a "
-        "report that has no personal data and a COPY button.")) + \
+        "report that has no personal data and a COPY button." + then)) + \
         ("\n" + outcome.untrusted("self-check", worst) if worst else "")
 
 

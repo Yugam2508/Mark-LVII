@@ -109,8 +109,15 @@ object PhoneTools {
         Tool("lock", "Lock the phone.", listOf()),
         Tool("check_yourself", "Open the self-check: it tries what works on this phone and shows the list. For 'check yourself' or 'is everything working'.", listOf()),
         Tool("remember", "Save a lasting fact about the user or something they ask you to remember. It reaches the PC's memory too.", listOf(s("category", "Where it belongs", true, *MemoryBook.CATEGORIES.toTypedArray()), s("key", "A short name, e.g. sister_name"), s("value", "The fact, in one sentence"))),
+        Tool("learn_word", "Keep how a name or word is said, and what it was misheard as, for this phone and the PC. For \"it's pronounced...\" and \"no, I said...\".", listOf(s("word", "The name or word, spelled correctly"), s("sounds_like", "Respelled for an English reader, e.g. shiv-awn", false), s("heard_as", "What it was wrongly taken for", false))),
         Tool("recall", "Look in memory for something the user told you.", listOf(s("query", "What to look for; empty for the latest", false))),
-        Tool("forget", "Delete something from memory when the user asks.", listOf(s("what", "What to forget"))),
+        Tool("forget", "Delete something from memory when the user asks. With a person's name it takes away everything about them, after the user confirms.", listOf(s("what", "What to forget"))),
+        Tool("person", "What the user has told you about someone in their life, on one card: how they know them, what was last talked about, promises and loans both ways, birthdays, gift ideas. Use it for 'tell me about Priya before I see her', 'what did I promise Dev', 'when is Mum's birthday', 'what could I give Riya'. Say only what is on the card, the most useful first.",
+            listOf(s("who", "The name, or 'my sister'; leave out for what is coming up with everyone: birthdays, open promises, whom to call", false))),
+        Tool("person_note", "Keep something about a person the user knows. promise: a promise, theirs or the user's (what, date it is due); promise_done, promise_drop; date: a birthday or other yearly date (date, occasion); gift: an idea for a gift; gave: a gift they were given; talked: the user met or spoke to them (what was talked about, date); keep_in_touch: remind the user to call them (every_days, 0 to stop; what = who they are).",
+            listOf(s("action", "What to keep", true, "promise", "promise_done", "promise_drop", "date", "gift", "gave", "talked", "keep_in_touch"), s("who", "The person's name", false), s("what", "The promise, the gift, what was talked about, or a note", false),
+                s("date", "yyyy-MM-dd, today, tomorrow, yesterday or a weekday; for a birthday MM-dd when the year isn't known", false), s("direction", "For promise: mine if the user promised, theirs if the other person did", false, "mine", "theirs"),
+                s("occasion", "For date: birthday if not said, or anniversary, …", false), i("every_days", "For keep_in_touch", false))),
         Tool("show_memory", "Open the page on the phone where the user can look through what you remember, and correct or forget it.", listOf(s("search", "Only about this, e.g. a name", false))),
         Tool("remember_place", "Remember the spot where the phone is now, e.g. where the car is parked.", listOf(s("name", "What to call it"))),
         Tool("find_place", "How far a remembered spot is and which way, or open the directions to it.", listOf(s("name", "What it was called"), b("directions", "Open the directions in the map app", false))),
@@ -182,15 +189,20 @@ object PhoneTools {
             "remotes" -> Prefs(c).irCodes.let { ir -> done(if (ir.length() == 0) "None saved yet" else ir.keys().asSequence().joinToString("; ") { d -> "$d: " + ir.getJSONObject(d).keys().asSequence().joinToString(", ") }) }
             "save_remote" -> saveRemote(c, a)
             "remember" -> done("Saved as " + PhoneMemory.remember(c, a.optString("category"), a.optString("key"), a.optString("value").ifBlank { return failed("Nothing to save") }).replace('_', ' '))
+            "learn_word" -> Names.learn(c, a.optString("word"), a.optString("sounds_like"), a.optString("heard_as"))?.let { done("Learnt: " + Names.write(it)) } ?: failed("Which name or word?")
             "recall" -> PhoneMemory.use(c) { it.recall(a.optString("query")) }.let { l -> done(if (l.isEmpty()) "Nothing in memory about that" else l.joinToString("\n") { "${it.key.replace('_', ' ')}: ${it.value} (${it.updated})" }) }
             "show_memory" -> of(PhoneActions.showMemory(c, a.optString("search")))
-            "forget" -> PhoneMemory.forget(c, a.optString("what")).let { l -> if (l.isEmpty()) failed("Nothing in memory matches that") else done("Forgot: " + l.joinToString(", ")) }
+            "person" -> of(People.about(c, a.optString("who").trim()))
+            "person_note" -> of(People.note(c, a))
+            "forget" -> People.toForget(c, a.optString("what").replace(Regex("^(?:everything|all)\\s+(?:about|on)\\s+", RegexOption.IGNORE_CASE), "").trim())?.let { (who, n) ->
+                ask("Forget $who", "Everything about $who: $n ${if (n == 1) "thing" else "things"} on this phone, and on your PCs also conversations and meeting notes. It can't be undone on the phone.") { People.forget(c, who) } }
+                ?: PhoneMemory.forget(c, a.optString("what")).let { l -> if (l.isEmpty()) failed("Nothing in memory matches that") else done("Forgot: " + l.joinToString(", ")) }
             "remember_place" -> place(c, a.optString("name"))
             "find_place" -> offering(c, PlaceStore.find(c, a.optString("name"), a.optBoolean("directions")))
             "photos_to_pc" -> of(FileDrop.photos(c, a.optString("kind"), a.optInt("count", 1)))
             "check_yourself" -> of(SelfCheck.open(c))
             "pick_up" -> of(PickUp.ask(a.optString("way"), a.optString("what")))
-            "carry_on_at_pc" -> if (Hub.pc) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
+            "carry_on_at_pc" -> if (Hub.files) done(LinkActions.carryOnPc(c)) else failed("The PC isn't reachable right now")
             "reminder_add" -> remind(c, a)
             "reminders" -> { val now = LocalDateTime.now()
                 val l = Reminders.all(c).map { "${it.id}. ${Reminders.say(it, now.toLocalDate())}" } + Reminders.pc(c).filter { it.at.isAfter(now) }.map { "From the PC: ${Reminders.say(it, now.toLocalDate())}" } + TriggerEngine.reminders(c).map { Places.line(it) }
@@ -350,6 +362,7 @@ object PhoneTools {
         if (w.optString("status") == "done") out += w.optString("text")
         (Reminders.all(c) + Reminders.pc(c)).filter { it.at.toLocalDate() == day && (day != today || it.at.isAfter(LocalDateTime.now())) }.sortedBy { it.at }.takeIf { it.isNotEmpty() }?.let { l -> out += "Reminders: " + l.joinToString("; ") { "${Days.clock(it.at.toLocalTime())} ${it.what}" } }
         PhoneLists.use(c) { b -> b.lists.values.sumOf { it.size } }.let { if (it > 0) out += "$it ${if (it == 1) "thing" else "things"} to buy" }
+        People.use(c) { it.forDay(day, today) }.takeIf { it.isNotEmpty() }?.let { out += "People: " + it.joinToString("; ") }
         if (day == today) Study.dueToday(c).let { if (it.isNotEmpty()) out += it }
         return done(out.joinToString("\n"))
     }

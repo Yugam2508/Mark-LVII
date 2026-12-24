@@ -4,6 +4,9 @@ Nothing here is urgent. `UNTESTED.md` has the fifteen minutes that matter, and "
 work at all. These are the finer points, checked so far only with fakes: tick a line when it worked, or write what
 happened. `TESTING.md` has longer step-by-step versions of some of them.
 
+Jarvis can go through this list with you: "let's test the big screen", or TRY MORE at the end of the guided setup. It reads the lines
+below as they are, so write each one as something to do, and what should happen.
+
 ## First: the things that went wrong before
 
 - [ ] **Notion.** "Add a long note to Notion" (more than 100 lines). It reports how many blocks it wrote; open the page and count.
@@ -79,6 +82,8 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] Music on the PC, then on the phone: the tall HUD widget shows it and PAUSE works. With the PC playing, the lock-screen
       controls have Pause PC.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
+- [ ] Say a name Jarvis gets wrong, then "it's pronounced ..." on the phone alone. He says it right at once; a few minutes after
+      the PC is linked he says it right there too. Then ask to message that person: the name is understood.
 - [ ] Locked phone, by voice: "Hey Jarvis, set a timer for five minutes" works; "what's on my calendar?" gets "Unlock your phone
       first", and is answered after the unlock. Try it with the PC linked and without.
 - [ ] PROTOCOLS → Personal requests by voice while locked → My voice: read the three sentences, lock the phone, ask for your
@@ -225,6 +230,8 @@ Tried on a Linux test machine and with emulated ARM only. HUB.md has the one lin
 - [ ] With the phone linked to the hub, say "read my texts" on the laptop, then "text <name> that I'm testing": it asks on the laptop, and one text goes out.
 - [ ] Say "send this file to my phone" on the laptop, and "send me my last photo". Both arrive; the photo comes to the laptop.
 - [ ] Share a web page from the phone to Jarvis with every PC off. It opens on the PC you turn on first (Raspberry Pi as the hub).
+- [ ] With the phone linked to the hub, talk to Jarvis on the laptop, say "carry on on my phone", and ask the phone something about it. Then tell the phone "carry on at my PC": the laptop speaks up within a few seconds and knows the thread.
+- [ ] Record a short lecture on the phone while it's linked to a Raspberry Pi. The notes are in "Lectures and meetings" on the PC you turn on next.
 - [ ] Say "this PC is my hub" on the desktop: everything is back there, and the phone follows.
 
 ## The MEMORY panel
@@ -253,13 +260,16 @@ Tried on a Linux test machine and with emulated ARM only. HUB.md has the one lin
 
 Checked with made-up people only. Never with your own lists, a real Gemini key or OneDrive.
 
-- [ ] After the update, with the sync passphrase set: "what did I promise people?" and "whose birthday is next?" still know everything, and the files
-  Promises, Important Dates, Keep In Touch and Lent and Owed are gone from `JARVIS Life` in OneDrive (they are in the encrypted memory now).
+- [ ] Update one PC, with the sync passphrase set: "what did I promise people?" and "whose birthday is next?" still know everything on both PCs. The files
+  Promises, Important Dates, Gift Ideas, Keep In Touch and Lent and Owed stay in `JARVIS Life` in OneDrive, and the sync status names the PC they wait for.
+- [ ] Update the other PC too. A few minutes later the files are gone (they are in the encrypted memory now), and both PCs still know everything.
 - [ ] "Tell me about <someone> before I see them": how you know them, what was last talked about, what is open between you. Is it short enough to listen to?
 - [ ] "Priya wants a film camera, remember that for a present", then "gift ideas for Priya". "I gave Priya the camera": it isn't suggested again.
 - [ ] "Keep in touch with <a friend> every two weeks". Later say in passing "I called <them> yesterday"; after that conversation, "when did I last talk to <them>?"
 - [ ] "Forget everything about <a made-up person>" lists promises, dates and meeting notes too, and after your yes nothing about them comes back.
 - [ ] Ask about someone on a locked phone: only "Unlock your phone first."
+- [ ] With the PCs off, on the phone: "tell me about <someone> before I see them", and "what's coming up with people?".
+- [ ] Still without a PC: "I promised <them> the notes by Friday", "I talked to <them> about the trip". Start a PC, link the phone, and ask the PC the same.
 
 ## World clock and home time while travelling
 
@@ -319,6 +329,8 @@ Checked so far with made-up emails and a stand-in for Google and Gemini only.
 - [ ] Look in Google Calendar: the flight is at the right moment, also when it lands in another time zone. "Undo that" removes it again.
 - [ ] "When's my flight?" and "where am I staying?" on the PC. Then link the phone once, close the PC, put the phone in airplane mode and type the same there.
 - [ ] "When do I leave for the airport?" gives a sensible time (your home address must be set).
+- [ ] On the day of a real flight: "is my flight on time?" says what the airline's emails say. If the airline writes about a delay or a gate, Jarvis tells you by himself within about 5 minutes in the last 6 hours, and "when do I leave?" follows. Compare it with the airline's app.
+- [ ] The same with the airline's own app on the phone, linked to the PC and with notification access: its message about a gate or delay is picked up.
 
 ## The big screen
 

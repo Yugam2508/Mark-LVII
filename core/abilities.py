@@ -36,7 +36,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("TALK", [
         ("wait", "voice_interrupt"), ("go on", ""), ("speak faster", "voice_control"),
-        ("be briefer", "manners"), ("~call me Yugam", "manners"), ("learn my voice", "voice_profile"),
+        ("be briefer", "manners"), ("~call me Yugam", "manners"), ("~it's pronounced shiv-awn", "manners"), ("learn my voice", "voice_profile"),
         ("set up my voice", "voice_setup"), ("how is the wake word doing?", "wake_word_settings"),
         ("I'm on a call", "conversation stay_silent"), ("where were we on my laptop?", "conversation"),
         ("be more sarcastic", "personality"), ("interpret between me and her in Mandarin", "interpreter"),
@@ -175,7 +175,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
         ("plan my meals this week", "meal_planner"), ("what's expiring soon?", "renewals"),
         ("whose birthday is next?", "important_dates"), ("who should I catch up with?", "keep_in_touch"),
         ("tell me about Priya before I see her", "long_term_memory"), ("~Priya wants a film camera, remember that for a present", "important_dates"),
-        ("what trips are coming up?", "trips"), ("put my trip together from my emails", "trips"), ("when's my flight?", "trips"),
+        ("what trips are coming up?", "trips"), ("put my trip together from my emails", "trips"), ("when's my flight?", "trips"), ("is my flight on time?", "trips"),
         ("save a bit: …", "comedy_notebook"),
     ]),
     ("LOOKING BACK & MARKETS", [
@@ -185,7 +185,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("JARVIS ITSELF", [
         ("what's new?", "about_jarvis"), ("update yourself", "updater"), ("roll back the update", "updater"),
-        ("check yourself", "self_check"), ("back up Jarvis", "backup"), ("~put my memory back to how it was on Monday", "backup"), ("sync now", "device_sync"),
+        ("walk me through the setup", "first_day"), ("check yourself", "self_check"), ("back up Jarvis", "backup"), ("~put my memory back to how it was on Monday", "backup"), ("sync now", "device_sync"),
         ("this PC is my hub", "hub"), ("can you work offline?", "offline_mode"), ("get ready to work offline", "offline_mode"),
         ("which commands run instantly?", "quick_commands"),
     ]),

@@ -56,7 +56,7 @@ SCOPES = " ".join([
     "user-library-read", "user-library-modify",
 ])
 NOT_CONNECTED = ("Spotify is not connected. Open ⚙ → PLUGIN SETTINGS → SPOTIFY, paste your "
-                 "Client ID and press CONNECT SPOTIFY (see the Spotify section of ADDONS.md).")
+                 "Client ID and press CONNECT SPOTIFY (see the Spotify section of docs/ADDONS.md).")
 
 _token_lock = threading.Lock()
 

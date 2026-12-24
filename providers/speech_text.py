@@ -209,7 +209,7 @@ _NON_LATIN = re.compile(
     "฀-๿぀-ヿ㐀-䶿一-鿿가-힯]")
 # Letters an English sentence essentially never contains. Accented loanwords
 # ("café", "résumé") are one or two letters, so a couple are tolerated.
-_FOREIGN_LETTERS = re.compile("[ßçğışñõãåøæœäöüàèìòùâêîôûáíóúýÿčřšžłńśźżő]", re.I)
+_FOREIGN_LETTERS = re.compile("[ßçğışñõãåøæœäöüàèìòùâêîôûáíóúýÿčřšžłńśźżő]")       # lower case only: with re.I, "ı" takes every i
 
 
 def looks_english(text: str, hint: str = "") -> bool:
@@ -227,7 +227,7 @@ def looks_english(text: str, hint: str = "") -> bool:
         # Digits and punctuation only. Follow the recogniser; an unknown
         # language with no words in it is safe to read the English way.
         return not hint or hint.lower().startswith("en")
-    if len(_FOREIGN_LETTERS.findall(text)) > 2:
+    if len(_FOREIGN_LETTERS.findall(text.lower())) > 2:
         return False
     foreign = sum(1 for w in words if w in _FOREIGN_WORDS)
     english = sum(1 for w in words if w in _ENGLISH_WORDS)

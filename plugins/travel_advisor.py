@@ -379,7 +379,9 @@ def _located(now: dt.datetime, hours: float) -> list[dict]:
         print(f"[travel_advisor] calendar unavailable: {e}")
     try:
         from plugins import _trip_plan, trips
-        rides = _trip_plan.departures(store.load(trips.FILE, trips.EMPTY)["trips"], now, end)
+        mine = store.load(trips.FILE, trips.EMPTY)["trips"]
+        rides = _trip_plan.departures(mine, now, end)
+        evs = [e for e in evs if not _trip_plan.outdated(mine, e)]      # the calendar still has the old time
     except Exception as e:
         print(f"[travel_advisor] trips not read: {e}")
     evs += [r for r in rides if not any(abs(e["start"] - r["start"]) <= dt.timedelta(minutes=15) for e in evs)]
@@ -439,15 +441,20 @@ def _state() -> dict:
     return store.load(STATE_FILE, {"sent": {}})
 
 
+def _runs_here() -> bool:
+    """Only one of the user's computers speaks up by itself."""
+    try:
+        from plugins import agent_watch
+        return bool(agent_watch._cfg()["run_here"])
+    except Exception:
+        return True
+
+
 def check_once(now: dt.datetime | None = None) -> int:
     """Send any due 'time to leave' alerts. Returns how many went out. Never raises."""
     try:
-        try:
-            from plugins import agent_watch
-            if not agent_watch._cfg()["run_here"]:
-                return 0
-        except Exception:
-            pass
+        if not _runs_here():
+            return 0
         if not _bool_setting("leave_alerts", True):
             return 0
         origin = home()
@@ -510,6 +517,12 @@ def _loop() -> None:
     time.sleep(90)
     while True:
         try:
+            if _runs_here():                            # first, so the alert below knows of a delay
+                from plugins import _trip_day
+                _trip_day.check()
+        except Exception as e:
+            print(f"[travel_advisor] trip day: {type(e).__name__}: {e}")
+        try:
             check_once()
         except Exception as e:
             print(f"[travel_advisor] {e}")
@@ -558,6 +571,8 @@ PLUGIN_SETTINGS = {
          "type": "toggle", "default": True},
         {"key": "alert_minutes", "label": "Warn this many minutes before leave-by", "type": "choice",
          "options": ["5", "10", "15", "20", "30"], "default": "10"},
+        {"key": "trip_day", "label": "From a day before a flight or train of my trips, follow the airline's emails and notifications "
+                                     "for delays and gates", "type": "toggle", "default": True},
     ],
 }
 

@@ -2,7 +2,18 @@
 
 An Android app that connects to your Jarvis PC over Tailscale, takes typed or spoken requests, speaks and
 shows the replies, and registers as the phone's **default digital assistant** so long-press power opens it.
-It **updates itself** from GitHub (see *Updates* below). Design and later steps: `../ANDROID.md`.
+It **updates itself** from GitHub (see *Updates* below). Why it is built this way: `../docs/ANDROID.md`.
+
+## Install
+1. On the phone, open the repository's [latest release](https://github.com/Yugam2508/Mark-LVII/releases/latest), download the
+   `jarvis-<build>.apk` file and open it. Android asks once to allow installs from your browser.
+2. To link it to a PC: Tailscale on, on both. Type the PC's Tailscale address and press **CONNECT**. If it asks for a key, press
+   **Remote Control** in Jarvis on the PC.
+   To use it without a PC: give it a Gemini key instead (*On its own, without the PC* below).
+3. Open **PROTOCOLS** and allow what you want it to do.
+4. To open it with the power button: Settings, Apps, Default apps, **Digital assistant app**, Jarvis.
+
+Building it yourself is only needed to change the code (*Build and run* below).
 
 ## The MK HUD
 Four screens on a rail at the bottom, in angled glass panels over a gridded backdrop:

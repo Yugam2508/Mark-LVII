@@ -43,6 +43,7 @@ NO LANGUAGE LOGIC ANYWHERE IN THIS FILE
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import re
 import sys
@@ -51,6 +52,8 @@ from typing import Any, AsyncIterator, Optional
 
 from . import schema, tool_choice
 from .base import DEFAULT_CAPS, FunctionCall, Msg, ServerContent
+
+_announcing = contextvars.ContextVar("announcing", default=False)       # Msg.announced for what is sent now
 
 # How much conversation to carry. Gemini Live compresses its own context with a
 # sliding window server-side; a stateless chat API has no such thing, so the
@@ -207,6 +210,7 @@ class PipelineEngine:
         self.auto_turn = False
         self._on_turn_end = None          # set by main.py: what to do on a flush
         self.quick = None                 # set by main.py: async (text) -> a finished answer | None
+        self.on_failure = None            # set by main.py: (failure line) -> the lines to say
         self._vad_floor = _VAD_ABSOLUTE_MIN
         self._vad_speech_ms = 0.0
         self._vad_quiet_ms = 0.0
@@ -650,6 +654,13 @@ class PipelineEngine:
 
     async def announce(self, text: str) -> None:
         """Say a fixed sentence without asking a model for it."""
+        _announcing.set(True)
+        try:
+            await self._announce(text)
+        finally:
+            _announcing.set(False)
+
+    async def _announce(self, text: str) -> None:
         await self._emit(Msg.said(text))
         await self._speak(text)
         await self._emit(Msg.turn_end())
@@ -860,8 +871,12 @@ class PipelineEngine:
         # sits in THINKING for ever and the stall watchdog reconnects an
         # engine whose only problem was one bad request.
         self._report("the language model", llm, e)
-        await self._emit(Msg.said(_failure_line("the language model", e)))
-        await self._emit(Msg.turn_end())
+        line = _failure_line("the language model", e)
+        for said in self.on_failure(line) if self.on_failure is not None else [line]:
+            await self._emit(Msg.said(said))
+            if said != line:                # a reminder's own words: worth hearing, not only reading
+                await self._speak(said)
+            await self._emit(Msg.turn_end())
 
     async def _generate_with(self, llm) -> None:
         self._active = llm
@@ -1314,6 +1329,7 @@ class PipelineEngine:
 
     async def _emit(self, msg: Msg) -> None:
         if not self._closed:
+            msg.announced = _announcing.get()
             await self._queue.put(msg)
 
     # ── conversion ───────────────────────────────────────────────────────────
@@ -1675,8 +1691,9 @@ def _normalise_for_voice(text: str, language: str = "") -> str:
         cfg = speech_text.settings()
         if not cfg.get("normalise", True):
             return text
+        from core import names
         return speech_text.normalise(
-            text, language, speech_text.lexicon(cfg.get("pronunciations")))
+            text, language, speech_text.lexicon({**cfg.get("pronunciations", {}), **names.lexicon()}))
     except Exception:
         return text
 

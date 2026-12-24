@@ -394,20 +394,22 @@ def _find_stt(log: Callable[[str], None]) -> tuple[Any, str]:
 
 def _find_tts(log: Callable[[str], None], online: bool = False) -> tuple[Any, str]:
     from memory.config_manager import get_pipeline, get_provider_config
-    from providers import registry
+    from providers import registry, voice_match
     chosen = str(get_pipeline().get("tts") or "")
     order = [chosen] if chosen and (online or registry.catalog_entry(chosen).get("local")) else []
     for pid in order + ["piper@piper", "kokoro@kokoro", "system_tts@system"]:
         base = registry.split_id(pid)[0]
         try:
             cfg = get_provider_config(pid)
+            if not cfg.get("voice"):
+                cfg["voice"] = voice_match.pick(base)
             if base == "piper":
                 from providers import tts_piper
                 have = tts_piper.installed()
                 if not have:
                     continue
                 if cfg.get("voice") not in have:
-                    cfg["voice"] = next((v for v in have if v.startswith("en")), have[0])
+                    cfg["voice"] = voice_match.pick("piper", have)
             elif base == "kokoro":
                 from providers import tts_kokoro
                 if not tts_kokoro.is_downloaded(str(cfg.get("model") or "int8")):

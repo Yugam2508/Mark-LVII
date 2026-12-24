@@ -36,7 +36,7 @@ jobs:
           for try in 1 2 3 4 5; do
             git fetch -q origin main && git reset -q --hard origin/main
             names=$(python3 -m core.changes)
-            git add -A changes core/edition.py
+            git add -A changes core/edition.py CHANGELOG.md docs/WHAT_TO_SAY.md
             if git diff --cached --quiet; then echo "Nothing to number."; exit 0; fi
             git commit -qm "Mark $(python3 -c 'from core.edition import MARK; print(MARK)'): $names"
             if git push -q origin HEAD:main; then exit 0; fi

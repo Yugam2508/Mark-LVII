@@ -4,6 +4,9 @@ Everything was built and tested on a computer without your microphone, phone, ac
 can do, the most important first, so stop whenever you like. Update the PC ("update yourself") and the phone (PROTOCOLS,
 System update) before you start.
 
+**Easiest: say "walk me through the setup" on the PC** (or Ctrl+K, *Walk me through*). Jarvis takes you through the setup and the
+steps below one at a time, remembers where you stopped, and gives you one report at the end to paste to Claude.
+
 - [ ] **1. Check the PC (4 min).** Phone linked, say **"check yourself"**. A short sound plays, then a few yes-or-no questions come
       one at a time. At the end press COPY and paste the report to Claude. It has no names, keys or addresses in it, but look it over.
 - [ ] **2. Check the phone (2 min).** PROTOCOLS, **Check yourself**, at the bottom. *Copy the report* and paste that too.
@@ -23,6 +26,6 @@ System update) before you start.
 Anything odd: tell Claude in your own words, with the time it happened. More ideas for a free afternoon are in `MORE_TO_TRY.md`.
 Known gaps are at the end of that file.
 
-**For whoever builds next:** if a check can tell whether something works, add it to the self-check (`core/check_yourself.py`,
+**For whoever builds next:** the guided version of these steps is `STEPS` in `core/first_day.py`, so change both. if a check can tell whether something works, add it to the self-check (`core/check_yourself.py`,
 `SelfCheck.kt`). Put finer points in `MORE_TO_TRY.md`. A line belongs here only if a person must do it and it matters more than
 one that is here already, which it then replaces.

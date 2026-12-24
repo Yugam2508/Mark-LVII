@@ -8,7 +8,7 @@ plugins/hub.py — one PC as the always-on hub, the others as clients.
     "Open the home dashboard"                      the house and Jarvis's health on one page, on any PC
                                                    (AC, remotes, routines, adding AC codes); /home elsewhere
 
-Hub mode is the decision to run Jarvis on one PC that is simply left on (HUB.md): it never sleeps
+Hub mode is the decision to run Jarvis on one PC that is simply left on (docs/HUB.md): it never sleeps
 while plugged in, closing the window keeps it in the tray, a scheduled task restarts it if it dies,
 background agents run there and nowhere else, and phone and laptop reach it over Tailscale. It
 cannot start a PC that is off, so Jarvis says what is missing instead of pretending. hub-setup.ps1

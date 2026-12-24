@@ -36,13 +36,15 @@ def _enabled() -> bool:
 
 
 def on_notification(data: dict) -> None:
-    """A notification just arrived on the phone (called by the dashboard). Chat apps only."""
+    """A notification just arrived on the phone (called by the dashboard). Chat apps, and news about a flight of a trip."""
     try:
         app = str(data.get("app") or "")
         if str(data.get("category") or "") == "call":
             _announce_call(data)
             return
         if not any(c in app.lower() or c in str(data.get("pkg") or "").lower() for c in CHAT_APPS):
+            from plugins import _trip_day
+            _trip_day.on_notification(data)             # an airline's app about a flight of a trip
             return
         key = f"{data.get('key')}|{data.get('text')}"
         now = time.time()

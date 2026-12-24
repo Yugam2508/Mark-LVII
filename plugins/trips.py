@@ -7,6 +7,7 @@ plugins/trips.py — trips you're planning: bookings, countdowns, packing lists,
     "My hotel is the Granbell, 3 to 10 March"       action=add_booking kind=stay booking=Granbell ...
     "Take the museum off the plan"                  action=drop_booking booking=museum
     "When do I leave for the airport?"              action=leave
+    "Is my flight on time?" / "which gate?"         action=status (_trip_day.py, which also speaks up by itself on the day)
     "I'm going to Tokyo from 3 to 10 March"         action=add destination=Tokyo start=2027-03-03 end=2027-03-10
     "How long until Tokyo?" / "what trips are coming up?"   action=list
     "Make me a packing list for Tokyo"              action=pack destination=Tokyo
@@ -249,6 +250,23 @@ def _bookings(words: str, player) -> str:
     return outcome.started("trip_bookings", note="say in a few words that you're going through the booking emails and their tickets")
 
 
+def _status() -> str:
+    """"Is my flight on time?": the answer follows once the email has been looked at."""
+    import threading
+    from plugins import _trip_day
+
+    def work():
+        from core import addons
+        try:
+            say = _trip_day.status()
+        except Exception as e:
+            say = f"Tell the user in one short sentence that looking for news about the flight did not work ({type(e).__name__})."
+        addons.say("[SYSTEM] " + say)
+
+    threading.Thread(target=work, daemon=True, name="trip_status").start()
+    return outcome.started("trip_status", note="say in a few words that you're checking for news from the airline")
+
+
 def _plan(p: dict, player) -> str:
     data, now, ask = store.load(FILE, EMPTY), _now(), str(p.get("ask") or "").lower().strip()
     dest = str(p.get("destination") or "").strip()
@@ -339,15 +357,16 @@ PLUGIN = {
         "The user's trips. bookings: puts a trip together from booking emails and attached tickets (flights, trains, hotels, "
         "tickets) after a yes on one card; use it for 'put my trip together', 'find my flight in my email'. plan: the whole plan, or "
         "ask=flight ('when's my flight?'), stay ('where am I staying?', 'hotel address'), next. add_booking / drop_booking: one the "
-        "user tells you. leave: when to set out for the next flight or train. Also: add a trip with dates, list (countdowns, 'what trips "
+        "user tells you. leave: when to set out for the next flight or train. status: 'is my flight on time?', 'which gate?', from the airline's emails "
+        "and notifications, not live tracking. Also: add a trip with dates, list (countdowns, 'what trips "
         "are coming up?'), a packing list, ticking off packed items, what's left to pack, passport expiry date. Works offline except "
-        "bookings. It books, changes and cancels nothing. For flight prices use flight_finder; for travel goals without dates life_profile."
+        "bookings and status. It books, changes and cancels nothing. For flight prices use flight_finder; for travel goals without dates life_profile."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING",
-                       "description": "bookings | plan | add_booking | drop_booking | leave | add | list | pack | packed | unpack | "
+                       "description": "bookings | plan | add_booking | drop_booking | leave | status | add | list | pack | packed | unpack | "
                                       "add_item | left | passport | remove"},
             "destination": {"type": "STRING", "description": "Where the trip goes (also used to pick a trip, or to search the emails)"},
             "ask": {"type": "STRING", "description": "For plan: flight, stay or next; empty = everything"},
@@ -379,6 +398,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _plan(p, player)
         if action == "leave":
             return _leave(p)
+        if action == "status":
+            return _status()
         # Asked for outside the lock: a slow answer must not hold up everything else kept beside the trips.
         forecast = items = None
         if action == "pack":
