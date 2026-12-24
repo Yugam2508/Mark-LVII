@@ -27,12 +27,18 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 185                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 186                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CLXXXVI", "date": "2026-12-24", "items": [
+        "\"Put my trip together from my emails\": Jarvis reads your booking emails and the tickets attached to them and makes one plan of flights, trains, hotels and tickets, after a yes on one card. They go on your calendar too, and \"undo that\" takes it all away.",
+        "\"When's my flight?\", \"where am I staying?\" and \"show me my trip plan\" work without internet, on the PC and on the phone. Times are what the clock at each place shows, with the time at home beside them.",
+        "A changed flight time or a cancelled hotel in a later email is shown before anything moves.",
+        "\"Time to leave\" counts from your hotel while you are travelling, in the time there, and no longer gives advice for events in another country.",
+    ]},
     {"version": "CLXXXV", "date": "2026-12-24", "items": [
         "\"Brief me on the big screen\": Jarvis talks you through your day, the research brief, a mission or the situation, with one full-size picture for each part that comes up as he gets to it",
         "\"Show me ...\" puts a map with the route, a chart, a page of a paper or a photo up full size",
