@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from unittest import mock
 
-from core import addons, phone_events, quick_commands
+from core import addons, guest_guard, phone_events, quick_commands
 from plugins import focus_guard as fg, modes, phone_control, study_timer as st
 
 _tmp = Path(tempfile.mkdtemp())
@@ -78,6 +78,12 @@ def test_both_go_quiet_and_come_back():
     r = fg.run({"action": "stop"})
     check("stop ends the phone's too", asked[-1][1] == {"action": "stop", "from": "pc", "id": a["id"]}, asked[-1])
     check("what was missed is marked as other people's words", "Asha" in r and "untrusted" in r.lower(), r)
+    fg.run({"action": "start"})
+    with mock.patch.object(guest_guard, "phone_lock", lambda: "unlock"):
+        r = fg.run({"action": "stop"})
+        check("a locked phone may stop it but isn't told what came in", "stopped" in r and "Asha" not in r
+              and guest_guard.harmless_locked("focus_guard", {"action": "stop"})
+              and not guest_guard.harmless_locked("focus_guard", {"action": "allow"}), r)
     check("the mode is back", modes.current() == "normal" and not fg.STATE_FILE.exists())
 
 

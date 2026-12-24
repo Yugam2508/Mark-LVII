@@ -442,7 +442,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 return outcome.done("focus", note="it has just ended")
             used = int((time.time() - sess["started"]) / 60)
             r = outcome.done("focus session stopped", minutes=used, distractions=len(sess["hits"]))
-            return r + (f"\n{outcome.untrusted('missed on the phone', sess['missed'])}" if sess.get("missed") else "")
+            from core import guest_guard
+            if not sess.get("missed") or guest_guard.locked_talk():     # whoever holds a locked phone isn't told
+                return r
+            return r + f"\n{outcome.untrusted('missed on the phone', sess['missed'])}"
 
         if action == "status":
             with _lock:

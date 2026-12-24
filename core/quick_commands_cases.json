@@ -428,6 +428,76 @@
    "tool": null
   },
   {
+   "text": "what trips are coming up?",
+   "tool": "trips",
+   "args": {
+    "action": "list"
+   },
+   "say": ""
+  },
+  {
+   "text": "When's my flight?",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "flight"
+   },
+   "say": ""
+  },
+  {
+   "text": "what time is my next train",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "flight"
+   },
+   "say": ""
+  },
+  {
+   "text": "where am I staying tonight?",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "stay"
+   },
+   "say": ""
+  },
+  {
+   "text": "what's my hotel address",
+   "tool": "trips",
+   "args": {
+    "action": "plan",
+    "ask": "stay"
+   },
+   "say": ""
+  },
+  {
+   "text": "Jarvis, show me my trip plan",
+   "tool": "trips",
+   "args": {
+    "action": "plan"
+   },
+   "say": ""
+  },
+  {
+   "text": "my itinerary",
+   "tool": "trips",
+   "args": {
+    "action": "plan"
+   },
+   "say": ""
+  },
+  {
+   "text": "when is my flight to Tokyo and what's the weather there",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "cancel my flight",
+   "tool": null,
+   "args": {}
+  },
+  {
    "text": "the lights in the kitchen are flickering",
    "tool": null
   },
@@ -826,6 +896,61 @@
   },
   {
    "text": "I'm on a call with Ben, take notes",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "Jarvis, send this page to my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "page"
+   }
+  },
+  {
+   "text": "open this document on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "document"
+   }
+  },
+  {
+   "text": "send what I just copied to my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "copied"
+   }
+  },
+  {
+   "text": "open what I had on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "from_phone",
+    "what": "any"
+   }
+  },
+  {
+   "text": "get what I copied on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "from_phone",
+    "what": "copied"
+   }
+  },
+  {
+   "text": "send this to my phone",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "open what I had on my phone yesterday",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "send this page to my phone and my laptop",
    "tool": null,
    "args": {}
   },

@@ -14,7 +14,7 @@ class LockRulesTest {
     @Test fun everythingElseWaitsForAnUnlock() {
         for (a in listOf("text mum I'm late", "call Sarah", "send it", "confirm", "Show me my day", "what did mum text me?", "read my last email", "local:digest",
             "local:deskmic", "let Mum through when I focus", "open whatsapp", "close chrome", "lock the pc", "take a screenshot", "turn off the screen",
-            "where is my phone", "add milk to my shopping list", "set a timer for ten minutes and text mum", "forget everything", "", "local:unknown"))
+            "where is my phone", "when's my flight", "what trips are coming up?", "add milk to my shopping list", "set a timer for ten minutes and text mum", "forget everything", "", "local:unknown"))
             assertFalse(a, LockRules.harmless(a))
     }
 

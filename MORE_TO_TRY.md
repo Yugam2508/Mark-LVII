@@ -55,6 +55,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
 - [ ] The same with a cross product or a matrix problem from your notes: columns, arrows and hats are read right from the photo, and
       the matrices on the screen look like the ones in a book. Then say "tau equals r cross F".
+- [ ] A real past paper with its mark scheme next to it: "let's do the ... paper". The number of questions, the marks and the time
+      are right, and he says nothing about the questions. "I'm ready", then "a hint for 1b", then "how long left?".
+- [ ] "I'm done", then a photo of each handwritten page: count how many marks you'd have given differently, and whether he had
+      said he wasn't sure of those. Then "go through question 2 with me", and "what am I weak at?" names the right topics.
 - [ ] "Help me prove that ..." → he says at the start that he can only comment on a proof, and never calls it correct.
 
 ## Phone (OnePlus 13), after installing the app
@@ -117,6 +121,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] The same with the PC on: the phone does nothing.
 - [ ] Say "goodnight" to the phone with the PC off.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] A web page in front on the PC: "send this page to my phone". It opens there, or a note opens it with one tap. The same with a
+      Word file or PDF, saying "document". On the phone: "open what I had on my PC".
+- [ ] A page in the phone's browser: say on the PC "open what I had on my phone" (needs Jarvis on in Accessibility).
+- [ ] Copy something on the phone, say on the PC "get what I copied on my phone", then paste on the PC. A note may ask for one tap.
+      The other way: "send what I copied to my phone". The text itself must not show in any note, card or in Win+V.
+- [ ] Take a photo, say "open the photo I just took on my PC".
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
@@ -286,6 +296,15 @@ Windows by hand, or with Julia.
 - [ ] "Undo that": the files and your branch are as they were. Do it once more and say "keep it": one commit on the jarvis/ branch, nothing pushed.
 - [ ] With something of your own uncommitted in the folder, "undo that" leaves it alone.
 
+## Trips from your booking emails
+
+Checked so far with made-up emails and a stand-in for Google and Gemini only.
+
+- [ ] With a real flight or hotel booking in Gmail: "put my trip together from my emails". Compare every day, time and terminal on the card with the ticket before you confirm.
+- [ ] Look in Google Calendar: the flight is at the right moment, also when it lands in another time zone. "Undo that" removes it again.
+- [ ] "When's my flight?" and "where am I staying?" on the PC. Then link the phone once, close the PC, put the phone in airplane mode and type the same there.
+- [ ] "When do I leave for the airport?" gives a sensible time (your home address must be set).
+
 ## The big screen
 
 Checked with drawn pictures, a pretend conversation and one pretend monitor. Never on a real Windows PC, a graphics
@@ -344,3 +363,4 @@ Checked with a pretend phone and a pretend PC only. The quiet itself is Android'
 - "Goodnight" running the routine, and Jarvis asking before it closes by itself, were tested with a scripted model. The real voice was not tried: say "goodnight" with Gemini and once offline.
 - **Focus time** can't silence other Windows programs: Microsoft only lets approved apps switch Windows' own Do Not Disturb. Jarvis's own alerts wait. If the phone is on the
   hub's link, stopping on the phone doesn't stop another PC's session early; say it on that PC.
+- Writing an essay together was tested with made-up papers and a scripted model. Not tried: a real spoken session (whether your sentences are recognised as yours when the transcript mishears you), Word itself, and a large library of saved papers. Best first try: "let's write an essay on…", say two sentences, then "read that back".
