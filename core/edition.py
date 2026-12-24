@@ -27,12 +27,16 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 200                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 201                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CCI", "date": "2026-12-24", "items": [
+        "The guides now live in one place: the front page on GitHub says how to install Jarvis on a PC, a phone or a hub and links the rest, with a full list of what you can say",
+        "Each release now has its own page with the phone app, the installers and what changed",
+    ]},
     {"version": "CC", "date": "2026-12-24", "items": [
         "Reminders, briefings and typed questions no longer get lost when the connection to Gemini drops or is renewed (about every ten minutes): Jarvis asks again on the next connection, and says a reminder word for word if there is no model",
         "Two PCs: one that stayed on now hears what you said on the other, so \"where were we?\" works on either, also when one of them just made a remark by itself",

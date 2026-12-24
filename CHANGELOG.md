@@ -2,6 +2,11 @@
 
 Every update raises the Mark by one. This page is written by `core/changes.py`; don't edit it by hand.
 
+## Mark CCI (2026-12-24)
+
+- The guides now live in one place: the front page on GitHub says how to install Jarvis on a PC, a phone or a hub and links the rest, with a full list of what you can say
+- Each release now has its own page with the phone app, the installers and what changed
+
 ## Mark CC (2026-12-24)
 
 - Reminders, briefings and typed questions no longer get lost when the connection to Gemini drops or is renewed (about every ten minutes): Jarvis asks again on the next connection, and says a reminder word for word if there is no model
