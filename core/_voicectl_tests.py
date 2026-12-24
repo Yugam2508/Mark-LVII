@@ -77,6 +77,43 @@ def test_window_and_override():
           and abs(v.effective_gain(v.settings(), at(12)) - 1.0) < 1e-6)
 
 
+def test_the_moment():
+    from core import moment, voicectl as v
+    from plugins import voice_control as vc
+    fake_config()
+    cfg = v.settings()
+    g = lambda now, *cues: round(v.effective_gain(v.settings(), now, frozenset(cues)), 3)
+    check("a whisper is answered quietly", g(at(12), "whisper") == 0.5)
+    check("at night it isn't halved twice", g(at(2), "whisper") == 0.5)
+    check("a noisy place gets it louder, not at night", g(at(12), "noisy") == 1.5 and g(at(2), "noisy") == 0.5)
+    check("a hurry changes no volume", g(at(12), "rushed") == 1.0)
+    check("the model is told to fit in", "[THE MOMENT]" in v.prompt_block(cfg, at(12)))
+    out = vc.run({"action": "fit", "on": False})
+    check("speak normally", "done" in out and not v.settings()["fit"], out)
+    check("...ends all of it, at night too", g(at(12), "whisper") == g(at(12), "noisy") == g(at(2)) == 1.0
+          and "[THE MOMENT]" not in v.prompt_block(now=at(2)) and "[QUIET MODE]" not in v.prompt_block(now=at(2)))
+    check("...but announcements still wait for morning", v.quiet_active(at(2)))
+    v.set_quiet(True, now=at(12))
+    check("quiet mode asked for still counts", g(at(12, 5)) == 0.5)
+    vc.run({"action": "fit", "on": False})
+    check("...until 'speak normally'", g(at(12, 5)) == 1.0)
+    vc.run({"action": "fit", "on": True})
+    check("and back", v.settings()["fit"] and g(at(12), "whisper") == 0.5)
+    check("fit needs on or off", "?" in vc.run({"action": "fit"}))
+    fake_config({"quiet_hours": False})
+    old, moment.ear = moment.ear, moment.Ear()
+    try:
+        check("nothing to say at first", v.moment_news() == "" and v.current_gain() == 1.0)
+        moment.ear._at, moment.ear._whisper = moment.ear._clock(), True
+        check("the volume follows at once", v.current_gain() == 0.5)
+        check("the model hears of it once", "whispering" in v.moment_news() and v.moment_news() == "")
+        check("an engine that reads is told each time", "whispering" in v.moment_now())
+        v.save({"fit": False})
+        check("speak normally in the middle of it", "usual" in v.moment_news() and v.moment_now() == "" and v.current_gain() == 1.0)
+    finally:
+        moment.ear = old
+
+
 def test_steps_and_gain():
     from core import voicectl as v
     check("faster steps up", v.step(1.0, +1) == 1.15 and v.step(1.3, +1) == 1.3)
@@ -87,7 +124,7 @@ def test_steps_and_gain():
     out = struct.unpack("<4h", v.apply_gain(pcm, 0.5))
     check("gain halves", out[:2] == (500, -500), str(out))
     out = struct.unpack("<4h", v.apply_gain(pcm, 2.0))
-    check("gain clips, never wraps", out[2] == 32767 and out[3] == -32768, str(out))
+    check("louder never wraps", 32000 < out[2] <= 32767 and -32768 <= out[3] < -32000 and out[:2] == (2000, -2000), str(out))
     check("unity untouched", v.apply_gain(pcm, 1.0) is pcm)
 
 

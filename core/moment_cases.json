@@ -1,0 +1,10 @@
+{
+  "about": "Checked by core/_moment_tests.py and MomentTest.kt: change both sides together.",
+  "syllables": [["open the kitchen window", 7], ["what's the time", 3], ["set a timer for 15 minutes", 12], ["remind me to call the people at the table", 12]],
+  "hurry": [["I'm in a hurry, where's my gate?", true], ["we're running late", true], ["quickly, what's the code", true], ["real quick, is it raining", true],
+            ["I have to run, just the address", true], ["I'm not in a hurry", false], ["no rush, but look it up", false], ["take your time", false],
+            ["is the train running late", null], ["what's the time", null], ["remind me to buy a quick breakfast", null], ["run the backup", null]],
+  "whisper": [[40, 3, false, true], [40, 9, false, true], [40, 16, false, false], [8, 0, false, false], [40, 0, true, false]],
+  "noisy": [[0.05, 0.002, false, false], [0.05, 0.02, false, true], [0.08, 0.02, false, false], [0.08, 0.02, true, true], [0.12, 0.02, true, false], [0.01, 0.005, false, false]],
+  "rushed": [[20, 2.5, 0, true], [20, 4.0, 0, false], [20, 3.0, 4.8, true], [20, 3.0, 6.0, false], [6, 0.8, 0, false], [16, 3.2, 3.5, false]]
+}

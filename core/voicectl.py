@@ -105,8 +105,17 @@ def settings() -> dict:
 
 def save(values: dict) -> None:
     from memory.config_manager import save_plugin_config
-    save_plugin_config(NAMESPACE, values)
+    save_plugin_config(NAMESPACE, {**values, "fit_at": time.time()} if "fit" in values else values)
     invalidate()
+
+
+def fit_changed_at() -> float:
+    """When "fit" was last chosen by voice, on any PC."""
+    try:
+        from memory.config_manager import get_plugin_config
+        return float(get_plugin_config(NAMESPACE).get("fit_at") or 0.0)
+    except Exception:
+        return 0.0
 
 
 # ── pace and volume steps ────────────────────────────────────────────────────

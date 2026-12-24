@@ -32,6 +32,9 @@ answer or in the next news(); the phone keeps sending a note until it is named.
 While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
 is up to date when this PC is switched off.
 
+"style" is how Jarvis is to speak: how long his answers are, whether he fits the moment (core/moment.py), and the
+quiet hours. The phone sends it only when it was changed there, with the time.
+
 The turns go into the conversation log, are left as a hand-off (core/handoff.py), and recent ones go into the
 conversation that is running here, so it simply carries on.
 """
@@ -244,6 +247,25 @@ def _noticed() -> dict:
         return {}
 
 
+def _style(changed=None) -> dict:
+    """Take in what was wished on the phone ("always be brief", "speak normally") and answer with what holds now.
+    The phone keeps its change until an answer like this comes."""
+    try:
+        from core import manners, voicectl
+        if isinstance(changed, dict):       # an older wish doesn't undo what was said to a PC since
+            if changed.get("length") in manners.VERBOSITIES and _at(changed) > manners.changed_at():
+                manners.save({"verbosity": changed["length"]})
+            if isinstance(changed.get("fit"), bool) and _at(changed) > voicectl.fit_changed_at():
+                voicectl.save({"fit": changed["fit"]} if changed["fit"] else {"fit": False, "quiet_override": ""})
+        v = voicectl.settings()
+        return {"style": {"length": manners.settings()["verbosity"], "fit": v["fit"],
+                          "quiet_from": v["quiet_start"] if v["quiet_hours"] else "",
+                          "quiet_to": v["quiet_end"] if v["quiet_hours"] else ""}}
+    except Exception as e:
+        print(f"[Phone] how to speak is not shared: {type(e).__name__}: {e}")
+        return {}
+
+
 def _pc() -> str:
     from core import handoff
     return handoff.device_name()
@@ -266,6 +288,7 @@ def exchange(data: dict) -> dict:
         patterns.share(data.get("noticed"))
     except Exception as e:
         print(f"[Phone] what the phone offered is not kept: {type(e).__name__}: {e}")
+    _style(data.get("style"))
     turns = _turns(data.get("turns"))
     try:
         ack = int(data.get("last") or 0)
@@ -281,7 +304,7 @@ def _known() -> dict:
     except Exception:
         voice = ""
     memory = mm.load_memory()
-    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), "noticed": _noticed(), **_timed(), **_hub(),
+    return {"type": "phone_memory", "voice": voice, "ir": _ir(), "city": _city(), "reminders": _reminders(), "pc": _pc(), "noticed": _noticed(), **_style(), **_timed(), **_hub(),
             "memory": {c: memory.get(c) or {} for c in SHARED}}
 
 

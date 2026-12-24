@@ -17,7 +17,7 @@ PLUGIN = {
         "Sets how the assistant talks to the user: the name to call them, how brief its "
         "answers are (brief/normal/detailed), how patient it is before deciding they have "
         "finished speaking (normal/patient/very_patient), and whether it keeps one voice. "
-        "Use for 'call me Yugam', 'be briefer', 'give more detail', 'wait longer before "
+        "Use for 'call me Yugam', 'always be brief', 'give more detail', 'wait longer before "
         "answering', 'stop cutting me off'. learn_word keeps how a name or word is said and "
         "what it was misheard as, on every device: 'it's pronounced...', 'no, I said...'."
     ),

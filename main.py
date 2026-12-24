@@ -3262,7 +3262,10 @@ class JarvisLive:
             q.get_nowait()
         q.put_nowait(item)
         # A phone saving data leaves the silence out, and with it the room.
-        moment.ear.feed(item.get("data") or b"", gated=self._phone_active)
+        try:
+            moment.ear.feed(item.get("data") or b"", gated=self._phone_active)
+        except Exception as e:
+            print(f"[Moment] {type(e).__name__}: {e}")
         try:
             self._voice_rules_feed(item)
         except Exception as e:

@@ -54,6 +54,18 @@ def main() -> int:
         check("bought on the phone is ticked here", r3["lists"]["groceries"] == ["eggs"])
         with mock.patch("plugins.shopping_list.from_phone", side_effect=OSError("locked")):
             check("a list that can't be saved isn't acknowledged", "list_ack" not in pb.exchange(shop))
+        store = {"manners": {}, "voicectl": {}}
+        with mock.patch("memory.config_manager.get_plugin_config", lambda ns: dict(store.get(ns, {}))), \
+                mock.patch("memory.config_manager.save_plugin_config", lambda ns, v: store[ns].update(v)):
+            check("the phone learns how to speak", pb.exchange({})["style"] == {"length": "brief", "fit": True, "quiet_from": "23:00", "quiet_to": "07:00"})
+            t = time.time()
+            st = pb.exchange({"style": {"length": "detailed", "fit": False, "at": t}})["style"]
+            check("a wish made on the phone holds here", st["length"] == "detailed" and st["fit"] is False)
+            from core import manners, voicectl
+            manners.save({"verbosity": "normal"}); voicectl.save({"fit": True})
+            st = pb.exchange({"style": {"length": "brief", "fit": False, "at": t - 60}})["style"]
+            check("an older one doesn't undo what was said here since", st["length"] == "normal" and st["fit"] is True)
+            check("an odd one changes nothing", pb.exchange({"style": {"length": "x", "fit": "no", "at": t + 60}})["style"] == st)
         from types import SimpleNamespace as NS
         rows = [{"source": "reminder", "enabled": True, "text": "Call mum", "next_ts": 2000.0},
                 {"source": "reminder", "enabled": True, "text": "past", "next_ts": 900.0},

@@ -185,7 +185,7 @@ class Ear:
     def words(self, text: str) -> None:
         """A piece of what the user said, as the model or the recogniser understood it."""
         with self._lock:
-            self._text += " " + text
+            self._text = " ".join(f"{self._text} {text}".split())
             said = in_a_hurry(self._text)
             if said is not None:
                 self._hurry_until = self._clock() + (HURRY_S if said else -1.0)

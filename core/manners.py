@@ -101,8 +101,19 @@ def save(values: dict) -> None:
     """Store some settings (merged). Unknown keys are ignored."""
     from memory.config_manager import save_plugin_config
     clean = {k: v for k, v in (values or {}).items() if k in DEFAULTS}
+    if "verbosity" in clean:
+        clean["verbosity_at"] = time.time()
     if clean:
         save_plugin_config(NAMESPACE, clean)
+
+
+def changed_at() -> float:
+    """When the answer length was last chosen by voice, on any PC."""
+    try:
+        from memory.config_manager import get_plugin_config
+        return float(get_plugin_config(NAMESPACE).get("verbosity_at") or 0.0)
+    except Exception:
+        return 0.0
 
 
 # ── how to address the user ──────────────────────────────────────────────────
