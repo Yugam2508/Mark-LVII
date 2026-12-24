@@ -185,6 +185,7 @@ class Msg:
     server_content: Optional[ServerContent] = None
     tool_call: Optional[ToolCall] = None
     session_resumption_update: Any = None
+    announced: bool = False                 # a fixed sentence, the answer to nothing that was asked
 
     # -- constructors for the five things an engine actually emits ------------
     @staticmethod
