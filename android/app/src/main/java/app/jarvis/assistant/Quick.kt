@@ -63,6 +63,7 @@ object Quick {
                 HudWidget.refresh(c)
                 send(c, if (on) "Turn the AC on" else "Turn the AC off")
             }
+            in Focus.BUTTONS -> Focus.button(c, action).also { LinkService.refresh(c, force = true) }
             else -> if (action.startsWith(Routines.RUN)) Routines.fromButton(c, action.removePrefix(Routines.RUN))
                 else if (action.startsWith(Noticed.YES) || action == Noticed.NO) Noticed.button(c, action)
                 else if (action.startsWith("local:")) "Unknown action" else send(c, action, label)

@@ -175,7 +175,15 @@ def laptop_main(port: int) -> None:
     hub = Path("..") / "hub"
     sent = lambda: [json.loads(x) for x in (hub / "phone.log").read_text(encoding="utf-8").splitlines()] \
         if (hub / "phone.log").exists() else []                                                          # noqa: E731
-    on_hub = lambda f: json.loads((hub / "memory" / f).read_text(encoding="utf-8"))                       # noqa: E731
+
+    def on_hub(name: str) -> dict:
+        for left in range(20, -1, -1):
+            try:
+                return json.loads((hub / "memory" / name).read_text(encoding="utf-8"))
+            except PermissionError:               # Windows: the hub is putting a new one in its place right now
+                if not left:
+                    raise
+                time.sleep(0.05)
     service.DesktopHost.say = lambda self, t: True
     service.DesktopHost.ask = lambda self, t: True
 
@@ -289,10 +297,10 @@ def laptop_main(port: int) -> None:
     except link.Unavailable:
         check("other tools are refused", True)
     try:
-        link.ask("phone", action="take_over", args={}, wait=5)
-        check("moving a conversation is refused", False)
+        link.ask("phone", action="receive_file", args={}, wait=5)
+        check("a made-up file offer is refused", False)
     except link.Unavailable:
-        check("moving a conversation is refused", True)
+        check("a made-up file offer is refused", True)
     n = len(sent())
     url = f"http://127.0.0.1:{port}"
     body = link.seal("ask", {"op": "tool", "tool": "ir_remote", "args": {"action": "press", "device": "tv", "button": "power"},

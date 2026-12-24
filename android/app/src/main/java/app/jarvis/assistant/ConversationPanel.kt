@@ -23,7 +23,7 @@ import kotlin.math.sin
 
 /** The quick-protocol chips on CORE: label to the command sent to the PC as if typed. */
 val QUICK_PROTOCOLS = listOf(
-    "Focus 60" to "Start a 60 minute focus session",
+    "Focus 60" to "Focus for 60 minutes",
     "My day" to "Show me my day",
     "Training" to "How's my training going this week?",
     "Trips" to "What trips are coming up?",
@@ -135,12 +135,14 @@ class ConversationPanel(
                 setOnClickListener { quick(label, command) }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = Hud.dpi(context, 8) })
         }
-        chips.addView(HudButton(context, "Interpret").apply {
+        fun page(label: String, about: String, open: () -> Unit) = chips.addView(HudButton(context, label).apply {
             textSize = 9f; letterSpacing = 0.2f
             setPadding(Hud.dpi(context, 10), Hud.dpi(context, 8), Hud.dpi(context, 10), Hud.dpi(context, 8))
-            contentDescription = "Interpret between two languages"
-            setOnClickListener { InterpreterActivity.open(context) }
+            contentDescription = about
+            setOnClickListener { open() }
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = Hud.dpi(context, 8) })
+        page("Look", "Look at something through the camera") { context.startActivity(LookActivity.intent(context)) }
+        page("Interpret", "Interpret between two languages") { InterpreterActivity.open(context) }
         val chipScroll = android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(chips) }
         page.addView(chipScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = Hud.dpi(context, 8) })
 

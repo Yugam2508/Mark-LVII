@@ -31,7 +31,7 @@ object PhoneActions {
         "notifications", "reply_notification", "dismiss_notification", "recent_calls",
         "send_to_phone", "location", "dnd", "texts", "alarm", "screenshot", "lock", "answer_call", "decline_call",
         "screen_read", "tap", "scroll", "type_text", "nav", "ringer", "cab_fare", "ir_info", "ir_send",
-        "notification_digest", "triggers", "trigger_add", "trigger_remove", "on_the_move") + PhoneVitals.abilities + LinkActions.abilities + PlaceActions.abilities + SelfCheck.ABILITY + Lecture.ABILITY + PickUp.ABILITY
+        "notification_digest", "triggers", "trigger_add", "trigger_remove", "on_the_move", "focus") + PhoneVitals.abilities + LinkActions.abilities + PlaceActions.abilities + SelfCheck.ABILITY + Lecture.ABILITY + PickUp.ABILITY + Study.ABILITY
 
     class Result(val ok: Boolean, val text: String, val data: JSONObject? = null)
 
@@ -88,6 +88,7 @@ object PhoneActions {
             "whatsapp" -> whatsapp(context, args.optString("number"), args.optString("message"))
             "navigate" -> navigate(context, args.optString("where"))
             "on_the_move" -> GoMode.tool(context, args)
+            "focus" -> Focus.tool(context, args)
             "note" -> PhoneNotes.tool(context, args)
             "ir_info" -> IrBlaster.info(context)
             "notification_digest" -> digest(context, args.optBoolean("clear", false), args.optBoolean("post", false), args.optString("app"))
@@ -97,6 +98,7 @@ object PhoneActions {
             SelfCheck.ABILITY -> SelfCheck.forPc(context, args)
             PickUp.ABILITY -> PickUp.run(context, args)
             Lecture.ABILITY -> Lecture.run(context, args)
+            Study.ABILITY -> Study.receive(context, args)
             in LinkActions.abilities -> LinkActions.run(context, action, args)
             in PlaceActions.abilities -> PlaceActions.run(context, action, args)
             "ir_send" -> IrBlaster.send(context, args.optString("code"), args.optInt("repeat", 1)).also {
@@ -202,7 +204,22 @@ object PhoneActions {
         }
     }
 
+    fun showCamera(context: Context): Result = guarded(context, LookActivity.intent(context))
+
+    /** Android's own page for a new contact, filled in: pressing Save there is what adds it. */
+    fun newContact(context: Context, a: JSONObject): Result {
+        val i = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+        fun put(extra: String, name: String) = a.optString(name).trim().takeIf { it.isNotEmpty() }?.let { i.putExtra(extra, it.take(500)) }
+        put(ContactsContract.Intents.Insert.NAME, "name"); put(ContactsContract.Intents.Insert.PHONE, "phone"); put(ContactsContract.Intents.Insert.EMAIL, "email")
+        put(ContactsContract.Intents.Insert.COMPANY, "company"); put(ContactsContract.Intents.Insert.JOB_TITLE, "job"); put(ContactsContract.Intents.Insert.POSTAL, "address")
+        put(ContactsContract.Intents.Insert.NOTES, "notes")
+        if (i.extras == null) return Result(false, "Who is it? Give at least a name or a number")
+        return guarded(context, i)
+    }
+
     fun showMemory(context: Context, search: String): Result = guarded(context, MemoryPage.intent(context, search))
+
+    fun showQuiz(context: Context): Result = guarded(context, QuizActivity.intent(context))
 
     private fun openApp(context: Context, name: String): Result {
         if (name.isBlank()) return Result(false, "Which app?")
@@ -261,6 +278,7 @@ object PhoneActions {
     }
 
     private fun flashlight(context: Context, on: Boolean): Result {
+        Looking.light(on)?.let { return if (it) Result(true, if (on) "Flashlight on" else "Flashlight off") else Result(false, "This camera has no light") }
         val cm = service(context, android.hardware.camera2.CameraManager::class.java)
         val id = cm.cameraIdList.firstOrNull {
             cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true

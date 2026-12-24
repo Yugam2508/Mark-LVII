@@ -273,7 +273,10 @@ contacts, photos and files both ways work as if it were linked to the PC you're 
 - Only computers that joined your sync can ask; they share the key the messages are sealed with. The hub passes the
   phone's answers on without writing them down.
 - A file a PC asked for comes to that PC. Something shared from the phone stays on a hub that is a PC, and goes to the
-  PC in use when the hub has no screen. It waits there for a week.
+  PC in use when the hub has no screen. It waits there for a week. Lecture notes recorded on the phone go the same way
+  and wait for three months.
+- "Carry on on my phone" and "carry on at my PC" work as well. Only the last lines travel, never sound, and the hub
+  doesn't write them down. Said to the phone, it means the PC used in the last minute.
 
 ## Moving to the Raspberry Pi
 

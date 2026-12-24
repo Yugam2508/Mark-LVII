@@ -274,6 +274,10 @@ def test_a_rule_runs_at_once_and_is_no_habit():
         j._find_declaration = lambda n: {"name": n}
         await j._answer_text("volume 30", True)
         await j._answer_text("volume 30")
+        for _ in range(100):                    # noted in the background, which takes longer on a busy machine
+            if habits:
+                break
+            await asyncio.sleep(0.05)
         await asyncio.sleep(0.2)
     ran, habits = [], []
     assert quick_commands.match("volume 30") is not None

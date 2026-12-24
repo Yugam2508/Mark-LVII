@@ -56,6 +56,9 @@ object Gemini {
     fun audioMessage(pcm: ByteArray): String = "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"" +
         Base64.getEncoder().encodeToString(pcm) + "\"}}}"
 
+    /** One look through the camera. Google takes at most one a second, and every one counts towards the conversation's length. */
+    fun pictureMessage(jpeg: String): String = "{\"realtimeInput\":{\"video\":{\"mimeType\":\"image/jpeg\",\"data\":\"$jpeg\"}}}"
+
     /** Your turn is over: Gemini answers at once instead of waiting out its own silence. Sound may follow at any time. */
     fun audioEnd(): String = "{\"realtimeInput\":{\"audioStreamEnd\":true}}"
 

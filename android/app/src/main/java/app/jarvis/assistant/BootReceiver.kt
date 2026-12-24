@@ -18,6 +18,7 @@ class BootReceiver : BroadcastReceiver() {
         try { if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) TravelNote.onZoneChanged(context) else TravelNote.attach(context) } catch (e: Exception) { }
         try { TriggerEngine.armAll(context, places = false) } catch (e: Exception) { }
         try { Reminders.armAll(context) } catch (e: Exception) { }
+        try { Focus.restore(context) } catch (e: Exception) { }
         try { Routines.arm(context) } catch (e: Exception) { }
         if (!started) return
         // Finding out where the phone is takes a few seconds, longer than a receiver may block.

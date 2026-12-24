@@ -195,6 +195,20 @@ object FileDrop {
         throw last ?: IOException("the link broke off")
     }
 
+    /** A small text the PC offers, for the app itself ([Study]); nothing is saved. Waits for it. */
+    internal fun text(c: Context, id: String, size: Long): String {
+        if (!FileNames.isOffer(id)) throw IOException("that isn't an offer")
+        val token = token(c) ?: throw IOException("the PC can't be reached")
+        http.newCall(Request.Builder().url("${Prefs(c).baseUrl}/api/drop/$id").header("Authorization", "Bearer $token").build()).execute().use { r ->
+            val body = r.body
+            if (r.code == 404) throw Gone()
+            if (!r.isSuccessful || body == null) throw IOException("the PC answered ${r.code}")
+            val out = java.io.ByteArrayOutputStream()
+            if (copy(body.byteStream(), out, size) { true } != size) throw IOException("it came incomplete")
+            return out.toString("UTF-8")
+        }
+    }
+
     private class Gone : IOException("the PC no longer offers it")
 
     private fun fetchOnce(c: Context, id: String, name: String, size: Long) {

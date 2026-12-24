@@ -162,6 +162,7 @@ object SelfCheck {
         out += CheckRow("Permissions", CheckRow.WORKS, permissions(c).let { l -> "${l.count { it.second }} of ${l.size} given" })
         // Android sometimes keeps the permission after an update but stops handing the notifications over.
         if (NotifyService.enabled(c)) row("Reading notifications", NotifyService.instance != null, "allowed, but Android isn't handing them over", "Switch Notification access off and on again")
+        if (NotifyService.enabled(c)) row("Focus time") { if (FocusQuiet.ready(c)) CheckRow("Focus time", CheckRow.WORKS, "can make the phone quiet") else CheckRow("Focus time", CheckRow.LOOK, "can't make the phone quiet", "In Android's Do Not Disturb settings, switch \"Jarvis focus time\" on; if it isn't there, switch Notification access off and on again") }
         if (Agenda.allowed(c)) row("Reading the calendar") { Agenda.read(c, LocalDate.now(), 1); CheckRow("Reading the calendar", CheckRow.WORKS) }
         if (granted(c, Manifest.permission.READ_CONTACTS)) row("Reading the contacts") {
             val r = PhoneActions.run(c, "contacts", JSONObject().put("query", "a"))
@@ -212,6 +213,7 @@ object SelfCheck {
         Triple("Default assistant", SetupPanel.isAssistant(c), false),
         Triple("Screen time", PhoneVitals.usageAllowed(c), false),
         Triple("Step counter", PhoneVitals.stepsAllowed(c), false),
+        Triple("Camera", granted(c, Manifest.permission.CAMERA), false),
         Triple("Photos", PhoneVitals.photosAllowed(c), false),
     )
 

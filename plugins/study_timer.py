@@ -109,23 +109,51 @@ def _guard(sess: dict, period: float = 15.0, grace: float = 60.0, cooldown: floa
                        "for over a minute. Nudge them back to studying in one short, friendly sentence (no lecture).")
 
 
+def phone_id() -> str:
+    """The name the block that runs now has on the phone (plugins/focus_guard.py)."""
+    return str(_session.get("phone_id") or "")
+
+
+def _phone(sess: dict, on: bool) -> None:
+    """The phone is quiet during a block, with its own countdown, and itself again in the break. Not waited for."""
+    if on and not get_plugin_setting(NAMESPACE, "quiet_phone", True):
+        return
+    from plugins import focus_guard as fg
+    if on:
+        sess["phone_id"] = f"study-{sess['id']}-{sess['round']}"
+    sid = sess.get("phone_id") or ""
+
+    lock, how = sess["phone_lock"], sess["phone_how"]       # the session itself is emptied when it ends
+    left, minutes, subject = sess["ends"] - time.time(), sess["minutes"], sess["subject"]
+
+    def go():
+        with lock:                                          # a stop never overtakes the start it belongs to
+            if on:
+                how[sid] = fg.phone_start(sid, left, minutes, subject, quiet=True)
+            else:
+                fg.phone_stop(sid, how.pop(sid, ""))
+    threading.Thread(target=go, name="study_phone", daemon=True).start()
+
+
 def _run(sess: dict) -> None:
     stop: threading.Event = sess["stop"]
     subject = sess["subject"]
     threading.Thread(target=_guard, args=(sess,), name="study_focus_guard", daemon=True).start()
     try:
         from plugins import modes
-        sess["prev_mode"] = modes.current()
-        modes._set("study")
+        modes.study_on(f"block {sess['id']}")
     except Exception:
-        sess["prev_mode"] = None
+        pass
     for r in range(1, sess["rounds"] + 1):
         sess.update(round=r, phase="focus", ends=time.time() + sess["minutes"] * 60)
+        _phone(sess, True)
         started = time.time()
         if stop.wait(sess["minutes"] * 60):
             _log_minutes(subject, (time.time() - started) / 60)
+            _phone(sess, False)
             break
         _log_minutes(subject, sess["minutes"])
+        _phone(sess, False)
         last = r == sess["rounds"]
         if last:
             addons.say(f"[SYSTEM] The user's last {sess['minutes']}-minute study block on "
@@ -142,8 +170,7 @@ def _run(sess: dict) -> None:
                    f"on {subject} starts now.")
     try:
         from plugins import modes
-        if sess.get("prev_mode"):
-            modes._set(sess["prev_mode"])
+        modes.study_off(f"block {sess['id']}")
     except Exception:
         pass
     with _lock:
@@ -193,6 +220,8 @@ PLUGIN_SETTINGS = {
     "fields": [
         {"key": "quiz_in_breaks", "label": "Quiz me from my notes in breaks", "type": "toggle",
          "default": True},
+        {"key": "quiet_phone", "label": "Make the phone quiet during a study block (calls and alarms still ring)",
+         "type": "toggle", "default": True},
         {"key": "focus_guard", "label": "Nudge me when YouTube, a game or social media takes over a study block",
          "type": "toggle", "default": True},
         {"key": "distractions", "label": "What counts as a distraction (comma separated)", "type": "text",
@@ -210,7 +239,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 if _session:
                     return outcome.failed("study_start", f"a session on {_session['subject']} is "
                                           "already running; stop it first")
-                sess = {"id": time.time(), "subject": subject, "stop": threading.Event(),
+                sess = {"id": time.time(), "subject": subject, "stop": threading.Event(), "phone_lock": threading.Lock(), "phone_how": {},
                         "minutes": max(1, int(parameters.get("minutes") or 25)),
                         "break": max(1, int(parameters.get("break_minutes") or 5)),
                         "rounds": max(1, min(12, int(parameters.get("rounds") or 4)))}

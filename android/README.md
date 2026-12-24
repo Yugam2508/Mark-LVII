@@ -149,6 +149,8 @@ What to know:
   to move onto the phone only; "move my saved places to my phone" on the PC does the same.
 - **Shopping lists** are the PC's own: what you add or tick off on the phone reaches the PC at the next link, and the other way round.
 - **Photos**: "what does my last screenshot say?" sends that one picture to Gemini.
+- **Looking together**: "look at this", or LOOK on the CORE tab, opens the camera. Point it and talk. Pictures go to Gemini
+  only while you speak or ask, none are kept unless you press KEEP, and the camera is off as soon as the page is gone.
 - **"Where were we?"** with the PC off reads its last conversation (half an hour at most) from the encrypted sync copy; needs the sync passphrase.
 - **Home routines** go on without a PC: at their times this phone does the AC, remote, do not disturb, ringer, alarm and volume steps, and
   lists what needs the PC in a notification. "Goodnight" works by voice too. It never repeats what a PC did, or puts the AC on late.
@@ -158,7 +160,16 @@ What to know:
   becomes words with Android's on-device recognition, piece by piece. A phone without it says so and sends the sound to Gemini after the end; if it breaks
   off half-way, nothing is sent before you say so. The sound is then deleted (say "keep the sound" for a copy in Download/Jarvis), the notes are made with
   your key, and a linked PC files them in *Lectures and meetings* (`POST /api/lecture`). A recording Android cuts short is finished later (`Lecture.kt`).
-- **Not from here**: PC files and apps, email and focus sessions. Jarvis offers to leave those for the PC.
+- **Focus time**: "focus for 50 minutes", the *Focus 60* button or tile. Only calls, alarms, your own Jarvis reminders and the people you name
+  ("let Sarah through", "always let Mum through when I focus") make a sound; a notification and the widget show how long is left. At the end it says what
+  you missed and offers a break; "stop focus" or its Stop button ends it at once. The quiet is a Do Not Disturb rule of Jarvis's own ("Jarvis focus time"
+  in Android's settings), so your ringer, your own Do Not Disturb and your bedtime are never changed. A linked PC joins in, whichever side it was
+  started or stopped on. Needs notification access (`Focus.kt`, `plugins/focus_guard.py`).
+- **Quizzes**: "quiz me on my last lecture", or on a chapter the PC carried over ("put chapter 3 on my phone for a quiz", said to the PC), by voice or
+  in *Quizzes from your notes* (`QuizActivity.kt`). The questions are made with your key and checked against the text; questions and answers are never
+  stored, and the text goes over the direct link, not through the sync. Topics and revision dates are the PC's, and marks made here wait until a PC has
+  counted them (`Study.kt`, `StudyRules.kt`, `plugins/_study_phone.py`). The rules both sides follow are tested with `core/study_cases.json`.
+- **Not from here**: PC files and apps, and email. Jarvis offers to leave those for the PC.
 
 ## More it can do (asked on the PC or through the phone)
 Read and reply to WhatsApp/Telegram/Messages notifications, read your texts and call log, announce a ringing

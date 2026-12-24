@@ -318,8 +318,11 @@ check("the clock is kept, and nothing of the questions", "stone" not in (LIFE / 
 # Jarvis restarts in the middle of it
 ps._open.stop.set()
 ps._open = None
+modes._set("normal")
+modes._studying.clear()
 model()
 out = run("time")
+check("and alerts wait again after it", modes.current() == "study")
 check("the clock survives a restart", "minutes_left=9" in out and ps._open.hints == {"1.a": ["", ""]}, out)
 clock[0] += 14 * 60
 ps._tick(ps._open)
@@ -405,6 +408,20 @@ check("typed lines go to the checker as they are", not m.asked("answers"))
 model(marked=MARKED)
 out = run("scheme", scheme="mechanics 2023 mark scheme")
 check("a scheme given later marks it again", 'marked_by="the mark scheme"' in out and "marks=" in out, out)
+
+# a study block and a paper at the same time: study mode lasts until both are over, and not a moment longer
+for first, last in (("block", "paper"), ("paper", "block")):
+    modes._set("work")
+    modes.study_on(first)
+    modes.study_on(last)
+    modes.study_off(first)
+    check(f"study mode stays for the {last}", modes.current() == "study")
+    modes.study_off(last)
+    check(f"and goes with the {last}", modes.current() == "work", modes.current())
+modes.study_on("paper")
+modes._set("normal")
+modes.study_off("paper")
+check("a mode the user chose meanwhile stays", modes.current() == "normal")
 
 # things that go wrong
 shelf()

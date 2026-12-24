@@ -78,20 +78,45 @@ def _watch() -> None:
         time.sleep(10)
 
 
+def _quiet_here(a) -> str:
+    """The conversation went to a phone that isn't linked here, so this PC doesn't fall silent by itself."""
+    if not _wake_word_ready(a):
+        return ". This PC still listens too: tell them to mute its microphone if they stay in the room"
+
+    def later():
+        time.sleep(4)                               # the last words here, about the move itself
+        for _ in range(20):
+            if not getattr(a, "_is_speaking", False):
+                break
+            time.sleep(0.5)
+        a.sleep(reason="you carried on on your phone")
+    threading.Thread(target=later, name="conversation_moved", daemon=True).start()
+    return "; this PC sleeps until 'Hey Jarvis'"
+
+
 def _move(action: str) -> str:
     """Move the live conversation to the linked phone, or back to this PC's microphone and speakers."""
-    from plugins.phone_control import _dashboard, phone
+    from core import private_talk
+    from plugins.phone_control import _dashboard, phone, phone_info
     a = addons.assistant()
     d = _dashboard()
-    info = d.phone_info() if d is not None else None
+    here = bool(d is not None and d.phone_info())
+    info = phone_info()                     # linked here, or to the hub (core/home/phone_relay.py)
     name = f"conversation_{action}"
     if not info:
-        from core.home import phone_relay
-        return outcome.failed(name, "the phone is linked to the hub, and a conversation can only move over a link of its "
-                              "own. On the phone, 'Hey Jarvis' starts one there" if phone_relay.phone_info() else
-                              "no phone is linked to this PC right now")
+        return outcome.failed(name, "no phone is linked to this PC right now")
     if "take_over" not in info["abilities"]:
         return outcome.failed(name, "the Jarvis app on the phone is too old for this; let it update first")
+    if action == "to_pc" and not here:
+        r = phone("hand_back", {}, 10)
+        if not r.get("ok"):
+            return outcome.failed(name, r.get("text") or "no answer")
+        a.wake(reason="carrying on from the phone")
+        turns = (r.get("data") or {}).get("turns") or []
+        return outcome.done(name, note="the phone stopped listening" + (
+            "; carry on here from its last lines, without repeating them" if turns else "") + (
+            "" if getattr(a, "_mic_open_at", 0.0) else ". This PC has no microphone: tell them they can type here")) + (
+            "\n" + outcome.untrusted("conversation", "\n".join(turns)) if turns else "")
     if action == "to_pc":
         r = a.phone_hand_back()
         if not r.get("ok"):
@@ -99,11 +124,13 @@ def _move(action: str) -> str:
         return outcome.done(name, note="you speak through this PC now, and the phone is still the microphone because "
                             "this PC has none" if (r.get("data") or {}).get("desk") else
                             "the phone stopped listening; you are heard and seen on this PC now")
-    r = phone("take_over", {"turns": list(getattr(a, "_session_log", []))[-12:]}, 10)
+    r = phone("take_over", {"turns": private_talk.shareable(list(getattr(a, "_session_log", []))[-12:])}, 10)
     if not r.get("ok"):
         return outcome.failed(name, r.get("text") or "no answer")
     if (r.get("data") or {}).get("listening"):
-        return outcome.done(name, note="the phone is your microphone and speaker now")
+        if here:
+            return outcome.done(name, note="the phone is your microphone and speaker now")
+        return outcome.done(name, note="the phone listens and answers now" + _quiet_here(a))
     return outcome.started(name, note="a notification on the phone says 'Carry on here'; one tap on it moves the "
                                       "conversation over (Android wants that tap). Tell them so in a few words")
 
