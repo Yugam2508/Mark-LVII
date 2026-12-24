@@ -32,6 +32,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from collections import deque
 from typing import Callable, Optional
 
 from core import confirm, outcome
@@ -64,6 +65,7 @@ AFTER_VERDICT_S = 3.0      # "confirm" (…"please") answers a question; it is n
 _KEEP_CHARS = 120_000
 
 _lock = threading.RLock()
+_said: deque = deque(maxlen=600)          # (time.monotonic(), piece): only the user's own words
 
 
 class _State:
@@ -129,8 +131,9 @@ def _clear() -> None:
 def user_typed(text: str) -> None:
     """A typed command, here or on the paired phone: always a new request."""
     with _lock:
+        _said.append((time.monotonic(), str(text or "")))
         _s.words, _s.words_done = str(text or "").lower(), True
-        _s.words_at = time.monotonic()
+        _s.words_at = time.perf_counter()
         _clear()
     confirm.user_spoke(new=True)
 
@@ -144,9 +147,17 @@ def automatic() -> None:
 
 
 def words_since(moment: float) -> str:
-    """What the user themselves last said or typed, if that was after `moment` (time.monotonic())."""
+    """What the user themselves last said or typed, if that was after `moment` (time.perf_counter():
+    Windows moves time.monotonic() in steps of 16 ms, so before and after could look the same)."""
     with _lock:
         return _s.words if _s.words_at > moment else ""
+
+
+def said_lately(seconds: float) -> str:
+    """Everything the user themselves said or typed in that time, over as many turns as it took."""
+    since = time.monotonic() - seconds
+    with _lock:
+        return " ".join(piece for at, piece in _said if at >= since)
 
 
 def turn_ended() -> None:
@@ -178,9 +189,10 @@ def user_said(piece: str, jarvis_speaking: bool = False) -> None:
     with _lock:
         if now - _s.verdict_at < AFTER_VERDICT_S:
             return
+        _said.append((now, piece))
         _s.words = (piece if _s.words_done else f"{_s.words} {piece}").lower()[-2000:]
         _s.words_done = False
-        _s.words_at = now
+        _s.words_at = time.perf_counter()
         if _s.source and (_s.turn_ended or now - _s.at > SPEECH_SETTLE_S):
             _clear()
     confirm.user_spoke()

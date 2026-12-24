@@ -301,10 +301,8 @@ def test_a_guest_or_a_locked_phone_gets_nothing():
     for tool, args in (("long_term_memory", {"action": "person"}), ("keep_in_touch", {"action": "about"}), ("important_dates", {"action": "gifts"}),
                        ("promises", {}), ("lent_owed", {}), ("meeting_brief", {})):
         assert guest_guard.check(tool, args, "other"), tool
-        with mock.patch.object(guest_guard, "phone_lock", lambda: "unlock"):
-            guest_guard.note_input("spoken")
+        with mock.patch.object(guest_guard, "phone_lock", lambda: "unlock"), mock.patch.object(guest_guard, "locked_talk", lambda: True):
             assert guest_guard.check(tool, args, "owner") == guest_guard.LOCKED_TEXT, tool
-    guest_guard.note_input("typed")
 
 
 def test_a_backup_brings_them_back():

@@ -898,6 +898,61 @@
    "text": "I'm on a call with Ben, take notes",
    "tool": null,
    "args": {}
+  },
+  {
+   "text": "Jarvis, send this page to my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "page"
+   }
+  },
+  {
+   "text": "open this document on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "document"
+   }
+  },
+  {
+   "text": "send what I just copied to my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "to_phone",
+    "what": "copied"
+   }
+  },
+  {
+   "text": "open what I had on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "from_phone",
+    "what": "any"
+   }
+  },
+  {
+   "text": "get what I copied on my phone",
+   "tool": "pick_up",
+   "args": {
+    "action": "from_phone",
+    "what": "copied"
+   }
+  },
+  {
+   "text": "send this to my phone",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "open what I had on my phone yesterday",
+   "tool": null,
+   "args": {}
+  },
+  {
+   "text": "send this page to my phone and my laptop",
+   "tool": null,
+   "args": {}
   }
  ]
 }

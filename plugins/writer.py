@@ -28,7 +28,7 @@ PLUGIN = {
     "description": (
         "Writes or rewrites text for the user in their own style with a stronger "
         "writing model: emails, messages, documents, posts, essays, cover letters, "
-        "replies. Use it whenever the user asks you to write, draft, compose, reword, "
+        "replies. An essay or paper built up together over time is co_writer's. Use it whenever the user asks you to write, draft, compose, reword, "
         "shorten or improve something longer than a sentence, instead of writing it "
         "yourself. Give it every fact the user mentioned. For an email, set email_to "
         "and save_as=gmail_draft to put it in Gmail Drafts. Read the result back "

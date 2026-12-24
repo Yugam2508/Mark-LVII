@@ -172,13 +172,11 @@ def test_locked_phone():
     section("a locked phone")
     from core import confirm
     orig = (gg.phone_lock, gg._cfg)
-    loud, quiet = (np.ones(1600, np.int16) * 3000).tobytes(), (np.ones(1600, np.int16) * 50).tobytes()
     home = {"action": "home", "place": "Singapore"}
     lamp, door = {"target": "Desk lamp"}, {"target": "front door"}
     try:
         gg._cfg = lambda: {}
         gg.phone_lock = lambda: ""
-        gg.note_input("spoken")
         check("open phone: nothing held back", gg.check("gmail_control", {}, "unknown") is None)
         gg.phone_lock = lambda: "unlock"
         for who in ("owner", "unknown", "other"):
@@ -213,21 +211,19 @@ def test_locked_phone():
         confirm.resolve(False)
         gg.phone_lock = lambda: "unlock"
 
-        gg.note_input("typed")
-        check("typed at the PC: not held back", gg.check("gmail_control", {}, "unknown") is None)
-        for _ in range(20):
-            gg.note_phone_sound(quiet)
-        check("a quiet room changes nothing", gg.check("gmail_control", {}, "unknown") is None)
-        for _ in range(4):
-            gg.note_phone_sound(loud)
-        check("speech does, before its words arrive", gg.check("gmail_control", {}, "unknown") == gg.LOCKED_TEXT)
-        gg.note_input("app")
-        check("the app's note on a spoken request frees nothing", gg.check("gmail_control", {}, "unknown") == gg.LOCKED_TEXT)
-        gg._spoken_at -= 60
-        check("a briefing the app starts isn't held back", gg.check("gmail_control", {}, "unknown") is None)
+        orig_talk, gg.locked_talk = gg.locked_talk, lambda: False
+        try:
+            check("typed at the PC meanwhile: not held back", gg.check("gmail_control", {}, "unknown") is None)
+        finally:
+            gg.locked_talk = orig_talk
+        gg.was_refused()
+        gg.check("web_search", {}, "unknown")
+        check("nothing refused, nothing to do after the unlock", not gg.was_refused())
+        gg.check("gmail_control", {}, "unknown")
+        check("a refusal is remembered once", gg.was_refused() and not gg.was_refused())
+        check("not learnt as the owner's words", gg.guest_talking())
     finally:
         gg.phone_lock, gg._cfg = orig
-        gg._typed_at = gg._spoken_at = gg._app_at = -1e9
 
 
 def test_phone_says_locked():

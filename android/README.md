@@ -76,6 +76,9 @@ One Jarvis, not two. While the app is paired and listening:
 - **SYSTEMS → Now playing**: what the PC and the phone are playing, with buttons. The phone's own players need notification access.
 - **Carry on here / at the PC**: "carry on on my phone" moves the talk here (one tap when the app is closed, because Android
   keeps the microphone closed for apps in the background); **Carry on at PC** moves it back.
+- **Pick up where you were**: "open what I had on my PC" brings over the page or document that is open there, "send what I copied to
+  my PC" the copied text, "open the photo I just took on my PC" the photo. Only when asked; copied text is never shown or kept. Android
+  shows the clipboard only to an app on the screen, so that can take one tap, and reading the browser's address needs Accessibility.
 - Replies are Jarvis's own voice, played on the phone (see above), and shown as text.
 - Registers as an assistant: Settings → Apps → Default apps → **Digital assistant app** → Jarvis.
   Long-press power (or your assist gesture) then opens it over whatever you're doing and starts listening.
@@ -191,8 +194,8 @@ PROTOCOLS to show GRANTED.
   1000 others passed and the owner was turned away 1 time in 5 to 1 in 10, so it is a convenience and not a lock: a recording
   or a copy of your voice passes. The profile (512 numbers, encrypted) never leaves the phone, and the 28 MB model is
   fetched when you first teach it. Linked to a PC, the phone tells it that it is locked and the PC refuses (`core/guest_guard.py`);
-  there "My voice" uses the PC's own voice profile, and what the PC's running conversation already knows is only held back
-  by its instructions. `VoiceLock.kt`, `VoicePrint.kt`.
+  there "My voice" uses the PC's own voice profile. What a locked phone hears goes to a separate conversation on the PC that
+  knows nothing personal; the unlock, or something typed, brings yours back where it was. `VoiceLock.kt`, `VoicePrint.kt`.
 - **Text size**: Compact, Standard or Large, in the same panel.
 - **Battery**: animations stop when the screen is off or the app is hidden, the PC sends its status only to a phone somebody
   is looking at, a missing PC is looked for less often (and at once when the screen or the network comes back), and the wake
