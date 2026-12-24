@@ -24,7 +24,7 @@ import re
 import time
 
 from core import outcome
-from plugins import _attachments, _life_store as store, _mail_actions as ma, _trip_plan as tp
+from plugins import _attachments, _life_store as store, _mail_actions as ma, _trip_day, _trip_plan as tp
 
 QUERY = ('{subject:booking subject:reservation subject:itinerary subject:ticket subject:"e-ticket" subject:flight subject:hotel '
          'subject:"your trip" subject:"your stay" subject:"boarding pass" subject:"check-in" "booking reference" "booking confirmation" '
@@ -219,6 +219,7 @@ def believe(data, mails: list[dict], now: dt.datetime) -> list[dict]:
             doubts.append("the email doesn't say when it leaves")
         b = {"kind": kind, "status": r["status"], "title": title, **cities, "start": start, "end": "", "ref": "",
              "place": said("place", 110), "note": said("note", 80), "at": m["date"].isoformat(timespec="minutes"),
+             "by": _trip_day.domain(m["from"]),
              "tz": _zone_of(first, ma.clean(r.get("start_tz"), 40), doubts)}
         b["end_tz"] = _zone_of(cities["to"], ma.clean(r.get("end_tz"), 40), doubts) if ride else b["tz"]
         if kind == "flight" and b["place"] and not re.search(r"(?i)airport|terminal|\bT\d", b["place"]):
