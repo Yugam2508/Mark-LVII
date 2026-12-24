@@ -40,7 +40,7 @@ For whoever changes the code. The rules to follow are in [AGENTS.md](../AGENTS.m
 ## Tests
 
 `python run_tests.py --jobs 4` compiles and imports everything, checks every tool as the app loads it, looks for keys in
-the code and runs all self-tests. It needs no network, microphone, key or screen. GitHub runs it on Windows and Linux for
+the code and runs all self-tests, twelve simulated days among them (`--no-days` leaves those out). It needs no network, microphone, key or screen. GitHub runs it on Windows and Linux for
 each pull request, builds and tests the phone app when `android/` changed, and does real installs when an installer changed.
 
 Third-party asset: `core/face_model.obj` is the [MediaPipe](https://github.com/google-ai-edge/mediapipe) canonical face model

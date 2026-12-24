@@ -1,6 +1,7 @@
 The first full release of JARVIS, Yugam Edition: the PC, the phone and the always-on hub, together at one tested point.
 
-**Please read first:** every change passes automatic tests on Windows and Linux, and the installers are run on fresh machines.
+**Please read first:** every change passes automatic tests on Windows and Linux, among them twelve simulated days with two PCs, a hub
+and a phone link, and the installers are run on fresh machines.
 Much of it has **not yet been tried on a real PC, phone, air conditioner or Google account**. The fifteen minutes that matter
 most are in [UNTESTED.md](https://github.com/Yugam2508/Mark-LVII/blob/main/docs/UNTESTED.md), and "check yourself" makes a
 report of what doesn't work.
