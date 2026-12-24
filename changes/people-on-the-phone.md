@@ -3,3 +3,4 @@
 - "What's my day" on the phone names birthdays coming up this week and promises that are due
 - "Forget everything about ..." on the phone asks first, then removes it there and on your PCs
 - Your PCs don't have to be updated at the same time: promises, birthdays and gift ideas stay in OneDrive until every PC is ready, and only then move into the encrypted memory
+- Closing the memory list on the PC while it was still being checked could, rarely, crash Jarvis: fixed
