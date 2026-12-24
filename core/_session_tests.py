@@ -294,6 +294,45 @@ def test_an_announcement_is_no_answer():
     assert ok, (opened, first.sent, second.sent)
 
 
+def test_the_same_answer_twice_is_shown_twice():
+    """Asked again, or announced again, the same words are no echo of the last answer."""
+    async def asked(n):
+        while len(s.sent) < n:
+            await asyncio.sleep(0.02)
+
+    def answer(announced=False):
+        m = msg(server_content=content(output_transcription=NS(text="Nothing on your calendar today"), turn_complete=True))
+        m.announced = announced
+        return m
+    shown = []
+
+    def prepare(j):
+        log = j.ui.write_log
+        j.ui.write_log = lambda t: (shown.append(t), log(t))
+
+        async def go():
+            while j.session is None:
+                await asyncio.sleep(0.02)
+            await j._answer_text("what do I have on")
+            await later(lambda: len(said()) == 1)
+            await j._answer_text("what do I have on")
+        run = j.run
+
+        async def both():
+            t = asyncio.create_task(go())
+            try:
+                await run()
+            finally:
+                t.cancel()
+        j.run = both
+
+    def said():
+        return [t for t in shown if "Nothing on your calendar" in t]
+    s = Session(lambda: asked(1), answer(), lambda: asked(2), answer(), answer(), answer(True))
+    drive([s], lambda j, o: len(said()) >= 3, prepare=prepare, seconds=20)
+    assert len(said()) == 3, f"two answers and an announcement, but not the echo: {shown}"
+
+
 def test_an_outage_and_back():
     """Online, the line drops, the offline engine takes over, the internet returns."""
     down, plans = [False], []

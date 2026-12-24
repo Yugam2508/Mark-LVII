@@ -422,7 +422,7 @@ class PC:
     def reminded(self, text: str, since: datetime | None = None) -> list:
         """When it reminded the user of `text`: aloud, or on screen while offline."""
         return [t for t, s in self.spoken if (since is None or t >= since) and (
-            s == f"Reminder: {text}" or s.startswith("([REMINDER") and text in s)]
+            s == f"Reminder: {text}" or s.startswith(("([REMINDER", "([SYSTEM] Say exactly")) and text in s)]
 
     def saw(self, text: str, since: datetime | None = None) -> list:
         return [t for t, _, s in list(self.shown) if text in s and (since is None or t >= since)]

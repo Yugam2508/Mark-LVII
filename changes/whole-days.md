@@ -9,3 +9,4 @@
 - A reminder that came up while you were away from the PC is mentioned once more when you're back
 - When Google's voice service is overloaded, reminders and simple commands go on with the backup instead of waiting until it recovers, and the "can't connect" warning no longer comes back every two minutes
 - With the backup voice, a reminder no longer goes missing when it comes up just as Jarvis says it is using the backup
+- An answer or reminder in the same words as an earlier one is shown again; it could be missing on screen

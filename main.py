@@ -1554,6 +1554,9 @@ class JarvisLive:
         async def _tell():
             try:
                 await self._wait_quiet(30.0, hold_quiet=False)
+                if self._engine is not engine:          # the internet came back meanwhile
+                    await self._ask_model(f"[SYSTEM] Say exactly this and nothing else: {text}", text)
+                    return
                 await engine.announce(text)
             except Exception as e:
                 print(f"[SayPlain] {e}")
@@ -3807,7 +3810,9 @@ class JarvisLive:
                             self._resume_handle = _sru.new_handle
 
                     _sc = response.server_content
-                    if not getattr(response, "announced", False) and (
+                    if getattr(response, "announced", False):
+                        self._last_out_logged = ""      # said on purpose, also when it is the same again
+                    elif (
                             response.data or response.tool_call or (_sc is not None and (
                                 _sc.output_transcription or _sc.turn_complete))):
                         self._owed_turns = []      # it did arrive
@@ -5415,6 +5420,7 @@ class JarvisLive:
                         if kw.get("turn_complete", True):
                             self._app_turn_at = time.monotonic()    # _ask_model takes it back for typed words
                             self._not_mine_until = 0.0      # what comes next answers this
+                            self._last_out_logged = ""      # and may well be what was said last time
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
                             self._arm_stall()
