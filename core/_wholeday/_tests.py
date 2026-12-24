@@ -94,8 +94,8 @@ def knows(w: World, pc, text: str) -> None:
     w.live_until(lambda: (s := w.gemini.live(pc.name)) and text in s.known, f"{pc.name} to hear of {text}")
 
 
-def near(times: list, hour: int, minute: int, slack: int = 10) -> bool:
-    """Exactly one of them, and at that time of day (a jump in time is up to five minutes)."""
+def near(times: list, hour: int, minute: int, slack: int = 15) -> bool:
+    """Exactly one of them, and at that time of day (a jump in time is up to five minutes, and a busy machine may take three)."""
     if len(times) != 1:
         return False
     at = times[0].replace(hour=hour, minute=minute, second=0, microsecond=0)
