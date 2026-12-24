@@ -28,14 +28,16 @@ jobs:
       fail-fast: false
       matrix:
         # The simulated days start dozens of processes, which takes minutes on Windows: beside
-        # the other checks they'd make both slow, so there they get a machine of their own.
+        # the other checks they'd make both slow, so there they get two machines of their own.
         include:
           - {name: windows-latest, os: windows-latest, args: "--jobs 4 --no-days"}
-          - {name: windows-latest whole days, os: windows-latest, args: "--suites-only wholeday"}
+          - {name: windows-latest whole days 1, os: windows-latest, args: "--suites-only wholeday", days: "1/2"}
+          - {name: windows-latest whole days 2, os: windows-latest, args: "--suites-only wholeday", days: "2/2"}
           - {name: ubuntu-latest, os: ubuntu-latest, args: "--jobs 4"}
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
+      JARVIS_DAYS: ${{ matrix.days || '1/1' }}
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
       - uses: actions/checkout@v4

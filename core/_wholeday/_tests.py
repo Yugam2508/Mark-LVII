@@ -488,6 +488,8 @@ def play(name: str, day) -> str:
 def _main(filters: list[str]) -> int:
     days = {n: f for n, f in globals().items() if n.startswith("day_")
             and (not filters or any(x in n for x in filters))}
+    part, _, parts = os.environ.get("JARVIS_DAYS", "1/1").partition("/")     # "2/3": the second of three shares
+    days = dict(list(days.items())[int(part) - 1::int(parts)])
     with ThreadPoolExecutor(3) as pool:
         failed = [r for r in pool.map(lambda kv: play(*kv), days.items()) if r]
     print(f"{len(days) - len(failed)} passed, {len(failed)} failed")

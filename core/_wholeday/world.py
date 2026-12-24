@@ -30,7 +30,7 @@ REPO = Path(__file__).resolve().parents[2]
 KEY = "AIza-simulated-key-0123456789"
 PASSPHRASE = "correct horse battery staple"
 SILENCE = base64.b64encode(b"\0" * 2400).decode()
-PATIENCE = 40.0             # real seconds to wait for something that should happen at once
+PATIENCE = 90.0             # real seconds to wait for something that should happen at once
 SESSION_LIFE = 10 * 60      # Google ends a Live connection after about ten minutes
 GO_AWAY = 60
 
