@@ -130,6 +130,7 @@ def drive(sessions, until, seconds=8.0, tools=None, stream=FakeStream, prepare=N
         mock.patch("core.audio_watch.start"),
         mock.patch("core.keepawake.start"),
         mock.patch("core.voice_rules.make", lambda *a, **k: None),
+        mock.patch("core.voicectl.quiet_active", lambda *a, **k: False),   # always day: at night the voice is halved
         mock.patch("core.handoff.publish"),
         mock.patch("core.handoff.latest_other", lambda *a, **k: None),
         mock.patch("core.transcript.append"),
@@ -466,6 +467,17 @@ def test_plugins_load_once():
         assert reg.has("zz_once") and sys._once == 1
         assert any("tkinter" in r.error for r in reg._all_records)
         sys.modules.pop("plugins.zz_once_test", None)
+
+
+def test_how_far_the_words_are_ahead_of_the_voice():
+    """The big screen holds its words and scenes back by this."""
+    j = main.JarvisLive.__new__(main.JarvisLive)
+    j.audio_in_queue = None
+    assert j.speech_ahead() == 0.0
+    j.audio_in_queue = asyncio.Queue()
+    for _ in range(20):
+        j.audio_in_queue.put_nowait(b"\0" * 2400)
+    assert abs(j.speech_ahead() - 1.0) < 1e-6
 
 
 def _main() -> int:

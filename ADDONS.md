@@ -741,16 +741,21 @@ passages a quiz is made from do go to Gemini. Chapters are found by a heading or
   lets you look for the slip and only then names it: a sign, a factor of 2, a missing square,
   degrees taken as radians, a unit. Another way of writing the same thing is right too, and so is
   a rounded number.
+- **Vectors and matrices** work the same way: dot and cross products, lengths, unit vectors, matrix
+  products, determinants, inverses, row operations on a system of equations, eigenvalues and
+  eigenvectors (any multiple counts). He names the entry that is wrong ("row 2, column 1", "the
+  middle component") and the usual slips: a cross product in the wrong order, rows and columns
+  swapped, a forgotten division by the determinant. Inverses go up to 3 by 3.
 - **"Check my working"** with a photo of your page. He names the exact line where it went wrong.
   Lines after it that follow correctly from the slip aren't counted as new mistakes.
 - **"Give me a hint"** starts with a nudge, then the idea, then the step. "Show me how it's done"
   gives the whole way. "Another one like that" and "a problem on something I'm weak at" give practice.
 
 The working is on the screen as proper formulas. Steps are checked by calculation, not by the
-model: units, algebra, derivatives, integrals, statistics and Black-Scholes prices. The model does
+model: units, algebra, derivatives, integrals, statistics, Black-Scholes prices, vectors and matrices. The model does
 set the problem up. If its own solution doesn't hold when it is calculated, Jarvis says he isn't
-sure. Vectors, matrices, proofs and drawings can't be checked this way; he says so and talks them
-through. A topic with mistakes joins your weak topics. The problem and your working aren't saved
+sure. A **proof** can't be checked this way: he can show that a line is false, but beyond that he only
+gives his opinion, and he says so. The same goes for drawings. A topic with mistakes joins your weak topics. The problem and your working aren't saved
 with your notes: only the topic is. The last few pictures of the working stay in the PC's temporary
 folder, and photos and pages go to Gemini to be read.
 
@@ -1180,6 +1185,20 @@ first one that fails (the usual one: Windows treating Tailscale as a "Public" ne
 
 Files: `gui/bigscreen.py` (window), `gui/bigscreen_core.py`, `gui/bigscreen_panels.py`, `core/bigscreen.py` (which panel and
 its data; it only reads), `plugins/holo_display.py` (the voice tool). The browser page `/holo` is still there for tablets and the TV.
+
+**Presenting.** "Brief me on the big screen" puts the day up as a few full-size scenes and Jarvis talks through them; each comes
+up as he gets to it. "Present the research brief", "the situation" and "Operation Kestrel" (a mission) work the same way.
+"Show me the way to the airport", "page 4 of the paper", "that chart", "my photo of the harbour" puts one picture up full size,
+and a chart a tool draws while the big screen is open goes up by itself. At any moment: "stop", "go on", "next", "go back",
+"tell me more about that", "take that down"; or the arrow keys and Esc.
+
+- What is up follows his voice: his words are held back until they are heard, and a scene changes when he says something that
+  belongs only to the next one. After an interruption it stays where it was (`core/bigscreen_present.py`).
+- Private things stay off the wall unless you ask for them there: who wrote, subjects, message text, amounts of money, health.
+  You get "3 important unread". While he reads a message out, the words at the bottom are hidden.
+- Scenes come from `core/bigscreen_show.py`, pictures from `core/bigscreen_pictures.py` (maps: OpenStreetMap, routes: OSRM, public
+  photos: Wikipedia; your own photos are searched first and nothing with "my" goes to the web), drawing is `gui/bigscreen_stage.py`.
+- A new kind of scene needs a maker in `bigscreen_show.py` and a layout in `bigscreen_stage.py`.
 
 ## 48. Writing an essay or paper together
 
