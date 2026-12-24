@@ -195,8 +195,8 @@ check("no markdown left", not any("**" in s.do or "`" in s.do or s.do.startswith
 check("known gaps are no steps", not any("Known gaps" in s.title for s in lines))
 check("titles are short", all(3 < len(s.title) < 130 for s in lines), [s.title for s in lines if not 3 < len(s.title) < 130])
 check("one topic", 0 < len(fd.more("the big screen")) < 40 and all("big screen" in (s.title + s.do).lower() for s in fd.more("big screen")))
-fd.MORE_FILES = (tmp / "none.md", tmp / "more.md")
-fd.MORE_FILES[1].write_text("# x\n\nwords\n\n## Lectures, new\n\n- [ ] **Notes.** Say \"take\n      notes\".\n- [x] done\n- [ ] Two\n\ntext\n",
+fd.MORE_FILE = tmp / "more.md"
+fd.MORE_FILE.write_text("# x\n\nwords\n\n## Lectures, new\n\n- [ ] **Notes.** Say \"take\n      notes\".\n- [x] done\n- [ ] Two\n\ntext\n",
                             encoding="utf-8")
 check("parsing", [(s.title, s.do) for s in fd.more()] == [("Lectures: Notes", 'Notes. Say "take notes".'), ("Lectures: Two", "Two")], fd.more())
 check("nothing about that", "status=failed" in plugin.run({"action": "more", "topic": "submarines"}, hud))
@@ -205,7 +205,7 @@ while fd.current():
 out = plugin.run({"action": "more", "topic": "lectures"}, hud)
 check("goes on with it", "Lectures: Notes" in out and "IT WORKED" in [a["label"] for a in hud.panels[-1][2]], out)
 answer("yes")
-fd.MORE_FILES[1].write_text("## Lectures\n", encoding="utf-8")
+fd.MORE_FILE.write_text("## Lectures\n", encoding="utf-8")
 check("a line taken out by an update is passed by", fd.current() is None)
 
 # ── a broken file ────────────────────────────────────────────────────────────

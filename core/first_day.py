@@ -12,7 +12,7 @@ THREE PARTS
             a step that is waited for ends by itself (`have`).
     check   "check yourself" (core/check_yourself.py), which tries everything that needs no step by step.
     try     the few things only a person can judge, the most important first.
-    more    afterwards, when asked: the lines of MORE_TO_TRY.md, read from the file, so there is one list to keep.
+    more    afterwards, when asked: the lines of docs/MORE_TO_TRY.md, read from the file, so there is one list.
 
 WHERE IT STAYS
     memory/first_day.json on this PC, not synced: each PC has its own walk. It has no end date. Some steps need
@@ -42,7 +42,7 @@ PC, PHONE = "PC", "Phone"
 BOOT = f"{time.time():.3f}"
 ROOT = Path(__file__).resolve().parent.parent
 PATH: Optional[Path] = None              # tests point this at a temp file
-MORE_FILES = (ROOT / "docs" / "MORE_TO_TRY.md", ROOT / "MORE_TO_TRY.md")
+MORE_FILE = ROOT / "docs" / "MORE_TO_TRY.md"
 _NOTE = 400                              # characters of the user's own words kept per step
 
 
@@ -152,17 +152,15 @@ STEPS = [
 _BY_KEY = {s.key: s for s in STEPS}
 
 
-# ── MORE_TO_TRY.md ────────────────────────────────────────────────────────────
+# ── docs/MORE_TO_TRY.md ───────────────────────────────────────────────────────
 
 def more(topic: str = "") -> list[Step]:
     """Its lines as steps, in the file's order; with a topic only the ones whose heading or words fit."""
     text = ""
-    for f in MORE_FILES:
-        try:
-            text = f.read_text(encoding="utf-8")
-            break
-        except OSError:
-            continue
+    try:
+        text = MORE_FILE.read_text(encoding="utf-8")
+    except OSError:
+        pass
     out, head, item = [], "", []
 
     def close() -> None:
@@ -253,7 +251,7 @@ def start(over: bool = False) -> None:
 
 
 def add_more(topic: str = "") -> int:
-    """Put lines of MORE_TO_TRY.md at the end. How many."""
+    """Put lines of docs/MORE_TO_TRY.md at the end. How many."""
     with _lock:
         d = _load() or {"at": time.time(), "plan": [], "done": {}}
         new = [s.key for s in more(topic) if s.key not in d["done"]]
