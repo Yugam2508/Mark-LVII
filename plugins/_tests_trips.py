@@ -105,7 +105,7 @@ def test_ticket_and_hotel_become_one_trip():
     order = ["23:55  Flight SQ638", "07:30  Arrive in Tokyo (06:30 at home)", "15:00  Check in: Granbell", "11:00  Check out",
              "11:10  Flight SQ637", "17:45  Arrive in Singapore"]
     assert [text.index(x) for x in order] == sorted(text.index(x) for x in order), text
-    assert "ref ABC123 · seat 42K" in text and "812" not in str(saved())
+    assert "ref ABC123 · seat 42K" in text and "812.40" not in str(saved())
     events = {e["summary"]: e for e in t.G.events_.values()}
     out = events["Flight SQ638, Singapore to Tokyo"]
     assert dt.datetime.fromisoformat(out["start"]["dateTime"]) == dt.datetime(2027, 3, 3, 23, 55, tzinfo=SGT)

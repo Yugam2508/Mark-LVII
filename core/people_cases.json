@@ -7,7 +7,7 @@
    "ayse_relation": {"value": "older sister"}, "ayse_city": {"value": "Izmir"},
    "tom_relation": {"value": "has a sister in Delft"}
   },
-  "notes": {"best_ramen": {"value": "Priya says the place on Keong Saik"}, "locker": {"value": "number 12"}, "priyanka_gym": {"value": "opens at six"}},
+  "notes": {"best_ramen": {"value": "Priya says the place on Keong Saik"}, "locker": {"value": "number 12"}, "word_priya": {"value": "Priya: say \"pree-yah\"; heard as \"Prayer\""}, "priyanka_gym": {"value": "opens at six"}},
   "core_user": {"focus": {"value": "climbing with Priya"}}
  },
  "records": {

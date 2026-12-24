@@ -37,6 +37,7 @@ import json
 import re
 import time
 
+from core.names import is_word
 from memory import facts, memory_manager as mm
 
 CATEGORY = "people"
@@ -441,6 +442,8 @@ def card(name: str, today: dt.date | None = None) -> dict:
     firsts = {_name(n)[0] for n in names}
     for cat, key, val in mm._fact_rows(memory):
         toks = facts.tokens(key)
+        if is_word(cat, key):                           # how the name is said, not something about them
+            continue
         if cat == "relations":
             if any(_in(n, val) for n in names):
                 out["how"].append(val.replace(" | ", " "))

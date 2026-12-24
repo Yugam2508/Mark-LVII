@@ -36,6 +36,9 @@ The people in the user's life go like the lists: "people_changes" and "people_la
 While a phone is linked, dashboard/server.py asks news() every minute and passes on what has changed, so the phone
 is up to date when this PC is switched off.
 
+"study" carries the marks of quizzes the phone held ({"from", "marks", "last"} there, the study coach's topics and
+coming revision sessions back, with "study_ack"; plugins/_study_phone.py).
+
 The turns go into the conversation log, are left as a hand-off (core/handoff.py), and recent ones go into the
 conversation that is running here, so it simply carries on.
 """
@@ -149,6 +152,18 @@ def _people(data: dict) -> dict:
         return out
     except Exception as e:
         print(f"[Phone] people not shared: {type(e).__name__}: {e}")
+        return {}
+
+
+def _study(data: dict) -> dict:
+    try:
+        from core import hub_role
+        if hub_role.is_box():                          # it has no study coach, so marks must wait for a PC that has
+            return {}
+        from plugins import _study_phone
+        return _study_phone.exchange(data.get("study"))
+    except Exception as e:
+        print(f"[Phone] study topics not shared: {type(e).__name__}: {e}")
         return {}
 
 
@@ -304,7 +319,7 @@ def exchange(data: dict) -> dict:
         ack = int(data.get("last") or 0)
     except (TypeError, ValueError):
         ack = 0
-    return {**_known(), "ack": ack, "turns": turns, **people, **_lists(data), **_notes(data)}
+    return {**_known(), "ack": ack, "turns": turns, **people, **_lists(data), **_notes(data), **_study(data)}
 
 
 def _known() -> dict:
@@ -320,6 +335,6 @@ def _known() -> dict:
 
 def news(seen: str = "") -> tuple[str, dict | None]:
     """(mark, message): the message for a linked phone when anything differs from what `seen` stood for, else None."""
-    now = {**_known(), "ack": 0, "turns": 0, **_people({}), **_lists({}), **_notes({})}
+    now = {**_known(), "ack": 0, "turns": 0, **_people({}), **_lists({}), **_notes({}), **_study({})}
     mark = hashlib.sha256(json.dumps(now, sort_keys=True, default=str).encode()).hexdigest()
     return mark, (now if mark != seen else None)

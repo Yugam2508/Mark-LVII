@@ -152,7 +152,7 @@ class PeopleBook(var records: JSONObject = JSONObject(), var lines: JSONArray = 
             val box = facts.optJSONObject(cat) ?: continue
             for (k in box.keys().asSequence().toList().sorted()) {
                 val v = value(box.opt(k)); val t = tokens(k); val pretty = k.replace('_', ' ').trim()
-                if (v.isEmpty()) continue
+                if (v.isEmpty() || Names.isWord(cat, k)) continue                     // how the name is said isn't about them
                 if (cat == "relations") { if (names.any { has(it, v) }) out.how += v.replace(" | ", " ") }
                 else if (cat == "relationships" && t.isNotEmpty() && t[0] in firsts) (if (t.size == 1 || t.last() in WHO_KEY) out.how else out.know).add(v)
                 else if (cat == "relationships" && t.isNotEmpty() && t.last() in WHO_KEY && names.none { !KIN.containsAll(name(it)) && has(it, v) }) continue   // who somebody else is

@@ -36,7 +36,7 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("TALK", [
         ("wait", "voice_interrupt"), ("go on", ""), ("speak faster", "voice_control"),
-        ("be briefer", "manners"), ("~call me Yugam", "manners"), ("learn my voice", "voice_profile"),
+        ("be briefer", "manners"), ("~call me Yugam", "manners"), ("~it's pronounced shiv-awn", "manners"), ("learn my voice", "voice_profile"),
         ("set up my voice", "voice_setup"), ("how is the wake word doing?", "wake_word_settings"),
         ("I'm on a call", "conversation stay_silent"), ("where were we on my laptop?", "conversation"),
         ("be more sarcastic", "personality"), ("interpret between me and her in Mandarin", "interpreter"),
@@ -155,12 +155,12 @@ ABILITIES: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("STUDY", [
         ("quiz me on chapter 3 of my notes", "study_coach"), ("plan my revision for the exam on…", "study_coach"),
-        ("what should I study now?", "study_coach"), ("help me with this problem", "problem_coach"),
+        ("put chapter 3 on my phone for a quiz", "study_coach"), ("what should I study now?", "study_coach"), ("help me with this problem", "problem_coach"),
         ("check my working in the photo I sent", "problem_coach"), ("where did I go wrong?", "problem_coach"),
         ("check my matrix multiplication", "problem_coach"),
         ("give me a problem on something I'm weak at", "problem_coach"),
         ("let's do last year's mechanics paper against the clock", "study_coach"),
-        ("start a 25 minute study session on…", "study_timer"), ("block distractions for 90 minutes", "focus_guard"),
+        ("start a 25 minute study session on…", "study_timer"), ("focus for 50 minutes", "focus_guard"), ("let Sarah through while I focus", "focus_guard"),
         ("quiz me on my cards", "flashcards"), ("take notes of this lecture", "lecture_notes"), ("read my notes from Tuesday's lecture", "lecture_notes"),
         ("what grade do I need on the final?", "grade_tracker"), ("mock interview", "mock_interview"),
     ]),

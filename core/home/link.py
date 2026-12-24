@@ -351,6 +351,8 @@ def _op_phone(d: dict) -> dict:
     args = dict(d.get("args") or {})
     if action in phone_relay.NOT_PASSED:
         return {"refused": "that phone action isn't available from another computer"}
+    if action == "hand_back":
+        args["desk"] = False                    # the phone can't be the microphone of a PC it isn't linked to
     if action == "photo_files":
         args["for"] = phone_relay.tag(d.get("from") or "")       # they come back to the PC that asked
     try:
@@ -358,6 +360,8 @@ def _op_phone(d: dict) -> dict:
             raise RuntimeError("no phone is connected to the hub" if not _phone_here() else
                                "the Jarvis app on the phone doesn't know that; let it update first")
         a = ask_phone(action, args, min(phone_relay.MAX_WAIT, float(d.get("wait") or 10)))
+        if action in ("take_over", "hand_back"):
+            a = phone_relay.move_talk(action, args, a)
     except Exception as e:
         a = {"ok": False, "text": str(e)[:200]}
     return {"answer": a}

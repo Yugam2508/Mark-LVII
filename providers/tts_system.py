@@ -223,6 +223,21 @@ class SystemTTS:
         self.caps["audio_out"] = True
         self._engine = engine_name()
 
+    @staticmethod
+    def _like_the_live_voice(text_file: str) -> str:
+        """No voice chosen: for English the installed one nearest to Jarvis's own (voice_match.py). For any other
+        language Windows' own choice stays, which is the voice of the language it is set to."""
+        from . import speech_text, voice_match
+        try:
+            with open(text_file, encoding="utf-8") as f:
+                if not speech_text.looks_english(f.read()):
+                    return ""
+        except OSError:
+            return ""
+        kind = "Female" if voice_match.woman() else "Male"
+        return (f"try {{ $s.SelectVoiceByHints('{kind}', 'Adult', 0, "
+                "[System.Globalization.CultureInfo]'en-GB') } catch { };")
+
     # -- per platform, all returning a WAV file's bytes ----------------------
     def _windows(self, text_file: str, wav_file: str) -> None:
         ps = _powershell()
@@ -233,7 +248,7 @@ class SystemTTS:
         # substituted, and it is quoted and doubled so a name with an
         # apostrophe cannot end the string early.
         voice = self.voice.replace("'", "''")
-        select = (f"$s.SelectVoice('{voice}');" if self.voice else "")
+        select = f"$s.SelectVoice('{voice}');" if self.voice else self._like_the_live_voice(text_file)
         script = (
             "Add-Type -AssemblyName System.Speech;"
             "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;"

@@ -44,7 +44,6 @@ class Sitting:
         self.paused = 0.0                    # seconds
         self.hints: dict[str, list[str]] = {}
         self.told: set[str] = set()          # what the clock has said
-        self.mode = ""                       # the mode to go back to
         self.setups: dict[str, dict] = {}
         self.points: dict[str, dict] = {}    # the mark scheme, once it has been read
         self.answers: dict[str, list[dict]] = {}
@@ -94,7 +93,7 @@ def _keep(s: "Sitting | None") -> None:
     """The running clock, for after a restart. None: nothing is running."""
     row = None if s is None or not s.running() or not s.pages[0].path else {
         "pc": platform.node(), "paths": list(dict.fromkeys(p.path for p in s.pages)), "scheme": s.scheme, "title": s.paper["title"], "minutes": s.minutes,
-        "began": s.began, "paused_at": s.paused_at, "paused": s.paused, "hints": {k: len(v) for k, v in s.hints.items()}, "mode": s.mode}
+        "began": s.began, "paused_at": s.paused_at, "paused": s.paused, "hints": {k: len(v) for k, v in s.hints.items()}}
     try:
         with store.lock():
             data = store.load(FILE, EMPTY)
@@ -115,13 +114,14 @@ def _again() -> bool:
     if got["status"] != "ok":
         return False
     s = Sitting(got["paper"], pages, row["scheme"], int(row["minutes"]))
-    s.began, s.paused_at, s.paused, s.mode = (row[k] for k in ("began", "paused_at", "paused", "mode"))
+    s.began, s.paused_at, s.paused = (row[k] for k in ("began", "paused_at", "paused"))
     s.hints = {k: [""] * n for k, n in row["hints"].items()}
     s.told = {name for name, _text in _due(s)} - {"over"}   # not all at once
     with _lock:
         if _open:
             return False
         _open = s
+    _quiet(s, True)
     _watch(s)
     return True
 
@@ -197,12 +197,7 @@ def _quiet(s: Sitting, on: bool) -> None:
     """Study mode while the clock runs, then back to what was on."""
     try:
         from plugins import modes
-        if on:
-            s.mode = modes.current()
-            modes._set("study")
-        elif s.mode:
-            modes._set(s.mode)
-            s.mode = ""
+        (modes.study_on if on else modes.study_off)(f"paper {s.id}")
     except Exception as e:
         print(f"[paper] mode: {type(e).__name__}")
 
