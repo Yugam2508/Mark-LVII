@@ -389,6 +389,11 @@ def _report(module: str, code, out: str, secs: float) -> list[str]:
         if module in ALONE:
             print("\n".join("        " + l for l in out.splitlines() if l.startswith("PASS")))
         return []
+    if module in ALONE:                     # a rare failure there has to be understood from its log
+        print("\n".join("        " + l[:400] for l in out.splitlines()
+                        if not re.match(r"  File |    |\s*$", l))[-20000:])
+        _say("FAIL", module, f"exit {code} after {secs:.0f}s")
+        return [f"suite {module} ({code})"]
     fails = [l for l in out.splitlines() if re.search(r"\bFAIL|^PASS  day_|Error|Traceback|assert|^\s*[a-z_]\w*(\.\w+)+: ", l)]
     _say("FAIL", module, f"exit {code} after {secs:.0f}s")
     print("\n".join("        " + l for l in (fails[-25:] or out.splitlines()[-25:])))

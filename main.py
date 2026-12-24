@@ -905,6 +905,7 @@ class JarvisLive:
         self._goodnight_at = float("-inf")         # when the goodnight routine was last started here
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
         self._context_waiting: list[str] = []      # see note_context()
+        self._context_given: list[str] = []        # handed over, but a resumed conversation may not know it yet
         # The live interpreter (core/interpreting.py) has a session of its own.
         self._interp_kept    = (None, None)     # (resume handle, model) of the conversation set aside
         self._interp_opened  = False    # it has introduced itself
@@ -1659,6 +1660,7 @@ class JarvisLive:
                 try:
                     await self.session.send_client_content(
                         turns={"role": "user", "parts": [{"text": "\n\n".join(waiting)}]}, turn_complete=False)
+                    self._context_given = (self._context_given + waiting)[-6:]
                 except Exception as e:
                     self._context_waiting = waiting + self._context_waiting
                     print(f"[Context] not handed over: {e}")
@@ -1708,7 +1710,7 @@ class JarvisLive:
         try:
             from core import handoff
             turns = private_talk.shareable(self._session_log[-handoff.KEEP_TURNS:])
-            threading.Thread(target=handoff.publish, args=(turns,), daemon=True).start()
+            threading.Thread(target=handoff.publish, args=(turns,), kwargs={"at": time.time()}, daemon=True).start()
         except Exception:
             pass
 
@@ -3808,6 +3810,8 @@ class JarvisLive:
                             if self._resume_handle is None:
                                 print("[JARVIS] 🔗 Session resumption armed")
                             self._resume_handle = _sru.new_handle
+                            if not (self._bare or self._interp):
+                                self._context_given = []        # the next connection starts from here
 
                     _sc = response.server_content
                     if getattr(response, "announced", False):
@@ -5520,6 +5524,10 @@ class JarvisLive:
                     if self._dashboard:
                         await self._dashboard.broadcast({"type": "status", "state": "active"})
 
+                    if self._context_given and not (self._bare or self._interp):
+                        # The last connection ended before its next handle: this one never heard them.
+                        self._context_waiting = (self._context_given + self._context_waiting)[-6:]
+                        self._context_given = []
                     if self._context_waiting:
                         self._keep_task(asyncio.create_task(self._give_context()))
 
