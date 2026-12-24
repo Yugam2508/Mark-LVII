@@ -22,13 +22,13 @@ IF THE PC IS OFF
 WAKING A PC (Wake-on-LAN)
     Any JARVIS that is awake on your home network can wake the desktop. Turn on
     "Wake on LAN" in the desktop's BIOS and network adapter settings (see
-    ADDONS.md). A wake signal cannot cross the internet by itself, so from outside
+    docs/ADDONS.md). A wake signal cannot cross the internet by itself, so from outside
     with nothing awake at home, use one of these:
       * a smart plug + the BIOS setting "power on after power loss": put the plug's
         Home Assistant entity in "Wake using this smart plug" and JARVIS switches it;
       * your router's own remote Wake-on-LAN (many ASUS/TP-Link routers have it);
       * Windows does not sign in by itself after a wake: for apps to launch on their
-        own, turn on automatic sign-in on the desktop (ADDONS.md explains the trade-off).
+        own, turn on automatic sign-in on the desktop (docs/ADDONS.md explains the trade-off).
 
 PERMISSIONS (⚙ → PLUGIN SETTINGS → PHONE & DEVICES, per PC)
     Open apps and games, Spotify, lock/sleep: on. Shut down / restart: off.

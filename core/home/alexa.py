@@ -12,7 +12,7 @@ ECHO → JARVIS  (a private Alexa skill, "Alexa, tell Jarvis goodnight")
     handle_skill() answers Alexa's request: it checks that the request really is from Amazon (signature,
     certificate chain, timestamp) and is for YOUR skill (its id), then says which routine to run or which
     command to pass on. The skill's endpoint must be public HTTPS; Tailscale Funnel on just that one path
-    does it (HOME.md has the steps). Amazon cannot use an Echo as a raw microphone for other software,
+    does it (docs/HOME.md has the steps). Amazon cannot use an Echo as a raw microphone for other software,
     so this "ask Jarvis" skill is how the Echo talks to Jarvis.
 
 Standard library + requests + cryptography (both already in requirements.txt).

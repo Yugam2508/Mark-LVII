@@ -78,7 +78,7 @@ Set up once: ⚙ → PLUGIN SETTINGS → CLAUDE CODE CONTROL → add a project
 
 ## 7b. The Android app (`android/`)
 
-Build and install it first: `android/README.md` has the steps (about 10 minutes in Android Studio).
+Install it first: `android/README.md` has the steps.
 
 - [ ] Tailscale on → in the app type the PC's `100.x.x.x:8000` address, **no key** → **CONNECT** →
       the PC log says "Paired: <phone name>".

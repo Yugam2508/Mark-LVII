@@ -1,4 +1,7 @@
-# Jarvis on Android: an assistant that is part of the phone
+# Jarvis on Android: the design
+
+This is the original design, kept for its reasons. What the app does today and how to install it is in
+[android/README.md](../android/README.md).
 
 Goal: the OnePlus 13 behaves as if Jarvis were built into it. Long-press power (or the assistant gesture)
 opens Jarvis; saying "Hey Jarvis" works with the screen off; it can call, text, open and drive other
