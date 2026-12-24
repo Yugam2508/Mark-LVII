@@ -128,13 +128,15 @@ class SoloVoiceTest {
     private fun hears(s: String) = says("""{"serverContent":{"inputTranscription":{"text":"$s"}}}""")
     private fun answers(s: String) { says("""{"serverContent":{"outputTranscription":{"text":"$s"}}}"""); says("""{"serverContent":{"turnComplete":true}}""") }
     private fun sent(s: String) = got.any { s in it }
+    /** Sound, a picture or words. The setup, which always goes, has a "realtimeInputConfig". */
+    private fun sentInput() = sent("\"realtimeInput\":")
 
     // ── conversations ────────────────────────────────────────────────────────
 
     @Test fun aQuestionGoesToGeminiAndTheAnswerIsWrittenDown() {
         gemini(); recogniser(false)
         SoloVoice.wake(); connected()
-        speak(); quiet(); until("sound") { sent("realtimeInput") }
+        speak(); quiet(); until("sound") { sentInput() }
         hears("what is a photon"); answers("A quantum of light.")
         until("answer") { "jarvis: A quantum of light." in said() }
         assertTrue("user: what is a photon" in said())
@@ -142,10 +144,10 @@ class SoloVoiceTest {
 
     @Test fun aClearCommandNeverReachesGemini() {
         gemini()
-        SoloVoice.wake(); speak(); quiet(); recognised("set the volume to 40 percent")
+        SoloVoice.wake(); connected(); speak(); quiet(); recognised("set the volume to 40 percent")
         until("done") { over() }
         assertEquals("user: Set the volume to 40 percent", said().dropLast(1).last())
-        assertFalse(sent("realtimeInput")); assertFalse(LiveAudio.awake)
+        assertFalse(sentInput()); assertFalse(LiveAudio.awake)
     }
 
     @Test fun aQuestionAfterTheWakePhraseIsHandedOverWhole() {
