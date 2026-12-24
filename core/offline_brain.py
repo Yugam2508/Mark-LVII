@@ -301,6 +301,10 @@ def spoken(result: str) -> str:
         source, _, text = raw.split("\n\n[2] ")[0][4:].partition("\n")
         said = f"{source} says: {' '.join(text.split())}"
         return said if len(said) <= MAX_SPOKEN else said[:MAX_SPOKEN].rsplit(" ", 1)[0] + " …"
+    if " action=pick_up " in str(result) and "status=failed" not in str(result):     # where it is now, or the tap it waits for
+        told = {m[1]: m[3] for m in _FACT.finditer(str(result).partition("\n")[0]) if m[3]}
+        if told.get("note"):
+            return ". ".join(told[k][:1].upper() + told[k][1:] for k in ("note", "warning") if told.get(k)) + "."
     if "[CONFIRMATION_PENDING]" in raw:
         return "Please confirm it on the screen."
     if not raw.startswith("status="):

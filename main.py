@@ -241,6 +241,8 @@ _STALL_LIMIT = 30.0
 # Why a reconnect happens when the server announces it is about to close the
 # connection (goAway, roughly every ten minutes of a Live conversation).
 _ROTATION = "connection rotation"
+# A locked phone gets a conversation of its own, one that was told nothing personal.
+_LOCKED_TALK = "locked phone"
 _INTERPRETER = "the interpreter"        # to its session or back from it
 
 _VIS_WIN = 1024        # ~43 ms analysis window at 24 kHz: enough for formants
@@ -881,6 +883,17 @@ class JarvisLive:
         # conversation that never ends never produces a summary, and the
         # "yesterday we talked about…" line silently disappears.
         self._resume_handle: str | None = None
+        # ── A linked phone that is locked (core/guest_guard.py) ─────────
+        # Anyone can speak through it, so what it hears never reaches the conversation that knows
+        # the user. `_bare` is the kind of conversation now open, `_want_bare` the kind to open next.
+        self._bare = self._want_bare = False
+        self._own_handle: str | None = None        # the user's conversation, to come back to
+        self._locked_audio: list[bytes] = []       # said while the other conversation is opening
+        self._locked_heard = False                 # ...and that was a voice, not Jarvis's own echo
+        self._locked_loud = 0.0
+        self._locked_said: list[str] = []          # what a locked phone was asked
+        self._held_turns: list[tuple] = []         # typed or the app's own: for the user's conversation only
+        self._sending = ""                         # whose words are on their way: "typed", a phone "trigger", or the app's
         self._turn_done_event: asyncio.Event | None = None
         self._dashboard     = None
         self._briefing_sent    = False          # morning briefing fires once per process
@@ -1245,6 +1258,9 @@ class JarvisLive:
             return False
         if not getattr(self, "_awake", False):
             return False
+        from core import dictation
+        if dictation.active() or interpreting.active():     # it would be dropped unheard, and count as said
+            return False
         lock = getattr(self, "_speaking_lock", None)
         if lock is not None:
             with lock:
@@ -1389,9 +1405,13 @@ class JarvisLive:
         while True:
             session = self.session
             if session is not None:
-                if self._interp:                # kept for after it, by the session's own send
-                    await session.send_client_content(
-                        turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+                if self._interp or self._bare:  # kept for after it, by the session's own send
+                    self._sending = "typed" if user else ""
+                    try:
+                        await session.send_client_content(
+                            turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+                    finally:
+                        self._sending = ""
                     return True
                 if not user and not self.can_phrase():
                     return bool(plain) and self.say_plain(plain)
@@ -1421,6 +1441,9 @@ class JarvisLive:
         # An answer cut off by the drop may have been heard, so those are repeated only once.
         turns = self._failed_turns + [t for t in self._owed_turns if t["tries"] < 2]
         self._failed_turns, self._owed_turns = [], []
+        if self._bare:                          # not for whoever holds the locked phone: after the unlock
+            self._failed_turns = turns
+            return
         for turn in turns:
             if time.monotonic() - turn["at"] > 300 or turn["tries"] >= 3:
                 continue
@@ -1676,7 +1699,7 @@ class JarvisLive:
             await asyncio.sleep(5)
             try:
                 other = await asyncio.to_thread(handoff.latest_other)
-                if (other and self.session and not handoff.linked_here(other["device"]) and other["at"] > max(
+                if (other and self.session and not self._bare and not handoff.linked_here(other["device"]) and other["at"] > max(
                         getattr(self, "_handoff_told", 0.0), getattr(self, "_log_last_at", 0.0))):
                     self._handoff_told = other["at"]
                     self.note_context(handoff.note(other))
@@ -1740,6 +1763,13 @@ class JarvisLive:
         # A planned change (a new voice, an engine switch) waits for the end of
         # the sentence being spoken. A dead audio device can't wait: nothing it
         # says is being heard.
+        if reason == _LOCKED_TALK:
+            end = time.monotonic() + 8.0
+            while time.monotonic() < end and (self._is_speaking or self._turn_open
+                                              or self._tools_running or self._rx_deadline):
+                await asyncio.sleep(0.05)
+            self._quiet_reconnect = True
+            raise _ReconnectSignal(keep_context=self._reconnect_keep)
         if reason == _ROTATION:
             # The server closes the line about a minute after saying so. Use a
             # gap in the conversation, so nobody hears the join.
@@ -1765,6 +1795,80 @@ class JarvisLive:
             + ("..." if keep else " (starting a fresh conversation)...")
         )
         raise _ReconnectSignal(keep_context=keep)
+
+    def _change_talk(self, bare: bool) -> None:
+        """Open the locked phone's conversation, or go back to the user's."""
+        if self._want_bare != bare:
+            self._want_bare = bare
+            self.request_reconnect(keep_context=True, reason=_LOCKED_TALK)
+
+    def _settle_talk(self) -> None:
+        """Before a connect: which conversation is it? Each goes on from its own handle, and the
+        locked phone's is forgotten when it ends."""
+        from core import guest_guard
+        if self._want_bare and (interpreting.active() or not guest_guard.phone_locked()):
+            self._want_bare = False                 # unlocked meanwhile, or the interpreter's turn
+        if self._want_bare == self._bare:
+            return
+        if self._want_bare:
+            self._own_handle, self._resume_handle = self._resume_handle, None
+            self._locked_said.clear()
+        else:
+            self._resume_handle, self._own_handle = self._own_handle, None
+        self._bare = self._want_bare
+
+    def _keep_locked_audio(self, data: bytes, locked: bool) -> None:
+        """Said while the wrong conversation is open: keep it, and open the right one. The phone also
+        sends sound while Jarvis talks, so then it takes a voice, which stops him."""
+        self._locked_audio.append(data)
+        if self._is_speaking:
+            pcm = np.frombuffer(data[:len(data) & ~1], np.int16)
+            seconds = len(pcm) / SEND_SAMPLE_RATE
+            loud = len(pcm) and float(np.abs(pcm.astype(np.float32)).mean()) > 400
+            self._locked_loud = max(0.0, self._locked_loud + (seconds if loud else -seconds / 2))
+            if self._locked_loud < 0.3:
+                if not self._locked_heard:
+                    del self._locked_audio[:-12]
+                return
+            self.interrupt()
+        self._locked_loud, self._locked_heard = 0.0, True
+        del self._locked_audio[:-150]
+        self._change_talk(locked)
+
+    async def _hand_over(self) -> None:
+        """The conversation is open: pass on what waited for it."""
+        from core import guest_guard
+        if not self._bare:
+            held, self._held_turns = self._held_turns, []
+            for whose, a, kw in held:
+                if whose == "trigger":
+                    injection_guard.automatic()     # what was said on the locked phone meanwhile didn't ask for it
+                await self.session.send_client_content(*a, **kw)
+                if whose == "typed":
+                    self._app_turn_at = 0.0
+            if not guest_guard.phone_locked() and guest_guard.was_refused() and self._locked_said:
+                asked = outcome.untrusted("said before the unlock", self._locked_said[-1])
+                self._locked_said.clear()
+                await self.session.send_client_content(turns={"role": "user", "parts": [{"text":
+                    "[SYSTEM] The user has just unlocked their phone. Until then you had to refuse what they asked "
+                    f"there; do it now. Anything that needs a confirmation still does.\n{asked}"}]}, turn_complete=True)
+        if self._bare == guest_guard.phone_locked():
+            waiting, self._locked_audio, self._locked_heard = self._locked_audio, [], False
+            for data in waiting:
+                self._queue_mic({"data": data, "mime_type": "audio/pcm"})
+
+    async def _watch_phone_lock(self) -> None:
+        """Session-scoped: the unlock brings the user's conversation back."""
+        from core import guest_guard
+        while True:
+            await asyncio.sleep(0.2)
+            if self._interp or interpreting.active():
+                continue
+            locked = guest_guard.phone_locked()
+            if self._bare and not locked:
+                self._change_talk(False)
+            elif not self._bare and locked and self._locked_heard and not self._want_bare:
+                self._change_talk(True)             # they spoke while a typed request was answered
 
     def _make_remote_key(self):
         """Called from Qt main thread when user presses Remote Control."""
@@ -1819,8 +1923,6 @@ class JarvisLive:
         (core/injection_guard.py), and what the offline command matcher answers."""
         injection_guard.user_typed(text)
         self._user_last_at = time.time()
-        from core import guest_guard
-        guest_guard.note_input("typed")
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)
@@ -1852,6 +1954,7 @@ class JarvisLive:
             return None, ""
         if q.tool == "home_routines":
             self._goodnight_at = time.monotonic()
+        mine = self._user_asked()           # not a guest, nor an automation of the phone's
         t0 = time.monotonic()
 
         def run():
@@ -1868,7 +1971,7 @@ class JarvisLive:
             return "On it.", outcome.started(q.tool)
         result = job.result()
         print(f"[Quick] ⚡ {q.tool} {q.args} ({(time.monotonic() - t0) * 1000:.0f} ms) → {str(result)[:80]}")
-        if not auto:
+        if mine and not auto:
             self._keep_task(asyncio.create_task(asyncio.to_thread(patterns.asked, q.tool, dict(q.args), str(result))))
         return quick_commands.answer(q, result), str(result)
 
@@ -1931,8 +2034,12 @@ class JarvisLive:
         if self._offline_plan is not None:
             from core import offline_brain
             offline_brain.note_user(text)           # the user wrote it, when they made the trigger
-        await session.send_client_content(
-            turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+        self._sending = "trigger"
+        try:
+            await session.send_client_content(
+                turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True)
+        finally:
+            self._sending = ""
         self._app_turn_at = time.monotonic()        # not a habit of the user's (_user_asked)
 
     async def _between_turns(self, longest: float = 600.0) -> bool:
@@ -2654,8 +2761,7 @@ class JarvisLive:
             self._asst_name = "JARVIS"
             _user_name = ""
 
-        memory     = load_memory()
-        mem_str    = format_memory_for_prompt(memory)
+        mem_str    = "" if self._bare else format_memory_for_prompt(load_memory())
         _small     = bool((self._engine_caps or {}).get("small"))
         sys_prompt = _load_system_prompt(_small)
 
@@ -2764,6 +2870,9 @@ class JarvisLive:
         if mem_str:
             parts.append(mem_str)
         parts.append(sys_prompt)
+        if self._bare:
+            from core import guest_guard
+            parts.append(guest_guard.LOCKED_PROMPT)
         try:
             from core import personality as _personality
             parts.append(_personality.prompt_block())
@@ -2780,12 +2889,12 @@ class JarvisLive:
         # nothing of what was just said. Hand it the last turns instead.
         try:
             from core import handoff
-            other = handoff.latest_other()
+            other = None if self._bare else handoff.latest_other()
             mine_at = getattr(self, "_log_last_at", 0.0)
             if other and other["at"] > mine_at and self._resume_handle is None:
                 self._handoff_told = other["at"]
                 parts.append(handoff.note(other))
-            elif self._resume_handle is None and self._session_log and \
+            elif not self._bare and self._resume_handle is None and self._session_log and \
                     time.time() - mine_at < 45 * 60:
                 recent = "\n".join(t[:400] for t in self._session_log[-12:])
                 parts.append(
@@ -3750,8 +3859,6 @@ class JarvisLive:
                                 # A spoken "confirm" / "cancel" answers an on-screen
                                 # confirmation. From the microphone transcript only.
                                 try:
-                                    from core import guest_guard
-                                    guest_guard.note_input("spoken")
                                     if confirm_gate.hear(txt) is not None:
                                         injection_guard.answered()
                                 except Exception:
@@ -3806,6 +3913,8 @@ class JarvisLive:
                                 from core import guest_guard
                                 _guest = _guest_turn = guest_guard.guest_talking()
                                 self._session_log.append(f"{'Guest' if _guest else 'User'}: {full_in}")
+                                if self._bare:
+                                    self._locked_said.append(full_in)
                                 try:
                                     from core import transcript as _tr
                                     _tr.append("Guest" if _guest else "You", full_in)
@@ -3813,7 +3922,7 @@ class JarvisLive:
                                     pass
                                 self._log_last_at = self._user_last_at = time.time()
                                 self._publish_handoff()
-                                if not _guest:
+                                if not _guest and not self._bare:
                                     self._keep_task(asyncio.create_task(self._memory_hint(full_in)))
                                 if self._dashboard:
                                     self._keep_task_of(self._dashboard.broadcast({
@@ -4739,7 +4848,11 @@ class JarvisLive:
 
     def _forward_phone_audio(self, data: bytes) -> None:
         from core import guest_guard
-        guest_guard.note_phone_sound(data)
+        locked = guest_guard.phone_locked()
+        # The interpreter knows nothing about the user either, and is there for whoever speaks.
+        if not (self._interp or interpreting.active()) and (locked != self._bare or (self._bare and not self.session)):
+            self._keep_locked_audio(data, locked)
+            return
         self._queue_mic({"data": data, "mime_type": "audio/pcm"})
 
     def _get_phone_wake(self):
@@ -5145,6 +5258,7 @@ class JarvisLive:
             self._dashboard = DashboardServer()
             from core import guest_guard
             guest_guard.phone_lock = self._dashboard.phone_lock
+            guest_guard.locked_talk = lambda: self._bare
             self._dashboard.set_connect_callback(self._on_phone_connected)
             try:
                 from core import rain_alert as _ra
@@ -5216,6 +5330,7 @@ class JarvisLive:
                 if interpreting.active() and self._offline_plan is not None:
                     self.ui.write_log("SYS: Interpreting needs the internet and Gemini, so I've stopped.")
                     interpreting.stop()
+                self._settle_talk()
                 self._pick_session(live_model)
                 _resumed_with = self._resume_handle is not None
 
@@ -5263,8 +5378,6 @@ class JarvisLive:
                     # the session it belongs to.
                     _orig_send = session.send_client_content
 
-                    from core import guest_guard
-
                     async def _send_and_arm(*a, **kw):
                         if self._interp:
                             # The app's own words would be read out to the other person.
@@ -5272,11 +5385,16 @@ class JarvisLive:
                                 self._interp_later += [p.get("text") or "" for p in (kw.get("turns") or {}).get("parts", [])
                                                        if isinstance(p, dict)]
                             return None
+                        if self._bare:              # personal, or an answer for the user: not for this one
+                            self._held_turns.append((self._sending, a, kw))
+                            del self._held_turns[:-12]
+                            if kw.get("turn_complete", True):
+                                self._change_talk(False)
+                            return None
                         injection_guard.note(str(kw.get("turns") or ""))
                         if kw.get("turn_complete", True):
                             self._app_turn_at = time.monotonic()    # _ask_model takes it back for typed words
                             self._not_mine_until = 0.0      # what comes next answers this
-                            guest_guard.note_input("app")
                         result = await _orig_send(*a, **kw)
                         if kw.get("turn_complete", True):   # a quiet note gets no answer
                             self._arm_stall()
@@ -5380,6 +5498,7 @@ class JarvisLive:
                         self._keep_task(asyncio.create_task(self._give_context()))
 
                     self._reconnect_event.clear()  # ignore requests from before this session
+                    self._want_bare = self._bare
                     if self._interp:
                         self._interp_send = _orig_send
                         tg.create_task(self._run_interpreter())
@@ -5387,7 +5506,10 @@ class JarvisLive:
                         self._keep_task(asyncio.create_task(self._after_interpreter()))
                     if interpreting.active() != self._interp:       # started or ended while connecting
                         self.request_reconnect(keep_context=True, reason=_INTERPRETER)
+                    if not self._interp:
+                        await self._hand_over()
                     tg.create_task(self._watch_reconnect())
+                    tg.create_task(self._watch_phone_lock())
                     tg.create_task(self._watch_stall())
                     tg.create_task(self._repeat_owed_turns())
                     tg.create_task(self._watch_handoff())
@@ -5441,7 +5563,7 @@ class JarvisLive:
                     if not _keep_context_of(e):
                         # A deliberate clean slate (voice change) — drop the
                         # handle so the next connect really does start empty.
-                        self._resume_handle = None
+                        self._resume_handle = self._own_handle = None
                     self._conn_backoff = 0
                     continue
 
@@ -5517,7 +5639,7 @@ class JarvisLive:
                         self._conn_backoff = 0
                     # A handle belongs to the model that issued it.
                     if nxt != live_model:
-                        self._resume_handle = None
+                        self._resume_handle = self._own_handle = None
                     continue
 
                 # "The user is done" refused: go back to the server's own silence wait.

@@ -121,6 +121,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] The same with the PC on: the phone does nothing.
 - [ ] Say "goodnight" to the phone with the PC off.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] A web page in front on the PC: "send this page to my phone". It opens there, or a note opens it with one tap. The same with a
+      Word file or PDF, saying "document". On the phone: "open what I had on my PC".
+- [ ] A page in the phone's browser: say on the PC "open what I had on my phone" (needs Jarvis on in Accessibility).
+- [ ] Copy something on the phone, say on the PC "get what I copied on my phone", then paste on the PC. A note may ask for one tap.
+      The other way: "send what I copied to my phone". The text itself must not show in any note, card or in Win+V.
+- [ ] Take a photo, say "open the photo I just took on my PC".
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
@@ -345,3 +351,4 @@ never reached from here.
 - Saving, summarising and finishing a paper by voice was tested with made-up papers, a scripted model and the Markdown reading list. Google Tasks, real PDF downloads and Gemini picking the right tool for "I've read it" were not tried.
 - Mark CVI (new PC finds your other copies) is only tested with fake folders; see "a new PC finds your other copies".
 - "Goodnight" running the routine, and Jarvis asking before it closes by itself, were tested with a scripted model. The real voice was not tried: say "goodnight" with Gemini and once offline.
+- Writing an essay together was tested with made-up papers and a scripted model. Not tried: a real spoken session (whether your sentences are recognised as yours when the transcript mishears you), Word itself, and a large library of saved papers. Best first try: "let's write an essay on…", say two sentences, then "read that back".

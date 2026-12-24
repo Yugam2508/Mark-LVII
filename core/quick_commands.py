@@ -254,6 +254,15 @@ _RULES: list[tuple[str, Callable]] = [
     # Jarvis itself
     (r"(?:check|test) yourself(?: out)?|(?:run|do|start) (?:a |the |your )?self[ -]?(?:check|test)",
      lambda m, now: Quick("self_check", {"action": "start"}, "Checking myself. You'll hear a short sound.")),
+    # what is open or copied, on the other device (plugins/pick_up.py)
+    (r"(?:open|send|put|show) (?:this|the) (?P<what>(?:web ?)?page|website|tab|article|document|doc) (?:to|on|onto) my phone",
+     lambda m, now: Quick("pick_up", {"action": "to_phone", "what": "document" if m["what"].lower().startswith("doc") else "page"})),
+    (r"(?:send|copy|put) (?:what i(?: just)? copied|my clipboard) (?:to|on|onto) my phone",
+     lambda m, now: Quick("pick_up", {"action": "to_phone", "what": "copied"})),
+    (r"(?:open|show me|bring up|pull up) what i (?:had|have|was) (?:open |reading |looking at )?on my phone",
+     lambda m, now: Quick("pick_up", {"action": "from_phone", "what": "any"})),
+    (r"(?:get|copy|paste) what i(?: just)? copied on my phone",
+     lambda m, now: Quick("pick_up", {"action": "from_phone", "what": "copied"})),
     # sums, then apps last
     (r"convert (?P<a>.+?) (?:to|into|in) (?P<b>.+)", _answer(ob._convert)),
     (r"(?:what(?:'s| is)|calculate|how much is) (?P<e>.+)", _answer(ob._sum)),

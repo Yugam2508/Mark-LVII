@@ -390,6 +390,166 @@ def test_a_guest_is_not_learnt_from():
         assert hint.called is not guest
 
 
+class Heard(Session):
+    """Also keeps the sound it was sent."""
+
+    async def send_realtime_input(self, audio=None, **kw):
+        if audio is not None:
+            self.__dict__.setdefault("audio", []).append(bytes(audio.data))
+
+
+def text_of(s):
+    return " ".join(str(kw["turns"]) for kw in s.sent)
+
+
+def handle(h):
+    return msg(session_resumption_update=NS(resumable=True, new_handle=h))
+
+
+def locked_phone(sessions, script, until, seconds=8.0):
+    """Run with a linked phone. script(j, lock) is a coroutine; lock[0] is what the phone says."""
+    from core import guest_guard as gg
+    lock, prompts = [""], []
+
+    def prepare(j):
+        gg.locked_talk = lambda: j._bare
+        build = j._build_config
+        j._build_config = lambda: prompts.append(build()) or prompts[-1]
+        j._session_log = ["User: the locker code is 4417"]
+        j._log_last_at = time.time()
+
+        async def go():
+            while j.session is None:
+                await asyncio.sleep(0.02)
+            await script(j, lock)
+        run = j.run
+
+        async def both():
+            t = asyncio.create_task(go())
+            try:
+                await run()
+            finally:
+                t.cancel()
+        j.run = both
+    with mock.patch.object(gg, "phone_lock", lambda: lock[0]), mock.patch.object(gg, "locked_talk", gg.locked_talk), \
+            mock.patch.object(main, "format_memory_for_prompt", lambda m: "SISTER IS ASHA"), \
+            mock.patch.object(main.JarvisLive, "_memory_hint", mock.AsyncMock()):
+        gg.was_refused()
+        j, opened, ok = drive(sessions, until, seconds, prepare=prepare)
+    return j, opened, [str(p.system_instruction) for p in prompts], ok
+
+
+async def later(ok, seconds=5.0):
+    end = time.monotonic() + seconds
+    while not ok() and time.monotonic() < end:
+        await asyncio.sleep(0.02)
+    assert ok()
+
+
+def test_a_locked_phone_gets_a_talk_that_knows_nothing():
+    from core import guest_guard as gg
+    mine, bare, back = Heard(handle("MINE")), Heard(handle("BARE"), msg(server_content=content(
+        input_transcription=NS(text="what is on my calendar"))), msg(server_content=content(turn_complete=True))), Heard()
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        j._forward_phone_audio(b"\1\0" * 160)
+        await later(lambda: getattr(mine, "audio", None))
+        lock[0] = "unlock"
+        for n in range(2, 5):
+            j._forward_phone_audio(bytes([n, 0]) * 160)
+        await later(lambda: j._locked_said and j._bare)
+        assert gg.check("calendar_control", {}) == gg.LOCKED_TEXT
+        lock[0] = ""
+    j, opened, prompts, ok = locked_phone([mine, bare, back], script, lambda j, o: "calendar" in text_of(back))
+    assert ok, (opened, text_of(back))
+    assert [h for _, h in opened] == [None, None, "MINE"], opened
+    assert len(mine.audio) == 1 and [a[0] for a in bare.audio] == [2, 3, 4], "nothing lost, nothing overheard"
+    assert "ASHA" in prompts[0] and "ASHA" not in prompts[1] and "4417" not in prompts[1]
+    assert "[LOCKED PHONE]" in prompts[1] and "[LOCKED PHONE]" not in prompts[2] and "ASHA" in prompts[2]
+    assert "unlocked" in text_of(back) and not bare.sent
+    assert j._session_log[-1] == "Guest: what is on my calendar"
+
+
+def test_typed_words_go_to_the_users_own_talk():
+    mine, bare, back, again = Heard(handle("MINE")), Heard(), Heard(), Heard()
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        lock[0] = "unlock"
+        j._forward_phone_audio(b"\2\0" * 160)
+        await later(lambda: getattr(bare, "audio", None))
+        await j.session.send_client_content(turns="quiet note", turn_complete=False)
+        await j._answer_text("tell me about my sister")
+        await later(lambda: "sister" in text_of(back))
+        back.script.append(msg(server_content=content(turn_complete=True)))
+        j._clear_stall()
+        j._forward_phone_audio(b"\3\0" * 160)
+    j, opened, prompts, ok = locked_phone([mine, bare, back, again], script, lambda j, o: getattr(again, "audio", None))
+    assert ok, opened
+    assert not bare.sent and "quiet note" in text_of(back)
+    assert [h for _, h in opened] == [None, None, "MINE", None], opened
+    assert not getattr(back, "audio", None), "the user's talk must not hear the locked phone"
+    assert "ASHA" in prompts[2] and "ASHA" not in prompts[3]
+
+
+def test_a_phone_trigger_on_a_locked_phone_is_not_the_users_word():
+    mine, bare, back = Heard(handle("MINE")), Heard(), Heard()
+    seen = []
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        lock[0] = "unlock"
+        j._forward_phone_audio(b"\2\0" * 160)
+        await later(lambda: getattr(bare, "audio", None))
+        j._last_user_speech = time.monotonic() - 60
+        with mock.patch.object(main.injection_guard, "automatic", lambda: seen.append(j._bare)):
+            await j._answer_text("tell me about my sister", auto=True)
+            await later(lambda: "sister" in text_of(back))
+    j, opened, _, ok = locked_phone([mine, bare, back], script, lambda j, o: len(seen) == 2)
+    assert ok, (opened, seen)
+    assert seen == [True, False] and not bare.sent, "said again when it is its turn: somebody spoke at the phone since"
+
+
+def test_a_voice_over_a_personal_answer_stops_it():
+    mine, bare = Heard(), Heard()
+    loud, echo = b"\0\x20" * 1600, b"\x10\0" * 1600
+
+    async def script(j, lock):
+        lock[0] = "unlock"
+        j._is_speaking = True
+        for _ in range(30):
+            j._forward_phone_audio(echo)
+        assert not j._want_bare and j._is_speaking and len(j._locked_audio) <= 12
+        for _ in range(4):
+            j._forward_phone_audio(loud)
+        assert not j._is_speaking and j._want_bare
+    j, opened, _, ok = locked_phone([mine, bare], script, lambda j, o: getattr(bare, "audio", None))
+    assert ok and loud in bare.audio and not getattr(mine, "audio", None)
+
+
+def test_the_interpreter_hears_a_locked_phone():
+    from core import interpreting
+    mine, both, back, bare = Heard(handle("MINE")), Heard(handle("INTERP")), Heard(), Heard()
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        interpreting.start("English", "Tamil")
+        await later(lambda: j._interp and j.session is not None)
+        lock[0] = "unlock"
+        j._forward_phone_audio(b"\1\0" * 160)
+        await later(lambda: getattr(both, "audio", None))
+        interpreting.stop()
+        await later(lambda: not j._interp and j.session is not None)
+        j._forward_phone_audio(b"\2\0" * 160)
+    try:
+        j, opened, _, ok = locked_phone([mine, both, back, bare], script, lambda j, o: getattr(bare, "audio", None), seconds=12.0)
+    finally:
+        interpreting.stop()
+    assert ok and len(both.audio) == 1 and not getattr(back, "audio", None), opened
+    assert [h for _, h in opened] == [None, None, "MINE", None], opened
+
+
 def test_withdrawn_call_gets_no_answer():
     release, done = threading.Event(), threading.Event()
 
