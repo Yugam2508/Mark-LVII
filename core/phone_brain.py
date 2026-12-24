@@ -34,7 +34,8 @@ While a phone is linked, dashboard/server.py asks news() every minute and passes
 is up to date when this PC is switched off.
 
 "study" carries the marks of quizzes the phone held ({"from", "marks", "last"} there, the study coach's topics and
-coming revision sessions back, with "study_ack"; plugins/_study_phone.py).
+coming revision sessions back, with "study_ack"; plugins/_study_phone.py) and of practice papers sat there ("papers",
+answered with "paper_ack").
 
 The turns go into the conversation log, are left as a hand-off (core/handoff.py), and recent ones go into the
 conversation that is running here, so it simply carries on.

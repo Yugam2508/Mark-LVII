@@ -808,6 +808,19 @@ unsure. `JARVIS Life/Practice Papers.json` keeps the marks, the topics and a run
 your answers and the mark scheme aren't saved, so going through a paper works until Jarvis is closed.
 The pages do go to Gemini to be read.
 
+**On the phone alone**, with the PC off: "open my practice papers", or PROTOCOLS, Phone brain, Practice
+papers. Take a photo of each page or choose a PDF, press Read it, then Start the clock. The time runs
+among your notifications, also when the app is closed. Hand in with photos of what you wrote, or type
+it. You need your Gemini key on the phone and internet to read, mark or get a hint; the clock runs without.
+
+- The phone can't check steps by calculation, as the PC does. It compares your final answer with the
+  mark scheme's, or with one that Gemini works out twice without seeing yours, and calls more marks unsure.
+- **Marked papers** stay on the phone with the questions, your answers and what each mark was for, so
+  you can go through your mistakes at any time and change a mark that isn't fair. The last 40 are kept;
+  Delete removes one. The photos are deleted once the paper is marked.
+- The PC gets only the marks and topics when it is linked. They join "how did my last papers go?", your
+  weak topics and the next revision plan. A paper is finished on the device it was started on.
+
 ## 28. Screen helper
 
 - **"Summarise this page":** the page open in Chrome, Edge, Firefox, Brave or Opera.

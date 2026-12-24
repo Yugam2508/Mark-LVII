@@ -350,6 +350,7 @@ object CommandRules {
         LookRules.rule(t, Looking.on)?.let { return it }
         LectureRules.rule(t)?.let { return Hit("lecture_notes", it) }
         if (StudyRules.opens(t)) return Hit(Study.TOOL, args("action" to "screen"), "Your quizzes are on the screen.")
+        PaperRules.rule(t, Papers.on).let { if (it.isNotEmpty()) return Hit(Papers.TOOL, args("action" to it)) }
         NoteRules.rule(t, asWritten)?.let { return it }
         OWN.forEach { (rx, hit) -> rx.matchEntire(t)?.let { return hit(it) } }
         val q = match(text, now) ?: return null

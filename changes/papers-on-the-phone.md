@@ -1,0 +1,3 @@
+- Sit a past paper on your phone with the PC off: photograph it or choose a PDF, and the clock keeps running when the app is closed
+- Hand in photos of your working or type it. You get the marks, which of them are unsure, and why
+- Marked papers stay on the phone, so you can go through your mistakes at any time. The marks and weak topics join those on the PC

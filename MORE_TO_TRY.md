@@ -61,6 +61,11 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
       the matrices on the screen look like the ones in a book. Then say "tau equals r cross F".
 - [ ] A real past paper with its mark scheme next to it: "let's do the ... paper". The number of questions, the marks and the time
       are right, and he says nothing about the questions. "I'm ready", then "a hint for 1b", then "how long left?".
+- [ ] A past paper on the phone alone (mobile data, PC off): "open my practice papers", photograph each page, Read it. Are the questions, marks
+      and time right? Start the clock, lock the phone: the time runs on the lock screen, and the call at ten minutes left makes a sound.
+- [ ] Hand it in with photos of your handwriting. Under Look, is what "You wrote" copied faithfully, mistakes included? Are the marks fair, and are the
+      unsure ones the right ones? The same with a PDF, with a mark scheme and without one.
+- [ ] Then link the PC: "how did my last papers go?" names the paper from the phone, and its weak topics are in "what am I weak at".
 - [ ] "I'm done", then a photo of each handwritten page: count how many marks you'd have given differently, and whether he had
       said he wasn't sure of those. Then "go through question 2 with me", and "what am I weak at?" names the right topics.
 - [ ] "Help me prove that ..." → he says at the start that he can only comment on a proof, and never calls it correct.
