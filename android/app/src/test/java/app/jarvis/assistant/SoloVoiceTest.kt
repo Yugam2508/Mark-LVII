@@ -29,7 +29,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowSpeechRecognizer
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /**
  * Whole spoken conversations on the phone alone: the real [SoloVoice], [LiveTalk] and tools, with a pretend Gemini, a
@@ -114,11 +116,12 @@ class SoloVoiceTest {
 
     // ── the pretend Gemini ───────────────────────────────────────────────────
 
-    private fun gemini(script: (WebSocket, JSONObject) -> Unit = { _, _ -> }) = server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+    private fun gemini(ready: CountDownLatch? = null, script: (WebSocket, JSONObject) -> Unit = { _, _ -> }) = server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) { line = webSocket }
         override fun onMessage(webSocket: WebSocket, text: String) {
             got.add(text)
             val m = JSONObject(text)
+            if (m.has("setup")) ready?.await(10, TimeUnit.SECONDS)          // the line stays "connecting" until the test says so
             if (m.has("setup")) webSocket.send("""{"setupComplete":{}}""".encodeUtf8())
             script(webSocket, m)
         }
@@ -256,8 +259,9 @@ class SoloVoiceTest {
     }
 
     @Test fun aSentenceSpokenWhileTheLineIsComingUpArrives() {
-        gemini { ws, m -> if (m.has("setup")) Thread.sleep(300) }; recogniser(false)
-        SoloVoice.wake(); speak(20); quiet(40)
+        val ready = CountDownLatch(1)
+        gemini(ready); recogniser(false)
+        SoloVoice.wake(); speak(20); ready.countDown(); quiet(40)
         until("sound") { got.count { "audio/pcm" in it } >= 20 }; until("end") { sent("audioStreamEnd") || sent("activityEnd") }
     }
 
@@ -309,8 +313,9 @@ class SoloVoiceTest {
     }
 
     @Test fun onlyTheNewestPictureWaitsForTheLine() = looking { eye ->
-        gemini { ws, m -> if (m.has("setup")) Thread.sleep(300) }; SoloVoice.wake()
-        speak(60); assertEquals(2, eye.taken); quiet(40); until("sound") { got.count { "audio/pcm" in it } >= 60 }
+        val ready = CountDownLatch(1)
+        gemini(ready); SoloVoice.wake()
+        speak(60); assertEquals(2, eye.taken); ready.countDown(); quiet(40); until("sound") { got.count { "audio/pcm" in it } >= 60 }
         assertEquals("P2", pictures().single()); assertTrue(got.indexOfFirst { "image/jpeg" in it } < got.indexOfFirst { "audio/pcm" in it })
     }
 
