@@ -51,6 +51,10 @@ object PhoneTools {
                 s("trip", "Which trip, by where it goes; the next one if not said", false))),
         Tool("shopping", "The user's shopping lists, shared with the PC.", listOf(s("action", "'off' when something was bought or isn't needed", true, "add", "off", "show"), s("items", "The items with amounts, separated by commas; 'all' with off empties the list", false), s("list", "Which list; groceries if not said", false))),
         Tool("look_at_photo", "Look at a photo or screenshot on this phone and answer a question about it: read text, say what it shows, translate a sign.", listOf(s("question", "What to find out from it"), s("kind", "Which pictures", false, "camera", "screenshots", "any"), i("index", "1 for the newest, 2 for the one before", false))),
+        Tool("camera", "Look at things together with the user through the phone's camera. open: opens the camera page, for 'look at this', 'what is this?', 'read that sign' or 'how do I fix this?' when they mean something in front of them; while it is open you are sent pictures as they speak. look: one sharper picture, for small print or when you have none. keep: saves a picture to the gallery, ONLY when they ask; otherwise none is kept.",
+            listOf(s("action", "What to do", true, "open", "look", "keep", "close"), s("question", "For look: what to find out", false))),
+        Tool("contact_add", "A new contact, from a business card, sign or email for instance. Opens the phone's contacts page filled in; the user checks it and presses Save. Copy names and numbers exactly.",
+            listOf(s("name", "Full name, or the business", false), s("phone", "The number, with its country code if shown", false), s("email", "Email", false), s("company", "Company", false), s("job", "Job title", false), s("address", "Address", false), s("notes", "Anything else worth keeping, briefly", false))),
         Tool("note", "Quick notes on this phone, copied to the notes on the PC. Keep the user's own words.", listOf(s("action", "What to do", true, "add", "read", "search", "remove"), s("text", "add: the note; read: 'last', 'today' or 'yesterday'; search: words; remove: 'that', 'last' or words", false))),
         Tool("on_the_move", "Hands-free mode for walking, running, cycling or driving: reads out messages and says when to leave. leave: when to leave for the next event with a place, also while the mode is off.", listOf(s("action", "What to do", true, "start", "stop", "status", "read", "leave"), s("how", "For start", false, "walk", "run", "cycle", "drive"))),
         Tool("lecture_notes", "Record a lecture, class, meeting or call around the phone and make notes of it, ONLY when the user asks for it. start stops this conversation until it is over, so say nothing after it. stop ends it and makes the notes. read gives earlier notes.",
@@ -138,17 +142,27 @@ object PhoneTools {
     /** Runs a tool. Never throws. Slow ones (search, fares) take seconds, so call it off the main thread. */
     fun run(c: Context, name: String, a: JSONObject): JSONObject = try {
         val guard = Solo.guard                                     // the yes comes on another thread
-        if (guard.asks(name)) {
+        if (asks(guard, name, a)) {
             val hands = name in Solo.Guard.HANDS
             val what = a.keys().asSequence().joinToString("\n") { "$it: ${a.opt(it)}" }.take(400)
-            ask(if (hands) "Operate the app on screen" else name.replace('_', ' ').replaceFirstChar { it.uppercase() }, "After reading outside text, Jarvis wants to do this:\n$what") {
+            val (title, detail) = if (hands) "Operate the app on screen" to "After reading outside text, Jarvis wants to do this:\n$what"
+                else if (Looking.on) LookRules.card(name, a, Days.now().toLocalDate())
+                else name.replace('_', ' ').replaceFirstChar { it.uppercase() } to "After reading outside text, Jarvis wants to do this:\n$what"
+            ask(title, detail) {
                 if (hands) guard.allowHands()
                 val r = act(c, name, a)
                 PhoneActions.Result(r.optString("status") != "failed", r.optString("text"))
             }
-        } else act(c, name, a).also { if (name in Solo.Guard.READS || name == "on_the_move" && a.optString("action") in setOf("read", "leave")) guard.read() }
+        } else act(c, name, a).also { if ((name in Solo.Guard.READS && (name != "camera" || (a.optString("action") == "look" && it.optString("status") == "done"))) || name == "on_the_move" && a.optString("action") in setOf("read", "leave")) guard.read() }
     } catch (e: Exception) {
         failed("It failed: ${e.message}")
+    }
+
+    /** Looking up your own notes and lists changes nothing. The camera asks only to be switched on, when it may not have been you who wanted that. */
+    private fun asks(guard: Solo.Guard, name: String, a: JSONObject): Boolean = when {
+        name == "camera" -> a.optString("action") == "open" && !Looking.on && guard.outside()
+        name == "note" || name == "shopping" -> a.optString("action") !in setOf("read", "search", "show") && guard.asks(name)
+        else -> guard.asks(name)
     }
 
     private fun act(c: Context, name: String, a: JSONObject): JSONObject = try {
@@ -185,6 +199,9 @@ object PhoneTools {
             "trip" -> Trips.tool(c, a).let { (text, ok) -> if (ok) done(text) else failed(text) }
             "shopping" -> shopping(c, a)
             "look_at_photo" -> look(c, a)
+            "camera" -> Looking.run(c, a)
+            "contact_add" -> PhoneActions.newContact(c, a).let { if (!it.ok) failed(it.text) else JSONObject().put("status", "waiting")
+                .put("text", "NOT saved yet. The phone's contacts page is open with it filled in, and the user has to press Save there. Say so in one short sentence.") }
             "lecture_notes" -> of(Lecture.run(c, a)).also { if (a.optString("action") == "read") Solo.readPrivate() }
             Study.TOOL -> of(Study.run(c, a))
             "home_routine" -> if (a.optString("action") == "list") done(Routines.list(c)) else of(Routines.runNow(c, a.optString("name")))

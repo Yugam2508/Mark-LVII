@@ -119,6 +119,11 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
       On the loudspeaker only the sender's name is said. During a phone or WhatsApp call it stays quiet until the call ends.
       An event with an address in the next four hours: "when should I leave?", and it speaks up ten minutes before. Taking the
       headphones out ends it after a minute.
+- [ ] Looking together, with the PC off: "look at this" (or LOOK on the CORE tab) opens the camera with CAMERA ON at the top. Point it at
+      something and ask "what is this?", then "read that sign", with the phone upright and sideways. WHAT'S THIS? works without speaking.
+      "Remind me of that tomorrow at nine" and "put that in my calendar" ask first and show the exact date; a business card opens the
+      contacts page filled in, and nothing is saved until you press Save. No picture turns up in the gallery unless you press KEEP.
+- [ ] Leave that page or switch the screen off: Android's green camera dot goes away. It also goes after three minutes of nobody talking.
 - [ ] Off Wi-Fi, connect headphones or the car: one quiet offer, no sound. "Always with …" starts it by itself next time.
 - [ ] A goodnight routine three minutes ahead, every PC off and the phone locked: it runs on the phone at that minute.
 - [ ] Start the PC afterwards: its history shows the routine, and nothing runs a second time.

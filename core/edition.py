@@ -27,12 +27,17 @@ def roman(n: int) -> str:
     return out
 
 
-MARK_NUMBER = 193                     # <- raised by core/changes.py after each merge
+MARK_NUMBER = 194                     # <- raised by core/changes.py after each merge
 MARK = roman(MARK_NUMBER)             # "LXXXVIII"
 VERSION = MARK                        # what "have I seen this release?" compares
 DATE = "2026-12-24"
 
 CHANGELOG = [
+    {"version": "CXCIV", "date": "2026-12-24", "items": [
+        "Phone app: look at things together. Say \"look at this\" or press LOOK, point the camera and talk: \"what is this?\", \"read that sign\", \"how do I fix this?\". It works without the PC.",
+        "What the camera sees can become a reminder, note, calendar event or shopping item. Jarvis shows you exactly what he would write and waits for your yes. For a contact, he opens your contacts page filled in, and you press Save.",
+        "The camera runs only while its page is open, says CAMERA ON, and goes off by itself after three quiet minutes. Pictures go to Gemini only while you talk or ask, and none are kept unless you press KEEP.",
+    ]},
     {"version": "CXCIII", "date": "2026-12-24", "items": [
         "A study block and a practice paper at the same time no longer leave Jarvis stuck in study mode, holding back your alerts; and alerts keep waiting if Jarvis restarts in the middle of a paper",
     ]},
