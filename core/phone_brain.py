@@ -249,7 +249,7 @@ def _noticed() -> dict:
 
 def _style(changed=None) -> dict:
     """Take in what was wished on the phone ("always be brief", "speak normally") and answer with what holds now.
-    The phone keeps its change until an answer like this comes."""
+    The phone keeps its change until an answer names it ("style_at")."""
     try:
         from core import manners, voicectl
         if isinstance(changed, dict):       # an older wish doesn't undo what was said to a PC since
@@ -288,13 +288,14 @@ def exchange(data: dict) -> dict:
         patterns.share(data.get("noticed"))
     except Exception as e:
         print(f"[Phone] what the phone offered is not kept: {type(e).__name__}: {e}")
-    _style(data.get("style"))
+    style = data.get("style")
+    _style(style)
     turns = _turns(data.get("turns"))
     try:
         ack = int(data.get("last") or 0)
     except (TypeError, ValueError):
         ack = 0
-    return {**_known(), "ack": ack, "turns": turns, **_lists(data), **_notes(data)}
+    return {**_known(), "ack": ack, "turns": turns, **({"style_at": _at(style)} if isinstance(style, dict) else {}), **_lists(data), **_notes(data)}
 
 
 def _known() -> dict:

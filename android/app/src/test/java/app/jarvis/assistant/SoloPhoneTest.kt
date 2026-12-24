@@ -153,6 +153,27 @@ class SoloPhoneTest {
         assertTrue(Solo.instructions(c, spoken = false).contains("Asha"))
     }
 
+    @Test fun aWishAboutHowItSpeaksHoldsAndReachesThePc() {
+        fun wish(vararg a: Pair<String, String>) = PhoneTools.run(c, "voice_style", JSONObject(mapOf(*a))).getString("status")
+        fun fromPc(style: String, at: Double? = null) = PhoneMemory.onPc(c, JSONObject().put("memory", JSONObject()).put("style", JSONObject(style)).put("style_at", at))
+        val quietUntil = Prefs(c).quietUntil; fromPc("""{"quiet_from":"","quiet_to":""}""")
+        assertEquals("failed", wish()); assertEquals(null, Prefs(c).styleNews)
+        assertEquals("done", wish("length" to "detailed")); assertEquals("done", wish("voice" to "normal"))
+        assertTrue(Solo.instructions(c, spoken = true).let { it.contains("then explain") && !it.contains("whisper back") })
+        val sent = JSONObject(PhoneMemory.message(c)).getJSONObject("style")
+        assertEquals("detailed", sent.getString("length")); assertFalse(sent.getBoolean("fit"))
+        fromPc("""{"length":"brief","fit":true}""")                                    // a PC that hasn't heard it yet
+        assertEquals("detailed", Prefs(c).answerLength)
+        fromPc("""{"length":"detailed","fit":false}""", sent.getDouble("at"))
+        assertFalse(JSONObject(PhoneMemory.message(c)).has("style"))
+        fromPc("""{"length":"normal","fit":true}""")                                   // changed there since
+        assertTrue(Prefs(c).answerLength == "normal" && Prefs(c).fitMoment)
+        assertFalse(Moment.soft(c)); assertEquals("done", wish("voice" to "quiet")); assertTrue(Moment.soft(c) && Moment.gain(c) == 0.5f)
+        assertEquals("done", wish("voice" to "normal")); assertFalse(Moment.soft(c)); assertEquals(1f, Moment.gain(c))
+        assertTrue(LockRules.harmlessTool("voice_style", JSONObject("""{"voice":"quiet"}""")) && !LockRules.harmlessTool("voice_style", JSONObject("""{"length":"brief"}""")))
+        wish("voice" to "fit", "length" to "brief"); Prefs(c).styleNews = null; Prefs(c).quietUntil = quietUntil
+    }
+
     @Test fun theConversationGoesOnAfterAndroidEndedTheApp() {
         gemini(words("Paris.")); Solo.send(c, "what is the capital of France"); heard("Paris."); Thread.sleep(100)
         fresh(); idle(60_000)

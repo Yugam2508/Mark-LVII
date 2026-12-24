@@ -80,6 +80,34 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("replyNotes", false)
         set(v) = sp.edit().putBoolean("replyNotes", v).apply()
 
+    /** How long answers are ([Moment.LENGTHS]), the same as on the PC. */
+    var answerLength: String
+        get() = sp.getString("answerLength", "brief") ?: "brief"
+        set(v) = sp.edit().putString("answerLength", v).apply()
+
+    /** Whisper back, be short when rushed, speak up in noise ([Moment]). */
+    var fitMoment: Boolean
+        get() = sp.getBoolean("fitMoment", true)
+        set(v) = sp.edit().putBoolean("fitMoment", v).apply()
+
+    /** "Be quiet until morning", said on this phone (epoch ms). */
+    var quietUntil: Long
+        get() = sp.getLong("quietUntil", 0L)
+        set(v) = sp.edit().putLong("quietUntil", v).apply()
+
+    /** The PC's quiet hours, HH:MM; empty for none. */
+    var quietFrom: String
+        get() = sp.getString("quietFrom", "23:00") ?: ""
+        set(v) = sp.edit().putString("quietFrom", v).apply()
+    var quietTo: String
+        get() = sp.getString("quietTo", "07:00") ?: ""
+        set(v) = sp.edit().putString("quietTo", v).apply()
+
+    /** What was wished here about the last few and the PC hasn't heard yet. */
+    var styleNews: org.json.JSONObject?
+        get() = sp.getString("styleNews", null)?.let { try { org.json.JSONObject(it) } catch (e: Exception) { null } }
+        set(v) = sp.edit().putString("styleNews", v?.toString()).apply()
+
     /** What the AC was last told (the IR blaster can't read it back): for the AC tile and widget button. */
     var acOn: Boolean
         get() = sp.getBoolean("acOn", false)

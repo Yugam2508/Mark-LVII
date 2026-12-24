@@ -305,7 +305,9 @@ object LiveAudio {
         playThread = Thread {
             while (wanted && !Thread.currentThread().isInterrupted) {
                 if (held) { try { Thread.sleep(20) } catch (e: InterruptedException) { break }; continue }
-                val chunk = try { playQueue.poll(200, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { break } ?: continue
+                val got = try { playQueue.poll(200, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { break } ?: continue
+                // What a PC sends is as loud as it should be already.
+                val chunk = ctx?.takeIf { solo }?.let { Moment.scaled(got, Moment.gain(it)) } ?: got
                 // In 40 ms pieces, so "stop" silences it within one of them.
                 val turn = flushes
                 var at = 0

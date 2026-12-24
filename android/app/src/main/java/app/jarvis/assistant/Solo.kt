@@ -219,8 +219,8 @@ object Solo {
         val name = PhoneMemory.userName(c)
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH))
         val zone = java.util.TimeZone.getDefault().id
-        if (locked) return prompt(name, now, zone, LOCKED, "", spoken)
-        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() + "\n" + Names.block(Names.of(it)) } + Noticed.forPrompt(c), if (spoken) recent() else "", spoken)
+        if (locked) return prompt(name, now, zone, LOCKED, "", spoken, Moment.manner(c, spoken))
+        return prompt(name, now, zone, PhoneMemory.use(c) { it.forPrompt() + "\n" + Names.block(Names.of(it)) } + Noticed.forPrompt(c), if (spoken) recent() else "", spoken, Moment.manner(c, spoken))
     }
 
     private const val LOCKED = "[LOCKED PHONE] The phone is locked, so you were given nothing personal and don't know who is speaking. General questions, timers, sound, " +
@@ -245,12 +245,13 @@ object Solo {
     }
 
     /** Pure, so it can be read and tested as one piece. */
-    fun prompt(name: String, now: String, zone: String, memory: String, recent: String, spoken: Boolean): String = buildString {
+    fun prompt(name: String, now: String, zone: String, memory: String, recent: String, spoken: Boolean,
+               how: String = Moment.manner("brief", fit = true, soft = false, noisy = false, spoken = spoken)): String = buildString {
         append("You are Jarvis, the user's personal assistant, running on their Android phone. You are the same Jarvis as on their PC: one assistant, one memory, one manner. ")
         append("Right now the PC isn't connected, so you work from the phone alone.\nIt is now $now ($zone).\n\n")
         append(if (name.isNotBlank()) "The user is $name. Call them $name, never \"sir\" unless they ask. Not in every reply.\n\n"
             else "You don't know the user's name yet. If it comes up, save it with remember (identity, name).\n\n")
-        append("[MANNER] Calm, dry, exact. The answer or result comes first, then stop. One sentence by default, two at most, more only when asked. ")
+        append("[MANNER] Calm, dry, exact. $how")
         append("No filler, no praise for the question, no closing offers. Always answer in the language of the user's current message.\n\n")
         append(GoMode.manner)
         if (spoken) append("[LISTENING] The microphone hears the whole room. Stay silent when speech is plainly meant for someone else, on a call, or from a TV: say nothing at all. " +

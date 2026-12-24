@@ -127,6 +127,8 @@ def harmless_locked(name: str, args: Optional[dict]) -> bool:
         return True
     if name == "world_clock":
         return action != "home"          # that one changes a setting
+    if name == "voice_control":
+        return action in ("speed", "volume", "quiet_mode", "fit")       # "repeat" could say something personal again
     if name == "computer_settings":
         return bool(_HARMLESS_SETTINGS.fullmatch(action))
     if name == "home_assistant":

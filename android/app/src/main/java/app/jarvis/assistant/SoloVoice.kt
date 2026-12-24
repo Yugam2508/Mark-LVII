@@ -115,6 +115,7 @@ object SoloVoice : LiveTalk.Events {
         if (Interpreter.active) { InterpreterVoice.onFrame(frame, level, playing); return }
         val prefs = Prefs(c)
         if (Announcer.talking) { Announcer.heard(level); return }
+        if (!playing) Moment.ear.feed(frame, level)
         first?.let { hold(it, frame, level); return }
         val t = talk
         if (t == null) {
@@ -355,6 +356,7 @@ object SoloVoice : LiveTalk.Events {
             }
             is Gemini.Live.Heard -> {
                 activeAt = now
+                Moment.ear.words(e.text)
                 if (dropAudio && spoke.isEmpty()) dropAudio = false
                 val all = synchronized(this) { if (heard.isEmpty()) { heardAt = now; Solo.guard.userSpoke() }; heard.append(e.text).toString() }
                 if (all.any { it.isLetter() }) { noReply = Words.isStop(all); unsaid = false }
@@ -371,6 +373,7 @@ object SoloVoice : LiveTalk.Events {
             is Gemini.Live.Interrupted -> { synchronized(turns) { turns.dropped() }; LiveAudio.hush(); dropAudio = false; answering = false; flushWords() }
             is Gemini.Live.TurnDone -> {
                 synchronized(turns) { turns.answered() }
+                Moment.ear.answered()
                 dropAudio = false; answering = false
                 if (unsaid) { noReply = false; unsaid = false }
                 flushWords()

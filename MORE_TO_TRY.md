@@ -67,6 +67,9 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] The Ask tile opens a box over another app; type a command and the answer shows there.
 - [ ] Say a name Jarvis gets wrong, then "it's pronounced ..." on the phone alone. He says it right at once; a few minutes after
       the PC is linked he says it right there too. Then ask to message that person: the name is understood.
+- [ ] Whisper a question to Jarvis on the PC, then to the phone alone. He answers more quietly and in one short sentence, and at normal volume
+  once you speak up. Then try it with a fan or music on: he is a little louder. Say "speak normally" and whisper again: nothing changes.
+- [ ] Say "always be brief" or "give me more detail" on the phone alone. After the phone has linked to a PC, the PC does the same.
 - [ ] Locked phone, by voice: "Hey Jarvis, set a timer for five minutes" works; "what's on my calendar?" gets "Unlock your phone
       first", and is answered after the unlock. Try it with the PC linked and without.
 - [ ] PROTOCOLS → Personal requests by voice while locked → My voice: read the three sentences, lock the phone, ask for your

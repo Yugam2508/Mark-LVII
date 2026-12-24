@@ -50,6 +50,7 @@ object LockRules {
     /** The same line for the phone's own tools ([PhoneTools]). A reminder at a place would say where home is. */
     fun harmlessTool(tool: String, args: org.json.JSONObject): Boolean =
         tool.isEmpty() || tool in ANYONE || (tool == "world_clock" && !args.optString("action").trim().equals("home", true)) || (tool == "reminder_add" && args.optString("place").isBlank()) ||
+            (tool == "voice_style" && args.optString("length").isBlank()) ||
             (tool == "note" && args.optString("action") == "add") || (tool == "on_the_move" && args.optString("action") == "stop")
 }
 

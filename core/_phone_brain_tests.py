@@ -60,6 +60,7 @@ def main() -> int:
             check("the phone learns how to speak", pb.exchange({})["style"] == {"length": "brief", "fit": True, "quiet_from": "23:00", "quiet_to": "07:00"})
             t = time.time()
             st = pb.exchange({"style": {"length": "detailed", "fit": False, "at": t}})["style"]
+            check("the phone is told which wish was heard", pb.exchange({"style": {"fit": False, "at": t}})["style_at"] == t and "style_at" not in pb.exchange({}))
             check("a wish made on the phone holds here", st["length"] == "detailed" and st["fit"] is False)
             from core import manners, voicectl
             manners.save({"verbosity": "normal"}); voicectl.save({"fit": True})

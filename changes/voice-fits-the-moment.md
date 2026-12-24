@@ -1,0 +1,2 @@
+- Whisper and Jarvis answers quietly in one short sentence; sound rushed or say you're in a hurry and you get only the answer; in a noisy place he speaks up. It works on the PC and on the phone alone, and no sound is kept for it
+- "Speak normally" switches that off, the softer voice at night included, and "always be brief" or "give me more detail" now holds on the phone and every PC

@@ -196,7 +196,7 @@ object Moment {
             "fit" -> { p.fitMoment = true; news.put("fit", true); said += "fitting the moment: whisper back, short in a hurry" }
             "quiet" -> { p.quietUntil = untilMorning(p.quietTo); said += "quiet until morning, on this phone" }
         }
-        if (news.length() > 0) { p.styleNews = news.put("at", System.currentTimeMillis() / 1000.0); if (length in LENGTHS || voice != "quiet") Hub.shareMemory() }
+        if (length in LENGTHS || voice == "normal" || voice == "fit") { p.styleNews = news.put("at", System.currentTimeMillis() / 1000.0); Hub.shareMemory() }
         knownAt = 0L
         return said.joinToString("; ")
     }
@@ -207,13 +207,14 @@ object Moment {
         return (if (at.isAfter(now)) at else at.plusDays(1)).toInstant().toEpochMilli()
     }
 
-    /** The PC's settings, unless something was wished here that it hasn't heard yet. An answer to that wish has [heard] it. */
-    fun fromPc(c: Context, style: JSONObject, heard: Boolean) {
+    /** The PC's settings, unless something was wished here that it hasn't heard yet. [heardAt]: the time of the wish it answers. */
+    fun fromPc(c: Context, style: JSONObject, heardAt: Double) {
         val p = Prefs(c)
-        if (heard) p.styleNews = null else if (p.styleNews != null) return
+        p.styleNews?.let { if (abs(it.optDouble("at") - heardAt) < 0.001) p.styleNews = null else return }
         style.optString("length").takeIf { it in LENGTHS }?.let { p.answerLength = it }
         (style.opt("fit") as? Boolean)?.let { p.fitMoment = it }
-        if (style.has("quiet_from")) { p.quietFrom = style.optString("quiet_from"); p.quietTo = style.optString("quiet_to") }
+        if (style.has("quiet_from")) p.quietFrom = style.optString("quiet_from")
+        if (style.has("quiet_to")) p.quietTo = style.optString("quiet_to")
         knownAt = 0L
     }
 }
