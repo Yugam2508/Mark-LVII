@@ -1,1 +1,0 @@
-- A locked phone linked to the PC now gets a conversation of its own there, which knows nothing about you. After the unlock Jarvis goes on with yours and does what was asked
