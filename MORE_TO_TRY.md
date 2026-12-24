@@ -55,6 +55,10 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] "Check my working" with a photo of your own handwriting: he names the right line. If lines are misread, note which signs.
 - [ ] The same with a cross product or a matrix problem from your notes: columns, arrows and hats are read right from the photo, and
       the matrices on the screen look like the ones in a book. Then say "tau equals r cross F".
+- [ ] A real past paper with its mark scheme next to it: "let's do the ... paper". The number of questions, the marks and the time
+      are right, and he says nothing about the questions. "I'm ready", then "a hint for 1b", then "how long left?".
+- [ ] "I'm done", then a photo of each handwritten page: count how many marks you'd have given differently, and whether he had
+      said he wasn't sure of those. Then "go through question 2 with me", and "what am I weak at?" names the right topics.
 - [ ] "Help me prove that ..." → he says at the start that he can only comment on a proof, and never calls it correct.
 
 ## Phone (OnePlus 13), after installing the app
