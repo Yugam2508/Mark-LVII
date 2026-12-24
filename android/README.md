@@ -76,6 +76,9 @@ One Jarvis, not two. While the app is paired and listening:
 - **SYSTEMS → Now playing**: what the PC and the phone are playing, with buttons. The phone's own players need notification access.
 - **Carry on here / at the PC**: "carry on on my phone" moves the talk here (one tap when the app is closed, because Android
   keeps the microphone closed for apps in the background); **Carry on at PC** moves it back.
+- **Pick up where you were**: "open what I had on my PC" brings over the page or document that is open there, "send what I copied to
+  my PC" the copied text, "open the photo I just took on my PC" the photo. Only when asked; copied text is never shown or kept. Android
+  shows the clipboard only to an app on the screen, so that can take one tap, and reading the browser's address needs Accessibility.
 - Replies are Jarvis's own voice, played on the phone (see above), and shown as text.
 - Registers as an assistant: Settings → Apps → Default apps → **Digital assistant app** → Jarvis.
   Long-press power (or your assist gesture) then opens it over whatever you're doing and starts listening.

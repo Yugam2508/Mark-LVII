@@ -121,6 +121,12 @@ happened. `TESTING.md` has longer step-by-step versions of some of them.
 - [ ] The same with the PC on: the phone does nothing.
 - [ ] Say "goodnight" to the phone with the PC off.
 - [ ] Send to phone: a link or text from the PC lands on the phone.
+- [ ] A web page in front on the PC: "send this page to my phone". It opens there, or a note opens it with one tap. The same with a
+      Word file or PDF, saying "document". On the phone: "open what I had on my PC".
+- [ ] A page in the phone's browser: say on the PC "open what I had on my phone" (needs Jarvis on in Accessibility).
+- [ ] Copy something on the phone, say on the PC "get what I copied on my phone", then paste on the PC. A note may ask for one tap.
+      The other way: "send what I copied to my phone". The text itself must not show in any note, card or in Win+V.
+- [ ] Take a photo, say "open the photo I just took on my PC".
 - [ ] Mark CXV, files: share a photo and a large video to Jarvis; "send my last download to my phone"; send one with the phone offline and see it arrive later.
 - [ ] Mark CXV, now playing: SYSTEMS shows the PC's and the phone's music (needs notification access), and the buttons work on both.
 - [ ] The PC status line, "VIA PHONE" on the PC's display when the phone is the mic, and the phone-battery-low report.
