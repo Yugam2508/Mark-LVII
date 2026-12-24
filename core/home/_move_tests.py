@@ -136,7 +136,8 @@ def test_move(desk: Computer, pi: Computer, port: int) -> None:
     print("desktop to Raspberry Pi")
     desk.do(f"""
 hub_role.set_hub(True)
-store.save({{"goodnight": store.make("goodnight", "AC off; lock the pc", at={hhmm!r}), "movie": store.make("movie", "AC to 24")}})
+store.save({{"goodnight": store.make("goodnight", "AC off; lock the pc", at={hhmm!r}), "movie": store.make("movie", "AC to 24"),
+            "weekday apps": {{**store.make("weekday apps", "open chrome", at="08:00"), "this_pc": True}}}})
 aircon._save([{{"id": "t1", "command": "off", "at": "2099-01-01T07:00"}}])
 c = ac_comfort.load(); c["plans"] = [{{"id": "p1", "at": "22:30", "days": [0], "command": "temp_25"}}]; ac_comfort.save(c)
 d._device_sessions["phone-token"] = {{"session_key": "k", "name": "OnePlus", "at": time.time()}}; d._save_devices()
@@ -160,7 +161,7 @@ link._post = real
     check("one hub", desk.do("out = hub_role.is_hub()") is False and pi.do("out = hub_role.is_hub()") is True)
     check("routines, timers and plans are on the Pi", pi.do(ROUTINES) == {"goodnight": False, "movie": False}
           and pi.do("out = [len(aircon._load()), len(ac_comfort.load()['plans'])]") == [1, 1], pi.do(ROUTINES))
-    check("and only there", desk.do(ROUTINES) == {"goodnight": True, "movie": True}
+    check("and only there", desk.do(ROUTINES) == {"goodnight": True, "movie": True, "weekday apps": False}
           and desk.do("out = [len(aircon._load()), len(ac_comfort.load()['plans'])]") == [0, 0], desk.do(ROUTINES))
     runs = desk.do(DUE.format(at=at)), pi.do(DUE.format(at=at))
     check("the timed routine runs once, on the Pi", runs == ([], ["goodnight"]), runs)
@@ -197,7 +198,7 @@ hub_role._as_client()
     pi.do("r = store.load(); del r['movie']; store.save(r)")
     r = desk.do("out = list(move.take())")
     check("the desktop takes it back", r[0] is True and desk.do("out = hub_role.is_hub()") and not pi.do("out = hub_role.is_hub()"), r)
-    check("a routine deleted meanwhile stays deleted", desk.do(ROUTINES) == {"goodnight": False, "reading": False}, desk.do(ROUTINES))
+    check("a routine deleted meanwhile stays deleted", desk.do(ROUTINES) == {"goodnight": False, "reading": False, "weekday apps": False}, desk.do(ROUTINES))
     runs = desk.do("service._next.clear(); " + DUE.format(at=at)), pi.do(DUE.format(at=at))
     check("and it runs once, on the desktop", runs == (["goodnight"], []), runs)
     check("the Pi no longer points elsewhere wrongly", pi.do("out = move.new_address()['name']") == "desktop"
@@ -227,7 +228,7 @@ out = [move.take(), hub_role.is_hub()]
     r = desk.do("hub_role.settle(); out = [hub_role.is_hub(), hub_role.flag()]; hub_role.reachable(refresh=True); hub_role._as_client()")
     check("the desktop stops by itself", r == [False, False], r)
     check("what only it had goes to the Pi", "only here" in pi.do(ROUTINES), pi.do(ROUTINES))
-    check("nothing starts by itself on the desktop", all(desk.do(ROUTINES).values()), desk.do(ROUTINES))
+    check("nothing starts by itself on the desktop", all(v for k, v in desk.do(ROUTINES).items() if k != "weekday apps"), desk.do(ROUTINES))
 
 
 def main() -> int:
