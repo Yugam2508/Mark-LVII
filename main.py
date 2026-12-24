@@ -1276,6 +1276,12 @@ class JarvisLive:
             + "\nRemind them now, briefly, in the language they speak with you. Do not call any tools.",
             plain=f"Reminder: {text}",
         )
+        try:
+            from core import attention, presence
+            if presence.state()[0] == "away":       # said to an empty chair: once more when you're back
+                attention.hold(f"Reminder: {text}")
+        except Exception as e:
+            print(f"[Routines] could not keep the reminder for later: {e}")
 
     def _routine_prompt(self, text: str) -> None:
         if not self.can_phrase():
@@ -1457,11 +1463,13 @@ class JarvisLive:
 
         A reminder has its own words, which need no model. A question is kept for the
         next connection, as the voice model may be back by then."""
-        turns, self._owed_turns = self._owed_turns, []
-        ready = [t["plain"] for t in turns if t["plain"] and not t["user"]]
+        turns = self._owed_turns
+        ready = [t for t in turns if t["plain"] and not t["user"]]
         kept = [t for t in turns if t["user"] or not t["plain"]]
+        self._owed_turns = ready                # until it is heard: this connection may be ending too
         self._failed_turns = (self._failed_turns + kept)[-10:]
-        return ready + ([line] if not ready or any(t["user"] for t in kept) else [])
+        return [t["plain"] for t in ready] + (
+            [line] if not ready or any(t["user"] for t in kept) else [])
 
     def plugin_say(self, instruction: str, plain: str = "") -> None:
         """
@@ -5723,6 +5731,14 @@ class JarvisLive:
                     # try every 3 seconds for as long as that lasted.
                     self._setup_failures = self._setup_failures + 1 if at_setup else 0
                     self._conn_backoff = min(3 * 2 ** max(0, self._setup_failures - 1), 60)
+                    if self._setup_failures >= 3 and self._engine_caps is None:
+                        # Reminders and commands don't wait for Google to recover: what holds the
+                        # conversation when the quota is gone does so here, and looks for the voice.
+                        from core import apihealth, offline
+                        if (apihealth.diagnose(err_str)[0] == "overloaded" and offline.enabled()
+                                and not offline.quota_out()):
+                            offline.note_quota(True)
+                            self._conn_backoff = 0
             finally:
                 self.session = None
                 self._session_tg = None

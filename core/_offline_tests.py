@@ -406,7 +406,7 @@ async def notices() -> None:
     j = object.__new__(app.JarvisLive)
     j._loop, j.session, j._engine = asyncio.get_running_loop(), NS(send_client_content=send), NS(announce=announce)
     j._wait_quiet, j._offline_plan = quiet, offline.Plan(has_model=False)
-    j._owed_turns = []
+    j._owed_turns, j._bare = [], False
     saved = addons._player, addons._say, addons._assistant
     addons.bind(say=j.plugin_say, assistant=j)
     try:

@@ -493,6 +493,28 @@ def test_typed_words_go_to_the_users_own_talk():
     assert "ASHA" in prompts[2] and "ASHA" not in prompts[3]
 
 
+def test_a_lost_question_waits_for_the_unlock():
+    """The user's talk died before answering, and the next one is the locked phone's: not for that one."""
+    async def drop():
+        while "sister" not in text_of(mine):
+            await asyncio.sleep(0.02)
+        raise OSError("connection reset")
+    mine, bare, back = Heard(handle("MINE"), drop), Heard(), Heard()
+
+    async def script(j, lock):
+        await later(lambda: j._resume_handle == "MINE")
+        lock[0] = "unlock"
+        j._want_bare = True
+        await j._answer_text("tell me about my sister")
+        await later(lambda: j._bare and j.session is not None, 15)
+        await asyncio.sleep(0.3)
+        assert not bare.sent, bare.sent
+        lock[0] = ""
+    _, opened, _, ok = locked_phone([mine, bare, back], script, lambda j, o: "sister" in text_of(back), 30)
+    assert ok, (opened, text_of(back))
+    assert not bare.sent
+
+
 def test_a_phone_trigger_on_a_locked_phone_is_not_the_users_word():
     mine, bare, back = Heard(handle("MINE")), Heard(), Heard()
     seen = []

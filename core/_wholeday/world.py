@@ -384,6 +384,14 @@ class PC:
         if self.running:
             self._ask(do="net", online=on)
 
+    def sit_down(self) -> None:
+        """Yugam uses this computer from now on, and leaves the others. (Until somebody sits down, no
+        computer knows whether it is used, as on Linux.)"""
+        for pc in self.world.pcs.values():
+            if pc.running:
+                pc.run("from core import attention, presence\nleft = time.monotonic()\n"
+                       f"presence.idle_seconds = attention.env['idle'] = lambda: {pc is self and '60.0' or 'time.monotonic() - left'}")
+
     # ── talking to it, and what came of it ───────────────────────────────────
     def type(self, text: str) -> None:
         self.run(f"ui.on_text_command({text!r})")

@@ -6,3 +6,5 @@
 - A used-up Gemini quota is called that, not a billing problem
 - Whole simulated days (two PCs, hub, phone, outages, restarts) now run as a test on every change
 - When the voice quota runs out and the backup model fails too, a reminder is still said in its own words, and a question is asked again once the voice is back.
+- A reminder that came up while you were away from the PC is mentioned once more when you're back
+- When Google's voice service is overloaded, reminders and simple commands go on with the backup instead of waiting until it recovers, and the "can't connect" warning no longer comes back every two minutes

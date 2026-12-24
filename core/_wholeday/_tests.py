@@ -5,12 +5,15 @@ clock that runs about 2000 times faster than yours.
     python -m core._wholeday._tests                 all days, three at a time
     python -m core._wholeday._tests outage          only the days whose name contains this
     JARVIS_KEEP_DAYS=1 python -m ...                keep a failed day's folder (each PC's output)
+    JARVIS_ROUGH_SEED=3 JARVIS_ROUGH_ROUNDS=24 ...  another, longer run of the day of accidents
 
 What is real and what isn't: pc.py. How to write a day: world.py. No network, key, sound or screen.
 """
 from __future__ import annotations
 
+import asyncio
 import os
+import random
 import re
 import sys
 import time
@@ -80,7 +83,7 @@ def healthy(w: World) -> None:
     for pc in w.pcs.values():
         # Out of quota, the stand-in model is out of reach too: nothing outside is, in here.
         crashes = [t for t in pc.tracebacks() if not (w.gemini.refused and (
-            "exceeded your current quota" in t or "All connection attempts failed" in t))]
+            "exceeded your current quota" in t or "currently unavailable" in t or "All connection attempts failed" in t))]
         assert not crashes, f"{len(crashes)} tracebacks on {pc.name}, the first:\n{crashes[0]}"
     assert not w.gemini.errors, w.gemini.errors
     assert w.gemini.cut_off == 0, "a conversation was cut off instead of moved to a new connection in time"
@@ -361,6 +364,102 @@ def day_week(w: World) -> None:
         w.minutes(3)
     assert "topic 6" in w.gemini.live("g14").instructions or any(
         "topic 6" in p for _, _, p in w.gemini.asked), "yesterday's conversation left no trace"
+
+
+
+def day_both_on(w: World) -> None:
+    """Desktop and laptop both stay on through a day: nothing is said twice, and what is set on one is known."""
+    hub = w.pc("aftershock", hub=True)
+    laptop = w.pc("g14")
+    hub.start()
+    laptop.start()
+    w.sync()
+    w.minutes(5)
+    hub.ask("remember that my sister is Priya")
+    hub.ask("remind me at 10:00 to call the dentist")
+    laptop.ask("remind me at 11:00 to print the ticket")
+    laptop.ask("remember that my flight is SQ321")
+    hub.sit_down()
+    w.until(13)
+    laptop.sit_down()
+    w.until(18)
+    w.sync()
+    w.minutes(2)
+    for pc in (hub, laptop):
+        m = pc.memory()
+        assert m.get("sister") == "Priya" and m.get("flight") == "SQ321", (pc.name, m)
+    moved = w.now().replace(hour=13, minute=0)
+    for pc, there in ((hub, lambda t: t < moved), (laptop, lambda t: t >= moved)):
+        alone = [(t, s) for t, s in pc.spoken if t.hour >= 8 and not there(t) and "REMINDER" not in s]
+        assert not alone, f"{pc.name} talked to an empty chair: {alone}"
+        assert [t for t in pc.said("PROACTIVE_CHECK") if there(t)], f"{pc.name} never looked in on Yugam"
+    assert near(hub.reminded("call the dentist"), 10, 0) and near(laptop.reminded("print the ticket"), 11, 0)
+    back = [s for t, s in laptop.spoken if moved <= t < moved + timedelta(minutes=30) and "print the ticket" in s]
+    assert len(back) == 1, f"nobody was there at 11:00, so again on return: {laptop.spoken[-4:]}"
+    assert not hub.reminded("print the ticket") and not laptop.reminded("call the dentist")
+
+
+def day_overloaded(w: World) -> None:
+    """Gemini is overloaded on and off, as on a busy evening: it fills no log, loses nothing, and recovers."""
+    pc = w.pc("aftershock", hub=True, sync=False, morning_brief_enabled=False)
+    pc.start()
+    pc.ask("remind me at 08:00 to call the bank")
+    pc.ask("remind me at 12:00 to stretch")
+    busy = (1011, "The service is currently unavailable.")
+    for hour in (7, 9, 11):
+        w.until(hour, 50)
+        w.gemini.refuse = {"": busy}
+        w.minutes(20)
+        w.gemini.refuse = {}
+        w.minutes(6)
+        assert "I heard" in pc.ask(f"hello again at {hour}"), pc.shown[-6:]
+    assert near(pc.reminded("call the bank"), 8, 0, 5), pc.shown
+    assert near(pc.reminded("stretch"), 12, 0, 5), pc.shown
+    warned = [t for t, k, _ in pc.shown if k == "notice" and "can't connect" in _]
+    assert len(warned) <= 6, f"warned {len(warned)} times about three bad spells"
+
+
+
+def day_rough(w: World, seed: int = 0) -> None:
+    """Everything that can go wrong, in an order drawn by lot (the same one each time): what it was told
+    is kept, and each reminder is said once, at its time or when Jarvis is back."""
+    lot = random.Random(seed or int(os.environ.get("JARVIS_ROUGH_SEED") or 7))
+    pc = w.pc("aftershock", hub=True, sync=False, morning_brief_enabled=False)
+    pc.start()
+    told, due, did = {}, {}, []
+    for n in range(int(os.environ.get("JARVIS_ROUGH_ROUNDS") or 9)):
+        what = lot.choice(("talk", "talk", "power", "quit", "internet", "overloaded", "sleep"))
+        did.append(f"{w.now():%H:%M} {what}")
+        soon = w.now() + timedelta(minutes=lot.randint(3, 25))
+        pc.ask(f"remind me at {soon:%H:%M} to do task {n} now")
+        due[f"do task {n} now"] = soon.replace(second=0, microsecond=0)
+        pc.ask(f"remember that my code{n} is {n * 111}")
+        told[f"code{n}"] = str(n * 111)
+        if what in ("power", "quit"):
+            pc.crash() if what == "power" else pc.quit()
+            w.minutes(lot.randint(1, 40))
+            pc.start()
+        elif what in ("internet", "overloaded"):
+            if what == "internet":
+                pc.internet(False)
+            else:
+                w.gemini.refuse = {"": (1011, "The service is currently unavailable.")}
+                if s := w.gemini.live(pc.name):
+                    asyncio.run_coroutine_threadsafe(s.ws.close(1011, "The service is currently unavailable."), w.loop)
+            w.minutes(lot.randint(1, 40))
+            pc.internet(True)
+            w.gemini.refuse = {}
+            w.live_until(lambda: w.gemini.live(pc.name) and pc.ready(), "the conversation to be back", 40)
+        elif what == "sleep":
+            w.minutes(lot.randint(20, 90), each=86400)
+        w.minutes(lot.randint(4, 30))
+        w.live_until(lambda: w.gemini.live(pc.name) and pc.ready(), "the conversation to be back", 40)
+    w.minutes(30)
+    kept = pc.memory()
+    assert not {k: v for k, v in told.items() if kept.get(k) != v}, (did, kept)
+    wrong = {task: (f"{at:%H:%M}", [f"{t:%H:%M}" for t in pc.reminded(task)])
+             for task, at in due.items() if len(pc.reminded(task)) != 1}
+    assert not wrong, f"{wrong}\n{did}"
 
 
 # ── running them ─────────────────────────────────────────────────────────────
